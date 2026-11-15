@@ -612,25 +612,28 @@ A map with only bin data has no charts to draw, but its menu still opens with
 
 ---
 
-## 5. Findings panel
+## 5. Findings
 
-When spatial analysis has been run, the **Findings** section of the Summary panel lists statistically
-detected patterns on the wafer. Open the panel with the toolbar's **Summary** button.
+When spatial analysis has been run, the analysis finds patterns on the wafer: a region whose yield or
+values differ, a cluster of failing dies, a shape such as an edge ring. Each of these is a **finding**.
+The findings are listed in **What stands out**, at the top of the Summary panel (open it with the
+toolbar's **Summary** button): each under the item it belongs to, in that item's category. The full
+report lists every finding in one table.
 
 Each finding shows:
 
-- **Severity** — Unusual, Notable, or Minor (ordered most to least significant)
+- **Strength** — High, Medium or Low: how clear and how large the difference is
 - **Description** — plain-language summary of what was detected and where
 - **Click to highlight** — clicking a finding fades the rest of the wafer and outlines the
   affected dies. A finding about a bin also filters the legend to that bin, so the legend
   always names what the finding describes; a finding about yield or a test clears the
   filter. Changing the selection or the legend filter yourself releases the finding.
 
-**Severity** reflects how strong the statistical evidence is. *Unusual* findings
-have both a very low adjusted p-value and a large effect size — they are reliably
-important. *Notable* findings are statistically significant with a meaningful
-effect but not as extreme. *Minor* findings pass the significance threshold at
-lower strength and are worth reviewing but may reflect smaller or noisier patterns.
+**Strength** says how clear and how large the difference is. *High* means a very low adjusted
+p-value and a large effect: the difference is clear and big enough to matter. *Medium* means it
+is statistically significant with a meaningful effect, but smaller. *Low* means it passes the
+significance test but is small or weak. Strength is not the same as impact: a small defect on a
+few dies can have high strength and low impact.
 
 **Test-value findings** (a region reading high or low on a test) take the longest to compute, so
 they are included automatically only when the data is small enough to take about a second. On
@@ -640,8 +643,7 @@ every wafer. Findings about tests failing their limits are included either way.
 
 <div data-wmap-demo="findings" class="wmap-demo"></div>
 
-*Findings panel open showing a detected edge-ring pattern. Click any row to
-highlight the affected dies on the map.*
+*An edge-ring pattern in What stands out. Click any row to highlight the affected dies on the map.*
 
 ![Cluster finding highlighted on map](images/guide-findings-cluster-highlight.png)
 
@@ -666,13 +668,11 @@ next to other failures (a spot touching a failing edge, say) is still reported a
 Which finding types are active depends on the application's analysis
 configuration.
 
-When a spatial pattern classification is detected alongside supporting regional
-findings (ring, quadrant, sector), the panel groups them together — the pattern
-classification is the primary finding and the regional findings provide
-supporting detail. A cluster of one bin does the same for that bin: the rise in
-the bin in the quadrant, sector or ring around it is listed under the cluster,
-which says where the failures are. A region row that is more severe than
-the cluster is listed on its own.
+When a spatial pattern is found together with regional findings on the same dies (ring,
+quadrant, sector), they are one item in What stands out, led by the pattern: the pattern names the
+shape, and the regional findings are listed under it. A cluster of one bin does the same for that
+bin: the rise in the bin in the quadrant, sector or ring around it is listed under the cluster,
+which says where the failures are.
 
 ---
 
@@ -701,10 +701,35 @@ Sections, top to bottom:
   *unweighted* mean of each wafer's own yield; it is deliberately not the same
   statistic as the bin breakdown's pass-bin share, which weights every die
   equally. The two agree only when die counts are even across the wafers.
-- **What stands out** — the headline (the yield, and for a lot its spread across
-  wafers), then the items ranked by how much of the lot each affects: the largest in a tinted
-  box with its full sentence, the others as a compact list (impact, name, and its size: a share of
-  the dies, a shift in standard deviations, or a Ppk).
+- **What stands out** — the one list of what was found. The panel opens with the yield (for a lot, its
+  spread across the wafers), then the categories that hold something, always in this order:
+  **Groups of wafers** (a split, a tool or another wafer field whose groups differ), **Tests outside
+  limits**, **Patterns on the wafer** (a shape, a cluster, a ring or quadrant), **Test sites** and
+  **Wafers** (a wafer well below the lot, a trend across the wafers, a defect on one wafer).
+  A category is one row: its name, its leading item, and its **Importance**. Importance is High when the
+  category holds an item of impact High, and Medium when it holds one of impact Medium or of strength
+  High. It is written as a word and shown by a stripe at the row's left, with a tint for High. Every
+  category starts closed, so the categories and the tables under them fit on one screen; click a category
+  to open or close it. The category that holds the row shown on the map stays open.
+
+  Inside a category each item is its few words, then one line with its size (a share of the dies, a
+  difference in points, a shift in standard deviations, a count of wafers, or a Ppk) and its levels.
+  **Impact** is how much of the lot the item affects; **Strength** is how clear and how large the
+  difference is. Both are High, Medium or Low. Items are listed by impact, High first. Strength is
+  written only when it is Medium or Low, where it is a caution worth reading. An item that counts dies
+  outside a test's limits, or a Ppk, rests on no test of a difference and has no strength.
+  Tests outside limits lists its first three tests, then **N more tests**, which opens the rest.
+  In a lot, a finding of strength High on one wafer that the lot has no finding for is an item in
+  Wafers ("W03: Cluster at (-1, 1)"); click it to open that wafer.
+
+  An item that rests on findings has a line under it, "▸ 3 findings", that opens the findings it
+  holds: the ones it was built from, the others on the same dies (the same bin seen by a ring and by
+  a quadrant, or a soft bin under its hard bin), and the opposite side of the same difference (where
+  a bin rises in one ring it reads lower in the others). An item about tests that differ between
+  groups has "▸ 6 tests", one row a test. So every finding of strength High or Medium is in the list,
+  as an item or under one. Findings of low strength that no item holds are counted in a last row,
+  **Low strength**, closed until you open it.
+
   An item is a loss or a signal. A **loss** costs dies: a region's shortfall with the failing bins
   that make it up, a wafer well below the lot, or a test outside its limits (or a functional test
   failing). A **signal** costs no dies of its own but moves the values, which is often all a
@@ -716,77 +741,71 @@ Sections, top to bottom:
   one value, the way Insights compares groups, adjusted over every field and test compared, and its size
   is the shift in the test's within-wafer standard deviations, the scale a region's shift is measured on.
   A field is one item however many tests it moves ("34 tests differ by Split. Largest: …; next: …"), with the tests
-  that moved most as its chips, so a corner lot does not fill the list with one split. The same comparison is made on the wafers' yield and on the pass rate of the lot's weakest ring ("Yield is 4.7 points lower on probe card PC-B than on PC-A"); each set of groups is read after allowing for the strongest other one, and says so, and fields that group the wafers identically are one item that names them together. Groups that differ on two or more measures with no overlap but that the sample is too small to confirm are listed apart, under *Possible, not confirmed*. Its chart is a grid of the field's values by those tests, in z-scores (and a card that shows a bar per wafer draws the wafers under their group, in the group's colour, when Group by is on): blue where a group sits below the lot's average on a test, red where it sits above, so a process corner reads as a pattern of cells. Both are ranked on one scale, the share of the dies an item
+  that moved listed under it, so a corner lot does not fill the list with one split. The same comparison is made on the wafers' yield and on the pass rate of the lot's weakest ring ("Yield is 4.7 points lower on probe card PC-B than on PC-A"); each set of groups is read after allowing for the strongest other one, and says so, and fields that group the wafers identically are one item that names them together. Groups that differ on two or more measures with no overlap but that the sample is too small to confirm are listed last in Groups of wafers, marked **Confidence: Low**. Its chart is a grid of the field's values by those tests, in z-scores (and a card that shows a bar per wafer draws the wafers under their group, in the group's colour, when Group by is on): blue where a group sits below the lot's average on a test, red where it sits above, so a process corner reads as a pattern of cells. Both are ranked on one scale, the share of the dies an item
   affects: a loss by the dies it cost; a shift by its dies, counted in full from two standard deviations
   and by the square of its size below that (a one-sigma shift counts a quarter of its dies); a trend by
   how far it moved; a group's shift by the dies of the wafers that moved, weighted as a shift is; a Ppk under 1.0 by
   the share of dies its spread would put outside its limits.
-  Anything affecting less than 1% of the dies is left to the findings list. A line says what was
-  compared. Its three dots and word (High, Moderate or Low impact) say how much of the lot an item
-  affects: the higher of its share of all the dies (2% moderate, 4% high) and, for a loss, its share of
-  the dies that fail (15% moderate, 40% high), so a small area that is most of a good lot's loss still
-  reads as high.
+  **Impact** follows that share: for an item that costs dies, the higher of its share of all the dies
+  (2% Medium, 4% High) and, for a loss, its share of the dies that fail (15% Medium, 40% High), so a
+  small area that is most of a good lot's loss still reads as High; for an item that moves values (a
+  shift, a test's trend, a test that differs between groups of wafers), its share of the dies it moves,
+  weighted as above (10% Medium, 25% High), so a half-sigma shift across half the lot reads as Low. A
+  line at the end says what was compared, and how many findings of low strength are not listed.
   A test is costed by the dies it fails that also fail yield: dies outside its limits but binned
   as passing cost nothing. A test whose failures lie mostly in a region, or whose values shift on a
   region's dies, is said as part of that region's item rather than listed again beside it, and one test
   is one item.
-  **Every item is a row, and every row shows its dies on the map** — a wafer icon at its end marks
-  it. Click a region or wafer to highlight it, or a test to show the test's values with the dies it
-  fails selected; click again to clear. Under the top item's sentence, chips name its parts (its
-  failing bins, with their legend colours, the pattern, and tests failing or shifted on the same dies),
-  and each chip shows that part alone. With Insights on, each of the top items also has a **Chart**
-  link, which opens Insights at its card under **Worth a look** on the Overview, or, for an item about the yield of
-  groups of wafers, at **What divides yield**.
-  A wafer or lot with nothing affecting a yield point's worth of dies says so: "Nothing stands out".
-  The reports open with the same section, and **Full report** at the foot of it opens the
-  report; in a report opened from the panel, clicking a finding's row shows it on the map.
-- **Findings** — detected anomalies, most severe first, each group marked with
-  three dots filled by severity (Unusual, Notable, Minor). The header says how
-  many are unusual or notable, even when the section is collapsed, and the
-  severity chips narrow the list. Click a finding to show it on the map. A spatial
-  pattern has a **Show N supporting findings** line under it that lists the
-  regional findings it explains.
-- **Bin breakdown** — bars as a share of dies, pass bins first and then failing
-  bins by descending count, so the dominant failure mode is at the top. It
-  follows the map's plot mode: a soft-bin map gets a soft-bin breakdown. When a
-  wafer carries both bin types, a **Hard / Soft** selector in the section header
-  overrides that.
-- **Region yield** — ring yield by default, with a **Ring / Quadrant** selector (and **Reticle cell**, the yield of each
-  position within the stepper field, when a reticle is set).
-  Each row prints its difference from the wafer's yield in points and is tinted
-  when it is 1, 2 or 4 or more points below it (nothing above is tinted).
-  Ring is the default because edge roll-off is the pattern that dominates real
-  wafer maps; a genuinely asymmetric quadrant is reported as a finding above,
-  with a significance test behind it.
-- **Wafer yield** (several wafers only) — one bar per wafer with the median
-  marked, each row's difference from the median in points, and a tint when it is
-  1, 2 or 4 or more points below it. Wafers are in slot order by default, since that is what makes a
-  slot-correlated pattern visible; a **Slot / Yield** selector re-sorts. Wafers
-  well below or above the rest are labelled "low outlier" or "high outlier"
-  (3 or more wafers, and at least 3 points from the median — the same rule as the
-  outlier-wafer findings).
-- **Test values** — per test: mean, **Ppk**, and limit yield. Ppk (not Cpk)
-  because it measures against the *overall* spread, including wafer-to-wafer
-  variation, which is what the dies actually ship against. The full descriptive
-  statistics — min, quartiles, median, max, σ, both test limits, and all four
-  capability indices — are in the CSV export, and the wafer summary report shows
-  N, min, quartiles, median, mean, max, σ and limit yield (a lot's report has N, min, mean,
-  max, σ and limit yield: quartiles cannot be combined from each wafer's own). Both reports
-  also carry the full Cp, Cpk, Pp and Ppk table.
-- **Functional tests** — pass/fail counts and pass rate per functional test.
+  **Every row shows its dies or wafers on the map** — a wafer icon at its end marks it. Click an item,
+  a finding under it, or a test to show it; click again to clear. In a gallery, when the row concerns
+  some of the wafers their cards are outlined and the others dimmed; when it concerns every wafer no
+  card is singled out. A test that differs between groups shows the test's values with that group's
+  wafers outlined. **Chart**, at the end of an item's second line, shows the item's chart in the
+  panel's place, beside the map; **Back to summary** returns to the list, and with Insights on,
+  **Open in Insights** goes to the same chart there.
+  A wafer or lot with nothing worth listing says so: "Nothing stands out".
+  The reports list the same categories in the same words. **Summary report**, under the yield at the
+  top of the panel, opens the report, whose Findings table lists every finding; in a report opened
+  from the panel, clicking a finding's row shows it on the map. **Data tables** is beside it.
+- **Reference rows** — under the categories, one row each for **Wafer yield** (a lot), **Bins**,
+  **Regions**, **Parametric tests**, **Functional tests** and **Lot details** (or **Wafer details**). A
+  row shows the figure worth seeing without opening it (the two lowest wafers, the lowest ring, the
+  largest fail bins) and opens its table in the panel's place, with **Back to summary**. Click a
+  column heading to sort by it, and again to reverse. A bar beside a figure is scaled to the largest
+  value in its column; a bin's bar is in the bin's colour, and a test's bar is its failing dies. Click
+  a wafer, a ring or quadrant, a bin or a test to show it on the map. **Full table**, under the two
+  test tables, opens **Data tables**, which holds each test's statistics. The sections below describe
+  what each table counts.
+- **Bins** — each bin's dies and share of all the dies, pass bins first and then failing
+  bins by descending count, so the dominant failure mode is at the top. Hard bins and soft bins are
+  each a table when the data carries both.
+- **Regions** — the yield of each ring and of each quadrant (and of each **reticle cell**, the
+  position within the stepper field, when a reticle is set). Edge roll-off is the pattern that
+  dominates real wafer maps, so the row's headline names the lowest ring; a genuinely asymmetric
+  quadrant is reported as an item above, with a significance test behind it.
+- **Wafer yield** (several wafers only) — each wafer's own yield, lowest first, with a field that
+  tells the wafers apart (a split, a tester) and **Open**, which opens the wafer.
+- **Parametric tests** — per test: the dies outside its limits and its yield against them. The full
+  descriptive statistics (min, quartiles, median, max, σ, both test limits) and Ppk are in **Data
+  tables**; the wafer summary report shows N, min, quartiles, median, mean, max, σ and limit yield (a
+  lot's report has N, min, mean, max, σ and limit yield: quartiles cannot be combined from each
+  wafer's own). Both reports also carry the full Cp, Cpk, Pp and Ppk table.
+- **Functional tests** — failing dies and pass rate per functional test.
+- **Lot details** (or **Wafer details**) — the wafer and die counts, the mean per-wafer yield, and
+  the fields every wafer shares (part type, program, tester).
 
-Every section header can be collapsed, and stays collapsed as the panel
-re-renders.
+The panel remembers which categories are open, and each table's sort, as it re-renders.
 
 A **Summary report** button (when present) opens a printable full-detail
 report — yield, bin breakdown, ring and quadrant statistics, the full per-test
 table with Cp/Cpk/Pp/Ppk, and the findings list — and can be saved as a PDF
-from your browser's print dialog. It opens with **What stands out**: the yield,
-up to three items ranked by how much of the lot each affects (losses and signals alike, as
-the panel ranks them), and a line saying what was compared. An item is listed only when it
-affects at least one per cent of the dies analysed; a lot with none says so. Each item links to its
+from your browser's print dialog. It opens with **What stands out**: the yield, then the
+panel's categories in the same order and words, each a table of its items with their impact
+(and strength, when it is Medium or Low), and a line saying what was compared. An item that costs
+or moves under one per cent of the dies is listed only when its strength is High or Medium; a lot
+with nothing to list says so. Each item links to its
 evidence: a finding to its row in the Findings table below, a test to the Test Values
-or Functional Tests section. Severity is drawn as three dots and a word, so it reads in a
+or Functional Tests section. In the Findings table strength is drawn as three dots and a word, so it reads in a
 black-and-white print; yields carry a bar, and a wafer or region is tinted only when it is
 at least a point below the rest.
 
@@ -903,18 +922,21 @@ own charts and sweeps (see *Plots* and *Sweep cards* below):
   pass-rate card offers up to three ways of judging, whichever the data supports: **Test limits**, **Tester flag** and
   **Functional**; when the first two disagree it says how many dies they judged differently. The card is the size of the
   others whatever the number of tests: more than fit scroll. With nothing to judge it is left out.
-- **Worth a look**, at the top of the Overview — the same items as
-  **What stands out** beside the map, in the same order and words, each drawn as the chart that shows
-  it: a region's loss as yield by that kind of region (each bar with its value, and the median of the bars as
+- **What stands out**, at the top of the Overview — the same list as
+  **What stands out** beside the map, in the same categories, order and words. Each category is a heading
+  with its importance; its first three items of 1% of the dies or more are drawn as the chart that shows
+  each: a region's loss as yield by that kind of region (each bar with its value, and the median of the bars as
   a line, as on the yield card), a fail bin as the bins' shares by it, a shifted
-  test as a box of the test by it, a failing or too-wide test as its histogram (a pass/fail test as its
-  pass rate), a trend as a control chart, an outlier wafer as yield by wafer. An item about the yield of groups
-  of wafers (a probe card, a recipe) is a row of **What divides yield** just below, which reads the same fields
-  the same way, so it has no card here. Each card says why it is
-  shown in one sentence (hover it for the whole sentence What stands out gives, with the bins and tests it
+  test as a box of the test by it, a failing or too-wide test as its pass rate by wafer or its histogram, a
+  trend as a control chart, an outlier wafer as yield by wafer, a group of wafers as yield by that field or
+  as a grid of its tests. Each card starts with its impact (and its strength, when that is Medium or Low)
+  and says why it is shown in one sentence (hover it for the whole sentence, with the bins and tests it
   names), and **Show on map** goes back to the map showing it as its row does, with the Summary panel
-  open on that row. Smaller items are listed under What stands out only. Under a filter it shows the items What stands
-  out lists for what the filter keeps; while **Show** narrows to one group it says so instead of drawing cards.
+  open on that row. The rest of a category's items are one line each with **Show on map**; an item
+  found on one wafer of a lot has an **Open wafer** button. The findings of low strength are listed
+  beside the map only. Under a filter it shows the items What
+  stands out lists for what the filter keeps; while **Show** narrows to one group it says so instead of drawing
+  cards.
 - **Distributions** — how values spread: [Process capability](https://wafertools.github.io/wafermap/charts/#process-capability), the [test-value box plot](https://wafertools.github.io/wafermap/charts/#test-value-distribution)
   (one box per wafer, or with Group by on one per group: click a group's box to see its wafers, **Back** to return), the
   [value histogram](https://wafertools.github.io/wafermap/charts/#value-histogram) (all wafers, one wafer, or one series per group) and the
@@ -1028,7 +1050,7 @@ are in.
 | A **drag** across the wafer-to-wafer **trend** | the menu on the dies of the wafers whose points the drag crossed (a click on a point still opens that wafer) |
 | A **ring** or **quadrant** of the yield diagrams | the menu on the dies it counts |
 | A cell of a **heatmap** (yield by ring or quadrant and wafer, re-probed dies, tests by wafer), or a bar of **Yield by site** | the menu on the dies the cell or bar counts (on every die of the wafer, for a cell of tests by wafer) |
-| The chart on a **Worth a look** card | as the same chart anywhere else in Insights |
+| The chart on a **What stands out** card | as the same chart anywhere else in Insights |
 | A cell of the correlation matrix | that pair in the scatter |
 | A test in the process-capability chart | that test in the other distribution charts |
 | A row of the **Wafers** table | that wafer's map, on the test whose mean column you clicked, or on its bins from its yield |
@@ -1525,7 +1547,7 @@ mask defects.
 
 <div data-wmap-demo="reticle" class="wmap-demo"></div>
 
-Reticle-position findings in the Summary panel's Findings section highlight the specific field
+Reticle-position findings in the Summary panel highlight the specific field
 positions that show elevated failure rates. Hovering any die also shows its
 **Reticle (column, row)** position — its location within its own stepper
 field — just below the die's coordinate in the tooltip.
@@ -1571,8 +1593,8 @@ The **What divides yield** card makes the comparison [Comparing groups of wafers
 common fail bins (a bin's value is its share of a wafer's judged dies). It has one row per field, showing its yield,
 or a fail bin when that differs more clearly. The **Effect** column draws the worst and the best group as two bars on a
 scale of 0 to 100%, each with its mean, with a sentence giving the gap in percentage points; hover a bar for the group's median,
-spread and wafer count. **Confidence** is **Clear** (q under 0.05),
-**Possible** (under 0.2) or **Not clear**, so the fields at the top separate the wafers more clearly than wafer-to-wafer
+spread and wafer count. **Confidence** is **High** (q under 0.05),
+**Medium** (under 0.2) or **Low**, so the fields at the top separate the wafers more clearly than wafer-to-wafer
 noise would; hover it for q, Welch's p and the rank p. A button on a field opens its other measures. The **Group by**
 button regroups every chart by that field. Each field is read after allowing for the strongest other field that explains the same measure (and does not contain it): a probe card on wafers that also differ by recipe is ranked by what the recipe leaves, and its row says "allowing for" that field, with the degrees of freedom the removed means used charged to the p. A field is compared when at least two of its groups have two wafers or more and it has no more groups than half the
 wafers (two, with fewer than six); What stands out and the example plots compare the same fields. Two limits are stated on the card itself: a field that gives every wafer its own value cannot be tested, and

@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { waferYieldRows, regionYieldRows } from '../dist/packages/stats/yieldRows.js';
-import { shortfallStep, formatPoints, filledDots, SEVERITY_MARK, impactWord, shortfallColor } from '../dist/packages/stats/presentation.js';
+import { shortfallStep, formatPoints, filledDots, SEVERITY_MARK, impactWord, meterGlyphs, shortfallColor } from '../dist/packages/stats/presentation.js';
 import { renderLotReportHtml } from '../dist/packages/stats/renderSummaryReport.js';
 import { buildWaferMap } from '../dist/index.js';
 
@@ -16,7 +16,7 @@ globalThis.document = dom.window.document;
 globalThis.HTMLElement = dom.window.HTMLElement;
 globalThis.HTMLDivElement = dom.window.HTMLDivElement;
 globalThis.Node = dom.window.Node;
-const { buildPerWaferYieldSection, buildRegionYieldPanelSection } = await import('../dist/packages/canvas-adapter/summaryPanel.js');
+const { buildRegionYieldPanelSection } = await import('../dist/packages/canvas-adapter/summaryPanel.js');
 
 test('shortfall steps: tinted from one point below, never above', () => {
   assert.deepEqual([0.5, 0, -0.9, -1, -1.9, -2, -3.9, -4, -20, 5].map(shortfallStep), [0, 0, 0, 1, 1, 2, 2, 3, 3, 0]);
@@ -28,10 +28,12 @@ test('points are signed with a true minus sign', () => {
   assert.equal(formatPoints(0), '0.0');
 });
 
-test('severity and impact are marked the same way on every surface', () => {
+test('strength and impact are marked the same way on every surface, in High, Medium and Low', () => {
   assert.deepEqual([3, 2, 1], ['high', 'medium', 'low'].map(filledDots));
-  assert.deepEqual(Object.values(SEVERITY_MARK).map(m => m.word), ['Unusual', 'Notable', 'Minor']);
-  assert.deepEqual(['high', 'medium', 'low'].map(impactWord), ['High impact', 'Moderate impact', 'Low impact']);
+  assert.deepEqual(Object.values(SEVERITY_MARK).map(m => m.word), ['Strength: High', 'Strength: Medium', 'Strength: Low']);
+  assert.deepEqual(['high', 'medium', 'low'].map(impactWord), ['Impact: High', 'Impact: Medium', 'Impact: Low']);
+  assert.deepEqual(['high', 'medium', 'low'].map(t => meterGlyphs(t, 'impact')), ['▮▮▮', '▮▮▯', '▮▯▯']);
+  assert.deepEqual(['high', 'medium', 'low'].map(t => meterGlyphs(t, 'severity')), ['●●●', '●●○', '●○○']);
 });
 
 test('wafers are read against the median, with the lot rule naming the outliers', () => {
@@ -81,17 +83,6 @@ const lotOf = (yields) => ({
   lotYieldSeries: yields.map((y, i) => ({ waferIndex: i, yieldPercent: y })),
   stats: { waferCount: yields.length },
   perWafer: yields.map((y, i) => ({ waferIndex: i, summary: { stats: { yieldPercent: y, totalDies: 100, analyzedDies: 100, testsConsidered: [], hardBinsConsidered: [] } } })),
-});
-
-test('the panel prints each wafer\'s difference from the median and tints a shortfall', () => {
-  const yields = [92, 93, 92.5, 94, 93.5, 92.8, 20];
-  const section = buildPerWaferYieldSection(lotOf(yields), yields.map((_, i) => ({ label: `W${i + 1}` })));
-  const text = section.textContent;
-  assert.match(text, /20\.0%−72\.8/, 'the outlier row shows its figure and its difference');
-  assert.match(text, /94\.0%\+1\.2/);
-  assert.match(text, /W7 · low outlier/);
-  const tinted = [...section.querySelectorAll('div')].filter(d => d.style.background.includes(shortfallColor(3)));
-  assert.equal(tinted.length, 1, 'exactly the one outlier is tinted at the strongest step');
 });
 
 test('the panel reads regions against the wafer, as the report does', () => {

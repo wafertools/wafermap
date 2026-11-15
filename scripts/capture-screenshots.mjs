@@ -154,7 +154,7 @@ async function clickFindingMatching(page, containerSel, textFilter) {
   const found = await page.evaluate(([sel, filter]) => {
     const root = document.querySelector(sel) ?? document;
     const allRows = [...root.querySelectorAll('[data-wmap-finding]')];
-    const row = allRows.find(r => {
+    const matches = (r) => {
       if (filter && !(r.textContent?.includes(filter))) return false;
       let el = r.parentElement;
       while (el && el !== root) {
@@ -162,7 +162,17 @@ async function clickFindingMatching(page, containerSel, textFilter) {
         el = el.parentElement;
       }
       return true;
-    });
+    };
+    let row = allRows.find(matches);
+    // Categories start closed: open the one that holds the row, and leave the others as they are.
+    if (!row) {
+      for (const head of root.querySelectorAll('[data-wmap-category] > button[aria-expanded="false"]')) {
+        head.click();
+        row = [...head.parentElement.querySelectorAll('[data-wmap-finding]')].find(matches);
+        if (row) break;
+        head.click();
+      }
+    }
     if (!row) return false;
     let panel = row.parentElement;
     while (panel) {
@@ -511,12 +521,9 @@ async function runSetup(page, steps) {
       case 'selectMode':
         await selectToolbarDropdownItem(page, 'Plot mode', args[0]);
         break;
-      case 'selectColumns': {
-        // Each row names its key: "3 columns (3)", "Auto (0)".
-        const n = /^(\d)/.exec(args[0])?.[1];
-        await selectToolbarDropdownItem(page, 'Columns', `${args[0]} (${n ?? 0})`);
+      case 'selectColumns':
+        await selectToolbarDropdownItem(page, 'Columns', args[0]);
         break;
-      }
 
       // Toggle a check-menu overlay item.
       // args: [itemLabel, btnAriaLabel?]  (btnAriaLabel defaults to 'Overlays')

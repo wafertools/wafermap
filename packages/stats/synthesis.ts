@@ -17,13 +17,15 @@ import { isPassBin, passBinsLabel } from '../core/passBins.js';
 import { DRIFT_MIN_WAFERS } from './lotDrift.js';
 import { isOneBinCluster } from './filterFindings.js';
 import { plainBinTerms } from '../renderer/fmt.js';
+import { isProportionFinding } from './findingText.js';
+import { PATTERN_LABELS } from './patternClassification.js';
 import { benjaminiHochberg, normalUpperTail } from './math.js';
 import { formatP } from './groupCompare.js';
 import { adjustedFits, comparableGrouping, mergePartitions, overlapping, type Partition } from './groupEffects.js';
 import { ringPlotValue } from './dieRegions.js';
 import { parseRegionKey } from './regions.js';
 import { attributeLabel, buildFacetTable, facetValueOf, type FacetCuration } from './facets.js';
-import type { LotStatsSummary, StatsFinding, StatsSeverity, StatsSummary } from './types.js';
+import type { StatsComparisonFamily, LotStatsSummary, StatsFinding, StatsSeverity, StatsSummary } from './types.js';
 import type { PlotBuiltin, PlotField, PlotSpec } from './plotSpec.js';
 
 /**
@@ -35,7 +37,10 @@ export type SynthesisTarget =
   | { kind: 'finding'; id: string }
   | { kind: 'test'; testNumber: number }
   /** The wafers' groups on a field (Group by's key): an item about yield, which has no finding or test to show on the map. */
-  | { kind: 'group'; field: string; /** Every field that gives the same groups, `field` first. */ fields: string[] };
+  | { kind: 'group'; field: string; /** Every field that gives the same groups, `field` first. */ fields: string[];
+      /** The wafers of the group the item is about (lot `waferIndex`), which the map outlines. */ waferIndices?: number[] }
+  /** A finding on one wafer of a lot, which the lot has no finding for: shown by opening that wafer. */
+  | { kind: 'wafer'; waferIndex: number; findingId: string };
 
 /** One part of an item that can be shown on its own: a fail bin in its region, the pattern, a test on the same dies. */
 export interface SynthesisChip {
@@ -45,19 +50,46 @@ export interface SynthesisChip {
   bin?: { kind: 'hardBin' | 'softBin'; bin: number };
   /** Set for a test whose values shift on the item's dies: the chip shows that region on the test's map. */
   shift?: true;
+  /**
+   * Set for a test that differs between groups of wafers: the wafers of the group it differs on (lot `waferIndex`), which
+   * the map outlines while it shows the test.
+   */
+  waferIndices?: number[];
 }
 
 /** How much of the lot an item costs, in three steps. Drawn as a meter, never as colour alone. */
 export type ImpactTier = 'high' | 'medium' | 'low';
 
+/**
+ * How clear and how large a finding is, in three steps: its severity as the reader sees it (unusual is high, notable
+ * medium, info low). An item's is the strongest of its evidence.
+ */
+export type StrengthLevel = 'high' | 'medium' | 'low';
+
+/** A finding's severity as a strength level. */
+export const strengthOf = (s: StatsSeverity): StrengthLevel => (s === 'unusual' ? 'high' : s === 'notable' ? 'medium' : 'low');
+const STRENGTH_RANK: Record<StrengthLevel, number> = { high: 0, medium: 1, low: 2 };
+
+/**
+ * Where an item sits in the Summary panel, Insights and the report: what it is about, as a reader asks it. Set by
+ * {@link synthesisCategoryOf}, the one table that sorts items; the order and titles are `SYNTHESIS_CATEGORIES`.
+ */
+export type SynthesisCategory = 'groups' | 'tests' | 'patterns' | 'sites' | 'wafers';
+
 export interface SynthesisItem {
+  /** What the item is about: a group of wafers, a test against its limits, a place on the wafer, a test site, a wafer. */
+  category: SynthesisCategory;
   /**
    * `loss`: the item costs dies (a region's shortfall, a fail bin, an outlier wafer, a failing test). `signal`: it costs
    * none of its own but moves the values (a test shifted in a region, a drift across the wafers, a spread too wide for
    * its limits, dies out of limits yet binned as passing). Both are ranked by `affected`.
    */
   kind: 'loss' | 'signal';
-  /** From the share of the lot the item affects, the same quantity the items are ranked by. */
+  /**
+   * From the share of the lot the item affects, the same quantity the items are ranked by: for an item that costs dies, 2%
+   * of the dies is medium and 4% high (or 15% and 40% of the dies that fail); for one that moves values (a shift, a test's
+   * trend, a test that differs between groups of wafers), 10% and 25% of the dies it moves, weighted by the shift's size.
+   */
   impact: ImpactTier;
   /** `affected` as a fraction (0–1) of the analysed dies; set once the items are ranked. */
   shareOfDies: number;
@@ -92,6 +124,18 @@ export interface SynthesisItem {
   moreTests?: number;
   /** The leading finding, then the others that stand on the same dies. */
   findingIds: string[];
+  /**
+   * Every finding about the same failure, strongest first: the ones in `findingIds`, the findings whose dies are mostly
+   * the item's, findings of the same bin or test in a region that overlaps it, and the findings those explain. A surface
+   * lists them under the item, so no finding of strength high or medium stands apart from what it describes.
+   */
+  evidenceIds: string[];
+  /**
+   * The strongest of the item's evidence (or its own severity, when it has none): how clear and how large it is. Absent
+   * for an item that states a count against limits rather than a test of a difference (a test's failing dies, a Ppk,
+   * failing dies binned as passing) and holds no finding: "Strength: Low" would say it is weak, which it is not.
+   */
+  strength?: StrengthLevel;
   /** Tests the item names: its own test, or tests whose failing dies lie mostly on its dies. */
   testNumbers: number[];
   /**
@@ -116,6 +160,14 @@ export interface Synthesis {
    * from `items` and not counted as what stands out. Absent when there are none.
    */
   possible?: SynthesisItem[];
+  /**
+   * Findings of strength high or medium that no item above holds: each costs under 1% of the dies, but is unlikely to be
+   * chance. Grouped by shared dies, strongest first, then by size. On a lot this includes a strength-high finding on one
+   * wafer that the lot has no finding for (`target.kind === 'wafer'`). Absent when there are none.
+   */
+  small?: SynthesisItem[];
+  /** Findings of strength low that no item holds: counted, and listed in full in the report. */
+  lowStrengthIds: string[];
   /** Said instead of the items when none is material, so a good lot reads as one rather than as an empty list. */
   nothing?: string;
   /** What was compared and not repeated above. Required: a short synthesis must not read as "not analysed". */
@@ -148,8 +200,6 @@ const FULL_SHIFT_SD = 2;
 const MIN_SHIFT_SD = 0.5;
 /** At most this many items are written out in full; the rest that clear the floor go on one "also" line. */
 const MAX_LOSS_ITEMS = 3;
-/** The "also" line names at most this many, then counts the rest. */
-const MAX_ALSO_NAMED = 5;
 /**
  * An item is listed only when it costs at least this share of the analysed dies (one yield
  * point). A finding below it is real, and stays in the findings list, but is not worth a
@@ -167,6 +217,19 @@ const MEDIUM_SHARE = 0.02;
 const HIGH_SHARE = 0.04;
 const MEDIUM_SHARE_OF_LOSS = 0.15;
 const HIGH_SHARE_OF_LOSS = 0.4;
+/**
+ * The tiers of an item that moves values rather than costing dies (a shift in a region, a test's trend across the wafers,
+ * a test that differs between groups of wafers), whose `affected` is the dies moved, weighted by the shift's size. A group
+ * of wafers is commonly a fifth to a half of a lot, so on the die-loss tiers every such item read high: 10% is medium and
+ * 25% high, so a full 2σ shift on a quarter of the lot is high, 1σ on half the lot (12.5% weighted) medium, and 0.5σ on
+ * half the lot (3%) low. Judgements, like the others.
+ */
+const MEDIUM_SHARE_MOVED = 0.10;
+const HIGH_SHARE_MOVED = 0.25;
+/** Items whose `affected` counts dies moved, not dies: tiered by {@link HIGH_SHARE_MOVED}. Ranking still uses one scale. */
+const MOVES_VALUES = new WeakSet<SynthesisItem>();
+/** Items that state a count against limits, not a test of a difference: they have a strength only through their evidence. */
+const COUNTS = new WeakSet<SynthesisItem>();
 /** Findings share dies when this fraction of the smaller one's dies are in both. */
 const SHARED_DIES = 0.5;
 /** A bin is named in an item when it carries at least this share of the shortfall. */
@@ -181,6 +244,9 @@ const REGION_FAMILIES = new Set(['ring', 'quadrant', 'sector', 'reticle-position
  * a per-wafer finding (an edge arc) has wafers, not dies, and must not be costed as if it had.
  */
 function diesIn(f: StatsFinding): number | undefined {
+  // A repeated finding carries the dies of each wafer that shows it, for the map and for evidence; it is still a count
+  // of wafers, not a region's loss, and is not costed.
+  if (f.stats.method === 'wafer-finding-frequency') return undefined;
   const h = f.highlight;
   if ('dieKeysByWafer' in h && h.dieKeysByWafer) {
     return Object.values(h.dieKeysByWafer).reduce((n, keys) => n + keys.length, 0);
@@ -191,7 +257,7 @@ function diesIn(f: StatsFinding): number | undefined {
 
 /** The finding's dies as comparable keys; a lot finding's are qualified by wafer. */
 function dieKeySet(f: StatsFinding): Set<string> {
-  const h = f.highlight;
+  const h = f.highlight ?? { kind: 'none' };
   const keys = new Set<string>();
   if ('dieKeysByWafer' in h && h.dieKeysByWafer) {
     for (const [wafer, list] of Object.entries(h.dieKeysByWafer)) for (const k of list) keys.add(`${wafer}:${k}`);
@@ -405,6 +471,7 @@ function lossItem(
     // too, so the chips are always the item's whole bin list, each with its legend colour.
     chips: [...(leadIsBin ? [lead] : []), ...bins.map(({ f }) => f)].map(binChip),
     findingIds: [lead.id, ...others.map(f => f.id)],
+    category: UNSORTED, evidenceIds: [], strength: strengthOf(lead.severity),
     testNumbers: [],
     // A fail bin's rise as each bin's share of the dies by that kind of region; a pass rate's fall as yield by it.
     chart: leadIsBin
@@ -416,8 +483,12 @@ function lossItem(
   };
 }
 
-/** The tier from the share of the dies an item costs and the share of all the dies that fail. */
-function impactTier(shareOfDies: number, shareOfLoss: number): ImpactTier {
+/**
+ * The tier from the share of the dies an item costs and the share of all the dies that fail; for an item that moves values,
+ * from the share of the dies it moves, on its own steps ({@link HIGH_SHARE_MOVED}).
+ */
+function impactTier(shareOfDies: number, shareOfLoss: number, movesValues = false): ImpactTier {
+  if (movesValues) return shareOfDies >= HIGH_SHARE_MOVED ? 'high' : shareOfDies >= MEDIUM_SHARE_MOVED ? 'medium' : 'low';
   if (shareOfDies >= HIGH_SHARE || shareOfLoss >= HIGH_SHARE_OF_LOSS) return 'high';
   if (shareOfDies >= MEDIUM_SHARE || shareOfLoss >= MEDIUM_SHARE_OF_LOSS) return 'medium';
   return 'low';
@@ -462,6 +533,7 @@ function outlierItems(lot: LotStatsSummary): SynthesisItem[] {
       target: findingTarget(f),
       chips: [],
       findingIds: [f.id],
+      category: UNSORTED, evidenceIds: [], strength: strengthOf(f.severity),
       testNumbers: [],
       // The wafer's yield in the lot's order against the lot's own control limits: how far outside its spread it stands.
       chart: { chart: 'control', fields: { x: { builtin: 'waferOrder' }, y: { builtin: 'yield' } } },
@@ -547,6 +619,7 @@ function testLosses(summary: StatsSummary | LotStatsSummary, named: Set<number>)
         target: { kind: 'test', testNumber },
         chips: [],
         findingIds: [],
+        category: UNSORTED, evidenceIds: [],
         testNumbers: [testNumber],
         // Across a lot, where the test fails (which wafers) is the question its limits histogram cannot answer.
         chart: functional || summary.level === 'lot' ? passRateChart(testNumber) : histogramOf(testNumber),
@@ -629,12 +702,16 @@ function signalItem(o: {
   target: SynthesisTarget; chart: Omit<PlotSpec, 'id'>; findingIds?: string[]; testNumbers?: number[];
   /** Short of `text`, when `text` goes on past the item's own figure. Default `text`. */
   reason?: string;
+  /** `affected` counts the dies the item moves, weighted by its size, not dies: tiered on its own steps. */
+  movesValues?: true;
 }): SynthesisItem {
-  return {
+  const item: SynthesisItem = {
     kind: 'signal', impact: 'low', shareOfDies: 0, diesLost: 0, affected: o.affected, measure: o.measure,
     severity: o.severity, text: o.text, reason: o.reason ?? o.text, brief: o.brief, subject: o.subject, target: o.target, chips: [],
-    findingIds: o.findingIds ?? [], testNumbers: o.testNumbers ?? [], chart: o.chart,
+    findingIds: o.findingIds ?? [], category: UNSORTED, evidenceIds: [], strength: strengthOf(o.severity), testNumbers: o.testNumbers ?? [], chart: o.chart,
   };
+  if (o.movesValues) MOVES_VALUES.add(item);
+  return item;
 }
 
 /** How much of a shift of `d` standard deviations counts: none below {@link MIN_SHIFT_SD}, in full from {@link FULL_SHIFT_SD}. */
@@ -693,7 +770,7 @@ function shiftItems(findings: readonly StatsFinding[], lossItems: SynthesisItem[
     }
     const n = diesIn(lead) ?? lead.stats.sampleSizeLeft;
     out.push(signalItem({
-      affected: weight(lead), measure: sigma(d), severity: lead.severity,
+      affected: weight(lead), movesValues: true, measure: sigma(d), severity: lead.severity,
       text: `${lead.summary}: a shift of ${sigma(d)} over ${plural(n, 'die')}`
         + (ranked.length > 1 ? ` (also seen as ${seenAs(ranked.slice(1))})` : ''),
       reason: `${lead.summary}: a shift of ${sigma(d)} over ${plural(n, 'die')}`,
@@ -713,7 +790,8 @@ function driftItems(findings: readonly StatsFinding[], total: number): Synthesis
     const size = f.effect.effectSize ?? 0;
     return signalItem({
       affected: total * (yieldTrend ? Math.abs(size) : shiftWeight(size)),
-      measure: yieldTrend ? `${points(Math.abs(size))} pts` : sigma(size),
+      ...(yieldTrend ? {} : { movesValues: true as const }),
+      measure: yieldTrend ? `${points(Math.abs(size))} points` : sigma(size),
       severity: f.severity, text: f.summary, brief: `${f.variable.label}: drifts across the wafers`, subject: f.variable.label,
       target: findingTarget(f), findingIds: [f.id], ...(f.variable.index !== undefined ? { testNumbers: [f.variable.index] } : {}),
       // Wafer by wafer, in the order the trend was read, against the wafers' own variation.
@@ -932,12 +1010,12 @@ function groupShiftItems(
     const more = rest.length - named.length;
     const n = list.length;
     const text = (n === 1
-      ? `${said}, each wafer one value (q ${formatP(lead.q)})`
-      : `${n} tests differ by ${field}. Largest: ${said}, each wafer one value (q ${formatP(lead.q)}); next: ${named.join(', ')}${more > 0 ? `, and ${more} more` : ''}`) + overlapNote(part);
+      ? `${said}, more than wafer-to-wafer variation explains (q ${formatP(lead.q)})`
+      : `${n} tests differ by ${field}. Largest: ${said}, more than wafer-to-wafer variation explains (q ${formatP(lead.q)}); next: ${named.join(', ')}${more > 0 ? `, and ${more} more` : ''}`) + overlapNote(part);
     const item = signalItem({
-      affected: weight, measure: sigma(c.d), severity: lead.q < 0.001 ? 'unusual' : 'notable',
+      affected: weight, movesValues: true, measure: sigma(c.d), severity: lead.q < 0.001 ? 'unusual' : 'notable',
       text, reason: n === 1 ? said : `${n} tests differ by ${field}. Largest: ${said}`,
-      brief: n === 1 ? `${field} ${c.group}: ${c.label} ${c.higher ? 'higher' : 'lower'}` : `${field}: ${n} tests differ`,
+      brief: n === 1 ? `${field} ${c.group}: ${c.label} ${c.higher ? 'higher' : 'lower'}` : `${field}: ${n} tests differ; largest ${c.label}, ${c.higher ? 'higher' : 'lower'} on ${c.group}`,
       subject: field, target: { kind: 'test', testNumber: c.testNumber }, testNumbers: list.map(x => x.c.testNumber),
       // Each wafer one value, as the comparison counts them (the dies of a wafer are not independent). Several tests: a grid
       // of the field's values by the field's tests, each test rescaled so they share one colour key, below average to above.
@@ -945,12 +1023,13 @@ function groupShiftItems(
         ? { chart: 'heatmap', level: 'wafer', aggregate: 'mean', normalize: 'zscore', fields: { x: { meta: key }, y: { tests: list.slice(0, MAX_SET_TESTS).map(x => x.c.testNumber) } } }
         : { chart: 'box', level: 'wafer', aggregate: 'mean', fields: { x: { meta: key }, y: testField(c.testNumber), color: { meta: key } } },
     });
-    void part;
-    // Each of its tests shown on its own map, largest shift first; the rest counted.
-    if (n > 1) {
-      item.chips = list.slice(0, MAX_TEST_CHIPS).map(({ c: o }) => ({ label: `${o.label} ${sigma(o.d)}`, target: { kind: 'test', testNumber: o.testNumber } as SynthesisTarget }));
-      if (n > MAX_TEST_CHIPS) item.moreTests = n - MAX_TEST_CHIPS;
-    }
+    // Every one of its tests, largest shift first, each with the group it differs on: shown on the map as the test's values
+    // with that group's wafers outlined. The first is the item's own.
+    item.chips = list.map(({ c: o }) => ({
+      label: `${o.label} ${o.higher ? 'higher' : 'lower'} on ${o.keys.length > 1 ? attributeLabel(o.keys[0], attributes) + ' ' : ''}${o.group}, ${sigma(o.d)}`,
+      target: { kind: 'test', testNumber: o.testNumber } as SynthesisTarget,
+      waferIndices: o.members.map(i => wafers[i].waferIndex),
+    }));
     return item;
   });
   // Per set of groups, the yield when its groups differ.
@@ -965,9 +1044,9 @@ function groupShiftItems(
       : `${c.label} is ${gap} ${c.higher ? 'higher' : 'lower'} on ${groupName(c)} (${c.groupWafers} of ${wafers.length} wafers) than on the other wafers`;
     items.push(signalItem({
       affected: weight, measure: gap, severity: qy < 0.001 ? 'unusual' : 'notable',
-      text: `${said}${made}, each wafer one value (q ${formatP(qy)})${overlapNote(c.part)}`, reason: `${said}${made}`,
+      text: `${said}${made}, more than wafer-to-wafer variation explains (q ${formatP(qy)})${overlapNote(c.part)}`, reason: `${said}${made}`,
       brief: `${field} ${c.group}: ${c.region ? 'ring pass rate' : 'yield'} ${c.higher ? 'higher' : 'lower'}`, subject: field,
-      target: { kind: 'group', field: c.keys[0], fields: c.keys }, testNumbers: [],
+      target: { kind: 'group', field: c.keys[0], fields: c.keys, waferIndices: c.members.map(i => wafers[i].waferIndex) }, testNumbers: [],
       chart: { chart: 'bar', fields: { x: { meta: c.keys[0] }, y: { builtin: 'yield' }, color: { meta: c.keys[0] } }, valueLabels: true,
         ...(c.region ? { where: { conditions: [{ field: { builtin: 'ring' }, values: [c.regionValue ?? c.region] }] } } : {}) },
     }));
@@ -1007,7 +1086,7 @@ function groupShiftItems(
       affected: lostDies, measure: `${agreeing.length} measures`, severity: 'info',
       text: `Possibly ${said}. No wafer of the group overlaps the others on ${agreeing.length === 2 ? 'either' : `any of ${agreeing.length}`}, but the sample is too small to confirm it once ${comparisons} comparisons are allowed for`,
       reason: `Possibly ${said}`, brief: `${field} ${c.group}: possible, not confirmed`, subject: field,
-      target: { kind: 'group', field: c.keys[0], fields: c.keys }, testNumbers: agreeing.filter(x => !Number.isNaN(x.testNumber)).map(x => x.testNumber),
+      target: { kind: 'group', field: c.keys[0], fields: c.keys, waferIndices: c.members.map(i => wafers[i].waferIndex) }, testNumbers: agreeing.filter(x => !Number.isNaN(x.testNumber)).map(x => x.testNumber),
       chart: { chart: 'bar', fields: { x: { meta: c.keys[0] }, y: { builtin: 'yield' }, color: { meta: c.keys[0] } }, valueLabels: true },
     });
     possible.push(item);
@@ -1029,12 +1108,18 @@ export function groupColouredChart(chart: Omit<PlotSpec, 'id'>, grouped: boolean
 
 /** Dies outside a test's limits but binned as passing: the limits and the test program disagree about them. */
 function passingFailItems(passingFails: readonly TestLoss[]): SynthesisItem[] {
-  return passingFails.map(t => signalItem({
+  return passingFails.map(t => countItem(signalItem({
     affected: t.passingDies, measure: '', severity: 'notable',
     text: `${t.label} ${t.plainVerb} on ${plural(t.passingDies, 'die')} binned as passing`,
     brief: `${t.label}: ${count(t.passingDies)} dies out of limits, binned passing`, subject: t.label,
     target: t.item.target, testNumbers: [t.testNumber], chart: histogramOf(t.testNumber),
-  }));
+  })));
+}
+
+/** Marks an item as a count against limits ({@link COUNTS}). */
+function countItem(it: SynthesisItem): SynthesisItem {
+  COUNTS.add(it);
+  return it;
 }
 
 function headlineOf(summary: StatsSummary | LotStatsSummary, ctx: SynthesisContext): string {
@@ -1075,8 +1160,10 @@ function checkedLine(summary: StatsSummary | LotStatsSummary, shown: Set<string>
     if (summary.stats.waferCount >= DRIFT_MIN_WAFERS) parts.push('the yield trend across the wafers (input order)');
     if (groupFields.length) parts.push(`the tests between the groups of ${groupFields.join(', ')} (each wafer one value)`);
   }
-  const rest = summary.findings.filter(f => !shown.has(f.id)).length;
-  const tail = rest > 0 ? ` ${plural(rest, 'smaller finding')} not listed above.` : ' Nothing else was found.';
+  // What the list leaves out is only findings of low strength (every other one is an item, an item's evidence or a small
+  // item), and the full report lists them.
+  const rest = visibleFindings(summary.findings).filter(f => !shown.has(f.id)).length;
+  const tail = rest > 0 ? ` ${plural(rest, 'finding')} of low strength ${rest === 1 ? 'is' : 'are'} not listed here.` : ' Nothing else was found.';
   return `Compared: ${parts.join(', ')}.${tail}`;
 }
 
@@ -1114,9 +1201,229 @@ export function buildSynthesis(input: StatsSummary | LotStatsSummary, ctx: Synth
   Object.freeze(built.items);
   built.items.forEach(Object.freeze);
   if (built.possible) { built.possible.forEach(Object.freeze); Object.freeze(built.possible); }
+  if (built.small) { built.small.forEach(Object.freeze); Object.freeze(built.small); }
+  Object.freeze(built.lowStrengthIds);
   if (built.also) { Object.freeze(built.also.items); built.also.items.forEach(Object.freeze); Object.freeze(built.also); }
   byOptions.set(key, { findings: [...findings], synthesis: Object.freeze(built) });
   return built;
+}
+
+// ── Evidence and the small band ─────────────────────────────────────────────────
+
+/** The findings a list is made from: every finding but those another has absorbed (a merged hard and soft bin twin). */
+function visibleFindings(findings: readonly StatsFinding[] = []): StatsFinding[] {
+  const absorbed = new Set(findings.flatMap(f => f.absorbedIds ?? []));
+  return findings.filter(f => !absorbed.has(f.id));
+}
+
+const SEVERITY_RANK: Record<StatsSeverity, number> = { unusual: 0, notable: 1, info: 2 };
+/** Strongest first, then the larger; ties in the order the analysis gave them. */
+const byStrength = (a: StatsFinding, b: StatsFinding): number =>
+  SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || shortfall(b) * (diesIn(b) ?? 0) - shortfall(a) * (diesIn(a) ?? 0);
+
+/** How specific an explanation a finding is, lower first: a shape, then a spot, then a region seen as a ring or quadrant. */
+const SPECIFIC_RANK = (f: StatsFinding): number =>
+  f.comparison.family === 'spatial-pattern' ? 0 : f.comparison.family === 'cluster' || f.comparison.family === 'edge-arc' ? 1 : 2;
+
+/** What a finding is about, whatever its region: the same bin or test in two regions is the same failure seen twice. */
+const variableKey = (f: StatsFinding): string => `${f.level}|${f.variable.kind}|${f.variable.bin ?? ''}|${f.variable.index ?? ''}`;
+
+/**
+ * Gives each item its evidence ({@link SynthesisItem.evidenceIds}) and strength, and returns the findings no item holds.
+ * A finding belongs to the item holding most of its dies when that is at least half of them (`SHARED_DIES`), or when it is
+ * about the same bin or test as one of the item's findings and shares any dies with it (a bin's rise seen by a ring and by
+ * a quadrant), or is about the same bin or test in the opposite direction (where a bin rises in one ring it reads lower in
+ * the others, which are compared with a rest of the wafer that holds the rise). A finding a member explains
+ * (`relatedIds`) goes with it.
+ */
+function attachEvidence(items: SynthesisItem[], findings: readonly StatsFinding[]): StatsFinding[] {
+  const byId = new Map(findings.map(f => [f.id, f]));
+  const sets = new Map(findings.map(f => [f.id, dieKeySet(f)]));
+  const owner = new Map<string, number>();
+  items.forEach((it, i) => { for (const id of it.findingIds) if (byId.has(id) && !owner.has(id)) owner.set(id, i); });
+  const itemDies = items.map(it => {
+    const dies = new Set<string>();
+    for (const id of it.findingIds) for (const k of sets.get(id) ?? []) dies.add(k);
+    return dies;
+  });
+  const itemVariables = items.map(it => new Set(it.findingIds.map(id => byId.get(id)).filter((f): f is StatsFinding => !!f).map(variableKey)));
+  const itemDirections = items.map(it => new Set(it.findingIds.map(id => byId.get(id)).filter((f): f is StatsFinding => !!f)
+    .map(f => `${variableKey(f)}|${f.effect.direction}`)));
+  const opposite = (d: string): string => (d === 'higher' ? 'lower' : d === 'lower' ? 'higher' : d);
+  for (const f of findings) {
+    if (owner.has(f.id)) continue;
+    const dies = sets.get(f.id)!;
+    let best = -1, bestShared = 0;
+    if (dies.size > 0) itemDies.forEach((held, i) => {
+      let shared = 0;
+      for (const k of dies) if (held.has(k)) shared++;
+      const belongs = shared >= SHARED_DIES * dies.size || (shared > 0 && itemVariables[i].has(variableKey(f)));
+      if (belongs && shared > bestShared) { best = i; bestShared = shared; }
+    });
+    // The mirror of an item: the same bin or test the other way, in regions that hold none of its dies.
+    if (best < 0) best = itemDirections.findIndex(d => d.has(`${variableKey(f)}|${opposite(f.effect.direction)}`));
+    if (best >= 0) owner.set(f.id, best);
+  }
+  // What a held finding explains is held with it; repeated, so a pattern's cluster brings the rows the cluster explains.
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const f of findings) {
+      const i = owner.get(f.id);
+      if (i === undefined) continue;
+      for (const r of f.relatedIds ?? []) if (byId.has(r) && !owner.has(r)) { owner.set(r, i); changed = true; }
+    }
+  }
+  items.forEach((it, i) => {
+    const evidence = findings.filter(f => owner.get(f.id) === i).sort(byStrength);
+    it.evidenceIds = evidence.map(f => f.id);
+    if (COUNTS.has(it) && evidence.length === 0) { delete it.strength; return; }
+    const strongest = evidence.reduce((m, f) => (SEVERITY_RANK[f.severity] < SEVERITY_RANK[m] ? f.severity : m),
+      COUNTS.has(it) ? 'info' as StatsSeverity : it.severity);
+    it.strength = strengthOf(strongest);
+  });
+  return findings.filter(f => !owner.has(f.id));
+}
+
+/** The plot field a finding's own variable is drawn as, for a small item's chart. */
+function variableField(f: StatsFinding): PlotField {
+  if (f.variable.kind === 'test' && f.variable.index !== undefined) return testField(f.variable.index);
+  return { builtin: 'yield' };
+}
+
+/**
+ * One item of the small band: a group of findings on the same dies, led by the strongest. Its sentence is the lead's,
+ * and says how many more findings stand on the same dies; its chart draws the lead's variable by the lead's kind of region.
+ */
+function smallItem(group: StatsFinding[], total: number, target?: SynthesisTarget, prefix = ''): SynthesisItem {
+  const sorted = [...group].sort(byStrength);
+  // The most specific explanation leads, whatever its strength: a pattern names the shape, a cluster or an arc the spot,
+  // and the region findings on the same dies are what they look like from a ring or a quadrant.
+  const lead = [...sorted].sort((a, b) => SPECIFIC_RANK(a) - SPECIFIC_RANK(b))[0];
+  const rest = sorted.filter(f => f !== lead);
+  const more = rest.length;
+  // Only a rate (a pass rate, a bin's share, a test's fail rate) costs dies: its difference is a fraction of the region's
+  // dies. A shift in a test's values is in the test's units, and costs none.
+  const repeated = lead.stats.method === 'wafer-finding-frequency';
+  // A near-full wafer has lost most of its dies, which is a cost: its failing dies (on a lot, those of each such wafer). A shape
+  // seen on several wafers (an edge ring, a cluster) stays a count of wafers: its dies hold the wafer's ordinary fails
+  // too, so they are not all its cost.
+  const nearFull = lead.comparison.family === 'spatial-pattern' && lead.comparison.left === PATTERN_LABELS['near-full'];
+  const lost = nearFull ? dieKeySet(lead).size : repeated ? 0 : isProportionFinding(lead) ? diesLostBy(lead) : 0;
+  const delta = lead.effect.absoluteDelta;
+  const measure = repeated
+    ? `${lead.stats.sampleSizeLeft}/${lead.stats.sampleSizeLeft + (lead.stats.sampleSizeRight ?? 0)} wafers`
+    : lead.comparison.family === 'cluster' || lead.comparison.family === 'spatial-pattern' || lead.comparison.family === 'edge-arc'
+      ? plural(diesIn(lead) ?? lead.stats.sampleSizeLeft, 'die')
+      : delta !== undefined && Math.abs(delta) <= 1 ? `${points(Math.abs(delta))} points` : '';
+  const text = `${prefix}${plainBinTerms(lead.summary)}${more > 0 ? `. ${plural(more, 'more finding')} on the same dies` : ''}`;
+  const name = nameOf(lead);
+  const brief = lead.comparison.family === 'spatial-pattern' ? `${prefix}${lead.variable.label} pattern`
+    : lead.comparison.family === 'cluster' ? `${prefix}${subjectOf(lead)}`
+    : `${prefix}${subjectOf(lead)}: ${/^[A-Z][a-z]/.test(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name} ${lead.effect.direction}`;
+  const isTest = lead.variable.kind === 'test' && lead.variable.index !== undefined;
+  return {
+    kind: lost > 0 ? 'loss' : 'signal',
+    impact: impactTier(total > 0 ? lost / total : 0, 0),
+    shareOfDies: total > 0 ? lost / total : 0,
+    diesLost: lost,
+    affected: lost,
+    measure,
+    severity: lead.severity,
+    text, reason: text, brief,
+    subject: `${prefix}${subjectOf(lead)}`,
+    target: target ?? findingTarget(lead),
+    chips: [],
+    findingIds: [lead, ...rest].map(f => f.id),
+    category: UNSORTED, evidenceIds: [lead, ...rest].map(f => f.id),
+    strength: strengthOf(sorted[0].severity),
+    testNumbers: isTest ? [lead.variable.index!] : [],
+    chart: isTest
+      ? { chart: 'box', fields: { x: regionField(lead), y: testField(lead.variable.index!), color: { none: true } }, axes: { y: { references: [{ stat: 'median' }] } } }
+      : rateBars(regionField(lead), variableField(lead)),
+  };
+}
+
+/** Groups findings by shared dies (half of the smaller), joined through what they explain. */
+function groupByDies(findings: StatsFinding[]): StatsFinding[][] {
+  const parent = findings.map((_, i) => i);
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  const sets = findings.map(dieKeySet);
+  const index = new Map(findings.map((f, i) => [f.id, i]));
+  for (let a = 0; a < findings.length; a++) {
+    for (const r of findings[a].relatedIds ?? []) { const b = index.get(r); if (b !== undefined) parent[find(a)] = find(b); }
+    for (let b = a + 1; b < findings.length; b++) {
+      const small = sets[a].size <= sets[b].size ? sets[a] : sets[b];
+      const large = small === sets[a] ? sets[b] : sets[a];
+      if (small.size === 0) continue;
+      let shared = 0;
+      for (const k of small) if (large.has(k)) shared++;
+      if (shared >= SHARED_DIES * small.size) parent[find(a)] = find(b);
+    }
+  }
+  const groups = new Map<number, StatsFinding[]>();
+  findings.forEach((f, i) => { const root = find(i); (groups.get(root) ?? groups.set(root, []).get(root)!).push(f); });
+  return [...groups.values()];
+}
+
+/**
+ * The small band: findings of strength high or medium no item holds, grouped by shared dies; on a lot, also each wafer's
+ * strength-high findings that no lot finding stands on (a defect on one wafer, which needs two wafers to become a lot
+ * finding). Strongest first, then the larger.
+ */
+function smallBand(left: StatsFinding[], summary: StatsSummary | LotStatsSummary, total: number): SynthesisItem[] {
+  const strong = left.filter(f => f.severity !== 'info');
+  const items = groupByDies(strong).map(g => smallItem(g, total));
+  if (summary.level === 'lot') {
+    const lotDies = new Set<string>();
+    for (const f of summary.findings ?? []) for (const k of dieKeySet(f)) lotDies.add(k);
+    for (const w of summary.perWafer ?? []) {
+      const own = visibleFindings(w.summary?.findings ?? []).filter(f => f.severity === 'unusual' && f.level === 'wafer');
+      // A wafer finding the lot already stands on: the lot has a finding of the same kind on the same region or pattern that
+      // names this wafer, or most of its dies, on this wafer, are in a lot finding.
+      const onThisWafer = (summary.findings ?? []).filter(l => 'waferIndices' in l.highlight && l.highlight.waferIndices?.includes(w.waferIndex));
+      const apart = own.filter(f => {
+        if (onThisWafer.some(l => l.variable.kind === f.variable.kind && l.comparison.family === f.comparison.family && l.comparison.left === f.comparison.left)) return false;
+        const dies = dieKeySet(f);
+        if (dies.size === 0) return false;
+        let shared = 0;
+        for (const k of dies) if (lotDies.has(`${w.waferIndex}:${k}`)) shared++;
+        return shared < SHARED_DIES * dies.size;
+      });
+      if (apart.length === 0) continue;
+      const meta = w.summary.wafer as Record<string, unknown> | undefined;
+      const name = String(meta?.waferId ?? meta?.wafer ?? `Wafer ${w.waferIndex + 1}`);
+      for (const g of groupByDies(apart)) {
+        const lead = [...g].sort(byStrength)[0];
+        items.push(smallItem(g, total, { kind: 'wafer', waferIndex: w.waferIndex, findingId: lead.id }, `${name}: `));
+      }
+    }
+  }
+  return items.sort((a, b) => STRENGTH_RANK[a.strength ?? 'low'] - STRENGTH_RANK[b.strength ?? 'low'] || b.affected - a.affected);
+}
+
+/** Every item is sorted by {@link synthesisCategoryOf} once it is built; this is what it holds until then. */
+const UNSORTED: SynthesisCategory = 'patterns';
+
+/**
+ * The one table that sorts items into categories, from what the item is about:
+ * - a group of wafers, or a test that differs between groups (its chart drawn by a lot field): Groups of wafers;
+ * - a test against its limits (failing dies, a Ppk, failing dies binned as passing): Tests outside limits;
+ * - a finding: by its family. A test site: Test sites. A wafer (an outlier wafer, a trend across the wafers): Wafers.
+ *   Every other family is a place on the wafer (ring, quadrant, sector, reticle position, cluster, arc, pattern);
+ * - a defect on one wafer of a lot: Wafers.
+ */
+export function synthesisCategoryOf(
+  it: Pick<SynthesisItem, 'target' | 'chart'>, familyOf: (findingId: string) => StatsComparisonFamily | undefined,
+): SynthesisCategory {
+  switch (it.target.kind) {
+    case 'group': return 'groups';
+    case 'wafer': return 'wafers';
+    case 'test': return groupedByField(it) !== undefined ? 'groups' : 'tests';
+    case 'finding': {
+      const family = familyOf(it.target.id);
+      return family === 'test-site' ? 'sites' : family === 'wafer' ? 'wafers' : 'patterns';
+    }
+  }
 }
 
 function computeSynthesis(input: StatsSummary | LotStatsSummary, ctx: SynthesisContext): Synthesis {
@@ -1183,6 +1490,7 @@ function computeSynthesis(input: StatsSummary | LotStatsSummary, ctx: SynthesisC
   const total = analysedDies(summary);
   const lossTests = new Set<number>();
   const losses = testLosses(summary, lossTests);
+  for (const t of losses) countItem(t.item);
   const regionItems = [...items];
   const standalone = foldTests(losses, regionItems, itemDies, total);
   if (summary.level === 'lot') items.push(...outlierItems(summary));
@@ -1196,7 +1504,7 @@ function computeSynthesis(input: StatsSummary | LotStatsSummary, ctx: SynthesisC
   items.push(
     ...shiftItems(findings, [...regionItems, ...standalone.map(t => t.item)], itemDies),
     ...driftItems(findings, total),
-    ...capabilityItems(summary, lossTests, total),
+    ...capabilityItems(summary, lossTests, total).map(countItem),
     ...passingFailItems(losses.filter(t => t.passingDies > 0 && !alone.has(t.testNumber))),
   );
 
@@ -1222,7 +1530,7 @@ function computeSynthesis(input: StatsSummary | LotStatsSummary, ctx: SynthesisC
   const material = items.filter(it => total > 0 && it.affected / total >= MIN_SHARE_OF_DIES);
   for (const it of material) {
     it.shareOfDies = it.affected / total;
-    it.impact = impactTier(it.shareOfDies, it.kind === 'loss' && failing > 0 ? it.diesLost / failing : 0);
+    it.impact = impactTier(it.shareOfDies, it.kind === 'loss' && failing > 0 ? it.diesLost / failing : 0, MOVES_VALUES.has(it));
     if (!it.measure) it.measure = `${(it.shareOfDies * 100).toFixed(1)}%`;
   }
   // Largest first; ties by the first test or finding named, so the same data always lists the same order.
@@ -1232,20 +1540,32 @@ function computeSynthesis(input: StatsSummary | LotStatsSummary, ctx: SynthesisC
   const rest = material.slice(MAX_LOSS_ITEMS);
   for (const item of [...top, ...rest]) for (const id of item.findingIds) shown.add(id);
 
-  const also = rest.length > 0
-    ? { items: rest.slice(0, MAX_ALSO_NAMED), more: Math.max(0, rest.length - MAX_ALSO_NAMED) }
-    : undefined;
+  // Every large item is listed (the panel puts the ones past the first eight behind "Show N more"): an item left out would
+  // hide its findings with it.
+  const also = rest.length > 0 ? { items: rest, more: 0 } : undefined;
+
+  // Every finding is held by an item, listed in the small band, or counted as of low strength: none stands apart.
+  const listed = [...top, ...rest, ...possible];
+  const left = attachEvidence(listed, visibleFindings(findings));
+  const small = smallBand(left, summary, total);
+  for (const it of [...listed, ...small]) for (const id of it.evidenceIds) shown.add(id);
+  const lowStrengthIds = left.filter(f => f.severity === 'info').map(f => f.id);
+
+  const familyOf = (id: string) => byId.get(id)?.comparison.family;
+  for (const it of [...listed, ...small]) it.category = synthesisCategoryOf(it, familyOf);
 
   const what = summary.level === 'lot' ? 'region, fail bin or wafer' : 'region or fail bin';
-  // "Nothing stands out" would contradict a finding marked Unusual in the list below, so then the
-  // sentence says only what is true: none of them costs a yield point.
-  const unusual = findings.filter(f => f.severity === 'unusual' && !shown.has(f.id)).length;
+  // "Nothing stands out" would contradict the small items listed below, so then the sentence says only what is true:
+  // none of them costs a yield point.
   const nothing = top.length === 0
-    ? unusual > 0
-      ? `No ${what} costs as much as ${points(MIN_SHARE_OF_DIES)} yield points, though ${plural(unusual, 'finding')} below ${unusual === 1 ? 'is' : 'are'} marked unusual.`
+    ? small.length > 0
+      ? `No ${what} costs as much as ${points(MIN_SHARE_OF_DIES)} yield points. ${plural(small.length, 'smaller item')} ${small.length === 1 ? 'is' : 'are'} listed below.`
       : `Nothing stands out: no ${what} costs as much as ${points(MIN_SHARE_OF_DIES)} yield points.`
     : undefined;
-  return { headline: headlineOf(summary, ctx), items: top, ...(also ? { also } : {}), ...(possible.length ? { possible } : {}), ...(nothing ? { nothing } : {}), checked: checkedLine(summary, shown, groupFields) };
+  return {
+    headline: headlineOf(summary, ctx), items: top, ...(also ? { also } : {}), ...(possible.length ? { possible } : {}),
+    ...(small.length ? { small } : {}), lowStrengthIds, ...(nothing ? { nothing } : {}), checked: checkedLine(summary, shown, groupFields),
+  };
 }
 
 /**
@@ -1255,6 +1575,7 @@ function computeSynthesis(input: StatsSummary | LotStatsSummary, ctx: SynthesisC
 export const synthesisKey = (it: Pick<SynthesisItem, 'target' | 'chart'>): string => {
   if (it.target.kind === 'finding') return `finding:${it.target.id}`;
   if (it.target.kind === 'group') return `group:${it.target.field}${isGroupYieldItem(it) ? '' : ':ring'}`;
+  if (it.target.kind === 'wafer') return `wafer:${it.target.waferIndex}:${it.target.findingId}`;
   // A test's own item and an item about groups of wafers that leads with the same test are two items.
   const field = groupedByField(it);
   return `test:${it.target.testNumber}${field !== undefined ? `:by:${field}` : ''}`;
@@ -1273,27 +1594,20 @@ export const groupedByField = (it: Pick<SynthesisItem, 'chart'>): string | undef
 export const isGroupYieldItem = (it: Pick<SynthesisItem, 'target' | 'chart'>): boolean =>
   it.target.kind === 'group' && !it.chart.where;
 
-/** The heading over groups that differ with no overlap but that the sample is too small to confirm. */
-export const SYNTHESIS_POSSIBLE_HEADING = 'Possible, not confirmed';
-
-/** The heading over the compact list of further items: the floor is the same one that admits an item at all. */
-export const SYNTHESIS_ALSO_HEADING = `Also, each affecting at least ${(MIN_SHARE_OF_DIES * 100).toFixed(0)}% of the dies`;
-
 /** A compact-list row: the item in a few words, then its size (`2.4%` of the dies, `1.3σ`, `Ppk 0.62`). Plain text. */
 export const synthesisRowShare = (it: SynthesisItem): string => it.measure;
 
-/** After an item's chips: the folded tests not shown as one. Undefined when every test is a chip. Plain text. */
-export const synthesisMoreTests = (it: SynthesisItem): string | undefined =>
-  it.moreTests ? `and ${it.moreTests} more test${it.moreTests === 1 ? '' : 's'}` : undefined;
-
-/** A synthesis as plain text, one line per item, for tests and for any surface that is not HTML. */
+/**
+ * A synthesis as plain text, one line per item, for tests and for any surface that is not HTML: every item that costs or
+ * moves 1% of the dies or more in rank order, then the groups too small to confirm, then the smaller items.
+ */
 export function synthesisText(s: Synthesis): string {
   return [
     s.headline,
     ...(s.nothing ? [s.nothing] : []),
-    ...s.items.map((it, i) => `${i + 1}. ${it.text}`),
-    ...(s.also ? [`${SYNTHESIS_ALSO_HEADING}: ${s.also.items.map(it => `${it.brief} (${synthesisRowShare(it)})`).join('; ')}${s.also.more ? `; and ${s.also.more} more` : ''}.`] : []),
-    ...(s.possible ? [`${SYNTHESIS_POSSIBLE_HEADING}:`, ...s.possible.map(it => `- ${it.text}`)] : []),
+    ...[...s.items, ...(s.also?.items ?? [])].map((it, i) => `${i + 1}. ${it.text}`),
+    ...(s.possible ? ['Too few wafers to be sure (confidence: Low):', ...s.possible.map(it => `- ${it.text}`)] : []),
+    ...(s.small ? ['Smaller, under 1% of the dies:', ...s.small.map(it => `- ${it.brief} (${synthesisRowShare(it)})`)] : []),
     s.checked,
   ].join('\n');
 }

@@ -200,23 +200,17 @@ test('adaptive minimumFailingDies — returns null when fails below 0.3% of die 
   assert.equal(c, null, 'should return null when failing dies below adaptive minimum');
 });
 
-test('RELATED_FAMILIES — edge-ring pattern downgrades ring findings to info', () => {
+test('RELATED_FAMILIES — an edge-ring pattern names the ring findings it explains, which keep their own strength', () => {
   const result = makeEdgeRing();
   const summary = analyzeWaferMap(result);
   const patternFinding = summary.findings.find(f => f.comparison.family === 'spatial-pattern');
   assert.ok(patternFinding, 'should have a spatial-pattern finding');
-  // Ring findings correlated with an edge-ring should be downgraded to info
-  const ringFindings = summary.findings.filter(f => f.comparison.family === 'ring');
-  if (ringFindings.length > 0 && patternFinding.severity !== 'info') {
-    for (const rf of ringFindings) {
-      if (patternFinding.relatedIds?.includes(rf.id)) {
-        assert.equal(rf.severity, 'info', 'ring finding related to edge-ring pattern should be info');
-      }
-    }
-  }
+  // The ring findings the pattern explains are listed under it, each with its own strength: never marked down for it.
+  const ringFindings = summary.findings.filter(f => f.comparison.family === 'ring' && patternFinding.relatedIds?.includes(f.id));
+  for (const rf of ringFindings) assert.notEqual(rf.severity, 'info', `${rf.id} keeps its own strength`);
 });
 
-test('RELATED_FAMILIES — edge-local pattern downgrades sector/quadrant/edge-arc findings', () => {
+test('RELATED_FAMILIES — an edge-local pattern names the sector, quadrant and arc findings it explains, which keep their own strength', () => {
   // Edge-local: failures in a localised arc near one edge
   const result = buildResult((i, j) => {
     const norm = Math.hypot(i * pitchX, j * pitchY) / waferRadius;
@@ -226,13 +220,86 @@ test('RELATED_FAMILIES — edge-local pattern downgrades sector/quadrant/edge-ar
   const summary = analyzeWaferMap(result);
   const patternFinding = summary.findings.find(f => f.comparison.family === 'spatial-pattern');
   if (!patternFinding || patternFinding.comparison.left !== 'Edge-local') return; // skip if not classified as edge-local
-  // Sector/quadrant/edge-arc findings in relatedIds should be info
   const relatedSet = new Set(patternFinding.relatedIds ?? []);
   const related = summary.findings.filter(f =>
     relatedSet.has(f.id) &&
     ['sector', 'quadrant', 'edge-arc'].includes(f.comparison.family),
   );
   for (const rf of related) {
-    assert.equal(rf.severity, 'info', `${rf.comparison.family} finding related to edge-local should be info`);
+    assert.notEqual(rf.severity, 'info', `${rf.comparison.family} finding related to edge-local keeps its own strength`);
   }
+});
+
+// ── Tested against chance ──────────────────────────────────────────────────────
+
+/** A grid of radius `R` dies, each failing when `fails(x, y, r)` says so, r as a fraction of R. */
+function gridWafer(R, fails, order = (a) => a) {
+  const results = [];
+  for (let x = -R; x <= R; x++) for (let y = -R; y <= R; y++) {
+    if (Math.hypot(Math.abs(x) + 0.5, Math.abs(y) + 0.5) > R + 1) continue;
+    results.push({ x, y, hbin: fails(x, y, Math.hypot(x, y) / R) ? 2 : 1 });
+  }
+  return buildWaferMap({ results: order(results), waferConfig: { diameter: 2 * (R + 1) * 5 }, dieConfig: { width: 5, height: 5 }, passBins: [1] });
+}
+function seeded(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const classifyAt = (m, significanceLevel) => classifyPattern(m.dies, m.wafer, { passBins: [1], ringCount: m.ringCount, significanceLevel });
+
+test('chance: on small wafers of random fails a shape is set aside as random far more often than without the test', () => {
+  // 221-die wafers at a 20% fail rate: the shape rules alone name a pattern on about a third of them.
+  let shaped = 0, reported = 0, resembles = 0;
+  for (let s = 0; s < 60; s++) {
+    const r = seeded(1000 + s);
+    const m = gridWafer(8, () => r() < 0.2);
+    const raw = classifyAt(m, undefined);
+    const tested = classifyAt(m, 0.05);
+    if (raw && raw.pattern !== 'random' && raw.pattern !== 'none') shaped++;
+    if (tested && tested.pattern !== 'random' && tested.pattern !== 'none') reported++;
+    if (tested?.resembles) {
+      resembles++;
+      assert.equal(tested.pattern, 'random');
+      assert.equal(tested.resembles, raw.pattern, 'resembles names the shape the rules gave');
+      assert.ok(tested.pValue >= 0.05);
+    }
+  }
+  assert.ok(shaped >= 10, `the rules alone shape ${shaped} of 60`);
+  assert.ok(reported <= 6, `${reported} of 60 random wafers still report a shape`);
+  assert.equal(resembles, shaped - reported);
+});
+
+test('chance: a clear pattern keeps its label, with its p-value', () => {
+  const r = seeded(7);
+  const m = gridWafer(13, (x, y, rr) => r() < (rr > 0.85 ? 0.6 : 0.02));
+  const c = classifyAt(m, 0.05);
+  assert.equal(c.pattern, 'edge-ring');
+  assert.ok(c.pValue < 0.05, `p ${c.pValue}`);
+  assert.equal(c.resembles, undefined);
+});
+
+test('chance: the p-value does not depend on the order the dies arrive in', () => {
+  const r1 = seeded(11), r2 = seeded(11);
+  const fails = (r) => (x, y, rr) => r() < (rr < 0.3 ? 0.5 : 0.04);
+  const a = classifyAt(gridWafer(10, fails(r1)), 0.05);
+  const b = classifyAt(gridWafer(10, fails(r2), (rs) => [...rs].reverse()), 0.05);
+  assert.equal(a.pattern, b.pattern);
+  assert.equal(a.pValue, b.pValue);
+});
+
+test('chance: near-full is a fail rate, not a shape, and is not tested', () => {
+  const r = seeded(3);
+  const c = classifyAt(gridWafer(10, () => r() < 0.8), 0.05);
+  assert.equal(c.pattern, 'near-full');
+  assert.equal(c.pValue, undefined);
+});
+
+test('chance: the pattern finding states its permutation p-value', () => {
+  const r = seeded(7);
+  const s = analyzeWaferMap(gridWafer(13, (x, y, rr) => r() < (rr > 0.85 ? 0.6 : 0.02)));
+  const f = s.findings.find(x => x.comparison.family === 'spatial-pattern');
+  assert.ok(f, 'an edge ring is found');
+  assert.equal(f.stats.method, 'permutation');
+  assert.ok(f.stats.pValue < 0.05);
+  assert.equal(s.stats.spatialPattern.pValue, f.stats.pValue);
 });

@@ -32,9 +32,9 @@ renderWaferMap(container, result, {
 
 A **Summary** button appears in the toolbar. Clicking it opens
 the summary panel — a persistent results panel alongside the map showing yield,
-bin distribution, ring and quadrant stats, test value summaries, and the full
-findings list. Clicking any finding in the panel highlights the affected dies on
-the map. See [Summary panel](#summary-panel) for the full panel content
+bin distribution, ring and quadrant stats, test value summaries, and **What stands
+out**, the one list of what was found: its items, and under each the findings it holds.
+Clicking any item or finding highlights the affected dies on the map. See [Summary panel](#summary-panel) for the full panel content
 reference and configuration options (auto-open, pinned placement, gallery use).
 
 When you pass a `WaferMapResult` to `analyzeWaferMap`, the `passBins` you gave to
@@ -83,7 +83,8 @@ The findings list is ranked and filtered by statistical strength and effect size
 - **Effect size for test-value findings:** Cohen's d (pooled SD). Only the absolute gate applies; relative effect is not used for continuous measurements.
 - **Minimum sample size** per region is auto-scaled to roughly 1% of wafer die count (minimum 5). Regions smaller than this are not tested.
 
-**Severity** is derived from the adjusted p-value and the strongest satisfied effect criterion:
+**Severity** is derived from the adjusted p-value and the strongest satisfied effect criterion. On screen and in the reports it is
+shown as **Strength**: `unusual` is High, `notable` Medium and `info` Low.
 
 | Severity | p-value | Absolute delta | or Relative delta |
 |----------|---------|----------------|-------------------|
@@ -276,17 +277,16 @@ For running the stats engine in Node.js without a browser, see the
 **→ [Demo: Statistical findings](../examples/statistics.html#findings)**
 
 
-![Findings panel open with the first finding selected](../images/guide-findings-panel.png)
+![What stands out with an item's findings open](../images/guide-findings-panel.png)
 
-*The Findings panel lists the regional test-value findings (here, Ioff reading low across rings 1–3)
-alongside the cluster and edge-arc findings, most severe first. Click a row to show it on the map.*
+*What stands out lists the items, each with its impact (bars) and strength (dots); under an item its findings open (here,
+Ioff reading low across rings 1–3, with the cluster and edge-arc findings on the same dies). Click a row to show it on the map.*
 
 ## Summary panel
 
 The summary panel is a persistent results panel that sits alongside the wafer map.
 It shows yield, bin distribution, ring and quadrant statistics, test value summaries,
-and the full findings list — all in one place without requiring the user to open the
-toolbar findings button.
+and What stands out, which holds every finding of strength High or Medium — all in one place.
 
 ### Adding a summary panel to a single map
 
@@ -340,7 +340,7 @@ The panel is divided into sections:
 | **Quadrant analysis** | Per-quadrant yield and die count |
 | **Test values** | Min, mean, max per **parametric** test parameter (`testType` unset or `'P'`) — labelled by `TestDef.name` when provided, otherwise `Test {N}` using the testNumber |
 | **Functional Tests** | Pass/fail counts and pass rate per **functional** test (`testType: 'F'`) — shown instead of mean/max, since a functional test has no measured value; only appears when at least one functional test has data |
-| **Findings** | All `StatsFinding` entries grouped by severity — clicking a finding highlights the affected die zone on the map |
+| **What stands out** | The one list of what was found: large items (1% of the dies or more) by impact, small items (strength High or Medium) by strength, and under each item the findings it holds; findings of low strength are counted. Clicking an item or a finding highlights the affected dies on the map |
 
 ### Updating the panel after data changes
 

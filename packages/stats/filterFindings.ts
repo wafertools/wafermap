@@ -104,6 +104,16 @@ export function isOneBinCluster(f: Pick<StatsFinding, 'comparison' | 'variable'>
 export const SEVERITY_ORDER: Record<StatsSeverity, number> = { unusual: 0, notable: 1, info: 2 };
 
 /**
+ * A wafer's findings counted for its badge: all of them, and how many are strong (unusual, notable), each counted once —
+ * a finding that another explains (`relatedIds`: the regions a pattern or a cluster restates) is not counted again.
+ */
+export function findingsTally(findings: readonly StatsFinding[]): { total: number; unusual: number; notable: number } {
+  const restated = new Set(findings.flatMap(f => f.relatedIds ?? []));
+  const own = findings.filter(f => !restated.has(f.id));
+  return { total: findings.length, unusual: own.filter(f => f.severity === 'unusual').length, notable: own.filter(f => f.severity === 'notable').length };
+}
+
+/**
  * The one arrangement of a findings list, read by the Summary panel and both HTML reports, so a
  * finding sits under the same heading and in the same order on every surface.
  *

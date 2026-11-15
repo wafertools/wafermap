@@ -125,8 +125,12 @@ const dist = resolve(root, 'dist');
 //   stats/groupEffects module, also used by What divides yield and the example plots), merges fields that group the wafers
 //   identically, and lists a possible, not confirmed tier. Together with the work already in the tree (the Insights demo lot's
 //   equipment fields and the Chart gallery's new pages). Legitimate library growth.
+//   2026-11-11: root raised 257,000 -> 267,000 minified (measured 259,037; 89.7 KB gzipped). What stands out became the one
+//   list of what was found: each item holds its evidence (the findings on its dies, its mirror and what it explains), a band of
+//   small items holds every strong finding under the floor and each wafer's own defects on a lot, and a repeated lot finding
+//   carries its dies; the pattern classifier is tested against chance (permutationNull.ts). Legitimate library growth.
 const THRESHOLDS = {
-  'wafermap (root)':            257_000,  // minified bytes — measured 249,837 (84.6 KB gzipped)
+  'wafermap (root)':            267_000,  // minified bytes — measured 259,037 (89.7 KB gzipped)
   'wafermap/render (initial)':  486_000,  // minified bytes — measured 472,191 (160.5 KB gzipped); plot store, the cards' caption and print support included; guide, Insights, drilldown, data tab and report builders excluded
 };
 
@@ -175,6 +179,18 @@ const stubDrilldown = {
     b.onResolve({ filter: /\/drilldown\.js$/ }, () => ({ path: 'drilldown', namespace: 'drilldown' }));
     b.onLoad({ filter: /.*/, namespace: 'drilldown' }, () => ({
       contents: 'export const openDrilldownMenu = () => () => {};',
+      loader: 'js',
+    }));
+  },
+};
+
+// The Summary panel's chart view (panelChart.ts: the plot card) loads when a chart view is first opened.
+const stubPanelChart = {
+  name: 'stub-panelchart',
+  setup(b) {
+    b.onResolve({ filter: /\/panelChart\.js$/ }, () => ({ path: 'panelchart', namespace: 'panelchart' }));
+    b.onLoad({ filter: /.*/, namespace: 'panelchart' }, () => ({
+      contents: 'export const drawPanelChart = () => () => {};',
       loader: 'js',
     }));
   },
@@ -256,7 +272,7 @@ test('wafermap (root) bundle size is within threshold', async () => {
 });
 
 test('wafermap/render initial chunk size is within threshold', async () => {
-  const { bytes, gzipped } = await bundleSize(resolve(dist, 'packages/canvas-adapter/index.js'), [stubGuide, stubInsights, stubDrilldown, stubDataTab, stubReport, stubPageFilter, stubLotAnalysisOnDemand]);
+  const { bytes, gzipped } = await bundleSize(resolve(dist, 'packages/canvas-adapter/index.js'), [stubGuide, stubInsights, stubDrilldown, stubDataTab, stubReport, stubPageFilter, stubLotAnalysisOnDemand, stubPanelChart]);
   assert.ok(
     bytes <= THRESHOLDS['wafermap/render (initial)'],
     `wafermap/render initial chunk too large: ${bytes} minified bytes, ${gzipped} gzipped (threshold ${THRESHOLDS['wafermap/render (initial)']} minified). Check for new static imports of heavy modules.`,

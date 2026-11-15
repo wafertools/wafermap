@@ -18,7 +18,7 @@ globalThis.HTMLDivElement = dom.window.HTMLDivElement;
 globalThis.Node = dom.window.Node;
 
 const {
-  buildBinBreakdownSection: buildBinBreakdownSectionRaw, buildRegionYieldPanelSection, buildPerWaferYieldSection,
+  buildBinBreakdownSection: buildBinBreakdownSectionRaw, buildRegionYieldPanelSection,
   buildTestSection, buildLotOverviewSection,
   renderWaferSummaryContent: renderWaferSummaryContentRaw, renderLotSummaryContent: renderLotSummaryContentRaw,
 } = await import('../dist/packages/canvas-adapter/summaryPanel.js');
@@ -311,42 +311,6 @@ function lotOf(yields) {
   };
 }
 
-test('per-wafer bars name low outliers in text and put the median in the title', () => {
-  //  One clear Tukey outlier (20) against a tight cluster.
-  const yields = [92, 93, 92.5, 94, 93.5, 92.8, 20];
-  const section = buildPerWaferYieldSection(lotOf(yields), yields.map((_, i) => ({ label: `W${i + 1}` })));
-  assert.match(section.textContent, /median /);
-  assert.match(section.textContent, /low outlier/);
-  // Exactly one — the old rule flagged everything below the median, i.e. half the lot.
-  assert.equal(section.textContent.match(/low outlier/g).length, 1);
-});
-
-test('a tight lot flags no outliers at all', () => {
-  const yields = [92, 93, 92.5, 94, 93.5, 92.8, 93.1];
-  const section = buildPerWaferYieldSection(lotOf(yields), yields.map((_, i) => ({ label: `W${i + 1}` })));
-  assert.doesNotMatch(section.textContent, /low outlier/);
-});
-
-test('wafer bars are slot-ordered by default and yield-ordered on request', () => {
-  const panel = panelDiv();
-  const host = document.createElement('div');
-  panel.appendChild(host);
-  const yields = [90, 40, 70];
-  const section = buildPerWaferYieldSection(
-    lotOf(yields), yields.map((_, i) => ({ label: `W${i + 1}` })), undefined, panel,
-  );
-  host.appendChild(section);
-
-  const order = () => [...host.querySelectorAll('span')]
-    .map(s => s.textContent)
-    .filter(t => /^W\d/.test(t));
-  // Slot order must be the default: sorting by yield destroys the slot-correlated
-  // patterns this list exists to make visible.
-  assert.deepEqual(order(), ['W1', 'W2', 'W3']);
-  pickSegment(section, 'yield');
-  assert.deepEqual(order(), ['W2', 'W3', 'W1']);
-});
-
 // ── Panel composition ────────────────────────────────────────────────────────
 
 /** A finding shaped as `analyzeWaferMap` emits them — the narrative renderer
@@ -369,30 +333,23 @@ function sectionTitlesOf(panel) {
     .filter(t => /^(Findings|Hard Bin Breakdown|Soft Bin Breakdown|Ring Yield|Quadrant Yield|Test Values)/.test(t));
 }
 
-test('findings render above the bin/region/test detail, not below it', () => {
+
+test('the finding categories come first, ahead of the reference rows, and hold every finding', () => {
   const panel = panelDiv();
   const statsSummary = {
     level: 'wafer', hasNotableFindings: false,
     stats: { totalDies: 6, testsConsidered: [], hardBinsConsidered: [], analyzedDies: 6, excludedDies: 0, yieldPercent: 50 },
     findings: [finding(1)],
   };
-  renderWaferSummaryContent(panel, {
-    wafer: wafer(), dies: dualBinDies(),
-    statsSummary,
-    plotMode: 'hardBin',
-    onFindingClick: () => {},
-    findingsFilter: {},
-    onFindingsFilterChange: () => {},
-  });
-  const titles = sectionTitlesOf(panel);
-  const findingsAt = titles.findIndex(t => t.startsWith('Findings'));
-  const binsAt     = titles.findIndex(t => /Bin Breakdown/.test(t));
-  assert.ok(findingsAt >= 0, `expected a Findings section: ${titles}`);
-  assert.ok(binsAt >= 0, `expected a bin section: ${titles}`);
-  assert.ok(findingsAt < binsAt, `findings must precede the bin breakdown: ${titles}`);
+  renderWaferSummaryContent(panel, { wafer: wafer(), dies: dualBinDies(), statsSummary, plotMode: 'hardBin', onFindingClick: () => {} });
+  const order = [...panel.querySelectorAll('[data-wmap-category], [data-wmap-reference]')].map(e => e.dataset.wmapCategory ? 'category' : 'reference');
+  assert.ok(order.includes('category') && order.includes('reference'), order.join());
+  assert.ok(order.lastIndexOf('category') < order.indexOf('reference'), `categories before reference rows: ${order}`);
+  for (const head of panel.querySelectorAll('[data-wmap-category] > button[aria-expanded="false"]')) head.click();
+  assert.ok(panel.querySelector('[data-wmap-finding="f1"]'), 'the finding is in a category, as an item or its evidence');
 });
 
-test('the Findings section has only its severity chips as filters, and no Detail modal', () => {
+test('there is no separate Findings section, and no filter controls', () => {
   const panel = panelDiv();
   renderWaferSummaryContent(panel, {
     wafer: wafer(), dies: dualBinDies(),
@@ -401,13 +358,14 @@ test('the Findings section has only its severity chips as filters, and no Detail
       stats: { totalDies: 6, testsConsidered: [], hardBinsConsidered: [], analyzedDies: 6, excludedDies: 0 },
       findings: Array.from({ length: 12 }, (_, i) => finding(i)),
     },
-    onFindingClick: () => {}, findingsFilter: {}, onFindingsFilterChange: () => {},
+    onFindingClick: () => {},
   });
-  assert.doesNotMatch(panel.textContent, /Kind:|Region:|Detail/);
+  assert.doesNotMatch(panel.textContent, /Kind:|Region:|Detail|Findings \(/);
   assert.equal(panel.querySelectorAll('select').length, 0);
+  assert.equal(panel.querySelectorAll('[aria-pressed]').length, 0, 'no severity filter chips');
 });
 
-test('the Findings header names the unusual and notable count, and a pattern labels its supporting findings', () => {
+test('a pattern’s item holds its findings, and a low-strength finding is counted apart', () => {
   const pattern = {
     ...finding(0), id: 'p', severity: 'unusual', relatedIds: ['f1'],
     variable: { kind: 'spatialPattern', label: 'Spatial pattern' },
@@ -421,49 +379,48 @@ test('the Findings header names the unusual and notable count, and a pattern lab
       statsSummary: {
         level: 'wafer', hasNotableFindings: true,
         stats: { totalDies: 6, testsConsidered: [], hardBinsConsidered: [], analyzedDies: 6, excludedDies: 0 },
-        findings: [pattern, finding(1), { ...finding(2), severity: 'info' }],
+        findings: [pattern, finding(1), { ...finding(2), severity: 'info', effect: { direction: 'lower', absoluteDelta: 0, relativeDelta: 0 } }],
       },
-      onFindingClick: () => {}, activeFindingId, findingsFilter: {}, onFindingsFilterChange: () => {},
+      onFindingClick: () => {}, activeFindingId,
     });
+    for (const head of panel.querySelectorAll('[data-wmap-category]:not([data-wmap-category="category:low"]) > button[aria-expanded="false"]')) head.click();
     return panel;
   };
   const panel = render(null);
-  const header = [...panel.querySelectorAll('button[aria-expanded]')].find(b => /Findings \(3\)/.test(b.textContent));
-  assert.ok(header, 'expected the Findings header');
-  assert.match(header.textContent, /1 unusual, 1 notable$/);
-
-  const toggle = [...panel.querySelectorAll('button')].find(b => /supporting finding/.test(b.textContent));
-  assert.equal(toggle.textContent, '▸Show 1 supporting finding');
+  const toggle = [...panel.querySelectorAll('button[data-wmap-evidence]')].find(b => /finding/.test(b.textContent));
+  assert.ok(toggle, 'the item the pattern leads says how many findings it holds');
+  assert.match(toggle.textContent, /^▸ \d+ findings?$/);
   assert.equal(toggle.getAttribute('aria-expanded'), 'false');
-  // The list it opens follows it (What stands out above may show the same finding too).
   const list = toggle.nextElementSibling;
-  assert.ok(list.querySelector('[data-wmap-finding="f1"]'));
   assert.equal(list.style.display, 'none');
   toggle.click();
-  assert.equal(toggle.textContent, '▾Hide 1 supporting finding');
+  assert.match(toggle.textContent, /^▾ /);
   assert.equal(toggle.getAttribute('aria-expanded'), 'true');
   assert.equal(list.style.display, 'block');
+  assert.ok(panel.querySelector('[data-wmap-finding="p"]') && panel.querySelector('[data-wmap-finding="f1"]'), 'the pattern and its finding are both listed');
 
-  // Showing a supporting finding re-renders the panel; the list it is in stays open.
+  // Showing one of its findings re-renders the panel; the list it is in stays open.
   const again = render('f1');
-  const reopened = [...again.querySelectorAll('button')].find(b => /supporting finding/.test(b.textContent));
-  assert.equal(reopened.getAttribute('aria-expanded'), 'true');
+  const holding = [...again.querySelectorAll('button[data-wmap-evidence]')].find(b => b.nextElementSibling?.querySelector('[data-wmap-finding="f1"]'));
+  if (holding) assert.equal(holding.getAttribute('aria-expanded'), 'true', 'the list holding the finding on the map is open');
+
+  const low = panel.querySelector('[data-wmap-category="category:low"] > button');
+  assert.match(low?.textContent ?? '', /Low strength.*1 finding/s);
+  assert.equal(low.getAttribute('aria-expanded'), 'false', 'low strength starts closed');
 });
 
-test('lot panel renders one region section and follows the gallery plot mode', () => {
+test('the lot panel\'s Bins view lists both bin types, and its headline follows the gallery plot mode', () => {
   const panel = panelDiv();
   const dies = dualBinDies();
-  renderLotSummaryContent(panel, {
-    lotSummary: lotOf([80, 90]),
-    items: [
-      { label: 'W1', wafer: wafer(), dies, statsSummary: { level: 'wafer', hasNotableFindings: false, findings: [], stats: { totalDies: 6, testsConsidered: [], hardBinsConsidered: [], analyzedDies: 6, excludedDies: 0 } } },
-      { label: 'W2', wafer: wafer(), dies, statsSummary: { level: 'wafer', hasNotableFindings: false, findings: [], stats: { totalDies: 6, testsConsidered: [], hardBinsConsidered: [], analyzedDies: 6, excludedDies: 0 } } },
-    ],
-    plotMode: 'softBin',
-  });
-  assert.match(panel.textContent, /Soft Bin Breakdown/);
-  assert.doesNotMatch(panel.textContent, /Hard Bin Breakdown/);
-  assert.doesNotMatch(panel.textContent, /Quadrant Yield/, 'quadrant is behind the region selector');
+  const item = (label) => ({ label, wafer: wafer(), dies, statsSummary: { level: 'wafer', hasNotableFindings: false, findings: [], stats: { totalDies: 6, testsConsidered: [], hardBinsConsidered: [], analyzedDies: 6, excludedDies: 0 } } });
+  renderLotSummaryContent(panel, { lotSummary: lotOf([80, 90]), items: [item('W1'), item('W2')], plotMode: 'softBin' });
+  const bins = panel.querySelector('[data-wmap-reference="ref:bins"]');
+  assert.ok(bins, 'a Bins row');
+  assert.match(bins.textContent, /Bin 7/, 'the headline names the soft bins the map shows');
+  bins.click();
+  assert.match(panel.textContent, /Hard bins.*Soft bins/s, 'the view lists both bin types');
+  assert.equal(panel.querySelectorAll('table').length, 2);
+  assert.ok(panel.querySelector('[data-wmap-back]'), 'with a way back');
 });
 
 
@@ -489,43 +446,6 @@ test('the wafer panel drops its metadata section when the caller already shows i
 });
 
 // ── Per-wafer findings folded into the wafer yield rows ──────────────────────
-
-test('wafer yield rows carry a findings badge, and wafers without findings still appear', () => {
-  const yields = [90, 40, 70];
-  const tally = { 0: { total: 3, unusual: 1, notable: 2 } };
-  const section = buildPerWaferYieldSection(
-    lotOf(yields),
-    yields.map((_, i) => ({ label: `W${i + 1}` })),
-    undefined,
-    panelDiv(),
-    i => tally[i],
-  );
-  const text = section.textContent;
-  // The wafer with findings is badged...
-  assert.match(text, /W1/);
-  assert.match(text, /3/);
-  // ...and the two WITHOUT findings are still listed. The removed per-wafer
-  // "Findings" tab was a subset list and structurally could not show W2 — which
-  // here is the lowest-yielding wafer in the lot.
-  assert.match(text, /W2/);
-  assert.match(text, /W3/);
-});
-
-test('a wafer yield row says it opens the wafer, and names its findings count', () => {
-  const yields = [90, 40];
-  const section = buildPerWaferYieldSection(
-    lotOf(yields),
-    yields.map((_, i) => ({ label: `W${i + 1}` })),
-    () => {},
-    panelDiv(),
-    i => (i === 0 ? { total: 2, unusual: 1, notable: 1 } : undefined),
-  );
-  const labels = [...section.querySelectorAll('[role=button]')].map(r => r.getAttribute('aria-label'));
-  // The row is a wafer's yield: it opens the wafer on its bins, and says so.
-  assert.ok(labels.every(l => / — open wafer on its bins$/.test(l)), `every row must state the action: ${labels}`);
-  assert.match(labels[0], /2 findings, 1 unusual/);
-  assert.doesNotMatch(labels[1], /finding/);
-});
 
 test('the lot panel offers one report, not a summary/findings pair', () => {
   const items = [
@@ -599,51 +519,64 @@ function fullPanel() {
     statsSummary: { level: 'wafer', hasNotableFindings: false, findings: [], stats: { totalDies: 6, testsConsidered: [], hardBinsConsidered: [], analyzedDies: 6, excludedDies: 0, yieldPercent: 50 }, findings: [finding(1)] },
     plotMode: 'hardBin',
     onFindingClick: () => {},
-    findingsFilter: {},
-    onFindingsFilterChange: () => {},
   });
   return panel;
 }
 
-test('reference sections start collapsed; the acted-on ones start open', () => {
-  const state = sectionOpenState(fullPanel());
-  const find = (re) => state.find(s => re.test(s.title));
-
-  const findings = find(/Findings/);
-  const bins     = find(/Bin Breakdown/);
-  assert.ok(findings, `expected a Findings section: ${JSON.stringify(state)}`);
-  assert.ok(bins, `expected a bin section: ${JSON.stringify(state)}`);
-  assert.equal(findings.open, true, 'findings must start open — the only actionable section');
-  assert.equal(bins.open, true, 'the bin breakdown explains the colours on screen; it must start open');
-
-  const region = find(/(Ring|Quadrant|Region) Yield/);
-  if (region) assert.equal(region.open, false, 'region yield is reference data — starts collapsed');
+test('every category starts closed; the reference rows open a detail view in the panel\'s place', () => {
+  const panel = fullPanel();
+  const heads = [...panel.querySelectorAll('[data-wmap-category] > button')];
+  assert.ok(heads.length, 'a category row');
+  for (const h of heads) assert.equal(h.getAttribute('aria-expanded'), 'false', 'every category starts closed');
+  const ref = panel.querySelector('[data-wmap-reference]');
+  assert.ok(ref, 'a reference row');
+  ref.click();
+  assert.ok(panel.querySelector('[data-wmap-back]'), 'a detail view, with Back');
+  assert.equal(panel.querySelector('[data-wmap-category]').closest('[data-wmap-results] > div').style.display, 'none', 'the list gives way to it');
+  panel.querySelector('[data-wmap-back]').click();
+  assert.equal(panel.querySelector('[data-wmap-back]'), null);
 });
 
-test('a default-collapsed section can be opened, and the choice survives a re-render', () => {
-  const panel = fullPanel();
-  const toggleFor = (re) => [...panel.querySelectorAll('button[aria-expanded]')]
-    .find(b => re.test(b.textContent.replace(/\s+/g, ' ').trim()));
+test('a bar in a detail table sits on a track of its own width, so a narrow table cannot squeeze it away', () => {
+  const panel = panelDiv();
+  const dies = dualBinDies();
+  const item = (label) => ({ label, wafer: wafer(), dies, statsSummary: { level: 'wafer', hasNotableFindings: false, findings: [], stats: { totalDies: 6, testsConsidered: [], hardBinsConsidered: [], analyzedDies: 6, excludedDies: 0 } } });
+  renderLotSummaryContent(panel, { lotSummary: lotOf([80, 90]), items: [item('W1'), item('W2')] });
+  panel.querySelector('[data-wmap-reference="ref:bins"]').click();
+  const tracks = [...panel.querySelectorAll('td span[aria-hidden="true"]')].filter(t => t.style.width.endsWith('px') && t.firstElementChild);
+  assert.ok(tracks.length > 0, 'bars have a fixed-width track');
+  for (const t of tracks) assert.match(t.firstElementChild.style.width, /^\d+%$/, 'the bar is a share of its track');
+});
 
-  const region = toggleFor(/(Ring|Quadrant|Region) Yield/);
-  if (!region) return;                        // no region data in this fixture
-  assert.equal(region.getAttribute('aria-expanded'), 'false', 'starts collapsed');
-  region.click();
-  assert.equal(region.getAttribute('aria-expanded'), 'true', 'opens on click');
+test('Wafer yield shows the fields that make groups of wafers, never a date or a time', () => {
+  const panel = panelDiv();
+  const dies = dualBinDies();
+  const meta = (i) => ({ waferId: `W${i}`, split: i % 2 ? 'A' : 'B', testDate: `2026-01-0${i}`, setupTime: `0${i}:00` });
+  const items = [1, 2, 3, 4].map(i => ({ label: `W${i}`, wafer: wafer({ metadata: meta(i) }), dies,
+    statsSummary: { level: 'wafer', hasNotableFindings: false, findings: [], stats: { totalDies: 6, testsConsidered: [], hardBinsConsidered: [], analyzedDies: 6, excludedDies: 0 } } }));
+  renderLotSummaryContent(panel, { lotSummary: lotOf([80, 90, 85, 70]), items });
+  panel.querySelector('[data-wmap-reference="ref:wafers"]').click();
+  const heads = [...panel.querySelectorAll('th')].map(t => t.textContent.replace(/[▲▼]/g, '').trim());
+  assert.ok(heads.some(h => /split/i.test(h)), heads.join());
+  assert.ok(!heads.some(h => /date|time/i.test(h)), `no date or time column: ${heads.join()}`);
+});
 
-  // The collapsed set records what is CLOSED, so opening a default-collapsed
-  // section must REMOVE it — otherwise the user's choice would be reverted by
-  // the next data update, which is the bug this direction can silently have.
-  renderWaferSummaryContent(panel, {
-    wafer: wafer(), dies: dualBinDies(),
-    statsSummary: { level: 'wafer', hasNotableFindings: false, findings: [], stats: { totalDies: 6, testsConsidered: [], hardBinsConsidered: [], analyzedDies: 6, excludedDies: 0, yieldPercent: 50 }, findings: [finding(1)] },
-    plotMode: 'hardBin',
-    onFindingClick: () => {}, findingsFilter: {}, onFindingsFilterChange: () => {},
-  });
-  assert.equal(
-    toggleFor(/(Ring|Quadrant|Region) Yield/).getAttribute('aria-expanded'), 'true',
-    'a user-opened section must stay open across a re-render',
-  );
+test('every reference view, on a wafer and on a lot, opens and goes back to the summary', () => {
+  const dies = dualBinDies();
+  const item = (label) => ({ label, wafer: wafer(), dies, statsSummary: { level: 'wafer', hasNotableFindings: false, findings: [], stats: { totalDies: 6, testsConsidered: [], hardBinsConsidered: [], analyzedDies: 6, excludedDies: 0 } } });
+  const lot = panelDiv();
+  renderLotSummaryContent(lot, { lotSummary: lotOf([80, 90]), items: [item('W1'), item('W2')] });
+  for (const panel of [fullPanel(), lot]) {
+    const ids = [...panel.querySelectorAll('[data-wmap-reference]')].map(b => b.dataset.wmapReference);
+    assert.ok(ids.length >= 2, ids.join());
+    for (const id of ids) {
+      panel.querySelector(`[data-wmap-reference="${id}"]`).click();
+      assert.ok(panel.querySelector('[data-wmap-back]'), `${id} opens`);
+      panel.querySelector('[data-wmap-back]').click();
+      assert.equal(panel.querySelector('[data-wmap-back]'), null, `${id}: Back returns to the summary`);
+      assert.ok(panel.querySelector(`[data-wmap-reference="${id}"]`).offsetParent !== undefined);
+    }
+  }
 });
 
 // ── Findings notice ──────────────────────────────────────────────────────────
@@ -658,14 +591,11 @@ function waferParams(statsSummary, findingsNotice) {
     wafer: wafer(), dies: dualBinDies(), statsSummary,
     onFindingClick: () => {},
     activeFindingId: null,
-    findingsFilter: {},
-    onFindingsFilterChange: () => {},
     findingsNotice,
   };
 }
 const noFindings = { level: 'wafer', hasNotableFindings: false, findings: [], stats: { totalDies: 0, analyzedDies: 0, yieldPercent: null, testsConsidered: [], hardBinsConsidered: [] } };
-const findingsSectionOf = (panel) =>
-  [...panel.querySelectorAll('*')].find(e => /^Findings \(/.test(e.textContent ?? ''));
+const findingsSectionOf = (panel) => panel.querySelector('[data-wmap-results]');
 
 test('the findings notice renders its message, detail and action', () => {
   const panel = panelDiv();
@@ -690,15 +620,16 @@ test('the notice renders even when the lot has no findings at all', () => {
   renderWaferSummaryContent(panel, waferParams(noFindings, {
     message: 'Test-value findings are not included.', actionLabel: 'Analyse', onAction: () => {},
   }));
-  assert.ok(findingsSectionOf(panel), 'expected a Findings section built around the notice alone');
+  assert.ok(findingsSectionOf(panel), 'expected the results, with the notice in them');
+  assert.match(findingsSectionOf(panel).textContent, /Test-value findings are not included\./);
   assert.match(panel.textContent ?? '', /Test-value findings are not included\./);
 });
 
-test('no notice and no findings still renders no findings section', () => {
+test('no notice and no findings: What stands out says nothing stands out, with no notice row and no empty list', () => {
   const panel = panelDiv();
   renderWaferSummaryContent(panel, waferParams(noFindings, undefined));
-  assert.equal(findingsSectionOf(panel), undefined,
-    'an empty findings list with nothing to offer must not produce an empty section');
+  assert.match(panel.textContent ?? '', /Nothing stands out/);
+  assert.equal(panel.querySelectorAll('[data-wmap-evidence]').length, 0, 'no finding lists to open');
 });
 
 test('the notice action fires exactly once per click', () => {

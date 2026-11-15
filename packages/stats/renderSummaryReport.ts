@@ -13,7 +13,7 @@ import { openHtmlReport } from './renderFindingsReport.js';
 import { analyzeWaferLot } from './analyzeWaferLot.js';
 import { computeFunctionalYield, analyzeWaferMap } from './analyzeWaferMap.js';
 import { mergeTestDefs } from './mergeTestDefs.js';
-import { buildFacetTable, facetValueOf, FACET_NONE_VALUE } from './facets.js';
+import { buildFacetTable, facetValueOf, FACET_NONE_VALUE, type FacetCuration } from './facets.js';
 import { visibleFindings } from './filterFindings.js';
 import { buildYieldDataCombined } from './yield.js';
 import { describeWaferPopulation, populationLabel } from './population.js';
@@ -313,12 +313,14 @@ function synthesisSection(
   summary: StatsSummary | LotStatsSummary, passBins: readonly number[] | undefined, scope: string,
   /** Each test's section, for the tests whose section is on the page. */
   testSections: ReadonlyMap<number, string>,
+  /** The host's wafer attributes, so a field is named here as the panel names it. */
+  attributes?: Record<string, FacetCuration>,
 ): string {
   const anchorIds = new Set(visibleFindings(summary.findings).map((f) => f.id));
   const anchorFor = (t: SynthesisTarget): string | undefined => t.kind === 'finding'
     ? (anchorIds.has(t.id) ? findingAnchor(t.id, scope) : undefined)
     : t.kind === 'test' ? testSections.get(t.testNumber) : undefined;
-  return synthesisSectionHtml(buildSynthesis(summary, { passBins: passBins ? [...passBins] : undefined }), anchorFor);
+  return synthesisSectionHtml(buildSynthesis(summary, { passBins: passBins ? [...passBins] : undefined, ...(attributes ? { attributes } : {}) }), anchorFor);
 }
 
 /** Which section each test is in, given which of the two sections were rendered. */
@@ -462,6 +464,8 @@ export interface LotSummaryReportParams {
   binColors?: BinColors;
   /** @internal Shown inside the app: a click on a finding's row selects it on the map. */
   live?: boolean;
+  /** @internal The host's wafer attributes, so the report names a field as the panel does. */
+  attributes?: Record<string, FacetCuration>;
 }
 
 function lotWaferYieldTable(lotSummary: LotStatsSummary, items: LotSummaryReportParams['items']): string {
@@ -528,9 +532,11 @@ function groupComparisonSection(
   items: LotSummaryReportParams['items'],
   testDefs: TestDef[],
   passBins: readonly number[] | undefined,
+  /** The host's wafer attributes, so a field is named here as the app names it. */
+  attributes?: Record<string, FacetCuration>,
 ): string {
   const facetItems = items.map(it => ({ metadata: it.wafer?.metadata }));
-  const facets = buildFacetTable(facetItems, { facetableOnly: true }).filter(f => f.splittable);
+  const facets = buildFacetTable(facetItems, { facetableOnly: true, ...(attributes ? { curation: attributes } : {}) }).filter(f => f.splittable);
   if (!facets.length) return '';
 
   const shown = facets.slice(0, MAX_SPLIT_FACETS);
@@ -774,6 +780,7 @@ function renderLotGroupSections(
   /** Prefix for ids, so several groups in one document cannot share one. */
   scope = '',
   live = false,
+  attributes?: Record<string, FacetCuration>,
 ): { lotSummary: LotStatsSummary; sections: string } {
   const lotSummary = analyzeWaferLot(items.map((it) => it.source ?? (it as unknown as WaferMapResult)), {
     // Index-aligned; analyzeWaferLot falls back to computing analyzeWaferMap
@@ -869,7 +876,7 @@ function renderLotGroupSections(
   const waferYieldSection = renderSection('Per-Wafer Yield', lotWaferYieldTable(lotSummary, items));
   // The lot-level ring tables use one ring count: the caller's own, else the first wafer's (mixed counts are named elsewhere).
   const lotRing = ringCount ?? itemRingCount(items[0]);
-  const groupComparisonHtml = groupComparisonSection(items, testDefs, passBins);
+  const groupComparisonHtml = groupComparisonSection(items, testDefs, passBins, attributes);
   const perWaferSummaries = lotSummary.perWafer.map((pw) => pw.summary);
   const binSection = hasBins ? lotBinSections(allDies, hbinDefs, sbinDefs, perWaferSummaries, passGroups, binColorsFor) : '';
   const ringSection = hasBins && allWafers.length
@@ -887,7 +894,7 @@ function renderLotGroupSections(
   const sections = [
     summarySection,
     synthesisSection(lotSummary, commonPassBins(passGroups.map((g) => g.passBins)), scope,
-      testSectionMap(testDefs, scope, !!testSectionHtml, !!functionalSectionHtml)),
+      testSectionMap(testDefs, scope, !!testSectionHtml, !!functionalSectionHtml), attributes),
     metadataSection,
     waferYieldSection,
     groupComparisonHtml,
@@ -941,7 +948,7 @@ export function renderLotSummaryReportHtml(
   const groups = groupByIdentity(items);
 
   if (groups.length === 1) {
-    const { lotSummary, sections } = renderLotGroupSections(groups[0].items, hbinDefs, sbinDefs, testDefs, passBins, ringCount, analyzeOptions, params.binColors, '', params.live);
+    const { lotSummary, sections } = renderLotGroupSections(groups[0].items, hbinDefs, sbinDefs, testDefs, passBins, ringCount, analyzeOptions, params.binColors, '', params.live, params.attributes);
     // "Lot Summary — LOT123" only when every wafer records that lot; otherwise
     // the title names the wafers, so a pooled or unlabelled set never reads as
     // one lot. (`lotSummary.lot` is not enough: it keeps a key that the wafers
@@ -974,7 +981,7 @@ ${reportScripts(params.live)}
   const baseTitle = options.title ?? 'Summary';
   const mains = groups.map((g, gi) => {
     const scope = `g${gi + 1}-`;
-    const { lotSummary, sections } = renderLotGroupSections(g.items, hbinDefs, sbinDefs, testDefs, passBins, ringCount, analyzeOptions, params.binColors, scope, params.live);
+    const { lotSummary, sections } = renderLotGroupSections(g.items, hbinDefs, sbinDefs, testDefs, passBins, ringCount, analyzeOptions, params.binColors, scope, params.live, params.attributes);
     // `label` already names every field that varies BETWEEN groups (e.g.
     // "85" when only temperature splits them) — but if `lot` itself doesn't
     // vary, it's constant across every group and would otherwise never
@@ -1067,7 +1074,7 @@ export function renderWaferReportHtml(
  */
 export function renderLotReportHtml(
   maps: readonly ReportMap[],
-  options: { title?: string; analyzeOptions?: AnalyzeWaferMapOptions; /** @internal */ binColors?: BinColors; /** @internal */ live?: boolean } = {},
+  options: { title?: string; analyzeOptions?: AnalyzeWaferMapOptions; /** @internal */ binColors?: BinColors; /** @internal */ live?: boolean; /** @internal */ attributes?: Record<string, FacetCuration> } = {},
 ): string {
   const hbinDefs = mergeBinDefs(maps.map(m => m.hbinDefs));
   const sbinDefs = mergeBinDefs(maps.map(m => m.sbinDefs));
@@ -1089,5 +1096,6 @@ export function renderLotReportHtml(
     analyzeOptions: options.analyzeOptions,
     binColors: options.binColors,
     live: options.live,
+    attributes: options.attributes,
   }, { title: options.title });
 }

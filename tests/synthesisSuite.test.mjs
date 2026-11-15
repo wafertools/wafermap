@@ -21,7 +21,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { buildWaferMap, analyzeWaferMap, analyzeWaferLot } from '../dist/index.js';
-import { buildSynthesis, synthesisSource } from '../dist/packages/stats/synthesis.js';
+import { buildSynthesis, synthesisSource, synthesisText, synthesisCategoryOf } from '../dist/packages/stats/synthesis.js';
+import { synthesisByCategory, categoryImportance, SYNTHESIS_CATEGORIES } from '../dist/packages/stats/presentation.js';
 import { resolvePlot } from '../dist/packages/stats/plotData.js';
 import { renderLotReportHtml } from '../dist/packages/stats/renderSummaryReport.js';
 import { buildLot, passBinsOf, testDefsOf } from './fixtures/synthLots.mjs';
@@ -135,6 +136,7 @@ const CASES = (() => {
 
 function describeTarget(t, findings) {
   if (t.kind === 'test') return `test ${t.testNumber}`;
+  if (t.kind === 'wafer') return `wafer #${t.waferIndex}`;
   const f = findings.get(t.id);
   return f ? `${f.variable.kind} @ ${f.comparison.left}` : `MISSING ${t.id}`;
 }
@@ -148,6 +150,7 @@ function describe(s, summary) {
     ...s.items.map((it, i) => `${i + 1}. (${it.impact}, ${(it.shareOfDies * 100).toFixed(1)}%) → ${describeTarget(it.target, findings)} | ${i === 0 ? it.text : it.brief}${i === 0 ? chips(it) : ''}`),
     ...(s.also?.items ?? []).map(it => `also (${it.impact}, ${(it.shareOfDies * 100).toFixed(1)}%) → ${describeTarget(it.target, findings)} | ${it.brief}`),
     ...(s.also?.more ? [`and ${s.also.more} more`] : []),
+    ...(s.small ?? []).map(it => `small (strength ${it.strength}, ${it.evidenceIds.length} finding${it.evidenceIds.length === 1 ? '' : 's'}) → ${describeTarget(it.target, findings)} | ${it.brief} | ${it.measure}`),
     s.checked,
   ];
 }
@@ -279,6 +282,84 @@ test('building and analysing the same lot twice says the same thing', () => {
     const per = again.map(m => analyzeWaferMap(m));
     const c = CASES.find(x => x.name === spec.name);
     assert.deepEqual(describe(synth(analyzeWaferLot(again, { perWaferSummaries: per }), c.passBins), c.lot), describe(synth(c.lot, c.passBins), c.lot), spec.name);
+  }
+});
+
+// ── Nothing strong is hidden ──────────────────────────────────────────────────
+
+test('every finding of strength high or medium is in the list: an item, an item\'s evidence, or a small item', () => {
+  const hidden = [];
+  for (const c of CASES) {
+    for (const [label, summary] of [['lot', c.lot], ...c.per.map((s, i) => [`wafer ${i + 1}`, s])]) {
+      const s = synth(summary, c.passBins);
+      const findings = synthesisSource(summary).findings;
+      const absorbed = new Set(findings.flatMap(f => f.absorbedIds ?? []));
+      const held = new Set([...s.items, ...(s.also?.items ?? []), ...(s.possible ?? []), ...(s.small ?? [])].flatMap(i => i.evidenceIds));
+      for (const f of findings) {
+        if (absorbed.has(f.id) || f.severity === 'info') continue;
+        if (!held.has(f.id)) hidden.push(`${c.name} ${label}: ${f.severity} ${f.id}`);
+      }
+      // What is left over is low strength, and is counted as such.
+      const low = new Set(s.lowStrengthIds);
+      for (const id of low) assert.equal(findings.find(f => f.id === id)?.severity, 'info', `${c.name} ${label}: ${id}`);
+    }
+  }
+  assert.deepEqual(hidden, []);
+});
+
+test('every item sits in exactly one category, the one the table gives it, and the categories hold every item', () => {
+  const ids = new Set(SYNTHESIS_CATEGORIES.map(c => c.id));
+  for (const c of CASES) {
+    for (const [label, summary] of [['lot', c.lot], ...c.per.map((s, i) => [`wafer ${i + 1}`, s])]) {
+      const s = synth(summary, c.passBins);
+      const byId = new Map(synthesisSource(summary).findings.map(f => [f.id, f]));
+      const all = [...s.items, ...(s.also?.items ?? []), ...(s.possible ?? []), ...(s.small ?? [])];
+      for (const it of all) {
+        assert.ok(ids.has(it.category), `${c.name} ${label}: ${it.brief} has no category`);
+        assert.equal(it.category, synthesisCategoryOf(it, id => byId.get(id)?.comparison.family), `${c.name} ${label}: ${it.brief}`);
+      }
+      const grouped = synthesisByCategory(s);
+      assert.equal(grouped.flatMap(g => g.items).length, all.length, `${c.name} ${label}`);
+      assert.deepEqual(grouped.map(g => g.id), SYNTHESIS_CATEGORIES.map(x => x.id).filter(id => grouped.some(g => g.id === id)), 'fixed order');
+      if (summary.level === 'wafer') assert.ok(!grouped.some(g => g.id === 'groups'), `${c.name} ${label}: a wafer has no groups`);
+    }
+  }
+});
+
+test('a category is High with an item of Impact High, Medium with Impact Medium or Strength High, else plain', () => {
+  assert.equal(categoryImportance([{ impact: 'low', strength: 'low' }, { impact: 'high' }]), 'high');
+  assert.equal(categoryImportance([{ impact: 'medium' }]), 'medium');
+  assert.equal(categoryImportance([{ impact: 'low', strength: 'high' }]), 'medium');
+  assert.equal(categoryImportance([{ impact: 'low', strength: 'medium' }, { impact: 'low' }]), undefined);
+});
+
+test('a small item costs dies only when its finding is a rate: a shift in a test\'s values is Impact Low', () => {
+  for (const c of CASES) {
+    for (const [label, summary] of [['lot', c.lot], ...c.per.map((s, i) => [`wafer ${i + 1}`, s])]) {
+      for (const it of synth(summary, c.passBins).small ?? []) {
+        assert.equal(it.impact, 'low', `${c.name} ${label}: ${it.brief} is under 1% of the dies, so Impact Low`);
+        assert.ok(it.shareOfDies < 0.01, `${c.name} ${label}: ${it.brief} share ${it.shareOfDies}`);
+      }
+    }
+  }
+});
+
+test('a defect on one wafer of a lot, which the lot has no finding for, is a small item that opens that wafer', () => {
+  const spec = { name: 'one-wafer-scratch', wafers: 6, baseRate: 0.02, signatures: [{ region: 'scratch', p: 0.6, bin: 4, on: [2] }], tests: 'parametric' };
+  const maps = buildLot(spec);
+  const s = synth(analyzeWaferLot(maps), passBinsOf(spec));
+  const onWafer = (s.small ?? []).filter(i => i.target.kind === 'wafer');
+  assert.ok(onWafer.length >= 1, synthesisText(s));
+  assert.ok(onWafer.every(i => i.target.waferIndex === 2 && i.strength === 'high' && /^W03: /.test(i.brief)), synthesisText(s));
+  assert.doesNotMatch(s.nothing ?? '', /Nothing stands out/, 'the lot does not read as clean');
+});
+
+test('an item that counts failing dies against limits has no strength of its own', () => {
+  for (const c of CASES) {
+    const s = synth(c.lot, c.passBins);
+    for (const it of [...s.items, ...(s.also?.items ?? [])]) {
+      if (it.target.kind === 'test' && it.kind === 'loss' && it.evidenceIds.length === 0) assert.equal(it.strength, undefined, `${c.name}: ${it.brief}`);
+    }
   }
 });
 
@@ -474,13 +555,21 @@ test('the panel shows every item as a row that acts, and nothing else acts', asy
     for (const c of CASES) {
       const s = synth(c.lot, c.passBins);
       const section = buildSynthesisSection(c.lot, c.passBins, { onFindingClick: () => {}, onTestClick: () => {} });
+      // Every category open, so every row is built.
+      for (const head of section.querySelectorAll('[data-wmap-category] > button[aria-expanded="false"]')) head.click();
       const acting = [...section.querySelectorAll('button[data-wmap-finding], button[data-wmap-test]')];
-      const expected = s.items.length + (s.also?.items.length ?? 0)+ (s.items[0]?.chips.length ?? 0);
-      assert.equal(acting.length, expected, `${c.name}: rows and chips that act`);
+      // Every item that shows a finding or a test, every finding under an item (its evidence, less the item's own), and the
+      // findings of low strength: nothing else acts, and nothing of strength high or medium is left out.
+      const all = [...s.items, ...(s.also?.items ?? []), ...(s.small ?? [])];
+      const onMap = all.filter(i => i.target.kind === 'finding' || i.target.kind === 'test');
+      const evidence = all.filter(i => i.target.kind !== 'wafer')
+        .reduce((n, i) => n + i.evidenceIds.filter(id => !(i.target.kind === 'finding' && i.target.id === id)).length, 0);
+      const expected = onMap.length + evidence + s.lowStrengthIds.length;
+      assert.equal(acting.length, expected, `${c.name}: rows and findings that act`);
       const ids = new Set(synthesisSource(c.lot).findings.map(f => f.id));
       for (const b of acting) if (b.dataset.wmapFinding) assert.ok(ids.has(b.dataset.wmapFinding), `${c.name}: ${b.dataset.wmapFinding}`);
       const text = section.textContent;
-      for (const it of [s.items[0], ...s.items.slice(1)].filter(Boolean)) assert.ok(text.includes(it === s.items[0] ? it.text : it.brief), `${c.name}: shows ${it.brief}`);
+      for (const it of all) assert.ok(text.includes(it.brief.replace(/HBin|SBin/, '')) || text.includes(it.brief.slice(0, 12)), `${c.name}: shows ${it.brief}`);
       assert.equal(section.querySelectorAll('a').length, 0, `${c.name}: no inline links`);
     }
   } finally {
@@ -508,12 +597,13 @@ const CLICK_CASES = ['edge-ring', 'edge-ring-soft-only', 'test-fails-in-ring', '
 
 /** The section's acting elements, found afresh: the panel re-renders on every click. */
 const actingIn = (root) => {
-  const head = [...root.querySelectorAll('*')].find(e => e.childElementCount === 0 && /^what stands out$/i.test(e.textContent.trim()));
-  let sec = head;
-  while (sec && !sec.textContent.includes('Compared:')) sec = sec.parentElement;
-  return sec ? [...sec.querySelectorAll('button[data-wmap-finding], button[data-wmap-test]')] : [];
+  const sec = root.querySelector('[data-wmap-results]');
+  if (!sec) return [];
+  // Every category open (remembered across the re-render each click makes), so every row is built.
+  for (const head of sec.querySelectorAll('[data-wmap-category] > button[aria-expanded="false"]')) head.click();
+  return [...sec.querySelectorAll('button[data-wmap-finding], button[data-wmap-test], button[data-wmap-test-group]')];
 };
-const ident = (b) => b.dataset.wmapFinding ?? `test ${b.dataset.wmapTest}`;
+const ident = (b) => b.dataset.wmapFinding ?? (b.dataset.wmapTestGroup ? `group ${b.dataset.wmapTestGroup}` : `test ${b.dataset.wmapTest}`);
 /** Polls until `ready` holds: a large wafer's panel renders in stages, a few ticks after the click. */
 async function until(ready, what) {
   for (let i = 0; i < 400; i++) {
@@ -541,6 +631,14 @@ async function clickEachTwice(c, mount, readState) {
       click(window, rowEl);
       const on = await until(() => actingIn(container).find(b => ident(b) === id && b.getAttribute('aria-current') === 'true'), `${c.name}: ${id} marked as shown`);
       const shown = readState(ctrl);
+      // One rule for the cards: none singled out, or the outlined ones a part of the lot and every other one dimmed.
+      const cards = [...container.querySelectorAll('.wmap-gallery-card')];
+      if (cards.length > 1) {
+        const outlined = cards.filter(k => k.style.outline);
+        const dimmed = cards.filter(k => k.style.opacity === '0.35');
+        if (outlined.length === 0) assert.equal(dimmed.length, 0, `${c.name}: ${id} dims cards without outlining any`);
+        else assert.ok(outlined.length < cards.length && outlined.length + dimmed.length === cards.length, `${c.name}: ${id} outlines ${outlined.length} and dims ${dimmed.length} of ${cards.length}`);
+      }
       if (!hasHard) assert.notEqual(shown.plotMode, 'hardBin', `${c.name}: ${id} switched a lot with no hard bins to hard bins`);
       if (id.startsWith('test ')) assert.equal(shown.activeTest, +id.slice(5), `${c.name}: ${id} shows its test`);
       // A pass bin is a pass rate: its finding shows the region, never the passing dies picked out.

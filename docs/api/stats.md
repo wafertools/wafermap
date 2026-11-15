@@ -32,7 +32,7 @@ const summary = analyzeWaferMap(result);
 
 // findings is pre-sorted: 'unusual' first, then 'notable', then 'info'
 console.log(summary.findings[0]?.summary);
-// e.g. "Ring 4 (edge) yield is 18.3 pp lower than the rest of the wafer"
+// e.g. "Ring 4 (edge) yield is 18.3 percentage points lower than the rest of the wafer"
 
 // Pass to renderWaferMap to add the Summary button and panel to the toolbar:
 renderWaferMap(container, result, { statsSummary: summary });
@@ -217,7 +217,7 @@ Test-value findings use Cohen's d (pooled standard deviation), not a proportion 
 
 **Multiple comparisons:** p-values are adjusted with the Benjamini–Hochberg FDR procedure over every comparison of one kind that the analysis makes, as one family: on a wafer, every rate comparison (yield, hard and soft bins, functional tests and limit fail rates, in every region family) together; and the test-value comparisons of each region family. A lot's regional comparisons are one family too. Clusters are family-wise by construction (each is compared with the largest group random placement makes), so they take no further correction. A finding is emitted only when it passes both the adjusted p-value gate and the effect size gate, and a finding's `severity` is read from its adjusted p-value. A merged run of adjacent regions is re-tested over its union and carries the weakest multiplier of the run.
 
-**Severity mapping** (how the `severity` field is derived):
+**Severity mapping** (how the `severity` field is derived; the panel and the reports show it as **Strength**: `unusual` High, `notable` Medium, `info` Low):
 
 For proportion findings, severity uses whichever criterion — absolute or relative — is satisfied:
 
@@ -507,7 +507,7 @@ A host whose opener saves or logs a report and still wants to show it can call `
   }
   effect: {
     direction:      'higher' | 'lower' | 'different'
-    absoluteDelta?: number  // a fraction for a proportion (0.2 = 20 pp); the test's unit for a mean
+    absoluteDelta?: number  // a fraction for a proportion (0.2 = 20 percentage points); the test's unit for a mean
     relativeDelta?: number  // a ratio to the background (1.0 = doubled); undefined when the background rate is 0
     effectSize?:    number
   }
@@ -519,7 +519,7 @@ A host whose opener saves or logs a report and still wants to show it can call `
     sampleSizeRight:   number   // dies in the rest of the wafer (right side)
   }
   summary:   string         // one-sentence human-readable description — a plain string, not an object
-                            // e.g. "Ring 4 (edge) yield is 18.3 pp lower than the rest of the wafer"
+                            // e.g. "Ring 4 (edge) yield is 18.3 percentage points lower than the rest of the wafer"
   highlight: HighlightTarget
   relatedIds?: string[]     // ids of findings this one summarises at a finer level:
                             // a spatial-pattern's supporting regional findings, or the per-region

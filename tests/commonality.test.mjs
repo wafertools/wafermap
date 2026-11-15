@@ -124,7 +124,7 @@ test('the card is one row per field, clearest first, with the other measures und
   const first = rows()[0];
   assert.match(first.cells[1].querySelector('[data-wmap-sentence]').textContent, /^B is 15\.0 pts below A/, 'a sentence, not two group cells');
   assert.equal(first.cells[2].dataset.wmapConfidence, 'clear');
-  assert.equal(first.cells[2].textContent, 'Clear');
+  assert.equal(first.cells[2].textContent, 'High', 'confidence is shown as High, Medium or Low');
   assert.equal(first.querySelectorAll('[data-wmap-bar]').length, 2, 'the worst and the best group, as bars');
   assert.match(first.querySelector('[data-wmap-bar="worst"]').textContent, /^B77\.5%$/);
   assert.match(first.querySelector('[data-wmap-bar="best"]').textContent, /^A92\.5%$/);

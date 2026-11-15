@@ -281,3 +281,30 @@ export function fmtColorbarAxis(
   return build(scale, name ? (expLabel ? `${name} (${expLabel})` : name) : expLabel, expLabel);
 }
 
+
+/**
+ * One formatter for a row of one test's values (a statistics row: min, quartiles, mean, max, spread), so every cell of
+ * the row is in one unit: "1760 MHz" beside "127 MHz", never "1.76 GHz" beside "127 MHz". The unit is the one the map's
+ * colour bar gives a value of `ref`'s size (`fmtColorbarAxis`), so the table and the map name a test alike: `fmax_MHz`
+ * stays in MHz. A unitless or percentage value has no prefix to share and is formatted cell by cell, as `fmt` does.
+ */
+export function fmtRow(ref: number, unit: string | undefined, name?: string | null, fallbackFormat?: 'si' | 'engineering'): (v: number) => string {
+  const each = (v: number): string => fmt(v, unit, fallbackFormat);
+  if (!unit || unit === '%' || !Number.isFinite(ref)) return each;
+  const { preScale, base } = resolveUnitPrefix(unit);
+  const { scaledUnit } = fmtColorbarAxis(ref, name, unit, fallbackFormat);
+  if (!scaledUnit.endsWith(base)) return each;
+  const prefix = scaledUnit.slice(0, scaledUnit.length - base.length);
+  const prefixScale = prefix === '' ? 1 : SI_PREFIX_SCALE[prefix];
+  if (prefixScale === undefined) return each;
+  const factor = preScale / prefixScale;
+  return (v: number): string => {
+    if (!Number.isFinite(v)) return String(v);
+    const scaled = v * factor;
+    const a = Math.abs(scaled);
+    if (a === 0) return `0 ${scaledUnit}`;
+    // Three significant figures below 1 ("0.00412 mA"), so a small spread in a row of large values does not read as 0.
+    const digits = a >= 100 ? 0 : a >= 10 ? 1 : a >= 1 ? 2 : Math.min(6, 2 - Math.floor(Math.log10(a)));
+    return `${scaled.toFixed(digits)} ${scaledUnit}`;
+  };
+}

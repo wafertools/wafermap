@@ -48,8 +48,8 @@ number repeated in six places is a number that will be wrong in five of them.
 
 | Entry point | gzipped | When it is downloaded |
 | --- | --- | --- |
-| `@wafertools/wafermap` — the data and stats layer, no DOM | **~85 KB** | Always, if you import it |
-| `@wafertools/wafermap/render` — the interactive renderer | **~190 KB** | Always, if you render |
+| `@wafertools/wafermap` — the data and stats layer, no DOM | **~88 KB** | Always, if you import it |
+| `@wafertools/wafermap/render` — the interactive renderer | **~197 KB** | Always, if you render |
 | Insights chart suite | +~115 KB | On first open, only if `insights` is left on (the default) |
 | In-app user guide | +~70 KB | On first open of the guide |
 | Summary report builders | +~10 KB | When a report is opened from the Summary panel or the gallery |
@@ -173,7 +173,7 @@ The library now decides, the same way in every app. The default, `'auto'`,
 values (dies × tests, summed over a lot's wafers, about a second in the slower
 engine) it runs; above that it is skipped, the summary records it
 (`stats.testValueAnalysis`, with the size and an estimated time), and the
-renderers' Findings section says so with an **Analyse** button. The offer
+renderers' What stands out says so with an **Analyse** button. The offer
 appears where the reader is already looking rather than in a menu they have no
 reason to open, and it states the price, because an unpriced button on a lot
 where the answer takes half a minute is worse than no button.

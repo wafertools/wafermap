@@ -85,10 +85,9 @@ test('clicking a finding in the report closes it and selects that finding, as it
     dataCoverage: { filledDies: m.dies.length, totalDies: m.dies.length, edgeExcludedDies: 0, ratio: 1 },
     passBins: [1], ringCount: 4, binColors: undefined,
     onFindingClick: (f, row) => clicked.push([f.id, row.tagName]),
-    findingsFilter: {}, onFindingsFilterChange: () => {},
   });
-  const full = [...panel.querySelectorAll('button')].find(b => b.textContent === 'Full report ▸');
-  assert.ok(full, 'What stands out has a way into the full report');
+  const full = [...panel.querySelectorAll('button')].find(b => b.textContent === 'Summary report');
+  assert.ok(full, 'the panel has a way into the full report, at its top');
   full.dispatchEvent(new window.Event('click'));
   const iframe = await until(() => document.querySelector('iframe'));
   assert.ok(iframe && /data-finding/.test(iframe.srcdoc ?? ''), 'it opens the live report');

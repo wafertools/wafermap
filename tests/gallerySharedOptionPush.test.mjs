@@ -144,6 +144,8 @@ test('the lot summary panel describes the whole lot once every factory has resol
   // its sections from that pool, so it runs once at the end rather than once per
   // resolution — but it must still have run, and describe every wafer.
   assert.match(panel.textContent, /Summary —/, 'the panel rendered at all');
+  // Every wafer is a row of the Wafers view.
+  panel.querySelector('[data-wmap-reference="ref:wafers"]')?.click();
   for (const label of ['W01', 'W02', 'W03', 'W04']) {
     assert.ok(panel.textContent.includes(label), `panel names ${label} once the lot is in`);
   }

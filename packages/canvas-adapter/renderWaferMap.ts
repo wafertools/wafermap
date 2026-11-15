@@ -20,7 +20,6 @@ import { axisPrefsFromOptions, optionsFromAxisPrefs, CHART_PREF_KEYS } from './c
 import {
   createSummaryPanelEl, wrapWithSummaryPanel, renderWaferSummaryContentSteps } from './summaryPanel.js';
 import { runChunked, type ChunkedRun } from './chunked.js';
-import type { FindingsFilter } from '../stats/filterFindings.js';
 import { collectWarnings, buildWarningsMenuEl, severityOf, type WarningsOptions, type WaferWarning } from './warnings.js';
 // TYPE-ONLY. A value import here would pull the whole Insights chart suite
 // (chartShell, histogram, correlation, boxplot, scatter, capability, trend,
@@ -1788,11 +1787,13 @@ export function renderWaferMapCard(
   // The test a "What stands out" row is showing (its values, its failing dies selected), or null.
   // Released with the active finding: it describes the map the same way.
   let summaryActiveTest: number | null = null;
+  // The panel row (a bin, a region, a functional test) whose dies the map shows, by its key, or null.
+  let summaryActiveSelection: string | null = null;
   // The plot mode and test in use before a panel row first changed them, put back when that row is
   // clicked again. Dropped when the user changes the view themselves (`releaseActiveFinding`).
   let viewBeforeFinding: Pick<CardViewOptions, 'plotMode' | 'activeTest'> | null = null;
   function rememberViewBeforeFinding(): void {
-    if (summaryActiveFindingId === null && summaryActiveTest === null) viewBeforeFinding = { plotMode: viewOpts.plotMode, activeTest: viewOpts.activeTest };
+    if (summaryActiveFindingId === null && summaryActiveTest === null && summaryActiveSelection === null) viewBeforeFinding = { plotMode: viewOpts.plotMode, activeTest: viewOpts.activeTest };
   }
   function restoreViewBeforeFinding(): void {
     applyOpts({ ...(viewBeforeFinding ?? {}), highlightBin: undefined });
@@ -1879,7 +1880,6 @@ export function renderWaferMapCard(
     frame(() => frame(run));
     setTimeout(run, 120);
   }
-  let findingsFilter: FindingsFilter = {};
   // Auto-mounted panel: created when statsSummary is provided but no explicit summaryPanel option.
   let autoSummaryPanelEl: HTMLDivElement | null = null;
   let autoSummaryPanelWrapper: HTMLDivElement | null = null;
@@ -1940,9 +1940,7 @@ export function renderWaferMapCard(
       metadataShownElsewhere: showIdentity,
       fallbackFormat: viewOpts.fallbackFormat,
       activeFindingId: summaryActiveFindingId,
-      findingsFilter,
       findingsNotice: findingsNotice(),
-      onFindingsFilterChange: renderSummaryPanel,
       onSaveText: exportHooks.onSaveText,
       metadataFields,
       dieListOptions: options.dieList,
@@ -1960,6 +1958,26 @@ export function renderWaferMapCard(
           restoreViewBeforeFinding();
           renderSummaryPanel();
         } else showTestOnMap(testNumber);
+      },
+      activeSelection: summaryActiveSelection,
+      // A bin, a region, a functional test: its dies selected on the map (a bin also picked out in the legend); again to clear.
+      onShowDies: (sel) => {
+        if (summaryActiveSelection === sel.key) {
+          summaryActiveSelection = null;
+          selectionFromKeys([]);
+          restoreViewBeforeFinding();
+        } else {
+          rememberViewBeforeFinding();
+          summaryActiveFindingId = null;
+          summaryActiveTest = null;
+          summaryActiveSelection = sel.key;
+          if (sel.bin) {
+            const mode = sel.bin.kind === 'hardBin' ? 'hardBin' : 'softBin';
+            applyOpts({ plotMode: viewOpts.plotMode === mode ? viewOpts.plotMode : mode, highlightBin: sel.bin.bin });
+          }
+          selectionFromKeys(sel.dieKeysByWafer?.[0] ?? []);
+        }
+        renderSummaryPanel();
       },
       onFindingClick: (finding, _row) => {
         if (summaryActiveFindingId === finding.id) {
@@ -1983,6 +2001,7 @@ export function renderWaferMapCard(
   function showTestOnMap(testNumber: number): void {
     rememberViewBeforeFinding();
     summaryActiveFindingId = null;
+    summaryActiveSelection = null;
     summaryActiveTest = testNumber;
     applyOpts({ plotMode: 'value', activeTest: testNumber, highlightBin: undefined });
     selectionFromKeys(statsNow()?.stats.testFailures?.[testNumber]?.dieKeys);
@@ -1993,6 +2012,7 @@ export function renderWaferMapCard(
   function showFindingOnMap(finding: StatsFinding): void {
     rememberViewBeforeFinding();
     summaryActiveTest = null;
+    summaryActiveSelection = null;
     summaryActiveFindingId = finding.id;
     applyFindingHighlightFromPanel(finding);
     renderSummaryPanel();
@@ -2103,9 +2123,10 @@ export function renderWaferMapCard(
    *  finding the panel shows as active no longer describes the map: release it,
    *  and the half of its view the user did not just replace. */
   function releaseActiveFinding(changed: 'selection' | 'legend' = 'selection'): void {
-    if (summaryActiveFindingId === null && summaryActiveTest === null) return;
+    if (summaryActiveFindingId === null && summaryActiveTest === null && summaryActiveSelection === null) return;
     summaryActiveFindingId = null;
     summaryActiveTest = null;
+    summaryActiveSelection = null;
     viewBeforeFinding = null;
     if (changed === 'selection') applyOpts({ highlightBin: undefined });
     else { selectedKeys = new Set(); onSelect?.([]); }

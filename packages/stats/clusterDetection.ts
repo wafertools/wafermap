@@ -7,6 +7,7 @@ import { compassBucket, sectorCompassNames } from './regions.js';
 import { diePassStatus, getDieKey, gridKey } from '../core/dies.js';
 import { findConnectedComponents, LargestComponentSizer } from './connectedComponents.js';
 import { median } from '../core/utils.js';
+import { failBand, layoutKey, remember } from './permutationNull.js';
 
 /** An edge arc's bearing, on the 16-point compass the sectors use. */
 function compassBearing(dx: number, dy: number): string {
@@ -96,44 +97,11 @@ class LargestGroupNull {
   }
 }
 
-/**
- * A die layout's identity, independent of the order its dies arrive in: two 32-bit sums of a hash of
- * each die's grid position, with the count. Wafers of one lot share it.
- */
-function layoutKey(dies: readonly PositionedDie[]): string {
-  let a = 0, b = 0;
-  for (let i = 0; i < dies.length; i++) {
-    let h = Math.imul(dies[i].x | 0, 0x9e3779b1) ^ Math.imul(dies[i].y | 0, 0x85ebca6b);
-    h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
-    h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
-    a = (a + (h ^ (h >>> 16))) | 0;
-    b = (b + Math.imul(h, 0x27d4eb2f) + 0x165667b1) | 0;
-  }
-  return `${dies.length}:${a >>> 0}:${b >>> 0}`;
-}
 
-/**
- * Fail counts are taken up to the top of a band 5% wide, so the wafers of a lot share a few null
- * distributions instead of drawing one each. Rounding up only makes the test stricter: more fails
- * scattered make larger groups by chance.
- */
-function failBand(failCount: number, n: number): number {
-  if (failCount <= 20) return failCount;
-  return Math.min(n, Math.ceil(20 * 1.05 ** Math.ceil(Math.log(failCount / 20) / Math.log(1.05))));
-}
 
 /** Recently used layouts and null distributions, so a lot's wafers draw each once. Bounded: oldest out. */
 const SIZERS = new Map<string, LargestComponentSizer>();
 const NULLS = new Map<string, LargestGroupNull>();
-function remember<T>(cache: Map<string, T>, key: string, limit: number, make: () => T): T {
-  let v = cache.get(key);
-  if (v === undefined) {
-    v = make();
-    cache.set(key, v);
-    if (cache.size > limit) cache.delete(cache.keys().next().value!);
-  }
-  return v;
-}
 
 /**
  * Permutation p-values for failing groups of the given sizes: how often the LARGEST group on the wafer is at

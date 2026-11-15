@@ -43,6 +43,10 @@ export type { InsightsOptions, InsightsView } from './insightsTab.js';
 // custom opener for gallery card detach windows through it. Mirrors
 // setReportOpener (packages/stats/index.ts) for the same class of problem.
 export { setDetachWindowOpener } from './toolbar.js';
+
+// wireMenuA11y: a host's own toolbar menus (tsmap's Setup, Open files, Help and Preferences) take the same keyboard
+// behaviour as wmap's menus, the one UI_STANDARDS.md asks every menu for, rather than a second implementation of it.
+export { wireMenuA11y } from './toolbar.js';
 export type { DetachWindowOpener } from './toolbar.js';
 
 // UserGuideExtension is the type for RenderOptions/GalleryOptions'

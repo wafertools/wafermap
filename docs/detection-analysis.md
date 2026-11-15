@@ -14,10 +14,12 @@ and the design decisions that resulted from it.
 
 ## The two detection systems
 
-**Spatial pattern classifier** (inside `analyzeWaferMap`, reported as `stats.spatialPattern`) uses pure geometry — connected
+**Spatial pattern classifier** (inside `analyzeWaferMap`, reported as `stats.spatialPattern`) uses geometry — connected
 components, radial distance distributions, eccentricity, and linear scores —
 to label the whole-wafer failure signature as edge-ring, center, scratch, etc.
-It is rule-based with no trained model.
+It is rule-based with no trained model. Each shape it names is then tested against chance: the measure its rule rests on
+is compared with the same measure on the wafer's fails scattered at random over the same dies (see
+[the classifier on random wafers](#the-classifier-on-random-wafers)).
 
 **Statistical regional analysis** (ring, quadrant, sector, cluster, edge-arc
 findings) compares specific zones of the wafer against the rest using
@@ -59,6 +61,17 @@ Dataset source: the public WM-811K pickle (`LSWMD.pkl`), converted to
 
 ## Detection rates
 
+> **Re-run 2026-11-10, classifier against chance.** Each shape the classifier names is tested against random placement of
+> the wafer's fails, on the measure its rule rests on: the centre band's fail rate above the wafer's (centre), the
+> mid-radius band's above the centre and rim (donut), the outer ring's above the wafer's (edge ring and edge-local), and
+> the line's length (scratch). A shape that random placement matches in 5% of up to 99 shuffles or more reads random.
+> Exact match 71.1% → 71.6% (random recall 60% → 65%); centre, donut, edge-ring and near-full recall unchanged; edge-local
+> 68.2% → 67.6%, scratch 40.7% → 37.9% (precision 87% → 91%). Detection 88.0% → 87.3%, combined 98.8% → 98.6%. The
+> classifier's false-positive rate on WM-811K Random/none falls from 39.6% to 35.4%, and on synthetic random wafers of
+> about 200 dies from up to 27.6% to 8.4% (new table below). Each benchmark script takes `--no-null` for the shape rules
+> alone. Testing whether random placement gives the same *label* was tried first and left out: at a high fail rate
+> random fails join into one central group that the centre rule accepts, so centre recall fell from 85% to 37%.
+>
 > **Re-run 2026-09-16 (0.30.1).** Every figure on this page was re-measured against the 0.30.1
 > build and reproduced exactly: classifier recall and exact match, the 86.2% detection rate,
 > the combined 99.3% / 99.1% rates and per-label rescue, and both false-positive tables.
@@ -99,25 +112,25 @@ Dataset source: the public WM-811K pickle (`LSWMD.pkl`), converted to
 | Pattern | Recall | Notes |
 |---|---|---|
 | Near-full | 100% | |
-| Center | 85% | |
+| Center | 84% | |
 | Donut | 78% | Radial profile: a mid-radius band over centre and rim |
 | Edge-ring | 75% | |
 | Edge-local | 68% | |
-| Random | 60% | |
-| Scratch | 41% | A thin line at any angle; faint ones miss |
+| Random | 65% | |
+| Scratch | 38% | A thin line at any angle; faint ones miss |
 
-**Overall exact-match: 71% · Detection rate (any pattern flagged): 88.0%**
+**Overall exact-match: 72% · Detection rate (any pattern flagged): 87.3%**
 
 ### Combined (classifier + regional analysis)
 
-Of the 2,528 wafers the classifier missed, the regional analysis recovered:
+Of the 2,678 wafers the classifier missed, the regional analysis recovered:
 
 | Measure | Rate |
 |---|---|
-| Any regional finding fired | 89.8% of misses |
-| Semantically matched finding | 88.4% of misses |
+| Any regional finding fired | 88.9% of misses |
+| Semantically matched finding | 87.4% of misses |
 
-**Combined detection rate: 98.8%** (any) / **98.6%** (semantically matched)
+**Combined detection rate: 98.6%** (any) / **98.4%** (semantically matched)
 
 The any/match gap is small — regional findings on classifier misses are almost
 always semantically correct, not noise.
@@ -126,11 +139,11 @@ Per-label rescue breakdown (classifier misses only):
 
 | Label | Misses | Any rescue | Match rescue |
 |---|---|---|---|
-| center | 598 | 91.3% | 90.5% |
-| donut | 52 | 94.2% | 88.5% |
-| edge-local | 1,009 | 89.0% | 89.0% |
-| edge-ring | 453 | 91.6% | 90.1% |
-| scratch | 416 | 87.0% | 82.5% |
+| center | 604 | 91.4% | 90.6% |
+| donut | 73 | 86.3% | 83.6% |
+| edge-local | 1,036 | 89.1% | 89.1% |
+| edge-ring | 474 | 91.4% | 88.6% |
+| scratch | 491 | 83.5% | 79.2% |
 
 > **Re-run 2026-07-28 (v0.20.9).** Numbers above were re-measured after the fix
 > that stopped `buildWaferMap` from mislabelling real probed edge dies as
@@ -155,9 +168,9 @@ Per-label rescue breakdown (classifier misses only):
 
 | Method | FP rate |
 |---|---|
-| Classifier only | 39.6% |
-| Regional analysis only | 85.4% |
-| Combined | 89.5% |
+| Classifier only | 35.4% |
+| Regional analysis only | 84.2% |
+| Combined | 88.2% |
 
 **Important caveat:** WM-811K "Random" is a catch-all label — ambiguous,
 multi-modal, or low-confidence wafers all end up there. Some fraction genuinely
@@ -201,6 +214,32 @@ of one bin were tried and left out (2026-10-14): they found more spots near the 
 diffuse edge loss and a Vmin/Fmax tilt each read as several arcs, even judged against the bin's own outer-ring rate.
 In both runs a die with no bin is no data: neither a failure nor part of the background.
 
+### The classifier on random wafers
+
+The same synthetic wafers, by grid size, with a 16×16 grid added (177 dies), counting wafers given any shape but
+near-full (`run-benchmark-synthetic-fp.mjs`, Part 1b; N = 500 a cell):
+
+| Grid (dies) | 2% | 5% | 10% | 20% | 40% | 60% |
+|---|---|---|---|---|---|---|
+| 16×16 (177) | 0.0% | 1.2% | 7.0% | 8.4% | 8.4% | 1.8% |
+| 20×20 (293) | 0.0% | 1.8% | 3.8% | 7.6% | 5.0% | 1.8% |
+| 30×30 (665) | 0.6% | 1.2% | 1.6% | 2.2% | 1.0% | 0.6% |
+| 40×40 (1,201) | 0.2% | 0.4% | 2.0% | 0.0% | 0.0% | 0.0% |
+| 52×52 (2,053) | 0.0% | 0.0% | 1.4% | 0.0% | 0.0% | 0.0% |
+
+The shape rules alone (`--no-null`) gave 27.6%, 21.4% and 7.0% at a 20% fail rate on the three smallest grids: random
+fails at a moderate rate on a small wafer meet some shape's thresholds often. Each shape is therefore tested against
+chance as a cluster is. The wafer's fails are scattered at random over the same dies up to 99 times, and the shape is
+reported only when the measure its rule rests on is rarely as strong on a shuffle as on the wafer (p below the
+significance level, 5% by default): the centre band's fail rate above the wafer's for a centre cluster, the mid-radius
+band's above the centre and rim for a donut, the outer ring's above the wafer's for an edge ring or edge-local pattern,
+and the line's length for a scratch. A shape set aside reads random, with the shape it resembles in
+`stats.spatialPattern.resembles` and its p-value in `pValue`. Near-full is a fail rate, not a shape, and is not tested.
+On the smallest grids the rate stays a little above 5%, because the shape the rules pick decides which measure is
+tested. The shuffles are seeded from the layout and the fail count, and wafers of a lot whose fail counts lie within 5%
+of each other share them; on a 25-wafer lot of 10,000-die wafers with a pattern on every wafer the test adds about 5% to
+the analysis in the desktop engine.
+
 ### Several fail bins (2026-10-13)
 
 On random wafers with failures split over four fail bins (50/25/15/10%), 300 wafers a cell over grids of 20×20 to
@@ -225,7 +264,7 @@ failures of every bin together join up round the spot and it is found almost onl
 
 | Method | Accuracy on WM-811K | Notes |
 |---|---|---|
-| Our classifier (exact match) | 64% | Rule-based, no training |
+| Our classifier (exact match) | 72% | Rule-based, no training |
 | Our system (any detection) | 86.4% / 99.3% combined | |
 | Decision tree + Radon features | >98% | 59 handcrafted features, trained ensemble |
 | CNN-based (various) | 96–99.9% | Trained on balanced/oversampled subsets |

@@ -122,6 +122,23 @@ export function commonMetadata(items: Array<{ metadata?: WaferMetadata }>): Wafe
   return common;
 }
 
+/**
+ * The wafer fields that split these wafers into groups, by the host's label for each. A trend pooled across such
+ * groups may be the groups' offset rather than a relationship (Simpson's paradox). The one rule behind that warning,
+ * wherever it is shown (the scatter plot and the correlation matrix). `exclude` drops fields the chart already divides by.
+ */
+export function mixedFieldLabels(items: FacetItem[], options: { curation?: Record<string, FacetCuration>; exclude?: readonly string[] } = {}): string[] {
+  const exclude = options.exclude ?? [];
+  return buildFacetTable(items, { facetableOnly: true, curation: options.curation })
+    .filter(f => f.splittable && !exclude.includes(f.key)).map(f => f.label);
+}
+
+/** The warning's first sentence for `mixedFieldLabels`, worded once for every chart that gives it. */
+export function mixedFieldsWarning(labels: readonly string[], measure: 'trend' | 'correlation'): string {
+  const list = labels.length < 2 ? labels.join('') : `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
+  return `Mixed ${list} across these wafers: a ${measure} here may come from the groups' offset rather than the relationship (Simpson's paradox).`;
+}
+
 export interface BuildFacetTableOptions {
   /** Extra/override curation entries layered on top of wmap's default curation — a caller's own app-specific keys (or a relabel of a default one) without losing wmap's built-in defaults. */
   curation?: Record<string, FacetCuration>;

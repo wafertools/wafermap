@@ -242,9 +242,9 @@ Plus:
   summaryPanel?:           SummaryPanelOptions  // Summary panel placement and open/closed initial state
   onStatsSummaryChange?:   (summary: StatsSummary) => void
                                             // called after the map re-analyses its wafer because the reader asked, from the
-                                            // Findings section, for the test-value analysis the summary records as skipped or off
+                                            // What stands out, for the test-value analysis the summary records as skipped or off
                                             // (stats.testValueAnalysis). The map already shows it; keep it so your copies match
-  findingsNotice?:         FindingsNotice  // DEPRECATED (0.36.0): a row at the top of the Findings section,
+  findingsNotice?:         FindingsNotice  // DEPRECATED (0.36.0): a row at the top of What stands out,
                                             // { message, detail?, actionLabel?, onAction? }; while set it replaces the built-in
                                             // offer of the skipped test-value analysis. setFindingsNotice likewise.
   insights?:               InsightsOptions  // adds a Map | Insights switch that swaps the map for this wafer's own
@@ -499,9 +499,9 @@ Every one of these matters: the six tokens that used to be left unset here — `
 }
 ```
 
-The Summary panel is a docked panel — metadata, yield, detected anomalies (`StatsSummary.findings`, with severity chips wired to `filterFindings`, §7.11), bin breakdown, region yield, test values, and functional tests — plus one combined "Summary report" button that opens the full HTML report (`renderWaferReportHtml`/`renderLotReportHtml`, §7.6, which already include findings) in an in-app modal (`openReportModal`, §9.2) — no host wiring required. Always co-visible with the map so a clicked finding can highlight the affected dies right there — see §5.9 for why this is a separate surface from Insights. Its bin/region/test-value numbers and Insights' Overview sub-tab read the same underlying computation (`StatsSummary.stats.*`, including `regionYield` and `capability`), so the two surfaces can show overlapping numbers without ever disagreeing.
+The Summary panel is a docked panel — metadata, yield, What stands out (the results synthesis: every finding of strength High or Medium, as an item or under one, and the rest counted; `StatsSummary.findings`), bin breakdown, region yield, test values, and functional tests — plus one combined "Summary report" button that opens the full HTML report (`renderWaferReportHtml`/`renderLotReportHtml`, §7.6, which already include findings) in an in-app modal (`openReportModal`, §9.2) — no host wiring required. Always co-visible with the map so a clicked finding can highlight the affected dies right there — see §5.9 for why this is a separate surface from Insights. Its bin/region/test-value numbers and Insights' Overview sub-tab read the same underlying computation (`StatsSummary.stats.*`, including `regionYield` and `capability`), so the two surfaces can show overlapping numbers without ever disagreeing.
 
-Findings render directly beneath the headline stats, above the bin/region/test detail. Every section collapses from its header, and the collapsed set is remembered per panel element across re-renders.
+What stands out renders directly beneath the headline stats, above the bin/region/test detail. Every section collapses from its header, and the collapsed set is remembered per panel element across re-renders.
 
 The gallery's panel has **no tabs**. It previously opened on a Lot/Findings pair in which both tabs carried findings — lot-level ones under "Lot", and none at all under "Findings", which actually listed wafers — and in which two identical-looking per-wafer lists did different things on click. There is now one list: the **Wafer Yield** section, with each row badged by its own findings count and opening that wafer when clicked. Every wafer appears in it, including those with no findings, which the old subset list structurally could not show. A `Findings report` button beside the other report buttons covers every wafer's findings in one document.
 

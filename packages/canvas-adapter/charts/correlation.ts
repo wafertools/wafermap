@@ -10,7 +10,7 @@
 // Deliberate simplification vs. tsmap's exact shape: tsmap's `filter`
 // callback and `initialLimit`/`onLimitChange` exist because `main.ts` owns
 // cross-panel caching; this panel computes `buildCorrelationMatrix`/
-// `filterCorrelationMatrix`/`buildFacetTable` (for the Simpson's-paradox
+// `filterCorrelationMatrix`/`mixedFieldLabels` (for the Simpson's-paradox
 // warning) itself from `items`/`groups`, and owns its own matrix-size state
 // internally — same end-user behavior, one fewer indirection.
 
@@ -18,7 +18,7 @@ import { buildCoFailureMatrix } from '../../stats/coFailure.js';
 import { buildCorrelationMatrix, demeanWithinGroups, filterCorrelationMatrix, correlationSampleNote, type CorrelationMatrix, type CorrelationTestInfo } from '../../stats/correlation.js';
 import { maxOf } from '../../core/utils.js';
 import { CORRELATION_POSITIVE, CORRELATION_NEGATIVE } from './palette.js';
-import { buildFacetTable, type FacetItem } from '../../stats/facets.js';
+import { mixedFieldLabels, mixedFieldsWarning, type FacetItem, type FacetCuration } from '../../stats/facets.js';
 import type { Die } from '../../core/dies.js';
 import type { TestDef } from '../../renderer/buildWaferMap.js';
 import { wireControlHover, wireTooltip, controlStyle, SPACE, RADIUS, fontPx, FONT, CLR, type SaveTextHandler } from '../toolbar.js';
@@ -58,6 +58,8 @@ export interface CorrelationPanelOptions {
   groups?: ReadonlyArray<{ key: string; items: CorrelationItem[] }>;
   /** The field the groups are values of, for the choice's label. */
   groupLabelText?: string;
+  /** The host's wafer attributes (`attributes` on the render options), so the mixed-fields warning names each field as the rest of Insights does. */
+  attributes?: Record<string, FacetCuration>;
   /** Document to build this panel's DOM into. Default `document` — pass the
    *  host's own `ownerDocument` when the container might live in a
    *  different document (e.g. a gallery card detached into its own popup
@@ -274,7 +276,7 @@ export function renderCorrelationPanel(options: CorrelationPanelOptions): Correl
     if (mixedFields.length > 0) {
       const warn = card.ownerDocument.createElement('div');
       warn.dataset.wmapCaption = '1';
-      warn.textContent = `⚠ Mixed ${mixedFields.join(', ')} within this set — correlations may be misleading (Simpson's paradox). ${options.groups && options.groups.length >= 2 ? `Choose Within ${options.groupLabelText ?? 'groups'} to take the groups’ differences out, or use the Wafer picker` : 'Use the Wafer picker to narrow to a like-for-like set, or Group by one of these fields where it is in the list'}.`;
+      warn.textContent = `⚠ ${mixedFieldsWarning(mixedFields, 'correlation')} ${options.groups && options.groups.length >= 2 ? `Choose Within ${options.groupLabelText ?? 'groups'} to take the groups’ differences out, or use the Wafer picker` : 'Use the Wafer picker to narrow to a like-for-like set, or Group by one of these fields where it is in the list'}.`;
       Object.assign(warn.style, { color: CLR.warnText, background: CLR.warnBg, border: `1px solid ${CLR.warnBorder}`, borderRadius: RADIUS.control, padding: `${SPACE.xs} ${SPACE.md}`, fontSize: FONT.body } as Partial<CSSStyleDeclaration>);
       hintRow.appendChild(warn);
     }
@@ -548,7 +550,7 @@ export function renderCorrelationPanel(options: CorrelationPanelOptions): Correl
     const fullMatrix = fails ? buildCoFailureMatrix(dies, testDefs) : buildCorrelationMatrix(dies, testDefs);
     const { matrix, strongPairs, moderatePairs, hiddenWeakPairs, strongestPair } = filterCorrelationMatrix(fullMatrix, { minTests: 6, maxTests: limit });
     // Within groups, what mixes the wafers is what was taken out: no warning.
-    const mixedFields = withinGroups || fails ? [] : buildFacetTable(scopedItems, { facetableOnly: true }).filter(f => f.splittable).map(f => f.label);
+    const mixedFields = withinGroups || fails ? [] : mixedFieldLabels(scopedItems, { curation: options.attributes });
     // Median of the off-diagonal pair counts, not the die total: tests can have
     // different coverage, so no single n describes every cell. Median is the
     // honest one-number summary and the per-cell tooltip carries the exact value.

@@ -4,7 +4,7 @@
 // copies of those rules is how the panel and the report come to disagree about the same figure.
 
 import type { StatsSeverity } from './types.js';
-import type { ImpactTier } from './synthesis.js';
+import { strengthOf, type ImpactTier, type Synthesis, type SynthesisCategory, type SynthesisItem } from './synthesis.js';
 
 /** The three steps severity and impact are drawn in. */
 export type MeterTier = ImpactTier;
@@ -14,19 +14,37 @@ export const METER_DOTS = 3;
 /** Dots filled for a tier: high 3, medium 2, low 1. Never zero, so the lowest tier is still marked. */
 export const filledDots = (tier: MeterTier): number => (tier === 'high' ? 3 : tier === 'medium' ? 2 : 1);
 
-/** A finding's severity as a tier and the word it is shown by. `'info'` reads "Minor". */
-export const SEVERITY_MARK: Readonly<Record<StatsSeverity, { tier: MeterTier; word: string }>> = {
-  unusual: { tier: 'high', word: 'Unusual' },
-  notable: { tier: 'medium', word: 'Notable' },
-  info: { tier: 'low', word: 'Minor' },
+/**
+ * A tier as its marks: a finding's severity as dots (●●○), an item's impact as bars (▮▮▯). Two shapes for two scales, so
+ * an Unusual finding and a High-impact item, which say different things, never look alike side by side.
+ */
+export const meterGlyphs = (tier: MeterTier, scale: 'severity' | 'impact'): string => {
+  const [on, off] = scale === 'impact' ? ['▮', '▯'] : ['●', '○'];
+  const filled = filledDots(tier);
+  return on.repeat(filled) + off.repeat(METER_DOTS - filled);
 };
 
-/** An item's impact (share of dies lost) as the word it is shown by. */
-export const impactWord = (tier: MeterTier): string =>
-  `${tier === 'medium' ? 'Moderate' : tier === 'high' ? 'High' : 'Low'} impact`;
+/**
+ * The one set of level words: every level a reader sees is High, Medium or Low, said with what it measures ("Impact: High",
+ * "Strength: Medium"), never a word whose order the reader has to guess. Many readers use English as a second language.
+ */
+export const LEVEL_WORD: Readonly<Record<MeterTier, string>> = { high: 'High', medium: 'Medium', low: 'Low' };
 
-/** The same tier as one word, for a compact list row where "impact" is already the heading's subject. */
-export const impactShortWord = (tier: MeterTier): string => (tier === 'medium' ? 'Moderate' : tier === 'high' ? 'High' : 'Low');
+/**
+ * A finding's severity as the level it is shown by: its strength, how clear and how large it is (unusual is high, notable
+ * medium, info low). `word` is the full label, `level` the level alone for a place that already says "Strength".
+ */
+export const SEVERITY_MARK: Readonly<Record<StatsSeverity, { tier: MeterTier; word: string; level: string }>> = {
+  unusual: { tier: strengthOf('unusual'), word: `Strength: ${LEVEL_WORD.high}`, level: LEVEL_WORD.high },
+  notable: { tier: strengthOf('notable'), word: `Strength: ${LEVEL_WORD.medium}`, level: LEVEL_WORD.medium },
+  info: { tier: strengthOf('info'), word: `Strength: ${LEVEL_WORD.low}`, level: LEVEL_WORD.low },
+};
+
+/** An item's impact (the share of the lot it affects) as its label: "Impact: High". */
+export const impactWord = (tier: MeterTier): string => `Impact: ${LEVEL_WORD[tier]}`;
+
+/** The level alone, for a compact list row under a heading that already says what it measures. */
+export const impactShortWord = (tier: MeterTier): string => LEVEL_WORD[tier];
 
 /** Points below the reference at which a figure is tinted, strongest first. Above the reference nothing is tinted. */
 const SHORTFALL_STEPS: ReadonlyArray<{ points: number; step: 1 | 2 | 3 }> = [
@@ -71,3 +89,68 @@ export const shortfallLegend = (reference: string): string =>
  * Insights population line and the reports all use this one.
  */
 export const MEAN_WAFER_YIELD_LABEL = 'Mean per-wafer yield';
+
+/**
+ * The categories items are listed under, in the order every surface lists them (panel, Insights, report): fixed, so a
+ * reader learns where to look; how much each matters is its importance, not its place.
+ */
+export const SYNTHESIS_CATEGORIES: ReadonlyArray<{ id: SynthesisCategory; title: string }> = [
+  { id: 'groups', title: 'Groups of wafers' },
+  { id: 'tests', title: 'Tests outside limits' },
+  { id: 'patterns', title: 'Patterns on the wafer' },
+  { id: 'sites', title: 'Test sites' },
+  { id: 'wafers', title: 'Wafers' },
+];
+
+/** A category's title. */
+export const categoryTitle = (id: SynthesisCategory): string => SYNTHESIS_CATEGORIES.find(c => c.id === id)!.title;
+
+/**
+ * A category's importance, from the items it holds: High when one has Impact High; Medium when one has Impact Medium, or
+ * Strength High (a small but clear defect is not left plain); else none. Shown as a word and as the attention tint.
+ */
+export function categoryImportance(items: readonly Pick<SynthesisItem, 'impact' | 'strength'>[]): 'high' | 'medium' | undefined {
+  if (items.some(i => i.impact === 'high')) return 'high';
+  if (items.some(i => i.impact === 'medium' || i.strength === 'high')) return 'medium';
+  return undefined;
+}
+
+/** "Importance: High". */
+export const importanceWord = (level: 'high' | 'medium'): string => `Importance: ${LEVEL_WORD[level]}`;
+
+/**
+ * An item's levels as one line: its impact, and its strength only when that is not High (Medium or Low is the caution
+ * worth reading; High, and a count against limits, need no word). A group too small to confirm reads "Confidence: Low".
+ */
+export const itemLevels = (it: Pick<SynthesisItem, 'impact' | 'strength'>, possible = false): string =>
+  `${impactWord(it.impact)}${possible ? ` · Confidence: ${LEVEL_WORD.low}` : it.strength && it.strength !== 'high' ? ` · Strength: ${LEVEL_WORD[it.strength]}` : ''}`;
+
+const IMPACT_RANK: Record<MeterTier, number> = { high: 0, medium: 1, low: 2 };
+
+/** One category with its items: by impact (High first, each level in rank order), then groups too small to confirm. */
+export interface SynthesisCategoryGroup {
+  id: SynthesisCategory;
+  title: string;
+  importance?: 'high' | 'medium';
+  items: Array<{ item: SynthesisItem; band: 'large' | 'possible' | 'small' }>;
+}
+
+/** A synthesis as its categories, in order, empty ones left out. */
+export function synthesisByCategory(s: Synthesis): SynthesisCategoryGroup[] {
+  const all = [
+    ...[...s.items, ...(s.also?.items ?? [])].map(item => ({ item, band: 'large' as const })),
+    ...(s.possible ?? []).map(item => ({ item, band: 'possible' as const })),
+    ...(s.small ?? []).map(item => ({ item, band: 'small' as const })),
+  ];
+  return SYNTHESIS_CATEGORIES.map(c => {
+    // Impact first: an item that moves values and one that costs dies are tiered on their own steps, so rank alone would
+    // list the levels out of order. The sort is stable, so each level keeps its rank order.
+    const mine = all.filter(x => x.item.category === c.id);
+    const items = [
+      ...mine.filter(x => x.band !== 'possible').sort((a, b) => IMPACT_RANK[a.item.impact] - IMPACT_RANK[b.item.impact]),
+      ...mine.filter(x => x.band === 'possible'),
+    ];
+    const importance = categoryImportance(items.filter(x => x.band !== 'possible').map(x => x.item));
+    return { id: c.id, title: c.title, ...(importance ? { importance } : {}), items };
+  }).filter(c => c.items.length > 0);
+}

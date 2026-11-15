@@ -4,6 +4,8 @@ import type { Wafer } from '../core/wafer.js';
 import { findConnectedComponents } from './connectedComponents.js';
 import { clamp01 } from '../core/utils.js';
 import { ringOf } from '../core/classify.js';
+import { seededRandom } from './math.js';
+import { failBand, layoutKey, remember } from './permutationNull.js';
 
 export type PatternLabel =
   | 'center'
@@ -82,6 +84,17 @@ export interface PatternClassification {
   features: PatternFeatures;
   /** Human-readable note about classification uncertainty, when applicable. */
   note?: string;
+  /**
+   * How often the same number of fails scattered at random over the same dies shows this pattern at least as strongly
+   * (a permutation p-value, on the measure the classifier's rule for the shape rests on), when it was tested against chance. Absent for `random`, `none` and `near-full`
+   * (a fail rate, not a shape), and when no significance level was given.
+   */
+  pValue?: number;
+  /**
+   * The shape the failing dies resemble when random placement gives it too often to report (`pValue` at or above the
+   * significance level): `pattern` is then `random`. Small wafers at a moderate fail rate take a shape by chance often.
+   */
+  resembles?: PatternLabel;
 }
 
 export interface PatternThresholds {
@@ -122,8 +135,9 @@ export interface PatternThresholds {
  * Default thresholds for the spatial pattern classifier.
  *
  * Calibrated against WM-811K — 25,519 labelled real-world wafers from TSMC
- * 300mm fabrication (Wu et al. 2015). Benchmark results on that dataset
- * (`scripts/run-benchmark-npz.mjs`, 2026-10-09):
+ * 300mm fabrication (Wu et al. 2015). Benchmark results of these rules alone on that dataset
+ * (`scripts/run-benchmark-npz.mjs --no-null`, 2026-10-09; with each shape tested against
+ * chance, 2026-11-10, see docs/detection-analysis.md):
  *
  * | Pattern    | Recall | Precision |
  * |------------|--------|-----------|
@@ -299,20 +313,50 @@ function extendAlongAxis(salient: PositionedDie[], fragments: PositionedDie[][],
   }
 }
 
+/** Rings of equal width that `radialFailRates` reads, centre outwards. */
+const BANDS = 5;
+
+/**
+ * What the features need of the whole die layout, the same for every failing set on it: worked out once per
+ * classification, and once for all the shuffles of a null, so a shuffle costs its failing dies, not the wafer.
+ */
+interface PatternLayout {
+  n: number;
+  /** Dies in the outermost ring, which `edgeRdd` is a fail rate of. */
+  edgeCount: number;
+  /** Dies inside half the radius, and the rest (`innerOuterRatio`). */
+  innerCount: number;
+  outerCount: number;
+  /** Dies in each of the {@link BANDS} rings of equal width. */
+  bandN: number[];
+}
+
+function patternLayout(all: readonly PositionedDie[], wafer: Wafer, ringCount: number): PatternLayout {
+  const cx = wafer.center.x, cy = wafer.center.y, r = wafer.radius;
+  let edgeCount = 0, innerCount = 0;
+  const bandN = new Array<number>(BANDS).fill(0);
+  for (const d of all) {
+    if (isEdgeDie(d, wafer, ringCount)) edgeCount++;
+    const dist = Math.sqrt((d.physX - cx) ** 2 + (d.physY - cy) ** 2) / r;
+    if (dist < 0.5) innerCount++;
+    bandN[Math.min(BANDS - 1, Math.floor(dist * BANDS))]++;
+  }
+  return { n: all.length, edgeCount, innerCount, outerCount: all.length - innerCount, bandN };
+}
+
 function computeFeatures(
   failing: PositionedDie[],
-  all: PositionedDie[],
+  layout: PatternLayout,
   wafer: Wafer,
   ringCount: number,
 ): PatternFeatures {
-  const n = all.length;
+  const n = layout.n;
   const k = failing.length;
   const globalRdd = n > 0 ? k / n : 0;
 
   // Global edge RDD — whole-wafer statistic, not region-specific
-  const edgeDies    = all.filter(d => isEdgeDie(d, wafer, ringCount));
   const edgeFailing = failing.filter(d => isEdgeDie(d, wafer, ringCount));
-  const edgeRdd     = edgeDies.length > 0 ? edgeFailing.length / edgeDies.length : 0;
+  const edgeRdd     = layout.edgeCount > 0 ? edgeFailing.length / layout.edgeCount : 0;
 
   // Find connected components; largest = salient region for position/shape features.
   // For linear score and eccentricity, union the top-5 components so fragmented
@@ -368,8 +412,8 @@ function computeFeatures(
 
   // Inner/outer density ratio: compare fail rate in inner half vs outer half
   // of the wafer area. Center has high inner density; donut is the inverse.
-  const allInner  = all.filter(d => Math.sqrt((d.physX-cx)**2+(d.physY-cy)**2)/r < 0.5).length;
-  const allOuter  = all.filter(d => Math.sqrt((d.physX-cx)**2+(d.physY-cy)**2)/r >= 0.5).length;
+  const allInner  = layout.innerCount;
+  const allOuter  = layout.outerCount;
   const failInner = failing.filter(d => Math.sqrt((d.physX-cx)**2+(d.physY-cy)**2)/r < 0.5).length;
   const failOuter = failing.filter(d => Math.sqrt((d.physX-cx)**2+(d.physY-cy)**2)/r >= 0.5).length;
   const innerRate = allInner > 0 ? failInner / allInner : 0;
@@ -408,15 +452,9 @@ function computeFeatures(
   const lineMaxDistNorm = Math.min(lineMax, 1);
 
   // Fail rate in five rings of equal width.
-  const BANDS = 5;
-  const bandN = new Array<number>(BANDS).fill(0), bandK = new Array<number>(BANDS).fill(0);
-  const failingSet = new Set(failing);
-  for (const d of all) {
-    const b = Math.min(BANDS - 1, Math.floor(Math.sqrt((d.physX - cx) ** 2 + (d.physY - cy) ** 2) / r * BANDS));
-    bandN[b]++;
-    if (failingSet.has(d)) bandK[b]++;
-  }
-  const radialFailRates = bandN.map((n, i) => n > 0 ? bandK[i] / n : 0);
+  const bandK = new Array<number>(BANDS).fill(0);
+  for (const d of failing) bandK[Math.min(BANDS - 1, Math.floor(Math.sqrt((d.physX - cx) ** 2 + (d.physY - cy) ** 2) / r * BANDS))]++;
+  const radialFailRates = layout.bandN.map((n, i) => n > 0 ? bandK[i] / n : 0);
 
   return {
     globalRdd, edgeRdd,
@@ -592,11 +630,108 @@ export function classifyPattern(
   options: {
     passBins: number[];
     ringCount: number;
+    /** Test the shape against chance at this level; see {@link classifyFailingDies}. */
+    significanceLevel?: number;
   },
 ): PatternClassification | null {
   const passSet = new Set(options.passBins);
   const failing = dies.filter(d => patternFailVerdict(d, passSet) === true);
-  return classifyFailingDies(failing, dies, wafer, options.ringCount);
+  return classifyFailingDies(failing, dies, wafer, options.ringCount, options.significanceLevel);
+}
+
+// ── Chance: is the shape stronger than random placement makes it ─────────────
+
+/** Fewest shuffles in a pattern's null, the most, and the exceedances that end it early (as the cluster null). */
+const NULL_MIN_PERMUTATIONS = 99;
+const NULL_MAX_PERMUTATIONS = 999;
+const NULL_EXCEEDANCES_TO_STOP = 10;
+
+/**
+ * How strongly the failing dies show `pattern`, in the classifier's own terms: the measure its rule for that shape
+ * rests on. Random fails at a moderate rate meet a rule's thresholds often (a third of 221-die wafers at 20% fails
+ * took a shape), and at a high rate they join into one central group that the centre rule accepts, so the label is
+ * no evidence on its own; how far its measure stands above the same measure on random placements is.
+ */
+function patternStrength(f: PatternFeatures, pattern: PatternLabel): number {
+  const [band0, band1, band2, , band4] = f.radialFailRates;
+  switch (pattern) {
+    case 'center': return band0 - f.globalRdd;
+    case 'donut': return Math.max(band1, band2) - Math.max(band0, band4);
+    // Both edge shapes: the outer ring's fail rate above the wafer's. For a part of the rim this beats the largest
+    // failing group, which a fragmented arc does not form (WM-811K edge-local recall 67.6% against 58.0%).
+    case 'edge-ring':
+    case 'edge-local': return f.edgeRdd - f.globalRdd;
+    case 'scratch': return f.lineLength;
+    default: return 0;
+  }
+}
+
+/**
+ * The features of a series of shuffles that scatter `failCount` fails over a die layout. A series is a fixed, seeded
+ * stream, extended only as far as a test asks, so a wafer's p-value does not depend on what was asked of it before.
+ */
+class PatternNull {
+  private readonly features: PatternFeatures[] = [];
+  private readonly order: number[];
+  private readonly random: () => number;
+  private readonly layout: PatternLayout;
+  constructor(private readonly dies: readonly PositionedDie[], private readonly wafer: Wafer, private readonly ringCount: number,
+    private readonly failCount: number, seed: number) {
+    this.order = dies.map((_, i) => i);
+    this.random = seededRandom(seed);
+    this.layout = patternLayout(dies, wafer, ringCount);
+  }
+
+  /** The features of shuffle `i`, drawing the shuffles up to it if they are not drawn yet. */
+  at(i: number): PatternFeatures {
+    const n = this.dies.length, k = this.failCount;
+    while (this.features.length <= i) {
+      // A partial Fisher–Yates shuffle draws which dies fail; continuing it from the last draw is still uniform.
+      for (let j = 0; j < k; j++) {
+        const m = j + Math.floor(this.random() * (n - j));
+        const tmp = this.order[j]; this.order[j] = this.order[m]; this.order[m] = tmp;
+      }
+      const failing: PositionedDie[] = [];
+      for (let j = 0; j < k; j++) failing.push(this.dies[this.order[j]]);
+      this.features.push(computeFeatures(failing, this.layout, this.wafer, this.ringCount));
+    }
+    return this.features[i];
+  }
+
+  /**
+   * How often a shuffle shows `pattern` at least as strongly. Stops at {@link NULL_EXCEEDANCES_TO_STOP} exceedances,
+   * with p = exceedances / shuffles so far, so a shape random placement matches readily is settled in a few dozen
+   * shuffles; otherwise every shuffle is drawn and p = (1 + exceedances) / (1 + shuffles).
+   */
+  pValue(pattern: PatternLabel, strength: number, permutations: number): number {
+    let exceed = 0;
+    for (let i = 0; i < permutations; i++) {
+      if (patternStrength(this.at(i), pattern) >= strength && ++exceed === NULL_EXCEEDANCES_TO_STOP) return NULL_EXCEEDANCES_TO_STOP / (i + 1);
+    }
+    return (1 + exceed) / (1 + permutations);
+  }
+}
+
+const PATTERN_NULLS = new Map<string, PatternNull>();
+
+/**
+ * How often random placement of the wafer's fails over the same dies shows `pattern` at least as strongly as the
+ * wafer does (see {@link patternStrength}): the classifier's null, as the largest failing group is the cluster
+ * detector's.
+ */
+function patternPValue(dies: readonly PositionedDie[], wafer: Wafer, ringCount: number, failCount: number, features: PatternFeatures, pattern: PatternLabel, significanceLevel: number): number {
+  // The smallest p-value is 1 / (1 + shuffles), so a stricter level needs more shuffles to be reachable at all.
+  const permutations = Math.min(NULL_MAX_PERMUTATIONS, Math.max(NULL_MIN_PERMUTATIONS, Math.ceil(1 / significanceLevel)));
+  const layout = layoutKey(dies);
+  const fails = failBand(failCount, dies.length);
+  const key = `${layout}:${wafer.center.x},${wafer.center.y},${wafer.radius}:${ringCount}:${fails}`;
+  const nul = remember(PATTERN_NULLS, key, 32, () => {
+    const [, a, b] = layout.split(':').map(Number);
+    // In grid order, so the order the dies arrive in does not change which dies a draw picks.
+    const sorted = [...dies].sort((p, q) => p.y - q.y || p.x - q.x);
+    return new PatternNull(sorted, wafer, ringCount, fails, (a ^ Math.imul(b, 0x2c1b3c6d) ^ Math.imul(fails + 7, 0x9e3779b1)) >>> 0);
+  });
+  return nul.pValue(pattern, patternStrength(features, pattern), permutations);
 }
 
 /**
@@ -608,6 +743,8 @@ export function classifyFailingDies(
   dies: PositionedDie[],
   wafer: Wafer,
   ringCount: number,
+  /** Test the shape against chance at this level (see {@link patternPValue}); omitted, the shape is taken as found. */
+  significanceLevel?: number,
 ): PatternClassification | null {
   const t: PatternThresholds = { ...DEFAULT_PATTERN_THRESHOLDS };
 
@@ -615,8 +752,13 @@ export function classifyFailingDies(
   const minFailingDies = Math.max(t.minimumFailingDies, Math.round(dies.length * 0.003));
   if (failing.length < minFailingDies) return null;
 
-  const features = computeFeatures(failing, dies, wafer, ringCount);
+  const features = computeFeatures(failing, patternLayout(dies, wafer, ringCount), wafer, ringCount);
   const { pattern, confidence, note } = classify(features, t, dies.length);
 
+  if (significanceLevel !== undefined && pattern !== 'random' && pattern !== 'none' && pattern !== 'near-full') {
+    const pValue = patternPValue(dies, wafer, ringCount, failing.length, features, pattern, significanceLevel);
+    if (pValue >= significanceLevel) return { pattern: 'random', confidence: 'low', features, resembles: pattern, pValue };
+    return { pattern, confidence, features, pValue, ...(note ? { note } : {}) };
+  }
   return { pattern, confidence, features, ...(note ? { note } : {}) };
 }

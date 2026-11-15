@@ -302,9 +302,8 @@ export function claimForBinClusters(findings: StatsFinding[]): void {
       for (const k of findingDieKeys(r)) if (dies.has(k)) inside++;
       return excess > 0 && inside >= EXPLAINS_REGION * excess;
     });
-    // As under a pattern (`claimForPattern`): the rows restate the cluster, so they do not count twice towards
-    // the badge and `hasNotableFindings`.
-    if (c.severity !== 'info') for (const r of ids) r.severity = 'info';
+    // The rows restate the cluster: they keep their own severity (their strength, shown under the cluster's item) and are
+    // counted once, through `relatedIds` (`findingsTally`).
     if (ids.length) c.relatedIds = ids.map(r => r.id);
   }
 }
@@ -742,7 +741,7 @@ export function describeRegional(c: RegionCandidate, delta: number, relativeDelt
 }
 
 function specLimitSummary(regionLabel: string, testLabel: string, delta: number): string {
-  return `${regionLabel} limit fail rate for ${testLabel} is ${(Math.abs(delta) * 100).toFixed(1)} pp ${delta > 0 ? 'higher' : 'lower'} than the rest of the wafer`;
+  return `${regionLabel} limit fail rate for ${testLabel} is ${(Math.abs(delta) * 100).toFixed(1)} percentage points ${delta > 0 ? 'higher' : 'lower'} than the rest of the wafer`;
 }
 
 /** Each rate finding's {@link RateCounts}, kept beside it like {@link findingRegion}
@@ -836,10 +835,8 @@ export function passesRateGate(adjustedP: number, delta: number, relEffect: numb
  * over the lot's. `patterns` holds more than one label for a lot row that
  * counts a family together (edge-ring and edge-local wafers).
  *
- * A ring, quadrant or sector row the pattern claims is downgraded to info so it
- * does not count twice towards the badge and `hasNotableFindings`; cluster and
- * edge-arc rows keep their own severity — they carry their own evidence (a
- * p-value, an exact die count) and are supporting detail, not a restatement.
+ * A row the pattern claims keeps its own severity: it is shown under the pattern's item with its own strength, and is
+ * counted once, through `relatedIds` (`findingsTally`).
  */
 export function claimForPattern<F extends StatsFinding>(
   patterns: PatternLabel[],
@@ -854,7 +851,6 @@ export function claimForPattern<F extends StatsFinding>(
     const rings = family === 'ring' || family === 'cluster' ? ringsOf(f) : [];
     if (!patterns.some(p => patternExplains(p, family, rings, ringCount))) continue;
     ids.push(f.id);
-    if (severity !== 'info' && (family === 'ring' || family === 'quadrant' || family === 'sector')) f.severity = 'info';
   }
   return ids;
 }
@@ -1650,12 +1646,15 @@ function classifyAroundReticleCells(
   all: PositionedDie[],
   wafer: Wafer,
   ringCount: number,
+  significanceLevel: number,
 ): PatternClassification | undefined {
-  if (pattern.pattern !== 'scratch') return undefined;
+  // A scratch, or a line chance would make as often (`resembles`): either way the cell's column is what drew the
+  // line, and the rest of the failures may hold a shape of their own.
+  if (pattern.pattern !== 'scratch' && pattern.resembles !== 'scratch') return undefined;
   const cells = findings.filter(f => f.comparison.family === 'reticle-position' && f.severity !== 'info' && f.highlight.kind === 'region');
   if (!cells.length) return undefined;
   const cellKeys = new Set(cells.flatMap(f => f.highlight.kind === 'region' ? f.highlight.dieKeys ?? [] : []));
-  const rest = classifyFailingDies(failing().filter(d => !cellKeys.has(getDieKey(d))), all, wafer, ringCount);
+  const rest = classifyFailingDies(failing().filter(d => !cellKeys.has(getDieKey(d))), all, wafer, ringCount, significanceLevel);
   if (!rest || rest.pattern === 'scratch') return undefined;
   const left = cells[0].comparison.left;
   return { ...rest, note: `${left.charAt(0).toLowerCase()}${left.slice(1)}'s failures set aside` };
@@ -2513,14 +2512,15 @@ function analyzeWaferMapUncollected(
   if (hasHbinData) {
     const patternResult = classifyPattern(positionedEligibleDies, result.wafer, {
       passBins:  resolved.passBins,
-      ringCount: resolved.ringCount });
+      ringCount: resolved.ringCount,
+      significanceLevel: resolved.significanceLevel });
     spatialPattern = patternResult ?? undefined;
     // A column of one reticle cell repeated across the fields is linear without being a scratch: the cell's own
     // finding says it, so the line is not raised as a second finding.
     const reclassified = patternResult
       ? classifyAroundReticleCells(patternResult, findings,
           () => { const passes = new Set(resolved.passBins); return positionedEligibleDies.filter(d => patternFailVerdict(d, passes) === true); },
-          positionedEligibleDies, result.wafer, resolved.ringCount)
+          positionedEligibleDies, result.wafer, resolved.ringCount, resolved.significanceLevel)
       : undefined;
     const patternFound = reclassified ?? patternResult;
     if (reclassified) spatialPattern = reclassified;
@@ -2565,8 +2565,10 @@ function analyzeWaferMapUncollected(
         variable: { kind: 'spatialPattern', label },
         comparison: { family: 'spatial-pattern', left: label, right: 'Wafer' },
         effect: { direction: 'different', effectSize: f.globalRdd },
+        // Tested against chance (the same fails scattered at random), as a cluster is.
         stats: {
-          method: 'geometry',
+          method: patternFound.pValue !== undefined ? 'permutation' : 'geometry',
+          ...(patternFound.pValue !== undefined ? { pValue: patternFound.pValue } : {}),
           sampleSizeLeft:  failingDies.length,
           sampleSizeRight: eligibleDies.length },
         summary: `Spatial pattern: ${label.toLowerCase()} (${patternFound.confidence} confidence) — ${detail}${patternFound.note ? ` [${patternFound.note}]` : ''}`,

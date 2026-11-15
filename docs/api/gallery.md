@@ -158,10 +158,10 @@ to be pre-built.
   summaryPanel?:           SummaryPanelOptions  // Summary panel placement and open/closed initial state (§5.4.2)
   onStatsSummaryChange?:   (change: { summaries: StatsSummary[]; lotStatsSummary: LotStatsSummary }) => void
                                             // called after the gallery re-analyses the lot because the reader asked, from the lot
-                                            // Findings section, for the test-value analysis the summaries record as skipped
+                                            // What stands out, for the test-value analysis the summaries record as skipped
                                             // (stats.testValueAnalysis). summaries are in item order. The gallery already shows
                                             // them; keep them so your own copies (reports, logs) match
-  findingsNotice?:         FindingsNotice  // DEPRECATED (0.36.0): a row at the top of the Findings section; while set it replaces
+  findingsNotice?:         FindingsNotice  // DEPRECATED (0.36.0): a row at the top of What stands out; while set it replaces
                                             // the built-in offer of the skipped test-value analysis. setFindingsNotice likewise.
   dieList?:                DieListDisplayOptions // "Data tables" button inside the Summary panel — Statistics, every die
                                             // across the whole lot (pooled, with a Wafer column) and one row per wafer. Not a toolbar

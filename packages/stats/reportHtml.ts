@@ -1,8 +1,8 @@
 import type { StatsFinding, StatsSeverity } from './types.js';
-import { SYNTHESIS_ALSO_HEADING, SYNTHESIS_POSSIBLE_HEADING, synthesisMoreTests, synthesisRowShare, type Synthesis, type SynthesisTarget } from './synthesis.js';
+import { synthesisRowShare, type Synthesis, type SynthesisItem, type SynthesisTarget } from './synthesis.js';
 import { formatFindingTooltip, findingMetricLabel, isProportionFinding } from './findingText.js';
 import { arrangeFindings } from './filterFindings.js';
-import { SEVERITY_MARK, METER_DOTS, filledDots, impactWord, impactShortWord, shortfallColor, shortfallStep, formatPoints, barPercent, type MeterTier } from './presentation.js';
+import { SEVERITY_MARK, meterGlyphs, importanceWord, itemLevels, synthesisByCategory, shortfallColor, shortfallStep, formatPoints, barPercent, type MeterTier } from './presentation.js';
 
 export type { MeterTier };
 import { fmt, plainBinTerms } from '../renderer/fmt.js';
@@ -104,18 +104,17 @@ export function renderTable(
 }
 
 /**
- * Three dots filled by level, with the word beneath. Colour only reinforces it: the dots and the
+ * Three marks filled by level (dots for severity, bars for impact), with the word beneath. Colour only reinforces it: the marks and the
  * word survive a black-and-white print and colour-blind reading (WCAG 1.4.1), which a bare coloured
  * badge did not. The dots are decoration, hidden from a screen reader that reads the word.
  */
-export function renderMeter(tier: MeterTier, word: string): string {
-  const filled = filledDots(tier);
-  return `<span class="meter"><span class="meter-dots" aria-hidden="true">${'●'.repeat(filled)}${'○'.repeat(METER_DOTS - filled)}</span><span class="meter-word">${escHtml(word)}</span></span>`;
+export function renderMeter(tier: MeterTier, word: string, scale: 'severity' | 'impact'): string {
+  return `<span class="meter"><span class="meter-dots" aria-hidden="true">${meterGlyphs(tier, scale)}</span><span class="meter-word">${escHtml(word)}</span></span>`;
 }
 
 export function renderSeverityMeter(severity: StatsSeverity): string {
   const { tier, word } = SEVERITY_MARK[severity];
-  return renderMeter(tier, word);
+  return renderMeter(tier, word, 'severity');
 }
 
 export const severityTier = (severity: StatsSeverity): MeterTier => SEVERITY_MARK[severity].tier;
@@ -167,7 +166,7 @@ export function formatFindingDelta(finding: Pick<StatsFinding, 'effect' | 'varia
   // Every rate in points, as the panel states it: a ratio of two rates
   // ("+401%") reads as a shift in the test's values.
   if (isProportionFinding(finding)) {
-    return `${sign}${Math.abs(delta * 100).toFixed(1)} pp`;
+    return `${sign}${Math.abs(delta * 100).toFixed(1)} points`;
   }
 
   if (finding.variable.kind === 'test') {
@@ -267,35 +266,28 @@ export function synthesisSectionHtml(synthesis: Synthesis, anchorFor: (target: S
     const anchor = anchorFor(target);
     return anchor ? `<a href="#${escHtml(anchor)}">${escHtml(text)}</a>` : escHtml(text);
   };
-  const [lead, ...others] = synthesis.items;
-  // The top item gets the full sentence in a tinted box; everything else is a compact row (marker, the
-  // item in a few words, its share of the dies) so three equal boxes never compete for the eye.
-  const smaller = [...others, ...(synthesis.also?.items ?? [])];
-  const more = synthesis.also?.more ?? 0;
-  const see = lead ? [link(lead.subject, lead.target), ...lead.chips.map((c) => link(c.label, c.target))] : [];
-  const moreTests = lead && synthesisMoreTests(lead);
-  if (moreTests) see.push(escHtml(moreTests));
-  const items = lead
-    ? `<ol class="synthesis-items">\n<li class="tier-${lead.impact}">${renderMeter(lead.impact, impactWord(lead.impact))}<span>${escHtml(lead.text)}<span class="synthesis-see">See: ${see.join(' · ')}</span></span></li>\n</ol>`
-    : `<p class="synthesis-none">${escHtml(synthesis.nothing ?? 'Nothing stands out.')}</p>`;
-  const rows = smaller.length
-    ? `<p class="synthesis-smaller">${escHtml(SYNTHESIS_ALSO_HEADING)}</p>
-  <ul class="synthesis-more">
-${smaller.map((it) => `<li>${renderMeter(it.impact, impactShortWord(it.impact))}<span>${link(it.brief, it.target)}</span><span class="synthesis-share">${escHtml(synthesisRowShare(it))}</span></li>`).join('\n')}${more ? `\n<li class="synthesis-rest"><span></span><span>and ${more} more</span><span></span></li>` : ''}
-  </ul>`
-    : '';
-  const possible = synthesis.possible?.length
-    ? `<p class="synthesis-smaller">${escHtml(SYNTHESIS_POSSIBLE_HEADING)}</p>
-  <ul class="synthesis-more">
-${synthesis.possible.map((it) => `<li><span>${escHtml(it.text)}</span></li>`).join('\n')}
-  </ul>`
+  // The panel's categories, in its order and words. Each item's two levels sit stacked in the first column, so its
+  // sentence has the rest of the width.
+  const row = (it: SynthesisItem, band: 'large' | 'possible' | 'small'): string =>
+    `<tr><td class="synthesis-marks">${itemLevels(it, band === 'possible').split(' · ').map(escHtml).join('<br>')}</td>`
+    + `<td><span class="synthesis-brief">${link(plainBinTerms(it.brief), it.target)}</span> ${escHtml(plainBinTerms(it.text))}</td>`
+    + `<td class="synthesis-share">${band === 'possible' ? '' : escHtml(synthesisRowShare(it))}</td></tr>`;
+  const categories = synthesisByCategory(synthesis).map((g) =>
+    `<h3 class="synthesis-category${g.importance ? ` importance-${g.importance}` : ''}">${escHtml(g.title)}${g.importance ? `<span>${escHtml(importanceWord(g.importance))}</span>` : ''}</h3>
+  <table class="synthesis-table">
+${g.items.map((x) => row(x.item, x.band)).join('\n')}
+  </table>`).join('\n');
+  const none = synthesis.nothing ? `<p class="synthesis-none">${escHtml(synthesis.nothing)}</p>` : '';
+  const low = synthesis.lowStrengthIds.length
+    ? `<p class="synthesis-checked">Low strength: ${synthesis.lowStrengthIds.length} finding${synthesis.lowStrengthIds.length === 1 ? '' : 's'}, in the Findings table below.</p>`
     : '';
   return renderSection('What stands out', `<p class="synthesis-headline">${escHtml(synthesis.headline)}</p>
-  ${items}
-  ${rows}
-  ${possible}
-  <p class="synthesis-checked">${escHtml(synthesis.checked)}</p>`, 'synthesis');
+  ${none}
+  ${categories}
+  ${low}
+  <p class="synthesis-checked">${escHtml(synthesis.checked)} Every finding is in the Findings table below.</p>`, 'synthesis');
 }
+
 
 /**
  * For a report shown inside the app (the panel's modal): a click on a finding's row tells the page that
@@ -403,6 +395,9 @@ export function reportStyles(): string {
     --report-low-2: ${shortfallColor(2)};
     --report-low-3: ${shortfallColor(3)};
     --report-bar: #9db8d3;
+    /* Importance: attention, not failure (red is the fail bins'). */
+    --report-attention-bg: #fff8e1;
+    --report-attention-edge: #92400e;
   }
 
   html {
@@ -472,6 +467,16 @@ export function reportStyles(): string {
   .synthesis-checked, .synthesis-none { color: var(--report-muted); margin: 0; }
   .synthesis a { color: var(--report-link); text-decoration: underline; text-underline-offset: 2px; }
   .synthesis-see { display: block; margin-top: 4px; color: var(--report-muted); }
+  .synthesis-category { display: flex; gap: 12px; margin: 12px 0 4px; padding: 6px 10px; font-size: 14px;
+    border-left: 4px solid var(--report-line); }
+  .synthesis-category span { margin-left: auto; font-weight: 400; font-size: 12px; }
+  .synthesis-category.importance-high { border-color: var(--report-attention-edge); background: var(--report-attention-bg); color: var(--report-attention-edge); }
+  .synthesis-category.importance-medium { border-color: var(--report-attention-edge); }
+  .synthesis-table { width: 100%; border-collapse: collapse; margin: 0 0 8px; line-height: 1.45; }
+  .synthesis-table td { padding: 4px 8px; border-bottom: 1px solid var(--report-line); vertical-align: top; }
+  .synthesis-table td.synthesis-marks { width: 9.5em; color: var(--report-muted); font-size: 12px; white-space: nowrap; }
+  .synthesis-table td.synthesis-share { text-align: right; white-space: nowrap; }
+  .synthesis-brief { font-weight: 600; }
 
   .report-subheading {
     margin: 14px 0 6px;

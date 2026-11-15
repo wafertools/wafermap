@@ -155,7 +155,8 @@ export type CommonalityConfidence = 'clear' | 'possible' | 'none';
 /** q under 0.05 is clear, under 0.2 possible; a q that could not be computed is not clear. */
 export const commonalityConfidence = (q: number): CommonalityConfidence => (q < 0.05 ? 'clear' : q < 0.2 ? 'possible' : 'none');
 
-export const CONFIDENCE_LABEL: Record<CommonalityConfidence, string> = { clear: 'Clear', possible: 'Possible', none: 'Not clear' };
+/** Confidence as a level, in the words every level is shown by (presentation.ts): High, Medium or Low. */
+export const CONFIDENCE_LABEL: Record<CommonalityConfidence, string> = { clear: 'High', possible: 'Medium', none: 'Low' };
 
 /** One field with its strongest measure, and its other measures behind it. */
 export interface CommonalityFieldRows {

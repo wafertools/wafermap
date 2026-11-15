@@ -20,9 +20,9 @@ backing.
 **Spatial pattern classification** (this page) looks at the overall shape of
 the failing die population and labels it with a named pattern: edge-ring,
 center cluster, scratch, and so on. It answers: *"what kind of spatial failure
-is this wafer showing overall?"* This is geometry-based, not statistical — it
-characterises the whole-wafer failure signature rather than testing individual
-zones.
+is this wafer showing overall?"* It characterises the whole-wafer failure
+signature from its geometry rather than testing individual zones, and each shape
+it names is tested against chance before it is reported.
 
 Both systems run together when you call `analyzeWaferMap`. The spatial pattern
 finding appears alongside the statistical findings in the same panel — you will
@@ -52,7 +52,7 @@ prompt for investigation, not a definitive process diagnosis.
 
 ## How it works
 
-The classifier uses pure geometry — no trained model, no external dependencies,
+The classifier uses geometry — no trained model, no external dependencies,
 no network calls. For each wafer it:
 
 1. Finds the largest connected cluster of failing dies (the "salient region")
@@ -61,6 +61,13 @@ no network calls. For each wafer it:
    width and length of the salient region along its own principal axis (with the
    fragments that continue it along the same line)
 3. Applies a rule-based classifier calibrated against real wafer data
+4. Tests the shape against chance: the wafer's fails are scattered at random over
+   the same dies up to 99 times, and the shape is reported only when the measure
+   its rule rests on (for a centre cluster, the centre's fail rate above the
+   wafer's) is rarely as strong on a shuffle. Random fails at a moderate rate on
+   a small wafer meet some shape's thresholds by chance often; such a wafer reads
+   random, and `stats.spatialPattern.resembles` names the shape it looked like.
+   Near-full is a fail rate, not a shape, and is not tested.
 
 Because it works directly from die coordinates and bin data, it functions on
 any wafer regardless of diameter, die size, or coordinate system.
@@ -74,19 +81,19 @@ wafers from real-world production, collected across 46,393 lots
 | Pattern | Recall | Precision |
 |---|---|---|
 | Near-full | 100% | 40% |
-| Center | 85% | 88% |
+| Center | 84% | 90% |
 | Donut | 78% | 69% |
 | Edge-ring | 75% | 92% |
-| Edge-local | 68% | 52% |
-| Random | 60% | 52% |
-| Scratch | 41% | 87% |
+| Edge-local | 68% | 53% |
+| Random | 65% | 52% |
+| Scratch | 38% | 91% |
 
-**Overall exact-match accuracy: 71%**
+**Overall exact-match accuracy: 72%**
 
-**Detection rate: 88.0%** — the more operationally useful number. This means
-that for 88 out of 100 wafers with a genuine spatial pattern, the library
+**Detection rate: 87.3%** — the more operationally useful number. This means
+that for 87 out of 100 wafers with a genuine spatial pattern, the library
 correctly flags *some* pattern (even if the specific label is occasionally
-wrong). 12% of patterned wafers are missed entirely (returned as random).
+wrong). 13% of patterned wafers are missed entirely (returned as random).
 
 The distinction matters: an engineer reviewing a panel where a center-cluster
 wafer is labelled as "donut" still gets a useful signal pointing to a
@@ -143,7 +150,7 @@ that any specific piece of equipment is faulty.
 ## Using it
 
 Pattern classification runs automatically as part of `analyzeWaferMap` and
-appears in the findings panel. No configuration is required.
+appears in What stands out in the Summary panel. No configuration is required.
 
 ```js
 import { buildWaferMap, analyzeWaferMap } from '@wafertools/wafermap';

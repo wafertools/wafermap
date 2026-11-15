@@ -6,13 +6,16 @@
  * and measures how often regional analysis flags a pattern that is not there.
  * Also reports the WM-811K rescue rate alongside it.
  *
- * Usage: node scripts/run-benchmark-synthetic-fp.mjs
+ * Usage: node scripts/run-benchmark-synthetic-fp.mjs [--no-null]
  */
 import { spawn }           from 'child_process';
 import { createInterface } from 'readline';
 import { buildWaferMap }   from '../dist/index.js';
 import { classifyPattern } from '../dist/packages/stats/patternClassification.js';
 import { analyzeWaferMap } from '../dist/packages/stats/analyzeWaferMap.js';
+// As analyzeWaferMap classifies: each shape is tested against chance at the default significance level.
+// --no-null measures the shape rules alone, as the figures before 2026-11-10 did.
+const SIGNIFICANCE = process.argv.includes('--no-null') ? undefined : 0.05;
 
 const GRID_SIZES  = [20, 30, 40, 52];
 const FAIL_RATES  = [0.02, 0.05, 0.10, 0.20, 0.40, 0.60];
@@ -146,6 +149,34 @@ for (const gate of GATE_VALUES) {
 }
 
 // ------------------------------------------------------------------
+// Part 1b: the pattern classifier on the same random wafers, by grid size, with a smaller grid (about 200 dies) where
+// random fails take a shape most often. A wafer counts when the classifier names any pattern but random or none.
+// ------------------------------------------------------------------
+
+const CLASSIFIER_GRIDS = [16, ...GRID_SIZES];
+const classifierFP = {};
+for (const g of CLASSIFIER_GRIDS) {
+  classifierFP[g] = {};
+  const pitch = DIAMETER / g;
+  for (const f of FAIL_RATES) {
+    const wafers = syntheticWafers[g]?.[f]
+      ?? (() => { const rng = mulberry32(g * 1000 + Math.round(f * 10000)); return Array.from({ length: REPLICATES }, () => generateRandomWafer(g, f, rng)); })();
+    let shaped = 0, total = 0, dies = 0;
+    for (const results of wafers) {
+      let result;
+      try {
+        result = buildWaferMap({ results, waferConfig: { diameter: DIAMETER }, dieConfig: { width: pitch, height: pitch } });
+      } catch { continue; }
+      total++; dies = result.dies.length;
+      const c = classifyPattern(result.dies, result.wafer, { passBins: result.passBins, ringCount: result.ringCount, significanceLevel: SIGNIFICANCE });
+      if (c && c.pattern !== 'random' && c.pattern !== 'none' && c.pattern !== 'near-full') shaped++;
+    }
+    classifierFP[g][f] = { shaped, total, dies };
+  }
+}
+process.stderr.write(`  classifier sweep: done\n`);
+
+// ------------------------------------------------------------------
 // Part 2: WM-811K rescue rate at each gate value
 // ------------------------------------------------------------------
 
@@ -188,7 +219,7 @@ for (const gate of GATE_VALUES) {
       } catch { return; }
 
       r.realPatternTotal++;
-      const c = classifyPattern(result.dies, result.wafer, { passBins: result.passBins, ringCount: result.ringCount });
+      const c = classifyPattern(result.dies, result.wafer, { passBins: result.passBins, ringCount: result.ringCount, significanceLevel: SIGNIFICANCE });
       const classifierFired = (c?.pattern ?? 'none') !== 'none' && (c?.pattern ?? 'none') !== 'random';
       if (classifierFired) { r.classifierDetected++; return; }
 
@@ -231,6 +262,21 @@ for (const gate of GATE_VALUES) {
     const totFP = GRID_SIZES.reduce((a, g) => a + fp[gate][g][f].regionalFP, 0);
     process.stdout.write(pct(totFP, totN).padEnd(colW));
   }
+  console.log();
+}
+console.log('─'.repeat(72));
+
+console.log('\n' + '═'.repeat(72));
+console.log('PART 1b — SYNTHETIC FP RATE OF THE PATTERN CLASSIFIER, by grid size');
+console.log(`A shape named on i.i.d. random failures (near-full aside), N=${REPLICATES}/cell, ${SIGNIFICANCE === undefined ? 'shape rules alone (--no-null)' : `each shape tested against chance at ${SIGNIFICANCE}`}`);
+console.log('─'.repeat(72));
+process.stdout.write('Grid (dies)'.padEnd(14));
+for (const fl of FR_LABELS) process.stdout.write(('fail=' + fl).padEnd(colW));
+console.log();
+console.log('─'.repeat(72));
+for (const g of CLASSIFIER_GRIDS) {
+  process.stdout.write(`${g}×${g} (${classifierFP[g][FAIL_RATES[0]].dies})`.padEnd(14));
+  for (const f of FAIL_RATES) process.stdout.write(pct(classifierFP[g][f].shaped, classifierFP[g][f].total).padEnd(colW));
   console.log();
 }
 console.log('─'.repeat(72));

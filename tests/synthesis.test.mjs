@@ -211,15 +211,15 @@ test('items over the cap go on one "also" line, so nothing material is dropped',
   assert.deepEqual(s.also.items.map(i => synthesisRowShare(i)), ['1.5%', '1.1%']);
   assert.equal(s.also.more, 0);
   assert.ok(!synthesisText(s).includes('F:'), 'a region below the floor is not mentioned');
-  assert.match(s.checked, /1 smaller finding not listed above/, 'the floor-and-below finding is the only one left');
+  assert.match(s.checked, /1 finding of low strength is not listed here/, 'the floor-and-below finding is the only one left');
 });
 
-test('a long "also" line names five and counts the rest', () => {
+test('every large item is listed: none is left out as "more"', () => {
   const regions = Array.from({ length: 10 }, (_, i) => ({ name: `R${i}`, dies: 1000, drop: 0.2 - i * 0.01 }));
   const s = buildSynthesis(fakeLot(regions));
   assert.equal(s.items.length, 3);
-  assert.equal(s.also.items.length, 5);
-  assert.equal(s.also.more, 2);
+  assert.equal(s.also.items.length, 7);
+  assert.equal(s.also.more, 0);
 });
 
 test('impact tiers follow the share of dies lost: under 2% low, 2–4% medium, 4% and over high', () => {
@@ -229,12 +229,15 @@ test('impact tiers follow the share of dies lost: under 2% low, 2–4% medium, 4
   assert.deepEqual(s.items.map(i => i.impact), ['high', 'medium', 'low']);
 });
 
-test('the report draws severity as dots plus a word, not as a coloured badge', () => {
+test('the report lists What stands out by category, each item with its levels as words stacked in the first column', () => {
   const html = renderLotReportHtml([1, 2, 3, 4, 5].map(tag => wafer({ region: 'quadrant', tag })));
   assert.ok(!/class="badge/.test(html), 'no coloured badge');
-  assert.match(html, /<span class="meter-dots" aria-hidden="true">●●●<\/span><span class="meter-word">(Unusual|High impact)<\/span>/);
+  assert.match(html, /<h3 class="synthesis-category[^"]*">(Groups of wafers|Tests outside limits|Patterns on the wafer|Test sites|Wafers)/);
+  assert.match(html, /<td class="synthesis-marks">Impact: (High|Medium|Low)(<br>(Strength: (Medium|Low)|Confidence: Low))?<\/td>/);
+  // The Findings table keeps its strength marks.
+  assert.match(html, /<span class="meter-dots" aria-hidden="true">●●●<\/span><span class="meter-word">Strength: High<\/span>/);
   assert.match(html, /<tr class="tier-(high|medium|low)"/);
-  assert.ok(!/>Info</.test(html), 'the weakest severity is called Minor');
+  assert.ok(!/>(Info|Minor|Unusual|Notable)</.test(html), 'levels are High, Medium or Low');
 });
 
 // ── The layout around it: contents line, bars, tints ─────────────────────────
@@ -499,13 +502,16 @@ test('with several pass bins, one of them falling is not the whole pass rate', (
   assert.ok(s.items.every(i => i.diesLost < 120), synthesisText(s));
 });
 
-test('when nothing costs a yield point but a finding is unusual, the sentence does not say nothing stands out', () => {
+test('when nothing costs a yield point but a finding is strong, it is a small item and the sentence does not say nothing stands out', () => {
   const l = fakeLot([{ name: 'A', dies: 1000, drop: 0.05 }]);
   l.findings[0].severity = 'unusual';
   const s = buildSynthesis(l);
   assert.equal(s.items.length, 0);
+  assert.equal(s.small?.length, 1, 'the strong finding is listed, not hidden');
+  assert.equal(s.small[0].strength, 'high');
+  assert.deepEqual(s.small[0].evidenceIds, [l.findings[0].id]);
   assert.doesNotMatch(s.nothing, /Nothing stands out/);
-  assert.match(s.nothing, /^No region, fail bin or wafer costs as much as 1\.0 yield points, though 1 finding below is marked unusual\.$/);
+  assert.match(s.nothing, /^No region, fail bin or wafer costs as much as 1\.0 yield points\. 1 smaller item is listed below\.$/);
 });
 
 test('over the test-value budget, "Compared" says the tests were checked against their limits only', () => {
@@ -628,13 +634,67 @@ function splitLot({ shift = 1.5, split = ['A', 'A', 'A', 'B', 'B', 'B'], more = 
   return { level: 'lot', hasNotableFindings: false, findings: [], stats: { waferCount: split.length }, lotYieldSeries: perWafer.map(w => ({ waferIndex: w.waferIndex, yieldPercent: 95 })), perWafer };
 }
 
+test('in the panel, an item whose tests differ by group lists each test with its group, and shows the test with that group outlined', async () => {
+  const { JSDOM } = await import('jsdom');
+  const dom = new JSDOM('<!doctype html><html><body></body></html>');
+  const prev = { window: globalThis.window, document: globalThis.document, HTMLElement: globalThis.HTMLElement, HTMLDivElement: globalThis.HTMLDivElement, Node: globalThis.Node };
+  Object.assign(globalThis, { window: dom.window, document: dom.window.document, HTMLElement: dom.window.HTMLElement, HTMLDivElement: dom.window.HTMLDivElement, Node: dom.window.Node });
+  try {
+    const { buildSynthesisSection } = await import('../dist/packages/canvas-adapter/summaryPanel.js');
+    const shown = [];
+    const section = buildSynthesisSection(splitLot({ more: 6 }), [1], { onFindingClick: () => {}, onTestClick: () => { throw new Error('not a failing-dies view'); }, onShowDies: sel => shown.push(sel) });
+    for (const head of section.querySelectorAll('[data-wmap-category] > button[aria-expanded="false"]')) head.click();
+    const cat = section.querySelector('[data-wmap-category="category:groups"]');
+    assert.ok(cat, 'it sits in Groups of wafers');
+    assert.match(cat.textContent, /Split: 7 tests differ; largest Vth, higher on B/);
+    const toggle = cat.querySelector('button[data-wmap-tests]');
+    assert.equal(toggle.textContent, '▸ 7 tests');
+    const rows = [...toggle.nextElementSibling.querySelectorAll('button[data-wmap-test-group]')];
+    assert.equal(rows.length, 7);
+    assert.match(rows[0].textContent, /^Vth higher on B, 1\.5σ/);
+    cat.querySelector('[data-wmap-item] , button[data-wmap-test-group]').click();
+    rows[2].click();
+    assert.deepEqual(shown.map(x => [x.test, x.waferIndices]), [[1, [3, 4, 5]], [4, [3, 4, 5]]], 'the test, with its group\'s wafers');
+  } finally {
+    Object.assign(globalThis, prev);
+  }
+});
+
+test('a one-wafer item from a shift in a test\'s values costs no dies: its difference is in the test\'s units', () => {
+  const dieKeys = Array.from({ length: 30 }, (_, k) => `${k},0`);
+  const wafer = {
+    level: 'wafer', hasNotableFindings: true,
+    stats: { totalDies: 1000, analyzedDies: 1000, yieldPercent: 99, testsConsidered: [7], hardBinsConsidered: [] },
+    findings: [{
+      id: 'region:mean|test||7|quadrant|quadrant:SW', level: 'wafer', severity: 'unusual',
+      variable: { kind: 'test', measure: 'mean', index: 7, label: 'fmax' },
+      comparison: { family: 'quadrant', left: 'SW', right: 'Rest of wafer' },
+      effect: { direction: 'lower', absoluteDelta: -50, effectSize: -1.2 },
+      stats: { method: 'welch', pValue: 1e-6, sampleSizeLeft: 30, sampleSizeRight: 970 },
+      summary: 'SW quadrant fmax is 50 MHz lower than the rest of the wafer',
+      highlight: { kind: 'region', regionFamily: 'quadrant', regionKeys: ['quadrant:SW'], dieKeys },
+    }],
+  };
+  // One wafer of a lot: the lot has no finding for it, so it is a small item that opens the wafer (as on HY-LOT-04).
+  const clean = { level: 'wafer', hasNotableFindings: false, findings: [], stats: { ...wafer.stats } };
+  const lot = { level: 'lot', hasNotableFindings: false, findings: [], stats: { waferCount: 2 },
+    lotYieldSeries: [{ waferIndex: 0, yieldPercent: 99 }, { waferIndex: 1, yieldPercent: 99 }],
+    perWafer: [{ waferIndex: 0, summary: wafer }, { waferIndex: 1, summary: clean }] };
+  const s = buildSynthesis(lot, { passBins: [1] });
+  const it = s.small?.find(i => i.target.kind === 'wafer');
+  assert.ok(it, synthesisText(s));
+  assert.equal(it.impact, 'low', `50 MHz is not 50 × 30 dies lost: ${it.diesLost}`);
+  assert.equal(it.diesLost, 0);
+  assert.equal(it.strength, 'high');
+});
+
 test('a split that moves a test is an item, each wafer one value, sized in within-wafer σ on the split\'s dies', () => {
   const s = buildSynthesis(splitLot(), { passBins: [1] });
   const all = [...s.items, ...(s.also?.items ?? [])];
   const it = all.find(i => i.testNumbers[0] === 1);
   assert.ok(it, `Vth's split is an item: ${synthesisText(s)}`);
   assert.equal(it.kind, 'signal');
-  assert.match(it.text, /^Vth is higher on Split B than on Split A \(3 and 3 wafers\): a shift of 1\.5σ, each wafer one value \(q [^)]+\)$/);
+  assert.match(it.text, /^Vth is higher on Split B than on Split A \(3 and 3 wafers\): a shift of 1\.5σ, more than wafer-to-wafer variation explains \(q [^)]+\)$/);
   assert.equal(it.measure, '1.5σ');
   assert.deepEqual(it.target, { kind: 'test', testNumber: 1 });
   assert.deepEqual(it.chart.fields.x, { meta: 'split' });
@@ -643,6 +703,17 @@ test('a split that moves a test is an item, each wafer one value, sized in withi
   assert.ok(Math.abs(it.affected / 3000 - (1.5 / 2) ** 2) < 0.02, `about ${3000 * 0.5625} dies: ${it.affected}`);
   assert.ok(!all.some(i => i.testNumbers[0] === 2), 'Idd does not move between the splits');
   assert.match(s.checked, /the tests between the groups of Split \(each wafer one value\)/);
+});
+
+test('a split shift is tiered on the dies it moves, not on the die-loss steps: half the lot moved is not high by itself', () => {
+  // Half of the 6,000 dies, weighted by (d / 2)²: 1.5σ is 28% (high), 1σ 12.5% (medium), 0.8σ 8% (low).
+  const tierOf = (shift) => {
+    const s = buildSynthesis(splitLot({ shift }), { passBins: [1] });
+    return [...s.items, ...(s.also?.items ?? [])].find(i => i.testNumbers[0] === 1)?.impact;
+  };
+  assert.equal(tierOf(1.5), 'high');
+  assert.equal(tierOf(1.0), 'medium');
+  assert.equal(tierOf(0.8), 'low');
 });
 
 test('a small split shift is not listed, and the host names the field', () => {
@@ -664,7 +735,7 @@ test('with three splits, the one furthest from the other wafers is named against
   assert.match(it.text, /^Vth is higher on Split B \(2 of 6 wafers\) than on the other wafers/);
 });
 
-test('a field that moves many tests is one item: its largest shift leads, the next are named and chipped, the rest counted', () => {
+test('a field that moves many tests is one item: its largest shift leads and is named in its brief, and every test is listed with its group', () => {
   const s = buildSynthesis(splitLot({ more: 6 }), { passBins: [1] });
   const all = [...s.items, ...(s.also?.items ?? [])];
   const of = all.filter(i => i.testNumbers.includes(1));
@@ -672,8 +743,8 @@ test('a field that moves many tests is one item: its largest shift leads, the ne
   const it = of[0];
   assert.equal(all.filter(i => i.subject === 'Split').length, 1, 'no other item for Split');
   assert.deepEqual([...it.testNumbers].sort((a, b) => a - b), [1, 3, 4, 5, 6, 7, 8], 'every test that moved, Idd not among them');
-  assert.match(it.text, /^7 tests differ by Split\. Largest: Vth is higher on Split B than on Split A \(3 and 3 wafers\): a shift of 1\.5σ, each wafer one value \(q [^)]+\); next: T3 higher on B \(1\.4σ\), T4 higher on B \(1\.3σ\), and 4 more$/);
-  assert.equal(it.brief, 'Split: 7 tests differ');
+  assert.match(it.text, /^7 tests differ by Split\. Largest: Vth is higher on Split B than on Split A \(3 and 3 wafers\): a shift of 1\.5σ, more than wafer-to-wafer variation explains \(q [^)]+\); next: T3 higher on B \(1\.4σ\), T4 higher on B \(1\.3σ\), and 4 more$/);
+  assert.equal(it.brief, 'Split: 7 tests differ; largest Vth, higher on B');
   // Several tests differ: a grid of the field's values by those tests, rescaled to share one colour key.
   assert.equal(it.chart.chart, 'heatmap');
   assert.equal(it.chart.normalize, 'zscore');
@@ -685,9 +756,10 @@ test('a field that moves many tests is one item: its largest shift leads, the ne
   assert.match(it.reason, /^7 tests differ by Split\. Largest: Vth is higher/);
   assert.ok(it.text.startsWith(it.reason), 'the card\'s reason is the start of the panel\'s sentence');
   assert.deepEqual(it.target, { kind: 'test', testNumber: 1 });
-  const chips = it.chips.map(c => c.target.testNumber);
-  assert.deepEqual(chips, [1, 3, 4, 5, 6, 7, 8].slice(0, chips.length), 'chips largest shift first');
-  assert.equal(chips.length + (it.moreTests ?? 0), 7, 'every test chipped or counted');
+  assert.deepEqual(it.chips.map(c => c.target.testNumber), [1, 3, 4, 5, 6, 7, 8], 'every test, largest shift first');
+  assert.equal(it.moreTests, undefined, 'none left out');
+  assert.match(it.chips[0].label, /^Vth higher on B, 1\.5σ$/, 'each says its group and its shift');
+  for (const c of it.chips) assert.ok(c.waferIndices?.length === 3, `${c.label}: the wafers of its group`);
 });
 
 test('a field\'s tests are led by the largest shift, though the weight is the same from 2σ', () => {

@@ -12,7 +12,7 @@ import { NO_DATA_FILL } from '../renderer/colorMap.js';
 import { metadataValueColor } from '../renderer/colorMap.js';
 import { resolveCanvasTheme } from './canvasTheme.js';
 import { ICONS } from './icons.js';
-import { SHADOW, LEADING, TRACKING, controlStyle, wireControlHover, SPACE, EDGE_GUTTER, MAP_CHROME_INSET, RADIUS, FONT, CLR, sevColor, MODE_LABELS, BIN_LEGEND_MODES, STACKED_MODES, applyOverlayZ, getTooltip, hideTooltip, createToolbarHelpers, buildModeMenuEl, openDetachWindow, openFloatingWindow, openModal, copyWmapThemeTokens, syncWmapPopupTheme, makePaletteBtn, makeLogScaleBtn, makeLegendStyleBtn, makeOverlaysBtn, makeOrientationBtn, menuLayerFor, saveImageBlob, markMenuTrigger, wireMenuA11y, wireTooltip, requestedPassFailDisplay, overlayMenuRows, anyOverlayActive, openCompactDiagnostics, roomForPanel, logWmapVersionOnce, type ModeEntry, type SaveImageHandler, type SaveTextHandler, type CheckMenuRow, type OverlayHandle , buildDataModeEntries, metadataKeyHasData, metadataModeEntry} from './toolbar.js';
+import { SHADOW, MOTION, LEADING, TRACKING, controlStyle, wireControlHover, SPACE, EDGE_GUTTER, MAP_CHROME_INSET, RADIUS, FONT, CLR, sevColor, MODE_LABELS, BIN_LEGEND_MODES, STACKED_MODES, applyOverlayZ, getTooltip, hideTooltip, createToolbarHelpers, buildModeMenuEl, openDetachWindow, openFloatingWindow, openModal, copyWmapThemeTokens, syncWmapPopupTheme, makePaletteBtn, makeLogScaleBtn, makeLegendStyleBtn, makeOverlaysBtn, makeOrientationBtn, menuLayerFor, saveImageBlob, markMenuTrigger, wireMenuA11y, wireTooltip, requestedPassFailDisplay, overlayMenuRows, anyOverlayActive, openCompactDiagnostics, roomForPanel, logWmapVersionOnce, type ModeEntry, type SaveImageHandler, type SaveTextHandler, type CheckMenuRow, type OverlayHandle , buildDataModeEntries, metadataKeyHasData, metadataModeEntry} from './toolbar.js';
 import { openReportModal, openUserGuideWindow, registerGuideOpener, type UserGuideExtension } from './guideWindow.js';
 import { waferDisplayLabel, waferIdentityLabel } from '../core/waferLabel.js';
 import type { FilterSource, PageFilterController } from './pageFilter.js';
@@ -30,8 +30,8 @@ import type { DrilldownContext } from './drilldown.js';
 import { plotStoreFor, type WithPlotStore } from './plotStore.js';
 import type { WaferViewOptions, CardViewOptions, CardController } from './renderWaferMap.js';
 import { classifyChanged, COLOR_KEYS, findingBin, findingPlotMode } from './renderWaferMap.js';
-import { findingPatternKey } from '../stats/filterFindings.js';
-import { synthesisSource } from '../stats/synthesis.js';
+import { findingPatternKey, findingsTally } from '../stats/filterFindings.js';
+import { synthesisKey, synthesisSource } from '../stats/synthesis.js';
 import type { RenderableWaferMap } from './renderWaferMap.js';
 import type { BinDef } from '../renderer/buildWaferMap.js';
 import { buildWaferMap, computeCoverage, computeYield, defaultBinMode, getTestPassStatus, isParametricTest, getDieTestValue, isBuiltMap } from '../renderer/buildWaferMap.js';
@@ -44,10 +44,9 @@ import { axisPrefsFromOptions, optionsFromAxisPrefs, CHART_PREF_KEYS } from './c
 import { collectWarnings, buildWarningsMenuEl, severityOf, type WarningsOptions, type WaferWarning } from './warnings.js';
 import { asList, compareNatural, arrayEqual, toggleHighlight } from '../core/utils.js';
 import { buildCompactMap, compactLayoutOffered, type CompactMap } from '../core/compact.js';
-import type { SummaryPanelOptions, FindingsNotice } from './summaryPanel.js';
+import type { SummaryPanelOptions, FindingsNotice, DieSelection } from './summaryPanel.js';
 import { attachExpandableMetadata } from './identityHeader.js';
 import { createSummaryPanelEl, buildMetadataStripRow, metadataEntries, renderLotSummaryContentSteps, reportMapsFromItems } from './summaryPanel.js';
-import type { FindingsFilter } from '../stats/filterFindings.js';
 import { commonMetadata, prettyKey, type WaferAttributeDef } from '../stats/facets.js';
 import type { TestDef } from '../renderer/buildWaferMap.js';
 import { testLabel, markedTestLabel, derivedFields } from '../renderer/testLabel.js';
@@ -1010,6 +1009,8 @@ export function renderWaferGallery(
   // The test a "What stands out" row is showing (its values, its failing dies ringed), or null.
   // Released by everything that releases a finding, since it describes the map the same way.
   let activeLotTest: number | null = null;
+  /** The panel row (a group, a wafer, a bin, a region, a functional test) whose dies the cards show, by its key. */
+  let activeLotSelection: string | null = null;
   // The shared plot mode and test before a panel row first changed them, put back when that row is
   // clicked again. Dropped when the user changes the view themselves.
   let viewBeforeFinding: { plotMode: PlotMode | undefined; activeTest: number | undefined } | null = null;
@@ -1028,7 +1029,6 @@ export function renderWaferGallery(
   let gallerySummaryPanelEl: HTMLDivElement | null = null;
   // 'lot' = lot-level findings (requires currentLotStats)
   // 'wafers' = per-wafer findings index (requires items with statsSummary)
-  let lotFindingsFilter: FindingsFilter = {};
 
   // ── Per-wafer summary helpers ─────────────────────────────────────────────
 
@@ -1124,10 +1124,14 @@ export function renderWaferGallery(
     findingHighlightIndices = new Set(indices);
     const cards = [...gridEl.querySelectorAll<HTMLElement>('.wmap-gallery-card')];
     let firstHighlighted: HTMLElement | undefined;
+    // While some cards are outlined, the others are dimmed, so the outlined ones are what the eye finds.
+    const some = findingHighlightIndices.size > 0;
     cards.forEach((card, i) => {
       const active = findingHighlightIndices.has(i);
       card.style.outline       = active ? `3px solid ${CLR.findingHighlight}` : '';
       card.style.outlineOffset = active ? '-3px' : '';
+      card.style.opacity       = some && !active ? '0.35' : '';
+      card.style.transition    = `opacity ${MOTION.base}`;
       if (active && firstHighlighted === undefined) firstHighlighted = card;
     });
     firstHighlighted?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
@@ -1135,6 +1139,18 @@ export function renderWaferGallery(
 
   function clearFindingHighlight(): void {
     applyFindingHighlight([]);
+  }
+
+  /**
+   * The one rule for the cards when the panel shows something: when it concerns some of the wafers, those cards are
+   * outlined and the others dimmed; when it concerns every wafer (or none), no card is singled out. Every panel row, and
+   * Insights' Show on map, comes through here, so a finding, a test, a bin, a region, a group and a wafer all behave alike.
+   */
+  function markWafers(indices: readonly number[]): void {
+    const unique = [...new Set(indices)];
+    const cards = gridEl.querySelectorAll('.wmap-gallery-card').length;
+    if (unique.length > 0 && unique.length < cards) applyFindingHighlight(unique);
+    else clearFindingHighlight();
   }
 
   // True while the gallery itself sets card selections for a lot finding, so
@@ -1442,10 +1458,8 @@ export function renderWaferGallery(
   // Per-wafer findings index — the panel's ENTIRE content in the one case the
   // lot panel cannot cover: no `lotStatsSummary`, so there is no `perWafer`
   // series for the Wafer Yield section to list and no lot stats to show. When lot
-  // stats DO exist this is not rendered at all; the findings counts appear as
-  // badges on the Wafer Yield rows instead (see `buildPerWaferYieldSection`),
-  // which is one list rather than two and includes the wafers that have no
-  // findings — the ones this subset list structurally cannot show.
+  // stats DO exist this is not rendered at all: the panel's Wafer yield table lists every wafer, and a
+  // defect on one wafer is an item under Wafers.
   /** Wafers that have at least one per-wafer finding, with their severity tallies. */
   function wafersWithFindings(): Array<{ index: number; item: WaferMapDisplayItem; unusualCount: number; notableCount: number; totalCount: number }> {
     const out: Array<{ index: number; item: WaferMapDisplayItem; unusualCount: number; notableCount: number; totalCount: number }> = [];
@@ -1454,12 +1468,8 @@ export function renderWaferGallery(
       if (!item) continue;
       const findings = perWaferSummary(i)?.findings ?? [];
       if (!findings.length) continue;
-      out.push({
-        index: i,
-        item,
-        unusualCount: findings.filter(f => f.severity === 'unusual').length,
-        notableCount: findings.filter(f => f.severity === 'notable').length,
-        totalCount:   findings.length });
+      const tally = findingsTally(findings);
+      out.push({ index: i, item, unusualCount: tally.unusual, notableCount: tally.notable, totalCount: tally.total });
     }
     return out;
   }
@@ -1473,16 +1483,6 @@ export function renderWaferGallery(
   function openYieldWindow(waferIndex: number): void {
     const item = activeItems()[waferIndex];
     if (item) openWaferWindow(waferIndex, `Wafer ${item.label ?? waferIndex + 1}`, undefined, 'bins');
-  }
-
-  /** Per-wafer findings tally for one wafer, for the Wafer Yield rows' badges. */
-  function findingsTallyFor(index: number): { total: number; unusual: number; notable: number } | undefined {
-    const findings = perWaferSummary(index)?.findings ?? [];
-    if (!findings.length) return undefined;
-    return {
-      total:   findings.length,
-      unusual: findings.filter(f => f.severity === 'unusual').length,
-      notable: findings.filter(f => f.severity === 'notable').length };
   }
 
   /** The full lot summary report — stats, split comparison, lot findings AND a
@@ -1588,7 +1588,7 @@ export function renderWaferGallery(
         // spell the whole thing out there rather than leaving "W08, 8".
         row.setAttribute('aria-label',
           `${waferDisplayLabel(item, index)} — ${badgeCount} finding${badgeCount === 1 ? '' : 's'}`
-          + `${unusualCount ? `, ${unusualCount} unusual` : ''} — view wafer`);
+          + `${unusualCount ? `, ${unusualCount} of high strength` : ''} — view wafer`);
         Object.assign(badge.style, {
           marginLeft: SPACE.sm,
           flexShrink:   '0',
@@ -1676,9 +1676,7 @@ export function renderWaferGallery(
         fallbackFormat: sharedOpts.fallbackFormat,
         activeFindingId: activeLotFindingId,
         warnings: (options.warnings?.display ?? true) ? currentWarnings : [],
-        findingsFilter: lotFindingsFilter,
         findingsNotice: findingsNotice(),
-        onFindingsFilterChange: renderGallerySummaryPanel,
         onSaveText: exportHooks.onSaveText,
         attributes: options.attributes,
         onFindingClick: (finding, row) => {
@@ -1704,9 +1702,17 @@ export function renderWaferGallery(
           setInsightsOpen(true);
           void ensureInsightsTab().then(tab => tab?.showWorthCard(key));
         } : undefined,
-        // A row is a wafer's yield: it opens the wafer on its bins, as a yield does everywhere.
+        // A wafer's Open link, and an item found on one wafer alone: open the wafer on its bins.
         onWaferClick: openYieldWindow,
-        findingsFor: findingsTallyFor,
+        // A group's wafers, a wafer, a bin, a region, a functional test: shown on the cards; again to clear.
+        activeSelection: activeLotSelection,
+        onShowDies: (sel) => {
+          const again = activeLotSelection === sel.key;
+          if (!again) rememberViewBeforeFinding();
+          clearLotFindingHighlight();
+          if (again) restoreViewBeforeFinding(); else applyLotSelection(sel);
+          renderGallerySummaryPanel();
+        },
         dieListOptions: options.dieList, onLocateDie: (die, wi, tn) => locateOnCard(wi, die, tn),
         // The gallery's toolbar always carries the Summary button when it has this panel: a way back in.
         onClose: () => setLotSummaryOpen(false) }), {
@@ -1747,6 +1753,7 @@ export function renderWaferGallery(
   function clearLotFindingHighlight(): void {
     activeLotFindingId = null;
     activeLotTest = null;
+    activeLotSelection = null;
     clearFindingHighlight();
     clearDieZoneHighlight();
     restoreFindingScopedCards();
@@ -1821,13 +1828,34 @@ export function renderWaferGallery(
     const failing = (ci: number): string[] | undefined => currentItems[ci]?.statsSummary?.stats.testFailures?.[testNumber]?.dieKeys;
     const wafers = currentItems.map((_, ci) => ci).filter(ci => failing(ci)?.length);
     showTestOnCards(testNumber, wafers.length ? wafers : null);
-    clearFindingHighlight();
     clearDieZoneHighlight();
+    markWafers(wafers);
     if (STACKED_MODES.has(sharedOpts.plotMode ?? 'hardBin')) return;
     for (const ci of wafers) applyDieZoneHighlight(failing(ci)!, [ci]);
   }
 
+  /**
+   * A panel row that is not a finding or a test: outline its wafers, ring its dies on each card, and pick out its bin in
+   * the legend (on a bin plot of that kind).
+   */
+  function applyLotSelection(sel: DieSelection): void {
+    activeLotSelection = sel.key;
+    if (sel.bin) {
+      const mode = sel.bin.kind === 'hardBin' ? 'hardBin' : 'softBin';
+      const stackedOfKind = sel.bin.kind === 'hardBin' ? 'stackedBins' : 'stackedSoftBins';
+      const now = sharedOpts.plotMode ?? 'hardBin';
+      updateShared({ plotMode: now === mode || now === stackedOfKind ? now : mode, highlightBin: sel.bin.bin }, { fireCallback: false });
+    }
+    // A test that differs between groups: its values on the cards, the group's wafers outlined, no dies picked out.
+    if (sel.test !== undefined) showTestOnCards(sel.test, sel.waferIndices ?? null);
+    const byWafer = Object.entries(sel.dieKeysByWafer ?? {}).filter(([, keys]) => keys.length);
+    markWafers(sel.waferIndices ?? byWafer.map(([ci]) => Number(ci)));
+    if (STACKED_MODES.has(sharedOpts.plotMode ?? 'hardBin')) return;
+    for (const [ci, keys] of byWafer) applyDieZoneHighlight(keys, [Number(ci)]);
+  }
+
   function applyLotFindingHighlight(finding: StatsFinding, row?: HTMLButtonElement): void {
+    activeLotSelection = null;
     // Toggle off if already active.
     if (activeLotFindingId === finding.id) {
       clearLotFindingHighlight();
@@ -1860,7 +1888,7 @@ export function renderWaferGallery(
 
     const h = finding.highlight;
     if (h.kind === 'wafer') {
-      applyFindingHighlight(h.waferIndices);
+      markWafers(h.waferIndices);
       // Highlight the die zone on each card: a regional lot finding names each
       // wafer's region dies; a repeated pattern takes them from the card's own
       // matching wafer finding.
@@ -2457,8 +2485,8 @@ export function renderWaferGallery(
     // No more columns than there are cards to put in them: a fifth column of three maps is only a smaller map. A count set
     // some other way (the `columns` option, a saved choice) stays in the list so the control can show it.
     () => [
-      { value: 'auto' as ColsValue, label: 'Auto (0)' },
-      ...columnChoices().map(n => ({ value: String(n) as ColsValue, label: `${n} column${n === 1 ? '' : 's'} (${n})` })),
+      { value: 'auto' as ColsValue, label: 'Auto' },
+      ...columnChoices().map(n => ({ value: String(n) as ColsValue, label: `${n} column${n === 1 ? '' : 's'}` })),
     ],
     () => (currentColumns != null ? String(currentColumns) as ColsValue : 'auto'),
     (v) => setColumnsState(v === 'auto' ? undefined : Number(v)),
@@ -2745,9 +2773,15 @@ export function renderWaferGallery(
       },
       // A Worth a look card's Show on map: back to the cards, showing the item as its row in the Summary panel does, with
       // the panel open so the row is seen beside them.
-      showOnMap: (target) => {
+      showOnMap: (target, item) => {
         setInsightsOpen(false);
-        if (target.kind === 'test') {
+        const lead = item?.chips[0];
+        if (target.kind === 'test' && lead?.target.kind === 'test' && lead.waferIndices?.length) {
+          // A test that differs between groups: its values, with the group's wafers outlined, as its panel row shows it.
+          rememberViewBeforeFinding();
+          clearLotFindingHighlight();
+          applyLotSelection({ key: `testgroup:${lead.target.testNumber}:${lead.waferIndices.join(',')}`, label: lead.label, test: lead.target.testNumber, waferIndices: lead.waferIndices });
+        } else if (target.kind === 'test') {
           rememberViewBeforeFinding();
           clearLotFindingHighlight();
           applyLotTestHighlight(target.testNumber);
@@ -2757,6 +2791,12 @@ export function renderWaferGallery(
           if (finding) {
             if (activeLotFindingId !== finding.id) { rememberViewBeforeFinding(); applyLotFindingHighlight(finding); }
           }
+        } else if (target.kind === 'group' && target.waferIndices?.length) {
+          // A group's wafers, outlined, as its row in the panel does.
+          rememberViewBeforeFinding();
+          clearLotFindingHighlight();
+          // The key its panel row has (one per item: a group's yield and its ring pass rate outline the same wafers).
+          applyLotSelection({ key: `${item ? synthesisKey(item) : `group:${target.field}`}:${target.waferIndices.join(',')}`, label: target.field, waferIndices: target.waferIndices });
         }
         setLotSummaryOpen(true);
         renderGallerySummaryPanel();

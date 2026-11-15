@@ -56,9 +56,12 @@ test('high-yield: fields vary and no group is reported', () => {
   assert.deepEqual(groupItems(synthesisOf('high-yield')).map(it => it.text), []);
 });
 
-test('a group item about yield has no map to show, so its target names the field', () => {
+test('a group item about yield names the field and the wafers of its group, which the map outlines', () => {
   const card = synthesisOf('edge-ring').find(it => it.subject === 'probe_card');
-  assert.deepEqual(card.target, { kind: 'group', field: 'probe_card', fields: ['probe_card'] });
+  const { waferIndices, ...target } = card.target;
+  assert.deepEqual(target, { kind: 'group', field: 'probe_card', fields: ['probe_card'] });
+  assert.ok(Array.isArray(waferIndices) && waferIndices.length > 0 && waferIndices.every(Number.isInteger), 'the group\'s wafers');
+  assert.equal(card.category, 'groups');
   assert.deepEqual(card.testNumbers, []);
   assert.equal(card.chart.chart, 'bar');
 });

@@ -23,7 +23,7 @@ import { excludedBy, excludedValue, testValue, testsPresent } from '../core/dieT
 import { limitSetName } from '../renderer/valueFilter.js';
 import { NEGLIGIBLE_SPREAD, compareNatural, minOf, maxOf } from '../core/utils.js';
 import { isParametricTest, getTestPassStatus, type TestDef } from '../renderer/buildWaferMap.js';
-import { attributeLabel, facetValueOf, buildFacetTable, FACET_NONE_VALUE } from './facets.js';
+import { attributeLabel, facetValueOf, buildFacetTable, mixedFieldLabels, mixedFieldsWarning, FACET_NONE_VALUE } from './facets.js';
 import type { FacetCuration } from './facets.js';
 import { yieldCounts } from './yield.js';
 import { sameTestName } from './sweep.js';
@@ -1758,9 +1758,8 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
     // relationship (Simpson's paradox). Not when the colour or the panels already divide by the field.
     if (!ctx.inFacet) {
       const dividing = [colorCol?.field, spec.fields?.facet].flatMap(f => (f && 'meta' in f ? [f.meta] : []));
-      const mixed = buildFacetTable(items.map(it => ({ metadata: it.metadata, dieCount: it.dies.length })), { facetableOnly: true, curation: ctx.curation })
-        .filter(f => f.splittable && !dividing.includes(f.key)).map(f => f.label);
-      if (mixed.length) notes.push(`Mixed ${list(mixed)} across these points: a trend here may come from the groups' offset rather than the relationship (Simpson's paradox). Colour or panel by it, or keep one value with Only dies where`);
+      const mixed = mixedFieldLabels(items.map(it => ({ metadata: it.metadata, dieCount: it.dies.length })), { curation: ctx.curation, exclude: dividing });
+      if (mixed.length) notes.push(`${mixedFieldsWarning(mixed, 'trend')} Colour or panel by it, or keep one value with Only dies where`);
     }
     aggregation = [perWaferNote(xCol!), perWaferNote(yCol!),
       fits?.length ? `${spec.fit === 'orthogonal' ? 'orthogonal (Deming) fit' : 'least-squares fit of Y on X'} per ${groupCount > 1 && !colorValues ? 'colour' : 'plot'}` : undefined]

@@ -80,6 +80,20 @@ async function press(page, text) {
   await page.waitForTimeout(900);
 }
 
+/**
+ * Open every category of the Summary panel. Categories start closed, so the rows inside
+ * them (items, their findings and tests) are only on the page once opened. Throws when the panel has no category.
+ */
+async function openCategories(page) {
+  const n = await page.evaluate(() => {
+    const heads = [...document.querySelectorAll('[data-wmap-category] > button[aria-expanded="false"]')];
+    for (const h of heads) h.click();
+    return document.querySelectorAll('[data-wmap-category]').length;
+  });
+  if (!n) throw new Error('no Summary panel category');
+  await page.waitForTimeout(600);
+}
+
 // `menus`: true walks every menu the toolbar offers (the default); an array names the
 // ones worth recording; false skips them. The first scenes record them all once, so
 // later scenes only record the menus their own data changes.
@@ -89,7 +103,7 @@ async function press(page, text) {
 // menus, because the Escape that closes a menu would otherwise close the editor.
 const SCENES = [
   { name: 'Single wafer map',  url: '/examples/first-map.html' },
-  { name: 'Lot gallery',       url: '/examples/statistics.html#lot-gallery' },
+  { name: 'Lot gallery',       url: '/examples/statistics.html#lot-gallery', views: [{ name: 'Summary panel, categories open', setup: openCategories, menus: false }] },
   {
     // Every Insights sub-tab, then the plot editor and its menus.
     name: 'Insights tab',

@@ -177,7 +177,7 @@ test('replacing the items under a filter analyses the new items, not the ones re
   root.replaceChildren();
   const g = renderWaferGallery(root, ITEMS(), { lotStatsSummary: analyzeWaferLot(ITEMS()), insights: { enabled: true, filter: FILTER_A } });
   root.querySelector('[data-wmap-summary-toggle] button, [data-wmap-summary-toggle]')?.click?.();
-  const dies = () => /Hard Bin Breakdown — % of dies \(N=(\d+)\)/.exec(root.textContent)?.[1];
+  const dies = () => /([\d,]+) dies/.exec(root.querySelector('[data-wmap-verdict]')?.textContent ?? '')?.[1];
   assert.ok(await until(() => dies() === '18'), `the panel describes the two wafers kept (N=${dies()})`);
   // Four wafers now, three of them in split A: 27 dies kept.
   const next = [...ITEMS(), wafer('W04', 'A', 1)];

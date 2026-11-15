@@ -72,6 +72,12 @@ function makeLot(wafers = 3, diesPerWafer = 40) {
   return items;
 }
 
+/** A wafer's analysis as the wafer panel reads it: no findings, the dies counted. */
+const waferSummaryOf = (item) => ({
+  level: 'wafer', hasNotableFindings: false, findings: [],
+  stats: { totalDies: item.dies.length, analyzedDies: item.dies.length, yieldPercent: 90, testsConsidered: [], hardBinsConsidered: [] },
+});
+
 const lotSummaryFor = (items) => ({
   level: 'lot',
   hasNotableFindings: false,
@@ -185,18 +191,17 @@ test('chunked — stepping produces exactly the same panel as running straight t
   assert.equal(stepped.textContent, sync.textContent);
 });
 
-test('chunked — the panel takes at least one step per test, so no step carries the whole table', () => {
+test('chunked — the panel takes at least one step per wafer it pools, so no step carries the whole lot', () => {
   const items = makeLot();
   const gen = renderLotSummaryContentSteps(panelEl(), { lotSummary: lotSummaryFor(items), items, testDefs: TESTS, passBins: [1], ringCount: 4 });
   let steps = 0;
   while (!gen.next().done) steps++;
-  // Sections + one per wafer pooled + one per test. The exact number is not the
-  // contract; "more than a handful, and it grows with the work" is.
-  assert.ok(steps >= items.length + TESTS.length,
-    `expected at least ${items.length + TESTS.length} steps, got ${steps}`);
+  // One per wafer pooled, and one before the results are written. The exact number is not the
+  // contract; "it grows with the work" is.
+  assert.ok(steps >= items.length, `expected at least ${items.length} steps, got ${steps}`);
 });
 
-test('chunked — sections are appended as they are built, not all at the end', () => {
+test('chunked — the header is on the panel before the results are built', () => {
   const items = makeLot();
   const panel = panelEl();
   const gen = renderLotSummaryContentSteps(panel, { lotSummary: lotSummaryFor(items), items, testDefs: TESTS, passBins: [1], ringCount: 4 });
@@ -204,10 +209,10 @@ test('chunked — sections are appended as they are built, not all at the end', 
   let steps = 0;
   while (!gen.next().done) {
     steps++;
-    if (panel.textContent.length > 0 && !/Test Values/.test(panel.textContent)) sawPartial = true;
+    if (panel.textContent.length > 0 && !panel.querySelector('[data-wmap-results]')) sawPartial = true;
   }
-  assert.ok(sawPartial, 'the panel should have had visible content before the last section was built');
-  assert.match(panel.textContent, /Test Values/);
+  assert.ok(sawPartial, 'the panel should have had visible content before the results were built');
+  assert.ok(panel.querySelector('[data-wmap-results]'));
   assert.ok(steps > 1);
 });
 
@@ -260,21 +265,21 @@ test('chunked — buildTestSectionSteps drained equals buildTestSection', () => 
 
 test('wafer panel — renderWaferSummaryContentSteps drained equals renderWaferSummaryContent', () => {
   const items = makeLot();
-  const params = { wafer: items[0].wafer, dies: items[0].dies, testDefs: TESTS, passBins: [1], ringCount: 4 };
+  const params = { wafer: items[0].wafer, dies: items[0].dies, testDefs: TESTS, passBins: [1], ringCount: 4, statsSummary: waferSummaryOf(items[0]) };
 
   const drained = panelEl();
   drain(renderWaferSummaryContentSteps(drained, params));
   const sync = panelEl();
   renderWaferSummaryContent(sync, params);
   assert.equal(drained.textContent, sync.textContent);
-  assert.ok(drained.textContent.includes('Test Values'), 'the section under test must be present');
+  assert.ok(drained.querySelector('[data-wmap-results]'), 'the results must be present');
 });
 
-test('wafer panel — sections are appended as they are built, not all at the end', () => {
+test('wafer panel — the header is on the panel before the results are built', () => {
   const items = makeLot();
   const panel = panelEl();
   const steps = renderWaferSummaryContentSteps(panel, {
-    wafer: items[0].wafer, dies: items[0].dies, testDefs: TESTS, passBins: [1],
+    wafer: items[0].wafer, dies: items[0].dies, testDefs: TESTS, passBins: [1], ringCount: 4, statsSummary: waferSummaryOf(items[0]),
   });
   let sawPartial = false;
   let total = 0;
@@ -282,15 +287,11 @@ test('wafer panel — sections are appended as they are built, not all at the en
     const s = steps.next();
     if (s.done) break;
     total++;
-    // Earlier sections on the panel while the last one is still unbuilt is the
-    // whole point: a staged render that only writes at the end is a frozen
-    // panel. The panel header alone would not prove it — it is appended before
-    // the first step — so this looks for a real section ahead of the last.
-    if (/Bin Breakdown/i.test(panel.textContent) && !/Test Values/.test(panel.textContent)) sawPartial = true;
+    if (/Wafer Summary/.test(panel.textContent) && !panel.querySelector('[data-wmap-results]')) sawPartial = true;
   }
-  assert.ok(total > 1, 'the wafer panel must take more than one step');
-  assert.ok(sawPartial, 'an earlier section must land before the Test Values table is built');
-  assert.match(panel.textContent, /Test Values/);
+  assert.ok(total >= 1, 'the wafer panel yields before it builds its results');
+  assert.ok(sawPartial, 'the header lands before the results are built');
+  assert.ok(panel.querySelector('[data-wmap-results]'));
 });
 
 test('wafer panel — a cancelled render stops writing', async () => {

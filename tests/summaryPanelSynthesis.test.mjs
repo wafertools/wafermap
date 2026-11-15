@@ -1,6 +1,5 @@
-// "What stands out", the first section of both Summary panels: the same synthesis the HTML
-// reports open with. It is its own section, not a part of Findings, so that a clean wafer or lot
-// says so, which a list of findings (absent when empty) cannot.
+// The results at the top of both Summary panels: the verdict, then what was found in fixed categories, each a row tinted
+// by its importance that opens to its items. The same synthesis the HTML reports open with; a clean wafer or lot says so.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -39,23 +38,29 @@ function lot(regions, extra = {}) {
   };
 }
 
-test('a lot with nothing material says so, and still carries its headline and what was compared', () => {
+test('a lot with nothing material says so, and still carries its verdict and what was compared', () => {
   const section = buildSynthesisSection(lot([{ name: 'A', dies: 1000, drop: 0.05 }]), [1], {});
   const text = section.textContent;
-  assert.match(text, /What stands out/);
-  assert.match(text, /Yield 90\.0% \(mean of 2 wafers/);
+  assert.match(section.querySelector('[data-wmap-verdict]').textContent, /^Yield 90\.0%mean of 2 wafers/);
   assert.match(text, /Nothing stands out/);
   assert.match(text, /Compared: /);
+  assert.equal(section.querySelectorAll('[data-wmap-category]').length, 1, 'only the low-strength row: no finding category is empty-listed');
 });
 
-test('an item shows an impact meter with a word, and the figures of its sentence', () => {
+test('a category is one row with its importance in words, and opens to its items with their levels in words', () => {
   const section = buildSynthesisSection(lot([{ name: 'Ring 4 (edge)', dies: 1000, drop: 0.4 }]), [1], {});
-  const text = section.textContent;
-  assert.match(text, /High impact/);
-  assert.match(text, /●●●/);
-  assert.match(text, /Ring 4 \(edge\): pass rate 40\.0 points below the rest of the wafer/);
-  assert.match(text, /about 400 dies lost/);
-  assert.doesNotMatch(text, /Nothing stands out/);
+  const cat = section.querySelector('[data-wmap-category="category:patterns"]');
+  assert.ok(cat, 'a ring loss sits in Patterns on the wafer');
+  const head = cat.querySelector('button');
+  assert.match(head.textContent, /Patterns on the wafer.*Importance: High/s);
+  assert.equal(head.getAttribute('aria-expanded'), 'false', 'a category starts closed');
+  assert.doesNotMatch(cat.textContent, /Impact:/, 'its items wait until it is opened');
+  head.dispatchEvent(new dom.window.Event('click'));
+  assert.equal(head.getAttribute('aria-expanded'), 'true');
+  assert.match(cat.textContent, /Ring 4 \(edge\): pass rate, 400 dies/);
+  assert.match(cat.textContent, /Impact: High( · Strength: (Medium|Low))?/, 'levels as words, no glyphs; strength said only when it is not High');
+  assert.doesNotMatch(section.textContent, /[▮●]/);
+  assert.doesNotMatch(section.textContent, /Nothing stands out/);
 });
 
 test('every item is a row button that selects its finding, and the active one is marked', () => {
@@ -63,8 +68,8 @@ test('every item is a row button that selects its finding, and the active one is
   const clicked = [];
   const section = buildSynthesisSection(l, [1], { onFindingClick: (f, row) => clicked.push([f.id, row.tagName]), activeFindingId: l.findings[0].id });
   const row = section.querySelector(`button[data-wmap-finding="${l.findings[0].id}"]`);
-  assert.ok(row, 'the item is a button for its finding');
-  assert.match(row.textContent, /High impact.*Ring 4 \(edge\): pass rate 40\.0 points below/s);
+  assert.ok(row, 'the category holding the active finding is open, and the item is a button for its finding');
+  assert.match(row.textContent, /Ring 4 \(edge\): pass rate.*Impact: High/s);
   assert.ok(row.querySelector('svg'), 'it ends with the show-on-map mark');
   assert.equal(row.getAttribute('aria-current'), 'true');
   row.dispatchEvent(new dom.window.Event('click'));
@@ -74,39 +79,38 @@ test('every item is a row button that selects its finding, and the active one is
 test('without handlers nothing is a button, and no row claims to act', () => {
   const regions = Array.from({ length: 4 }, (_, i) => ({ name: `R${i}`, dies: 1000, drop: 0.3 - i * 0.03 }));
   const section = buildSynthesisSection(lot(regions), [1], {});
-  assert.equal(section.querySelectorAll('button[data-wmap-finding], button[data-wmap-test]').length, 0);
+  for (const c of section.querySelectorAll('[data-wmap-category] > button')) c.dispatchEvent(new dom.window.Event('click'));
+  assert.equal(section.querySelectorAll('button[data-wmap-finding], button[data-wmap-test], button[data-wmap-group]').length, 0);
   assert.equal(section.querySelectorAll('svg').length, 0, 'no show-on-map mark without an action');
 });
 
-test('a test item is a row that shows its test, and a bin chip carries its legend colour', () => {
+test('a test item is a row in Tests outside limits that shows its test', () => {
   const l = lot([{ name: 'Ring 4 (edge)', dies: 1000, drop: 0.4 }]);
-  l.findings.push({ ...l.findings[0], id: 'lot-region:hardBin|hardBin|2||ring|ring:0', variable: { kind: 'hardBin', bin: 2, label: 'HBin 2' },
-    effect: { direction: 'higher', absoluteDelta: 0.4 } });
   l.stats.testSpecYield = [{ testNumber: 9, label: 'IDDQ', failLowDies: 0, failHighDies: 300, totalDies: 10000, passDies: 9700, yieldPercent: 97 }];
   const tests = [];
-  const section = buildSynthesisSection(l, [1], {
-    onFindingClick: () => {}, onTestClick: (n) => tests.push(n), activeTest: 9,
-    binColors: { hard: new Map([[2, 'rgb(200, 0, 0)']]), soft: new Map(), shared: { hard: [], soft: [] } },
-  });
+  const section = buildSynthesisSection(l, [1], { onFindingClick: () => {}, onTestClick: (n) => tests.push(n), activeTest: 9 });
+  const cat = section.querySelector('[data-wmap-category="category:tests"]');
+  assert.ok(cat, 'a test against its limits sits in Tests outside limits');
+  if (cat.querySelector('button').getAttribute('aria-expanded') !== 'true') cat.querySelector('button').dispatchEvent(new dom.window.Event('click'));
   const row = section.querySelector('button[data-wmap-test="9"]');
   assert.ok(row, 'the test is a row');
+  assert.match(row.querySelector('[data-wmap-item-levels]').textContent, /Impact: (High|Medium|Low)$/, 'a count against limits has an impact and no strength');
   assert.equal(row.getAttribute('aria-current'), 'true');
   row.dispatchEvent(new dom.window.Event('click'));
   assert.deepEqual(tests, [9]);
-  const chip = section.querySelector('button[data-wmap-finding="lot-region:hardBin|hardBin|2||ring|ring:0"]');
-  assert.equal(chip.textContent, 'Hard bin 2');
-  assert.equal(chip.querySelector('span').style.background, 'rgb(200, 0, 0)');
 });
 
-test('items beyond the top one are a compact list with their share of the dies', () => {
-  const regions = Array.from({ length: 5 }, (_, i) => ({ name: `R${i}`, dies: 1000, drop: 0.3 - i * 0.03 }));
-  const text = buildSynthesisSection(lot(regions), [1], {}).textContent;
-  assert.match(text, /Also, each affecting at least 1% of the dies/);
-  assert.match(text, /R3: pass rate, [\d,]+ dies\d+\.\d%/);
-  assert.doesNotMatch(text, /Also over a yield point/);
+test('every item of a category is listed, each with its share of the dies, under one category row', () => {
+  const regions = Array.from({ length: 12 }, (_, i) => ({ name: `R${i}`, dies: 1000, drop: 0.3 - i * 0.02 }));
+  const section = buildSynthesisSection(lot(regions), [1], {});
+  const cat = section.querySelector('[data-wmap-category="category:patterns"]');
+  if (cat.querySelector('button').getAttribute('aria-expanded') !== 'true') cat.querySelector('button').dispatchEvent(new dom.window.Event('click'));
+  assert.equal(section.querySelectorAll('[data-wmap-category="category:patterns"]').length, 1);
+  assert.ok(cat.querySelectorAll('[data-wmap-item]').length >= 10, 'no cap: every large item is listed');
+  assert.match(cat.textContent, /R3: pass rate, [\d,]+ dies\d+\.\d%/);
 });
 
-test('wafers judged by different pass bins: no bin is called a failure, and the headline names no bins', () => {
+test('wafers judged by different pass bins: no bin is called a failure, and the verdict names no bins', () => {
   const l = lot([{ name: 'A', dies: 1000, drop: 0.4 }]);
   // a hard-bin finding that would be a "failing bin" if the pass bins were assumed
   l.findings.push({
@@ -118,12 +122,12 @@ test('wafers judged by different pass bins: no bin is called a failure, and the 
     summary: '', highlight: l.findings[0].highlight,
   });
   const text = buildSynthesisSection(l, undefined, {}).textContent;
-  assert.doesNotMatch(text, /pass bin/, 'the headline names no pass bins');
+  assert.doesNotMatch(text, /pass bin/, 'the verdict names no pass bins');
   assert.doesNotMatch(text, /hard bin 2|accounts for/, 'no bin is attributed without known pass bins');
-  assert.match(text, /A: pass rate 40\.0 points below/);
+  assert.match(text, /A: pass rate, 400 dies/);
 });
 
-test('the wafer panel opens with What stands out, ahead of Findings', () => {
+test('the wafer panel opens with its verdict, says a clean wafer is clean, and lists its reference rows', () => {
   const panel = document.createElement('div');
   const dies = [];
   for (let x = -3; x <= 3; x++) for (let y = -3; y <= 3; y++) dies.push({ x, y, testValues: {}, hbin: x > 1 ? 2 : 1 });
@@ -133,10 +137,10 @@ test('the wafer panel opens with What stands out, ahead of Findings', () => {
   };
   renderWaferSummaryContent(panel, {
     wafer: { diameter: 300, radius: 150, center: { x: 0, y: 0 }, orientation: 0 }, dies, statsSummary,
-    passBins: [1], onFindingClick: () => {}, findingsFilter: {}, onFindingsFilterChange: () => {},
+    passBins: [1], onFindingClick: () => {},
   });
-  const text = panel.textContent;
-  assert.match(text, /What stands out/);
-  assert.match(text, /Yield 80\.0% \(49 dies; pass bin 1\)/);
-  assert.match(text, /Nothing stands out/, 'a wafer with no findings is stated as clean');
+  assert.match(panel.querySelector('[data-wmap-verdict]').textContent, /^Yield 80\.0%49 dies; pass bin 1/);
+  assert.match(panel.textContent, /Nothing stands out/, 'a wafer with no findings is stated as clean');
+  assert.deepEqual([...panel.querySelectorAll('[data-wmap-reference]')].map(b => b.dataset.wmapReference), ['ref:bins', 'ref:details'],
+    'a wafer has no Wafers view; regions need a wafer outline');
 });

@@ -11,15 +11,18 @@
  *   3. Combined (match)  — honest measure: finding family semantically matches
  *                          the true WM-811K label
  *
- * Usage: node scripts/run-benchmark-combined.mjs [path-to.npz]
+ * Usage: node scripts/run-benchmark-combined.mjs [path-to.npz] [--no-null]
  */
 import { spawn }           from 'child_process';
 import { createInterface } from 'readline';
 import { buildWaferMap }   from '../dist/index.js';
 import { classifyPattern } from '../dist/packages/stats/patternClassification.js';
 import { analyzeWaferMap } from '../dist/packages/stats/analyzeWaferMap.js';
+// As analyzeWaferMap classifies: each shape is tested against chance at the default significance level.
+// --no-null measures the shape rules alone, as the figures before 2026-11-10 did.
+const SIGNIFICANCE = process.argv.includes('--no-null') ? undefined : 0.05;
 
-const NPZ_PATH = process.argv[2] ?? './tests/fixtures/wm811k-benchmark.npz';
+const NPZ_PATH = process.argv.slice(2).filter(a => !a.startsWith('--'))[0] ?? './tests/fixtures/wm811k-benchmark.npz';
 // Any Python with numpy. The repo's .venv is the docs site's (Zensical) and has none.
 const VENV_PY = process.env.PYTHON ?? 'python3';
 
@@ -122,7 +125,7 @@ await new Promise((resolve, reject) => {
 
     total++;
 
-    const c   = classifyPattern(result.dies, result.wafer, { passBins: result.passBins, ringCount: result.ringCount });
+    const c   = classifyPattern(result.dies, result.wafer, { passBins: result.passBins, ringCount: result.ringCount, significanceLevel: SIGNIFICANCE });
     const got = c?.pattern ?? 'none';
 
     const isRealPattern = expected !== 'none' && expected !== 'random';

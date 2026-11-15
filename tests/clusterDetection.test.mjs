@@ -190,7 +190,7 @@ test('cluster detection — a bin cluster lists the region rises of its bin it m
     const r = byId.get(id);
     assert.ok(['ring', 'quadrant', 'sector'].includes(r.comparison.family), r.id);
     assert.equal(r.variable.bin, 4);
-    assert.equal(r.severity, 'info', 'a row the cluster restates does not count twice');
+    assert.notEqual(r.severity, 'info', 'a row the cluster restates keeps its own strength: it is listed under the cluster, not counted twice');
   }
   const claimedByPattern = summary.findings.filter(f => f.comparison.family === 'spatial-pattern').flatMap(f => f.relatedIds ?? []);
   assert.ok(spot.relatedIds.every(id => !claimedByPattern.includes(id)));
@@ -244,7 +244,7 @@ test('cluster detection — a bin cluster does not claim a region row more sever
   const stronger = finding('quadrant:SW:bin4', 'quadrant', 'unusual', region);
   claimForBinClusters([cluster, weaker, stronger]);
   assert.deepEqual(cluster.relatedIds, ['ring:4:bin4']);
-  assert.equal(weaker.severity, 'info', 'a row the cluster restates does not count twice');
+  assert.equal(weaker.severity, 'notable', 'a row the cluster restates keeps its own strength: it is listed under the cluster, not counted twice');
   assert.equal(stronger.severity, 'unusual', 'the stronger row stands on its own');
 
   // An info cluster claims only info rows, so a notable row is neither demoted nor hidden from a pattern's claim.

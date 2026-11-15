@@ -77,6 +77,10 @@ export function createMetaPanelEl(doc: Document): HTMLDivElement {
     boxShadow:    SHADOW.menu,
     padding: `${SPACE.md} ${SPACE.lg}`,
     fontSize:     FONT.body,
+    // A wafer with many fields scrolls inside the area the panel covers.
+    maxHeight:    '100%',
+    overflowY:    'auto',
+    boxSizing:    'border-box',
     display:      'none',
   } as Partial<CSSStyleDeclaration>);
   return panel;

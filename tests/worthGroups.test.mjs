@@ -65,14 +65,14 @@ test('the lot has an item about its probe card, with every field that gives the 
   assert.deepEqual(groupItem.target.fields, ['probe_card', 'card_label']);
 });
 
-test('an item about the yield of groups of wafers is drawn in What divides yield, not as a card', () => {
+test('an item about the yield of groups of wafers has its own card in Groups of wafers, and What divides yield keeps its row', () => {
   const { tab } = mount();
-  assert.equal(groupCard(tab), null);
+  assert.ok(groupCard(tab), 'its own card');
   assert.ok(tab.el.querySelector('[data-wmap-commonality-group="probe_card"]'), 'What divides yield has a row for the probe card');
   assert.ok(tab.el.querySelector('[data-wmap-worth-key]')?.querySelector('[data-wmap-worth-show-on-map]'), 'the other cards still offer Show on map');
 });
 
-test('the Summary panel\'s Chart link for it lands on What divides yield', () => {
+test('Open in Insights for it lands on its card', () => {
   const { tab } = mount();
   assert.equal(tab.showWorthCard('group:probe_card'), true);
   assert.equal(tab.showWorthCard('group:no_such_field'), false);

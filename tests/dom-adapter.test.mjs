@@ -202,6 +202,7 @@ test('a bin finding filters the legend to its bin, and changing the selection re
     assert.ok(binFinding, 'fixture should produce a hard-bin finding');
     const ctrl = renderWaferMap(container, wafer, { statsSummary, summaryPanel: { defaultOpen: true } });
 
+    for (const head of root.querySelectorAll('[data-wmap-category] > button[aria-expanded="false"]')) click(window, head);
     const row = [...root.querySelectorAll('button[data-wmap-finding]')].find((b) => b.dataset.wmapFinding === binFinding.id);
     assert.ok(row, 'the finding row should render');
     click(window, row);
@@ -461,16 +462,16 @@ test('a hidden Summary panel is rendered when it is opened, not before', () => {
     });
     // With a toolbar and no placement, the panel mounts closed.
     const ctrl = renderWaferMap(container, wafer, { statsSummary: analyzeWaferMap(wafer) });
-    const panelText = () => [...root.querySelectorAll('div')].map(d => d.textContent).join(' ');
-    assert.ok(!/Vth/.test(panelText()), 'nothing is rendered into the closed panel');
+    const rendered = () => !!root.querySelector('[data-wmap-results]');
+    assert.ok(!rendered(), 'nothing is rendered into the closed panel');
 
     ctrl.setOptions({ plotMode: 'value', activeTest: 1010 });
-    assert.ok(!/Vth/.test(panelText()), 'an option change does not render it either');
+    assert.ok(!rendered(), 'an option change does not render it either');
 
     const open = root.querySelector('[data-wmap-summary-toggle]');
     assert.ok(open, 'the Summary panel button exists');
     click(window, open);
-    assert.ok(/Vth/.test(panelText()), 'opening the panel renders it, with the current data');
+    assert.ok(rendered(), 'opening the panel renders it, with the current data');
   } finally {
     cleanup();
   }
@@ -879,6 +880,8 @@ test('renderWaferGallery: per-card floating metadata badge is suppressed, replac
     assert.ok(panel, 'metadata panel should exist (hidden) even before expanding');
     assert.equal(panel.style.display, 'none', 'panel starts hidden — collapsed by default, matching the standalone badge');
     assert.match(panel.textContent, /ACME-9/, 'panel content includes fields the shared strip omits (they vary across wafers)');
+    assert.equal(panel.style.maxHeight, '100%', 'the panel stays inside the card');
+    assert.equal(panel.style.overflowY, 'auto', 'and scrolls when the wafer has more fields than fit');
 
     toggle.click();
     assert.equal(toggle.getAttribute('aria-expanded'), 'true');
@@ -1535,7 +1538,7 @@ test('renderWaferGallery handles empty items array', () => {
   }
 });
 
-test('renderWaferMap: summaryPanel option renders a docked Summary panel with severity filter controls, independent of Insights', () => {
+test('renderWaferMap: summaryPanel option renders a docked Summary panel whose What stands out holds the findings, independent of Insights', () => {
   const { window, root, cleanup } = setupDom();
   try {
     const container = window.document.createElement('div');
@@ -1554,12 +1557,14 @@ test('renderWaferMap: summaryPanel option renders a docked Summary panel with se
     const summaryBtn = root.querySelector('[data-wmap-summary-toggle]');
     assert.ok(summaryBtn, 'Summary toolbar button should exist');
 
-    // Severity filter chips (e.g. "Unusual 2") should be present in the
-    // panel's findings section — toggle buttons with per-severity counts.
+    // The results are the one list: no separate Findings section with severity filter chips.
+    const results = root.querySelector('[data-wmap-results]');
+    assert.ok(results, 'the panel shows its results');
+    for (const head of results.querySelectorAll('[data-wmap-category] > button[aria-expanded="false"]')) head.click();
     const chips = [...root.querySelectorAll('button')].filter((btn) => /^[●○]*(Unusual|Notable|Minor) \d+$/.test(btn.textContent ?? ''));
-    assert.ok(chips.length >= 1, 'severity filter chips should render');
+    assert.equal(chips.length, 0, 'no severity filter chips');
 
-    // At least one finding row (a button with the finding's summary text) should render.
+    // At least one finding row (an item, or a finding under one) should render.
     const findingRows = [...root.querySelectorAll('button[data-wmap-finding]')];
     assert.ok(findingRows.length > 0, 'at least one finding row should render');
 
@@ -2138,6 +2143,38 @@ test('renderWaferMap warnings display:false suppresses the indicator but still c
 // tab, the wafer index in the Findings tab) looked identical and did different
 // things on click. The per-wafer index is now badges on the Wafer Yield rows.
 
+test('a wafer row in the panel outlines its card and dims the others; again puts them back', async () => {
+  const { analyzeWaferLot } = await import('../dist/packages/stats/index.js');
+  const { window, root: container, cleanup } = setupDom();
+  try {
+    const mk = (bins) => buildWaferMap({
+      results: bins.map((hbin, i) => ({ x: i % 5, y: Math.floor(i / 5), hbin })),
+      waferConfig: { diameter: 60 }, dieConfig: { width: 10, height: 10 }, passBins: [1],
+    });
+    const items = [
+      { ...mk([1, 1, 1, 1, 2, 1, 1, 1, 2, 2]), label: 'W01' },
+      { ...mk([1, 2, 2, 2, 2, 2, 2, 2, 2, 2]), label: 'W02' },
+      { ...mk([1, 1, 2, 1, 1, 1, 1, 1, 1, 1]), label: 'W03' },
+    ];
+    renderWaferGallery(container, items, { lotStatsSummary: analyzeWaferLot(items), summaryPanel: { defaultOpen: true } });
+    const results = () => container.querySelector('[data-wmap-results]');
+    click(window, results().querySelector('[data-wmap-reference="ref:wafers"]'));
+    const row = () => results().querySelector('tr[data-wmap-row="wafer:1"] button');
+    click(window, row());
+    const cards = [...container.querySelectorAll('.wmap-gallery-card')];
+    assert.ok(cards[1].style.outline, 'its card is outlined');
+    assert.equal(cards[1].style.opacity, '', 'its card is not dimmed');
+    assert.equal(cards[0].style.opacity, '0.35', 'the others are dimmed');
+    assert.ok(results().querySelector('[data-wmap-back]'), 'the Wafers view stays open');
+    click(window, row());
+    assert.ok(cards.every(c => !c.style.outline && c.style.opacity === ''), 'a second click puts them back');
+    click(window, results().querySelector('[data-wmap-back]'));
+    assert.equal(results().querySelector('[data-wmap-back]'), null, 'Back returns to the summary');
+  } finally {
+    cleanup();
+  }
+});
+
 test('gallery summary panel has no Lot/Findings tab row', async () => {
   const { analyzeWaferLot } = await import('../dist/packages/stats/index.js');
   const { root: container, cleanup } = setupDom();
@@ -2165,7 +2202,7 @@ test('gallery summary panel has no Lot/Findings tab row', async () => {
     // No lot ID on these wafers, so the header names the wafers, not a lot.
     assert.match(panelText, /Summary — 2 wafers/);
     assert.doesNotMatch(panelText, /Lot Summary/);
-    assert.match(panelText, /Wafer Yield/);
+    assert.ok(container.querySelector('[data-wmap-reference="ref:wafers"]'), 'a Wafers row');
   } finally {
     cleanup();
   }
@@ -2537,6 +2574,7 @@ test('renderWaferMap: right-click on a finding shows it and opens the drilldown 
     root.appendChild(container);
     const { wafer, statsSummary } = buildWaferWithFinding();
     const ctrl = renderWaferMap(container, wafer, { statsSummary, summaryPanel: { defaultOpen: true } });
+    for (const head of root.querySelectorAll('[data-wmap-category] > button[aria-expanded="false"]')) head.click();
     const rows = [...root.querySelectorAll('button[data-wmap-finding]')];
     assert.ok(rows.length > 0);
     const ev = new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5, button: 2 });
@@ -2566,6 +2604,7 @@ test('renderWaferGallery: right-click on a finding opens the drilldown menu on t
     const lotStatsSummary = analyzeWaferLot(items, { minimumSampleSize: 3, minimumEffectSize: 0.2 });
     const gallery = renderWaferGallery(container, items, { lotStatsSummary, summaryPanel: { defaultOpen: true } });
     await new Promise(r => setTimeout(r, 20));
+    for (const head of container.querySelectorAll('[data-wmap-category] > button[aria-expanded="false"]')) head.click();
     const row = [...container.querySelectorAll('button[data-wmap-finding]')].find(b => /ring|edge|outer/i.test(b.textContent)) ?? container.querySelector('button[data-wmap-finding]');
     assert.ok(row, 'the lot has a finding row');
     row.dispatchEvent(new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5, button: 2 }));
@@ -2595,6 +2634,7 @@ test('renderWaferGallery: right-click on a finding that selects no dies opens th
     const lotStatsSummary = analyzeWaferLot(items, { minimumSampleSize: 3, minimumEffectSize: 0.2 });
     const gallery = renderWaferGallery(container, items, { lotStatsSummary, summaryPanel: { defaultOpen: true } });
     await new Promise(r => setTimeout(r, 20));
+    for (const head of container.querySelectorAll('[data-wmap-category] > button[aria-expanded="false"]')) head.click();
     const rows = [...container.querySelectorAll('button[data-wmap-finding]')];
     const byWafer = lotStatsSummary.findings.find(f => f.highlight?.kind === 'wafer' && f.highlight.waferIndices?.length);
     assert.ok(byWafer, `a wafer-level finding: ${lotStatsSummary.findings.map(f => f.highlight?.kind).join(',')}`);

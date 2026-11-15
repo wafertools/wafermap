@@ -24,7 +24,7 @@
 import type { Die, PositionedDie } from '../core/dies.js';
 import type { Wafer } from '../core/wafer.js';
 import type { LotStatsSummary, StatsSummary } from '../stats/types.js';
-import { MEAN_WAFER_YIELD_LABEL } from '../stats/presentation.js';
+import { MEAN_WAFER_YIELD_LABEL, importanceWord, itemLevels, synthesisByCategory } from '../stats/presentation.js';
 import { buildFacetTable, facetValueOf, FACET_NONE_VALUE, DEFAULT_FACET_CURATION, type FacetCuration, type FacetItem } from '../stats/facets.js';
 import { mergeTestDefs } from '../stats/mergeTestDefs.js';
 import { isParametricTest, type TestDef } from '../renderer/buildWaferMap.js';
@@ -67,7 +67,7 @@ import { renderPlotCard, type CardChoice } from './plotCard.js';
 import type { SelectInfo } from './charts/plotChart.js';
 import { plotTestNumber, orderFieldValues, axisValues, type PlotContext, type PlotItem, type PlotPoint } from '../stats/plotData.js';
 import type { CardSpec } from '../stats/cardSpec.js';
-import { buildSynthesis, groupColouredChart, synthesisKey, SYNTHESIS_POSSIBLE_HEADING, groupedByField, isGroupYieldItem, type SynthesisTarget } from '../stats/synthesis.js';
+import { buildSynthesis, groupColouredChart, synthesisKey, groupedByField, type SynthesisItem, type SynthesisTarget } from '../stats/synthesis.js';
 import { commonPassBins } from '../core/passBins.js';
 import { renderRegionYieldDiagram } from './charts/regionYieldDiagram.js';
 
@@ -249,7 +249,8 @@ export interface InsightsTabDeps {
    * Leaves Insights and shows a "What stands out" item on the map, as its row in the Summary panel does: a finding's dies,
    * or a test's value map with the dies it fails. Omitted ⇒ the Worth a look cards offer no Show on map.
    */
-  showOnMap?: (target: SynthesisTarget) => void;
+  /** Leaves Insights and shows an item on the map, as its row in the Summary panel does (`item` says how, for a test that differs between groups). */
+  showOnMap?: (target: SynthesisTarget, item?: SynthesisItem) => void;
   /** The PAT card's Map the verdicts: back to the maps, coloured by PAT verdict. */
   showPatMap?: () => void;
   /** See `InsightsOptions.filter` and `onFilterChange`. */
@@ -1462,7 +1463,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     el.dataset.wmapWorthALook = '1';
     Object.assign(el.style, { display: 'flex', flexDirection: 'column', gap: SPACE.md } as Partial<CSSStyleDeclaration>);
     const heading = doc.createElement('h3');
-    heading.textContent = 'Worth a look';
+    heading.textContent = 'What stands out';
     Object.assign(heading.style, { margin: '0', fontSize: FONT.heading, fontWeight: '600', color: CLR.value } as Partial<CSSStyleDeclaration>);
     el.appendChild(heading);
     const line = (text: string, hook?: string) => {
@@ -1473,36 +1474,33 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       el.appendChild(p);
     };
     if (activeSectionGroup !== null) {
-      line('Worth a look describes every group, as What stands out beside the map does. Show all groups to see it here.', 'wmapWorthNarrowed');
+      line('What stands out describes every group, as it does beside the map. Show all groups to see it here.', 'wmapWorthNarrowed');
       return { el, destroy: () => {} };
     }
     const synthesis = buildSynthesis(summary, { passBins: commonPassBins(items.map(it => it.passBins)), attributes: deps.attributes });
-    if (synthesis.items.length === 0) {
+    if (synthesis.items.length === 0 && !synthesis.small?.length) {
       line(synthesis.nothing ?? 'Nothing stands out.', 'wmapWorthNothing');
       return { el, destroy: () => {} };
     }
-    const grid = makeChartGridWrap(doc);
-    el.appendChild(grid);
+    if (synthesis.nothing) line(synthesis.nothing, 'wmapWorthNothing');
     const plotItems = toPlotItems(items.map(it => ({ label: it.identity ?? it.label, dies: it.dies, waferIndex: it.waferIndex, wafer: it.wafer, passBins: it.passBins, ringCount: getRingCount() })));
     const destroys: Array<() => void> = [];
-    // An item about the yield of groups of wafers is drawn in What divides yield, just below; one about a ring's pass rate in
-    // each group is not in that table, so it stays.
-    const drawn = synthesis.items.filter(item => !isGroupYieldItem(item));
-    groupYieldKeys = new Set(synthesis.items.filter(isGroupYieldItem).map(synthesisKey));
-    if (drawn.length === 0) line('The groups of wafers that differ in yield are in What divides yield, below.', 'wmapWorthGroupsBelow');
-    drawn.forEach((item, i) => {
+    // Every item with a card has it here, a group's yield too: the Summary panel's Open in Insights finds it by its key.
+    groupYieldKeys = new Set();
+    const drawCard = (item: SynthesisItem, i: number, gridFor: HTMLElement): void => {
       // A group item is drawn as yield by that field, which the Overview's own yield card already shows once Group by is on it or on a field that gives the same groups.
       if (item.target.kind === 'group' && analysisGroupKey !== undefined && item.target.fields.includes(analysisGroupKey)) return;
       // Why the card is here, in one sentence (the chart says the rest): a line of its own across the card, plain, not a
       // warning. The panel's whole sentence, with the bins and tests it names, is on hover.
       const why = doc.createElement('div');
       why.dataset.wmapWorthWhy = '1';
-      why.textContent = `Shown because: ${item.reason}`;
+      // Its levels first, in the words the panel uses: how much, and (when it rests on a test) how clear and how large.
+      why.textContent = `${itemLevels(item)}. Shown because: ${item.reason}`;
       if (item.text !== item.reason) wireTooltip(why, item.text);
       Object.assign(why.style, { flexBasis: '100%', fontSize: FONT.body, color: CLR.text, lineHeight: LEADING.base } as Partial<CSSStyleDeclaration>);
       const extras: HTMLElement[] = [why];
       // An item about groups of wafers has no place on the map to show.
-      if (deps.showOnMap && item.target.kind !== 'group') {
+      if (deps.showOnMap && (item.target.kind !== 'group' || item.target.waferIndices?.length)) {
         const btn = doc.createElement('button');
         btn.type = 'button';
         // An item about groups of wafers that leads with a test shows that test's map, not the groups: the button says which test.
@@ -1512,8 +1510,8 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
         btn.dataset.wmapWorthShowOnMap = '1';
         Object.assign(btn.style, { ...controlStyle('outlined'), fontSize: FONT.body, padding: `0 ${SPACE.md}` } as Partial<CSSStyleDeclaration>);
         wireControlHover(btn);
-        wireTooltip(btn, leadDef ? `Leave Insights and show ${testLabel(leadDef, leadDef.testNumber)} on the map. The map shows the test, not the groups` : 'Leave Insights and show this on the map, as its row in What stands out does');
-        btn.addEventListener('click', () => deps.showOnMap!(item.target));
+        wireTooltip(btn, leadDef ? `Leave Insights and show ${testLabel(leadDef, leadDef.testNumber)} on the map, with the group's wafers outlined` : 'Leave Insights and show this on the map, as its row in the Summary panel does');
+        btn.addEventListener('click', () => deps.showOnMap!(item.target, item));
         extras.push(btn);
       }
       const card = renderCardWithSave({
@@ -1535,10 +1533,66 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
         },
       });
       card.card.dataset.wmapWorthKey = synthesisKey(item);
-      grid.appendChild(card.card);
+      gridFor.appendChild(card.card);
       destroys.push(card.destroy);
-    });
-    if (synthesis.possible?.length) line(`${SYNTHESIS_POSSIBLE_HEADING}: ${synthesis.possible.map(it => it.reason).join('; ')}.`, 'wmapWorthPossible');
+    };
+
+    /** An item past its category's first three, or a small one: a line with its levels, and where it shows. */
+    const lineItem = (item: SynthesisItem, band: 'large' | 'possible' | 'small', into: HTMLElement): void => {
+      const p = doc.createElement('div');
+      p.dataset.wmapWorthSmall = synthesisKey(item);
+      Object.assign(p.style, { display: 'flex', alignItems: 'center', gap: SPACE.sm, fontSize: FONT.body, color: CLR.text, lineHeight: LEADING.base } as Partial<CSSStyleDeclaration>);
+      const words = doc.createElement('span');
+      words.style.flex = '1';
+      words.textContent = `${itemLevels(item, band === 'possible')}. ${band === 'possible' ? item.text : item.brief}`;
+      if (item.text !== item.brief) wireTooltip(words, item.text);
+      p.appendChild(words);
+        const button = (text: string, tip: string, onClick: () => void): void => {
+          const btn = doc.createElement('button');
+          btn.type = 'button';
+          btn.textContent = text;
+          Object.assign(btn.style, { ...controlStyle('outlined'), fontSize: FONT.body, padding: `0 ${SPACE.md}`, flexShrink: '0' } as Partial<CSSStyleDeclaration>);
+          wireControlHover(btn);
+          wireTooltip(btn, tip);
+          btn.addEventListener('click', onClick);
+          p.appendChild(btn);
+        };
+        if (band === 'possible') {
+          // A group too small to confirm: said, with nothing to show.
+        } else if (item.target.kind === 'wafer') {
+          const target = item.target;
+          if (openWafer) button('Open wafer', 'Open this wafer, where this was found', () => openWaferDetailModal(target.waferIndex, `Wafer ${item.subject.replace(/: .*$/, '')}`));
+        } else if (deps.showOnMap) {
+          button('Show on map', 'Leave Insights and show this on the map, as its row in the Summary panel does', () => deps.showOnMap!(item.target, item));
+        }
+      into.appendChild(p);
+    };
+    // The panel's categories, in its order and words: each a heading with its importance, the first three large items as
+    // charts, the rest as lines.
+    let n = 0;
+    for (const g of synthesisByCategory(synthesis)) {
+      const h = doc.createElement('h4');
+      h.dataset.wmapWorthCategory = g.id;
+      h.textContent = g.title;
+      Object.assign(h.style, { margin: `${SPACE.sm} 0 0`, fontSize: FONT.body, fontWeight: '600', padding: `${SPACE.xs} ${SPACE.sm}`,
+        color: g.importance === 'high' ? CLR.warnText : CLR.value, background: g.importance === 'high' ? CLR.warnBg : 'transparent',
+        borderLeft: `4px solid ${g.importance ? CLR.warnText : CLR.separator}`, display: 'flex', gap: SPACE.sm } as Partial<CSSStyleDeclaration>);
+      if (g.importance) {
+        const lvl = doc.createElement('span');
+        lvl.textContent = importanceWord(g.importance);
+        Object.assign(lvl.style, { marginLeft: 'auto', fontWeight: '400', fontSize: FONT.meta } as Partial<CSSStyleDeclaration>);
+        h.appendChild(lvl);
+      }
+      el.appendChild(h);
+      const large = g.items.filter(x => x.band === 'large');
+      if (large.length) {
+        const cards = makeChartGridWrap(doc);
+        el.appendChild(cards);
+        large.slice(0, 3).forEach(x => drawCard(x.item, n++, cards));
+        if (!cards.childElementCount) cards.remove();
+      }
+      for (const x of [...large.slice(3), ...g.items.filter(x => x.band !== 'large')]) lineItem(x.item, x.band, el);
+    }
     return { el, destroy: () => destroys.forEach(d => d()) };
   }
 
@@ -2067,6 +2121,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       title: 'Test correlation matrix',
       items, testDefs, onSaveImage, onSaveText,
       ...(grouped && groups && groups.length >= 2 ? { groups, groupLabelText } : {}),
+      attributes: deps.attributes,
       onSelectPair: (x, y) => scatter.setXY(x, y),
       ownerDocument: doc,
     });
@@ -2169,7 +2224,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     // Columns of cards, beside Group by and Show; the keys 1 to 5 and 0 do the same.
     const columnsLabel = makeLabeledSelect(
       'Columns:',
-      [{ value: 'auto', label: 'Auto (0)' }, ...[1, 2, 3, 4, 5].map(n => ({ value: String(n), label: `${n} (${n})` }))],
+      [{ value: 'auto', label: 'Auto' }, ...[1, 2, 3, 4, 5].map(n => ({ value: String(n), label: String(n) }))],
       columnsPref === undefined ? 'auto' : String(columnsPref),
       v => setColumns(v === 'auto' ? undefined : Number(v)),
       { hook: 'insights-columns', maxWidth: '90px', ownerDocument: doc, hint: 'The most cards that sit side by side (a tab with fewer cards uses fewer); the keys 1 to 5 set it and 0 returns to Auto' },

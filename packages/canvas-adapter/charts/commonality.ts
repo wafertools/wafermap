@@ -66,7 +66,7 @@ export function renderCommonalityPanel(o: CommonalityPanelOptions): { card: HTML
   Object.assign(howSummary.style, { cursor: 'pointer' } as Partial<CSSStyleDeclaration>);
   wireControlHover(howSummary, 'bare');
   const howText = doc.createElement('div');
-  howText.textContent = `Clear means q is under 0.05 and possible under 0.2, where q is Welch’s p adjusted for the ${result.rows.length} comparisons in the table (Benjamini–Hochberg). Hover a word for the p-values. Each field is read after allowing for the strongest other field that explains the same measure and does not contain it, and its row says so. The bars show the worst (in bold) and the best group’s mean, filled from zero on a scale of 0 to 100%; hover a bar for its group’s median, spread and wafers. `;
+  howText.textContent = `Confidence is High when q is under 0.05, Medium when q is under 0.2, and Low otherwise. q is Welch’s p adjusted for the ${result.rows.length} comparisons in the table (Benjamini–Hochberg). Hover a word for the p-values. Each field is read after allowing for the strongest other field that explains the same measure and does not contain it, and its row says so. The bars show the worst (in bold) and the best group’s mean, filled from zero on a scale of 0 to 100%; hover a bar for its group’s median, spread and wafers. `;
   howText.append(guideCite(doc, GUIDE_SECTIONS.dividesYield), '.');
   how.append(howSummary, howText);
   Object.assign(how.style, { color: CLR.label, fontSize: FONT.body, marginBottom: SPACE.sm } as Partial<CSSStyleDeclaration>);
@@ -85,7 +85,7 @@ export function renderCommonalityPanel(o: CommonalityPanelOptions): { card: HTML
   };
   th('Field');
   th('Effect', 'The worst and the best group’s mean over their wafers, and how far apart they are');
-  th('Confidence', 'Whether the groups differ by more than wafer-to-wafer noise: clear (q under 0.05), possible (under 0.2), or not clear');
+  th('Confidence', 'How sure it is that the groups differ by more than wafer-to-wafer noise: High (q under 0.05), Medium (under 0.2) or Low');
   th('');
   const head = doc.createElement('thead');
   head.appendChild(hr);

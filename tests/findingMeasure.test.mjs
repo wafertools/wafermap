@@ -34,14 +34,14 @@ test('the metric label names the statistic', () => {
 test('a limit fail rate is stated in points, whatever the background rate', () => {
   const variable = { kind: 'test', index: 1, label: 'VT', measure: 'limitFailRate' };
   // Rest of the wafer at 0%: no ratio exists, and the unit must not stand in for one.
-  assert.equal(formatFindingDelta({ variable, effect: { absoluteDelta: 0.022, relativeDelta: undefined } }), '+2.2 pp');
+  assert.equal(formatFindingDelta({ variable, effect: { absoluteDelta: 0.022, relativeDelta: undefined } }), '+2.2 points');
   // Rest at 4%: the ratio (5.0, "+500%") is not what is printed.
-  assert.equal(formatFindingDelta({ variable, effect: { absoluteDelta: 0.2, relativeDelta: 5 } }), '+20.0 pp');
+  assert.equal(formatFindingDelta({ variable, effect: { absoluteDelta: 0.2, relativeDelta: 5 } }), '+20.0 points');
 });
 
 test('a mean, a functional pass rate and a spatial pattern each print their own delta', () => {
   assert.equal(formatFindingDelta({ variable: { kind: 'test', label: 'VT', unit: 'V', measure: 'mean' }, effect: { absoluteDelta: 0.0222, relativeDelta: 0.053 } }), '+5.3%');
-  assert.equal(formatFindingDelta({ variable: { kind: 'functionalTest', label: 'SCAN pass rate' }, effect: { absoluteDelta: -0.031 } }), '−3.1 pp');
+  assert.equal(formatFindingDelta({ variable: { kind: 'functionalTest', label: 'SCAN pass rate' }, effect: { absoluteDelta: -0.031 } }), '−3.1 points');
   assert.equal(formatFindingDelta({ variable: { kind: 'spatialPattern', label: 'Edge-local' }, effect: { absoluteDelta: 0 } }), '—');
 });
 

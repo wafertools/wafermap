@@ -168,6 +168,15 @@ function cellText(v: number, unit: string | undefined, integer: boolean | undefi
   return fmt(v, unit);
 }
 
+/**
+ * The two ends of a colour key, as the card and its saved image print them. A heatmap's ends read as its cells do. A
+ * rating's key is clamped at its floor, so its low end reads "≤ 50%": every cell at or below it has the worst colour.
+ */
+function colorKeyEnds(scale: NonNullable<ResolvedPlot['colorScale']>, heatmap: boolean): { lo: string; hi: string } {
+  const text = (v: number) => (heatmap ? cellText(v, scale.unit, scale.integer) : fmt(v, scale.unit));
+  return { lo: `${scale.rating ? '≤ ' : ''}${text(scale.lo)}`, hi: text(scale.hi) };
+}
+
 /** The narrowest a panel of a faceted plot is laid out: the grid fits as many across as this allows. */
 const PANEL_MIN_PX = 260;
 
@@ -1398,7 +1407,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
         if (Number.isFinite(v) && cw >= 40 && ch >= 16) {
           const dark = darkTextOnColor(fill);
           ctx.fillStyle = dark ? '#1a1a1a' : '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          fillTextOnHalo(ctx, cellText(v, resolved.y?.unit, scale?.integer), x0 + cw / 2, y0 + ch / 2, dark ? 'rgba(255,255,255,0.55)' : 'rgba(0,0,0,0.55)');
+          fillTextOnHalo(ctx, cellText(v, scale?.unit, scale?.integer), x0 + cw / 2, y0 + ch / 2, dark ? 'rgba(255,255,255,0.55)' : 'rgba(0,0,0,0.55)');
         }
       }
     }
@@ -1443,7 +1452,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     const v = m.values[cell.r][cell.c], n = m.cellUnits[cell.r][cell.c].length;
     const noun = r.level === 'die' ? 'dies' : 'wafers';
     return `<strong>${escHtml(`${m.rows[cell.r]} · ${m.cols[cell.c]}`)}</strong><br>`
-      + (Number.isFinite(v) ? escHtml(`${r.y?.label ?? 'Count'}: ${cellText(v, r.y?.unit, r.colorScale?.integer)}`) + '<br>' : '')
+      + (Number.isFinite(v) ? escHtml(`${r.colorScale?.label ?? 'Count'}: ${cellText(v, r.colorScale?.unit, r.colorScale?.integer)}`) + '<br>' : '')
       + escHtml(`${n.toLocaleString('en-GB')} ${noun}`)
       + (n && options.onSelectPoints ? '<br><em>click or right-click to chart or tabulate them</em>' : '');
   }
@@ -1691,10 +1700,9 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     const g = strip.getContext('2d');
     const gradient = plotGradient(resolved?.spec.colorGradient, resolved?.spec.colorReverse, scale.diverging, scale.rating);
     if (g) for (let i = 0; i < 200; i++) { g.fillStyle = gradient(i / 199); g.fillRect(i, 0, 1, 10); }
-    // A heatmap's key reads as its cells do; a scatter's gradient keeps its unit's own scaling.
-    const text = (v: number) => (resolved?.marks?.type === 'heatmap' ? cellText(v, scale.unit, scale.integer) : fmt(v, scale.unit));
-    const lo = doc.createElement('span'); lo.textContent = text(scale.lo);
-    const hi = doc.createElement('span'); hi.textContent = text(scale.hi);
+    const ends = colorKeyEnds(scale, resolved?.marks?.type === 'heatmap');
+    const lo = doc.createElement('span'); lo.textContent = ends.lo;
+    const hi = doc.createElement('span'); hi.textContent = ends.hi;
     const name = doc.createElement('span'); name.textContent = scale.label;
     name.style.color = CLR.text;
     row.append(name, lo, strip, hi);
@@ -1816,10 +1824,10 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
       // The columns control, and the keys 1 to 5 (0 is Auto) while the pointer is over this plot.
       const columnsLabel = makeLabeledSelect(
         'Columns:',
-        [{ value: 'auto', label: 'Auto (0)' }, ...[1, 2, 3, 4, 5].map(n => ({ value: String(n), label: `${n} (${n})` }))],
+        [{ value: 'auto', label: 'Auto' }, ...[1, 2, 3, 4, 5].map(n => ({ value: String(n), label: String(n) }))],
         panelColumns ? String(panelColumns) : 'auto',
         v => { panelColumns = v === 'auto' ? undefined : Number(v); fitColumns(); },
-        { hook: 'panel-columns', maxWidth: '90px', ownerDocument: doc },
+        { hook: 'panel-columns', maxWidth: '90px', ownerDocument: doc, hint: 'The most panels that sit side by side; while the pointer is over this plot, the keys 1 to 5 set it and 0 returns to Auto' },
       );
       Object.assign(columnsLabel.style, { justifyContent: 'flex-end', marginBottom: SPACE.sm } as Partial<CSSStyleDeclaration>);
       const columnsTrigger = columnsLabel.querySelector('button') as (HTMLElement & { value: string }) | null;
@@ -2141,7 +2149,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     return {
       caption: [plotFootnote(r), ...(r.fitNotes ?? []), ...r.notes, ...guideCitesText(plotGuideSections(r))],
       legend: r.groups.length > 1 && !r.colorRepeatsX ? r.groups.map((g, i) => ({ label: g || '(none)', color: colorOf(i) })) : undefined,
-      colorbar: r.colorScale ? { label: r.colorScale.label, lo: fmt(r.colorScale.lo, r.colorScale.unit), hi: fmt(r.colorScale.hi, r.colorScale.unit), color: gradient } : undefined,
+      colorbar: r.colorScale ? { label: r.colorScale.label, ...colorKeyEnds(r.colorScale, r.marks.type === 'heatmap'), color: gradient } : undefined,
     };
   });
 

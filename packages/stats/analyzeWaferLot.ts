@@ -509,9 +509,11 @@ function buildRepeatedPatternFindings(perWafer: LotStatsSummary['perWafer'], lot
       if (claimer) bucket.explainedBy.set(claimer, (bucket.explainedBy.get(claimer) ?? 0) + 1);
       if (finding.variable.kind === 'spatialPattern') {
         bucket.labels.set(finding.comparison.left, (bucket.labels.get(finding.comparison.left) ?? 0) + 1);
-        const keys = (finding.highlight as { dieKeys?: string[] }).dieKeys;
-        if (keys) bucket.dieKeysByWafer[entry.waferIndex] = keys;
       }
+      // The dies on each wafer that shows it (a pattern's, a cluster's, an arc's), so the map can ring them and the
+      // results synthesis can tell which item a repeated finding belongs to.
+      const keys = (finding.highlight as { dieKeys?: string[] }).dieKeys;
+      if (keys && keys.length) bucket.dieKeysByWafer[entry.waferIndex] = keys;
       bucket.severity = maxSeverity(bucket.severity, finding.severity);
       buckets.set(key, bucket);
     }
@@ -546,7 +548,7 @@ function buildRepeatedPatternFindings(perWafer: LotStatsSummary['perWafer'], lot
       highlight: {
         kind: 'wafer',
         waferIndices: bucket.waferIndices,
-        ...(bucket.labels.size ? { dieKeysByWafer: bucket.dieKeysByWafer } : {}),
+        ...(Object.keys(bucket.dieKeysByWafer).length ? { dieKeysByWafer: bucket.dieKeysByWafer } : {}),
       },
     });
   }

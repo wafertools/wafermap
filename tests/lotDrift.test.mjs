@@ -143,7 +143,7 @@ test('a trend is an item, ranked by the yield it moved, linked, and not an outli
   assert.equal(it.diesLost, 0, 'a trend costs no dies of its own');
   assert.deepEqual(it.target, { kind: 'finding', id: 'drift:yield' });
   assert.ok(Math.abs(it.shareOfDies - Math.abs(f.effect.effectSize)) < 1e-12, 'its share is the yield it moved across the wafers');
-  assert.match(it.measure, /^\d+\.\d pts$/);
+  assert.match(it.measure, /^\d+\.\d points$/);
   assert.equal(s.nothing, undefined);
   assert.match(synthesisText(s), /1\. Yield falls on successive wafers: 84\.6% → 74\.0% over 6 wafers \(input order\)/);
   assert.match(s.checked, /no outlier wafers/, 'the trend is not counted as an outlier wafer');
@@ -188,8 +188,10 @@ test('a wafer summary has no trend, but a spread too wide for its limits is an i
 test('the panel and the report both show the trend as an item', () => {
   const l = lotSummary({ findings: [driftFinding()] });
   const section = buildSynthesisSection(l, [1], { onFindingClick: () => {} });
-  assert.match(section.textContent, /Yield falls on successive wafers/i);
+  assert.ok(section.querySelector('[data-wmap-category="category:wafers"]'), 'a trend across the wafers sits in Wafers');
+  assert.match(section.textContent, /Yield: drifts across the wafers/);
   assert.doesNotMatch(section.textContent, /Watch/, 'one list: no tier of its own');
+  section.querySelector('[data-wmap-category="category:wafers"] > button').click();
   const link = section.querySelector('button[data-wmap-finding="drift:yield"]');
   assert.ok(link, 'the trend is a row for its finding');
 
@@ -204,7 +206,7 @@ test('the panel and the report both show the trend as an item', () => {
   };
   const html = renderLotReportHtml([0, 1, 2, 3, 4, 5].map(wafer));
   assert.doesNotMatch(html, /<strong>Watch<\/strong>/);
-  assert.match(html, /Yield falls on successive wafers[^<]*<span class="synthesis-see">See: <a href="#finding-drift[^"]*">/, 'the trend is an item that links to its finding');
+  assert.match(html, /<span class="synthesis-brief"><a href="#finding-drift[^"]*">Yield: drifts across the wafers<\/a><\/span> Yield falls on successive wafers/, 'the trend is an item that links to its finding');
   const id = /href="#(finding-drift[^"]*)"/.exec(html)[1];
   assert.ok(html.includes(`id="${id}"`), 'the link lands on its row in the Findings table');
 });

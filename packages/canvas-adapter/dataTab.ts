@@ -23,7 +23,7 @@ import { tableToTsv, type CsvCell, type CsvColumn } from '../core/tableCsv.js';
 import { commonMetadata } from '../stats/facets.js';
 import { buildYieldData } from '../stats/yield.js';
 import { isParametricTest, type MetadataFieldDef, type TestDef } from '../renderer/buildWaferMap.js';
-import { fmt as fmtValue } from '../renderer/fmt.js';
+import { fmt as fmtValue, fmtRow } from '../renderer/fmt.js';
 import { testLabel } from '../renderer/testLabel.js';
 import { resolveDieColumns, type DieListDisplayOptions } from './dieList.js';
 import { createVirtualTable, type VirtualColumn } from './virtualTable.js';
@@ -268,6 +268,8 @@ interface GroupStatsRow {
   ppk: number | null;
   /** The mean's shade among the same test's other groups. */
   meanShade?: string;
+  /** Formats every value of this test, in every group, in one unit (`fmtRow`). */
+  fmtValue?: (v: number) => string;
   /** The share inside limits, tinted when it falls short of the best group's. */
   yieldShade?: string;
   /** The share of dies inside the test's spec limits, in percent, when it has limits. */
@@ -324,13 +326,17 @@ function buildGroupStatsTable(deps: DataSectionDeps, groups: ReadonlyArray<{ key
     const byTest = new Map<number, GroupStatsRow[]>();
     for (const r of rows) { const l = byTest.get(r.def.testNumber!); if (l) l.push(r); else byTest.set(r.def.testNumber!, [r]); }
     for (const list of byTest.values()) {
-      const among = shadesAmong(list.map(r => r.mean), v => fmtValue(v, list[0].def.unit));
+      // One unit for the test across its groups, chosen from the middle group's median.
+      const medians = list.map(r => r.median).sort((a, b) => a - b);
+      const f = fmtRow(medians[Math.floor(medians.length / 2)], list[0].def.unit, list[0].def.name);
+      for (const r of list) r.fmtValue = f;
+      const among = shadesAmong(list.map(r => r.mean), f);
       // The share inside limits is short when it falls a point or more below the best group's, by the report's rule.
       const best = maxOf(list.map(r => r.limitYield ?? -Infinity));
       list.forEach((r, i) => { r.meanShade = among[i]; r.yieldShade = r.limitYield === undefined || !Number.isFinite(best) ? undefined : shortfallShade(r.limitYield - best); });
     }
     const value = (pick: (r: GroupStatsRow) => number): Pick<VirtualColumn<GroupStatsRow>, 'get' | 'numeric' | 'sortKey'> => ({
-      get: r => fmtValue(pick(r), r.def.unit), numeric: true, sortKey: pick,
+      get: r => (r.fmtValue ?? (v => fmtValue(v, r.def.unit)))(pick(r)), numeric: true, sortKey: pick,
     });
     const plain = (pick: (r: GroupStatsRow) => number | undefined, text: (v: number) => string): Pick<VirtualColumn<GroupStatsRow>, 'get' | 'numeric' | 'sortKey'> => ({
       get: r => { const v = pick(r); return v === undefined || !Number.isFinite(v) ? '' : text(v); }, numeric: true, sortKey: r => { const v = pick(r); return v === undefined || !Number.isFinite(v) ? undefined : v; },
