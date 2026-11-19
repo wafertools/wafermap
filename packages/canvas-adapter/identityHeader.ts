@@ -57,6 +57,9 @@ export interface IdentityHeaderController {
    *  chevron/aria state from `metaPanel`'s own visibility. No-op if already
    *  collapsed. */
   collapse(): void;
+  /** True when the wafer's name is being cut short for lack of room, so a neighbour that can yield (the Plot mode
+   *  button's word) gives the room back. */
+  nameCut(): boolean;
   destroy(): void;
 }
 
@@ -338,6 +341,9 @@ export function createIdentityHeader(
   return {
     wrap,
     metaPanel,
+    nameCut() {
+      return labelEl.scrollWidth > labelEl.clientWidth + 1;
+    },
     update(newLabel, newMetadata, newLotStack) {
       currentLabel = newLabel;
       meta = newMetadata ?? {};

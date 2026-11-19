@@ -1,4 +1,4 @@
-// The plot-mode menu's "Test Value ▶" cascade (more tests than
+// The plot-mode menu's "Test value ▶" cascade (more tests than
 // INLINE_TEST_LIMIT) must open by tap and by keyboard, not only by hover.
 //
 // It opened on mouseenter alone, with a no-op click. On a touchscreen a tap
@@ -29,7 +29,7 @@ function setup() {
   }));
   const picked = [];
   const menu = buildModeMenuEl(
-    new window.DOMRect(10, 10, 40, 20), tests, [{ plotMode: 'hardBin', label: 'Hard Bin' }], [],
+    new window.DOMRect(10, 10, 40, 20), tests, [{ plotMode: 'hardBin', label: 'Hard bin' }], [],
     () => false, entry => { picked.push(entry); menu.remove(); helpers.setOpenMenu(null); },
     helpers, 'hardBin', window,
   );
@@ -53,7 +53,7 @@ function tap(window, el) {
   el.dispatchEvent(new window.MouseEvent('click', { bubbles: true, detail: 1 }));
 }
 
-test('tapping "Test Value ▶" opens the submenu and keeps it open; tapping a test picks it', () => {
+test('tapping "Test value ▶" opens the submenu and keeps it open; tapping a test picks it', () => {
   const { window, menu, cascade, submenu, picked, helpers, cleanup } = setup();
   try {
     assert.ok(cascade, 'the cascade row exists when there are more tests than INLINE_TEST_LIMIT');
@@ -90,7 +90,7 @@ test('a tap outside closes the submenu', () => {
   }
 });
 
-test('Enter on "Test Value ▶" opens the submenu; Escape closes it and returns focus', async () => {
+test('Enter on "Test value ▶" opens the submenu; Escape closes it and returns focus', async () => {
   const { window, menu, cascade, submenu, cleanup } = setup();
   try {
     cascade.focus();

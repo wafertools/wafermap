@@ -174,7 +174,7 @@
  "quadrant-on-four-of-six": {
   "lot": [
    "Yield 93.5% (mean of 6 wafers, 7,878 dies; pass bin 1), range 90.4–98.2%.",
-   "1. (high, 3.9%) → yield @ NE | NE quadrant: pass rate 18.7 points below the rest of the wafer on 5/6 wafers; hard bin 6 (Speed) is 28.4 points higher — about 307 dies lost (also seen as Sector NE, Sectors E–N)  [Hard bin 6 (Speed) → hardBin @ NE]",
+   "1. (high, 3.9%) → yield @ NE | NE quadrant: pass rate 18.7 points below the rest of the wafer on 5/6 wafers; hard bin 6 (Speed) is 28.4 points higher — about 307 dies lost (also seen as Sectors E–N, Sectors E–NE)  [Hard bin 6 (Speed) → hardBin @ NE]",
    "Compared: 4 hard bins, the ring, quadrant and sector regions, wafer-to-wafer yield (no outlier wafers), the yield trend across the wafers (input order). Nothing else was found."
   ],
   "wafers": {
@@ -711,7 +711,7 @@
  "test-fails-in-quadrant": {
   "lot": [
    "Yield 90.7% (mean of 5 wafers, 6,565 dies; pass bin 1), range 90.2–91.1%.",
-   "1. (high, 7.1%) → hardBin @ SW | SW quadrant: pass rate 28.5 points below the rest of the wafer on 5/5 wafers; hard bin 6 (Speed) is 29.8 points higher — about 468 dies lost (also seen as Sectors SW–S, Sectors W–S). RING_OSC is below its low limit on 489 dies, 488 of them in SW quadrant. quadrant SW mean RING_OSC is 3.3% lower than the rest of the map — lower on 5/5 wafers, all wafers' data combined  [Hard bin 6 (Speed) → hardBin @ SW; RING_OSC → test 103]",
+   "1. (high, 7.1%) → hardBin @ SW | SW quadrant: pass rate 28.5 points below the rest of the wafer on 5/5 wafers; hard bin 6 (Speed) is 29.8 points higher — about 468 dies lost (also seen as Sectors W–S). RING_OSC is below its low limit on 489 dies, 488 of them in SW quadrant. quadrant SW mean RING_OSC is 3.3% lower than the rest of the map — lower on 5/5 wafers, all wafers' data combined  [Hard bin 6 (Speed) → hardBin @ SW; RING_OSC → test 103]",
    "small (strength high, 4 findings) → hardBin @ NE | NE quadrant: hard bin 4 (Short) higher | 0.9 points",
    "small (strength high, 1 finding) → test @ Ring 2 | Ring 2: IDSAT higher | 0.4 points",
    "Compared: 3 tests, 4 hard bins, the ring, quadrant and sector regions, wafer-to-wafer yield (no outlier wafers), the yield trend across the wafers (input order). Nothing else was found."
@@ -849,7 +849,7 @@
  "two-wafers": {
   "lot": [
    "Yield 88.3% (mean of 2 wafers, 2,626 dies; pass bin 1), range 87.8–88.8%.",
-   "1. (high, 9.8%) → hardBin @ SW | SW quadrant: pass rate 39.3 points below the rest of the wafer on 2/2 wafers; hard bin 6 (Speed) is 39.6 points higher — about 258 dies lost (also seen as Sectors W–S, Sectors W–SW)  [Hard bin 6 (Speed) → hardBin @ SW]",
+   "1. (high, 9.8%) → hardBin @ SW | SW quadrant: pass rate 39.3 points below the rest of the wafer on 2/2 wafers; hard bin 6 (Speed) is 39.6 points higher — about 258 dies lost (also seen as Sectors W–S)  [Hard bin 6 (Speed) → hardBin @ SW]",
    "Compared: 4 hard bins, the ring, quadrant and sector regions. Nothing else was found."
   ],
   "wafers": {
@@ -871,11 +871,10 @@
    "Yield 80.7% (mean of 8 wafers, 10,504 dies; pass bin 1), range 74.3–83.8%.",
    "1. (high, 5.6%) → hardBin @ Ring 4 (edge) | Ring 4 (edge): pass rate 13.8 points below the rest of the wafer on 8/8 wafers; hard bin 5 (Leakage) is 22.3 points higher — about 592 dies lost  [Hard bin 5 (Leakage) → hardBin @ Ring 4 (edge)]",
    "2. (medium, 3.4%) → test 102 | IDSAT: 362 dies out of limits, binned passing",
-   "3. (medium, 2.6%) → hardBin @ NE | NE quadrant: hard bin 6 (Speed), 273 dies",
+   "3. (medium, 2.8%) → yield @ NE | NE quadrant: pass rate, 291 dies",
    "also (medium, 2.5%) → hardBin @ Ring 1 (core) | Ring 1 (core): pass rate, 267 dies",
-   "small (strength high, 1 finding) → softBin @ Sector NE | Sector NE: soft bin 31 (Open (alt)) higher | 1.0 points",
    "small (strength medium, 1 finding) → yield @ W07 | W07: yield lower | 6.9 points",
-   "Compared: 4 tests, 6 hard bins, the ring, quadrant and sector regions, wafer-to-wafer yield (1 outlier wafer), the yield trend across the wafers (input order). 1 finding of low strength is not listed here."
+   "Compared: 4 tests, 6 hard bins, the ring, quadrant and sector regions, wafer-to-wafer yield (1 outlier wafer), the yield trend across the wafers (input order). Nothing else was found."
   ],
   "wafers": {
    "W01": [
@@ -892,7 +891,7 @@
     "1. (high, 6.2%) → yield @ Ring 4 (edge) | Ring 4 (edge): pass rate 15.3 points below the rest of the wafer; hard bin 5 (Leakage) is 20.1 points higher — about 82 dies lost  [Hard bin 5 (Leakage) → hardBin @ Ring 4 (edge)]",
     "2. (high, 5.5%) → yield @ NE | NE quadrant: pass rate, 72 dies",
     "3. (medium, 3.0%) → test 102 | IDSAT: 39 dies out of limits, binned passing",
-    "also (low, 1.6%) → yield @ Ring 1 (core) | Ring 1 (core): pass rate, 21 dies",
+    "also (medium, 1.6%) → yield @ Ring 1 (core) | Ring 1 (core): pass rate, 21 dies",
     "Compared: 4 tests, 6 hard bins, the ring, quadrant and sector regions. Nothing else was found."
    ],
    "W03": [
@@ -908,7 +907,7 @@
     "1. (high, 6.3%) → yield @ Ring 4 (edge) | Ring 4 (edge): pass rate 15.4 points below the rest of the wafer; hard bin 5 (Leakage) is 21.5 points higher — about 83 dies lost  [Hard bin 5 (Leakage) → hardBin @ Ring 4 (edge)]",
     "2. (high, 5.5%) → hardBin @ NE | NE quadrant: hard bin 6 (Speed), 72 dies",
     "3. (medium, 2.4%) → test 102 | IDSAT: 32 dies out of limits, binned passing",
-    "also (low, 2.0%) → yield @ Ring 1 (core) | Ring 1 (core): pass rate, 26 dies",
+    "also (medium, 2.0%) → yield @ Ring 1 (core) | Ring 1 (core): pass rate, 26 dies",
     "small (strength medium, 1 finding) → softBin @ Ring 3 | Ring 3: soft bin 30 (Open) higher | 1.4 points",
     "Compared: 4 tests, 6 hard bins, the ring, quadrant and sector regions. Nothing else was found."
    ],
@@ -929,7 +928,7 @@
    "W07": [
     "Yield 74.3% (1,313 dies; pass bin 1).",
     "1. (high, 10.1%) → hardBin @ Ring 4 (edge) | Ring 4 (edge): hard bin 5 (Leakage) 24.6 points higher than the rest of the wafer — about 132 dies lost  [Hard bin 5 (Leakage) → hardBin @ Ring 4 (edge)]",
-    "2. (low, 2.0%) → yield @ Ring 1 (core) | Ring 1 (core): pass rate, 26 dies",
+    "2. (medium, 2.0%) → yield @ Ring 1 (core) | Ring 1 (core): pass rate, 26 dies",
     "3. (low, 1.1%) → test 102 | IDSAT: outside limits, 14 dies lost",
     "Compared: 4 tests, 5 hard bins, the ring, quadrant and sector regions. Nothing else was found."
    ],
@@ -987,7 +986,7 @@
  "poor-lot": {
   "lot": [
    "Yield 72.8% (mean of 6 wafers, 7,878 dies; pass bin 1), range 71.1–74.4%.",
-   "1. (high, 9.3%) → hardBin @ Ring 4 (edge) | Edge-ring pattern on 6/6 wafers. Ring 4 (edge): hard bin 5 (Leakage) 22.7 points higher than the rest of the wafer on 6/6 wafers — about 731 dies lost  [Edge-ring pattern → spatialPattern @ Edge-ring; Hard bin 5 (Leakage) → hardBin @ Ring 4 (edge)]",
+   "1. (high, 7.7%) → hardBin @ Ring 4 (edge) | Edge-ring pattern on 6/6 wafers. Ring 4 (edge): pass rate 18.7 points below the rest of the wafer on 6/6 wafers; hard bin 5 (Leakage) is 22.7 points higher — about 603 dies lost  [Edge-ring pattern → spatialPattern @ Edge-ring; Hard bin 5 (Leakage) → hardBin @ Ring 4 (edge)]",
    "Compared: 4 hard bins, the ring, quadrant and sector regions, wafer-to-wafer yield (no outlier wafers), the yield trend across the wafers (input order). Nothing else was found."
   ],
   "wafers": {
@@ -1060,13 +1059,14 @@
  "showcase:bin-rich": {
   "lot": [
    "Yield 78.9% (mean of 4 wafers, 7,444 dies; pass bins 1, 2), range 78.1–80.4%.",
-   "1. (high, 4.5%) → hardBin @ Ring 4 (edge) | Edge-ring pattern on 4/4 wafers. Ring 4 (edge): hard bin 3 (Open / contact) 11.1 points higher than the rest of the wafer on 4/4 wafers, hard bin 12 (IO leakage) 3.9 points higher, hard bin 9 (Vmin) 3.4 points higher — about 337 dies lost  [Edge-ring pattern → spatialPattern @ Edge-ring; Hard bin 3 (Open / contact) → hardBin @ Ring 4 (edge); Hard bin 12 (IO leakage) → hardBin @ Ring 4 (edge); Hard bin 9 (Vmin) → hardBin @ Ring 4 (edge)]",
-   "2. (medium, 2.8%) → hardBin @ NE | NE quadrant: hard bin 9 (Vmin), 205 dies",
-   "3. (medium, 2.7%) → hardBin @ SW | SW quadrant: hard bin 10 (Fmax), 202 dies",
+   "1. (high, 5.5%) → yield @ Ring 4 (edge) | Edge-ring pattern on 4/4 wafers. Ring 4 (edge): pass rate 13.6 points below the rest of the wafer on 4/4 wafers; hard bin 3 (Open / contact) is 11.1 points higher, hard bin 12 (IO leakage) 3.9 points higher — about 412 dies lost  [Edge-ring pattern → spatialPattern @ Edge-ring; Hard bin 3 (Open / contact) → hardBin @ Ring 4 (edge); Hard bin 12 (IO leakage) → hardBin @ Ring 4 (edge)]",
+   "2. (medium, 1.9%) → yield @ NE | NE quadrant: pass rate, 143 dies",
+   "3. (medium, 1.5%) → yield @ SW | SW quadrant: pass rate, 113 dies",
    "also (low, 1.2%) → hardBin @ Rings 1–2 | Rings 1–2: hard bin 7 (Memory BIST), 87 dies",
    "small (strength high, 1 finding) → softBin @ Ring 3 | Ring 3: soft bin 602 (Scan transition) higher | 0.8 points",
    "small (strength high, 3 findings) → hardBin @ NW | NW quadrant: hard bin 8 (PLL) higher | 0.7 points",
    "small (strength high, 1 finding) → softBin @ SE | SE quadrant: soft bin 501 (IDDQ high) higher | 0.3 points",
+   "small (strength medium, 1 finding) → wafer #1 | S02: Center cluster pattern | centroid at 12% of wafer radius from centre",
    "Compared: 15 hard bins, the ring, quadrant and sector regions, wafer-to-wafer yield (no outlier wafers). 1 finding of low strength is not listed here."
   ],
   "wafers": {
@@ -1184,7 +1184,7 @@
  "showcase:power-device": {
   "lot": [
    "Yield 88.2% (mean of 5 wafers, 3,165 dies; pass bin 1), range 84.8–89.4%.",
-   "1. (high, 7.9%) → yield @ NE | NE quadrant: pass rate 31.6 points below the rest of the wafer on 5/5 wafers; mostly hard bin 2 (BVdss Fail) accounts for 21.4 of those points, hard bin 3 for 10.2 — about 251 dies lost (also seen as Sector NE, Sectors NE–N)  [Hard bin 2 (BVdss Fail) → hardBin @ NE; Hard bin 3 → hardBin @ NE]",
+   "1. (high, 7.9%) → yield @ NE | NE quadrant: pass rate 31.6 points below the rest of the wafer on 5/5 wafers; mostly hard bin 2 (BVdss Fail) accounts for 21.4 of those points, hard bin 3 for 10.2 — about 251 dies lost (also seen as Sector NE, Sectors E–N)  [Hard bin 2 (BVdss Fail) → hardBin @ NE; Hard bin 3 → hardBin @ NE]",
    "small (strength medium, 1 finding) → yield @ W03@25 | W03@25: yield lower | 4.3 points",
    "Compared: 3 hard bins, the ring, quadrant and sector regions, wafer-to-wafer yield (1 outlier wafer), the yield trend across the wafers (input order). Nothing else was found."
   ],

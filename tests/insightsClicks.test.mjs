@@ -158,7 +158,7 @@ test('the value histogram: a bar opens the dies whose values fall in it, and the
   assert.match(c.textContent, /click a bar to chart or tabulate its dies/);
   const m = clickUntilMenu(c.querySelector('canvas'), range(70, 560, 10), [100]);
   assert.ok(m, 'a menu');
-  assert.match(m.getAttribute('aria-label'), /^Open a chart or table of \d+ dies with Vth from .+ to .+/);
+  assert.match(m.getAttribute('aria-label'), /^Open a chart or table of \d+ dies with \S+ from .+ to .+/);
   assert.ok(rowsOf(m).includes('Dies'));
 });
 
@@ -267,12 +267,13 @@ test('with Group by on, a column of the overlaid histogram opens the dies in tha
   assert.match(c.textContent, /click a bar to chart or tabulate its dies/);
   const m = clickUntilMenu(c.querySelector('canvas'), range(60, 560, 3), [150, 200, 250]);
   assert.ok(m, 'a menu');
-  assert.match(m.getAttribute('aria-label'), /^Open a chart or table of \d+ dies with Vth from .+ to .+( on W\d| across [23] wafers)$/);
+  assert.match(m.getAttribute('aria-label'), /^Open a chart or table of \d+ dies with \S+ from .+ to .+( on W\d| across [23] wafers)$/);
 });
 
 test('a sweep: a level of the curve opens the dies measured there', async () => {
   const { sweepToPlot } = await import('../dist/packages/stats/plotSpec.js');
-  const sweep = { id: 's', title: 'Vth sweep', series: [{ label: 'Up', tests: [1050, 1060], xValues: [0, 5] }, { label: 'Down', tests: [1060, 1050], xValues: [0, 5] }] };
+  // Each series is one quantity (Vth, in V): a series mixing Vth and Idsat (A) is not drawn. Vth read twice gives a curve to click.
+  const sweep = { id: 's', title: 'Vth sweep', series: [{ label: 'Up', tests: [1050, 1050], xValues: [0, 5] }, { label: 'Down', tests: [1050, 1050], xValues: [5, 0] }] };
   const { tab } = mount('plot', { plotStore: createPlotStore([sweepToPlot(sweep)], undefined, 0) });
   const c = await until(() => card(tab, 'Vth sweep'), 'the sweep card');
   assert.match(c.textContent, /click a level to chart or tabulate the dies measured there/);
@@ -304,6 +305,6 @@ test('a line plot: a drag across it picks the run of X values between its ends, 
 test('a selection of wafers on the trend opens the menu on those wafers', () => {
   // end to end through the Insights tab: the trend's host wiring names the selection
   const { tab } = mount('distributions');
-  const c = card(tab, 'Wafer-to-wafer trend');
+  const c = card(tab, 'Test value by wafer order');
   assert.match(c.textContent, /drag across the plot to select wafers/);
 });

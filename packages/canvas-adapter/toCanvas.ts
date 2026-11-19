@@ -488,7 +488,7 @@ export function drawMapCanvas(
     title: string, anchorX: number, y: number,
     align: 'left' | 'right', baseline: 'top' | 'bottom', limitX: number,
     // Defaulted to a hardcoded '#333' until now, which meant every map title
-    // — "Hard Bin", the plot-mode heading, the colorbar's — rendered near-black
+    // — "Hard bin", the plot-mode heading, the colorbar's — rendered near-black
     // on every dark theme and read as a smudge rather than text. The one call
     // site that looked right was the only one passing a colour explicitly.
     font: string = MAP_TITLE_FONT(), color: string = theme.text,
@@ -536,6 +536,20 @@ export function drawMapCanvas(
   // edge across its pitch. Zoomed in until the kerf is a pixel or more, the dies
   // are drawn as before.
   const snapDies = view.rectangles.length > 0 && view.dieGap * ppm * dpr < 1;
+
+  // The wafer disc's own ground, under the dies and showing in the kerf between them, so a
+  // die coloured close to the canvas still reads as part of the wafer. The boundary itself
+  // is stroked later with the other overlays, on top of the dies.
+  for (const overlay of view.overlays) {
+    if (overlay.kind !== 'wafer-boundary' || !overlay.closed) continue;
+    ctx.beginPath();
+    for (const ring of overlay.points) {
+      ring.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+      ctx.closePath();
+    }
+    ctx.fillStyle = theme.waferFill;
+    ctx.fill();
+  }
 
   // Batch rectangles by fill color — one beginPath/fill per unique color instead of per die.
   // Uses ctx.rect() on pre-parsed ViewRect coords, eliminating svgPathToCanvas string parsing.
@@ -1190,7 +1204,7 @@ export function drawMapCanvas(
       columnWidths = [floatingWidth];
       // Reserve a heading row inside the plate. The title used to be drawn
       // ABOVE the box, which put it straight onto the wafer with no backdrop —
-      // "Hard Bin" rendered half-hidden behind dies on every small card. The
+      // "Hard bin" rendered half-hidden behind dies on every small card. The
       // plate exists precisely because this legend sits over the map, so the
       // heading belongs inside it rather than floating unprotected next to it.
       const floatingTitleH = showTitle ? BIN_FLOATING_TITLE_H : 0;

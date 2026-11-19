@@ -12,7 +12,7 @@ import { NO_DATA_FILL } from '../renderer/colorMap.js';
 import { metadataValueColor } from '../renderer/colorMap.js';
 import { resolveCanvasTheme } from './canvasTheme.js';
 import { ICONS } from './icons.js';
-import { SHADOW, MOTION, LEADING, TRACKING, controlStyle, wireControlHover, SPACE, EDGE_GUTTER, MAP_CHROME_INSET, RADIUS, FONT, CLR, sevColor, MODE_LABELS, BIN_LEGEND_MODES, STACKED_MODES, applyOverlayZ, getTooltip, hideTooltip, createToolbarHelpers, buildModeMenuEl, openDetachWindow, openFloatingWindow, openModal, copyWmapThemeTokens, syncWmapPopupTheme, makePaletteBtn, makeLogScaleBtn, makeLegendStyleBtn, makeOverlaysBtn, makeOrientationBtn, menuLayerFor, saveImageBlob, markMenuTrigger, wireMenuA11y, wireTooltip, requestedPassFailDisplay, overlayMenuRows, anyOverlayActive, openCompactDiagnostics, roomForPanel, logWmapVersionOnce, type ModeEntry, type SaveImageHandler, type SaveTextHandler, type CheckMenuRow, type OverlayHandle , buildDataModeEntries, metadataKeyHasData, metadataModeEntry} from './toolbar.js';
+import { SHADOW, MOTION, LEADING, TRACKING, controlStyle, wireControlHover, SPACE, EDGE_GUTTER, MAP_CHROME_INSET, RADIUS, FONT, CLR, sevColor, MODE_LABELS, BIN_LEGEND_MODES, STACKED_MODES, applyOverlayZ, getTooltip, hideTooltip, createToolbarHelpers, buildModeMenuEl, openDetachWindow, openFloatingWindow, openModal, copyWmapThemeTokens, syncWmapPopupTheme, makePaletteBtn, makeLogScaleBtn, makeLegendStyleBtn, makeOverlaysBtn, makeOrientationBtn, menuLayerFor, saveImageBlob, markMenuTrigger, wireMenuA11y, wireTooltip, requestedPassFailDisplay, overlayMenuRows, anyOverlayActive, openCompactDiagnostics, roomForPanel, logWmapVersionOnce, type ModeEntry, type SaveImageHandler, type SaveTextHandler, type CheckMenuRow, type OverlayHandle , buildDataModeEntries, metadataKeyHasData, metadataModeEntry, plotModeName, wireModeButtonName, type ModeButtonName} from './toolbar.js';
 import { openReportModal, openUserGuideWindow, registerGuideOpener, type UserGuideExtension } from './guideWindow.js';
 import { waferDisplayLabel, waferIdentityLabel } from '../core/waferLabel.js';
 import type { FilterSource, PageFilterController } from './pageFilter.js';
@@ -46,6 +46,8 @@ import { asList, compareNatural, arrayEqual, toggleHighlight } from '../core/uti
 import { buildCompactMap, compactLayoutOffered, type CompactMap } from '../core/compact.js';
 import type { SummaryPanelOptions, FindingsNotice, DieSelection } from './summaryPanel.js';
 import { attachExpandableMetadata } from './identityHeader.js';
+import { waferColor } from '../renderer/waferColors.js';
+import { chartSwatchCss } from './charts/chartShell.js';
 import { createSummaryPanelEl, buildMetadataStripRow, metadataEntries, renderLotSummaryContentSteps, reportMapsFromItems } from './summaryPanel.js';
 import { commonMetadata, prettyKey, type WaferAttributeDef } from '../stats/facets.js';
 import type { TestDef } from '../renderer/buildWaferMap.js';
@@ -964,6 +966,8 @@ export function renderWaferGallery(
     if (!activeItems().some(it => it?.testDefs?.length)) return undefined;
     return mergedTestDefs().defs;
   }
+  // The Plot mode button's name for the mode (wireModeButtonName); set once the lot toolbar is built.
+  let modeButtonName: ModeButtonName | null = null;
   let buildGeneration = 0;  // incremented on each buildCards call; stale factory callbacks check this
   // Tracked separately from `cardControllers` containing nulls, since a detached
   // card's controller is ALSO null (its live view is in a popup window instead)
@@ -1985,6 +1989,10 @@ export function renderWaferGallery(
     if (m) { m.remove(); setOpenMenu(null); }
     markMenuTrigger(btnMode, false);
   };
+  // Names what the cards are coloured by beside the icon, when the lot toolbar has room (wireModeButtonName).
+  function syncModeButtonName(): void {
+    modeButtonName?.update(plotModeName(sharedOpts, lotTestDefs(), activeItems().flatMap(it => it?.metadataFields ?? [])));
+  }
   const btnMode = makeBtn('mode', 'Plot mode', () => {
     if (getOpenMenu()) { closeModeMenu(); return; }
 
@@ -2766,7 +2774,7 @@ export function renderWaferGallery(
       getBinColors: () => sharedOpts.binColors ?? lotBinColors(),
       getRingCount: () => requireRingCount({ ringCount: lotRingCount() }, 'the Insights tab'),
       defaultView: options.insights?.defaultView,
-      plotStore, onPickPlotsFile: options.insights?.onPickPlotsFile,
+      plotStore, onPickPlotsFile: options.insights?.onPickPlotsFile, report: options.insights?.report,
       showPatMap: () => {
         setInsightsOpen(false);
         updateShared({ plotMode: 'metadata', activeTest: undefined, activeMetadataKey: PAT_MODE_KEY, passFailDisplay: 'off' });
@@ -2864,6 +2872,7 @@ export function renderWaferGallery(
     // Insights states the filter in its own band; the Filter button stays where it is.
     if (filterBand) filterBand.el.style.display = pageFilter?.get() && !open ? '' : 'none';
     galleryViewControlsEl.style.display = open ? 'none' : 'inline-flex';
+    if (!open) modeButtonName?.refit();
     syncSeparators(barEl);
     syncToolbarVisible(barEl, 'inline-flex');
     // The bar STAYS while Insights is showing, holding the Insights toggle and
@@ -3335,6 +3344,8 @@ export function renderWaferGallery(
     background: CLR.menuBg } as Partial<CSSStyleDeclaration>);
   chromeRowEl.appendChild(metaPillEl);
   chromeRowEl.appendChild(barEl);
+  modeButtonName = wireModeButtonName(btnMode, barEl, chromeRowEl);
+  syncModeButtonName();
   // The Summary button: labelled, just before Maps | Insights, above the panel it opens. Built
   // always and shown once there is a summary, so findings that arrive with a late item show it.
   lotSummaryToggle = createSummaryToggle(container.ownerDocument, () => setLotSummaryOpen(!lotSummaryOpen()));
@@ -3468,7 +3479,7 @@ export function renderWaferGallery(
     // same defect the panel's "Hard Bin Breakdown" title exists to avoid.
     //
     // It matters most here of anywhere: a card draws its own legend with a
-    // "Hard Bin"/"Soft Bin" title from `buildMapTitle`, but that legend is
+    // "Hard bin"/"Soft bin" title from `buildMapTitle`, but that legend is
     // suppressed below BIN_LEGEND_MIN_CANVAS_W/H (toCanvas.ts) — at gallery card
     // sizes this shared strip is frequently the ONLY legend on screen.
     //
@@ -3786,6 +3797,7 @@ export function renderWaferGallery(
     const wasPat = isPatMode(sharedOpts);
     const prevLegendBlocked = perCardLegendBlockedReason() !== null;
     sharedOpts = { ...sharedOpts, ...partial };
+    if ('plotMode' in partial || 'activeTest' in partial || 'activeMetadataKey' in partial) syncModeButtonName();
     const newMode    = sharedOpts.plotMode!;
     const nowStacked = STACKED_MODES.has(newMode);
     const nowPat = isPatMode(sharedOpts);
@@ -3896,9 +3908,19 @@ export function renderWaferGallery(
     doc: Document,
     label: string,
     metadata: import('../core/metadata.js').WaferMetadata | undefined,
+    /** The wafer's position in the gallery: its identity colour is shown as a swatch before the label, as in the charts. */
+    waferIndex?: number,
   ): { wrap: HTMLDivElement; metaPanel: HTMLDivElement | null } {
     const wrap = doc.createElement('div');
     Object.assign(wrap.style, { display: 'flex', alignItems: 'center', gap: SPACE.xs, flex: '1', minWidth: '0' });
+    if (waferIndex !== undefined && items.length > 1) {
+      const sw = doc.createElement('span');
+      sw.dataset.wmapWaferSwatch = String(waferIndex);
+      sw.setAttribute('aria-hidden', 'true');
+      sw.style.cssText = `${chartSwatchCss(waferColor(waferIndex))};flex-shrink:0;border-color:${CLR.controlBorder}`;
+      wireTooltip(sw, 'This wafer’s colour in the Insights charts');
+      wrap.appendChild(sw);
+    }
     const labelEl = doc.createElement('span');
     labelEl.textContent = label;
     Object.assign(labelEl.style, {
@@ -3971,7 +3993,7 @@ export function renderWaferGallery(
       borderBottom:   `1px solid ${CLR.menuBorder}`,
       flexShrink:     '0',
       gap: SPACE.sm });
-    const { wrap: identityWrap, metaPanel } = buildIdentityHeaderRow(document, waferDisplayLabel(item, cardIndex), item.wafer.metadata ?? undefined);
+    const { wrap: identityWrap, metaPanel } = buildIdentityHeaderRow(document, waferDisplayLabel(item, cardIndex), item.wafer.metadata ?? undefined, cardIndex);
     header.appendChild(identityWrap);
 
     // Expand button — toggles between "detach into its own window" and, once
@@ -4446,9 +4468,11 @@ export function renderWaferGallery(
       // A popup starts as a bare, unstyled document — it never gets the host
       // page's own font/CSS reset, so set the library's own font stack
       // explicitly rather than silently falling back to the browser default.
+      // Its ground and text come from the copied tokens below, the map area's own, so the
+      // header above the map is never the browser's white on a dark theme.
       Object.assign(doc.body.style, {
         margin: '0', height: '100vh', overflow: 'hidden', display: 'flex', flexDirection: 'column',
-        fontFamily: FONT.family });
+        fontFamily: FONT.family, background: CLR.canvasBg, color: CLR.text });
       // The popup's documentElement has none of the host page's --wmap-* theme
       // values (it's an unrelated document) — copy them across, and keep them
       // synced with later host theme changes (see syncWmapPopupTheme's own doc

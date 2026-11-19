@@ -37,6 +37,13 @@ export type { DieListDisplayOptions } from './dieList.js';
 export { collectWarnings, severityOf } from './warnings.js';
 export type { WarningsOptions } from './warnings.js';
 export type { InsightsOptions, InsightsView } from './insightsTab.js';
+export type { CardReportHook } from './charts/chartShell.js';
+// A host's Report…: what a report of the loaded maps can hold (for its choice of contents), and the report as a slide
+// deck. Both load the report code on first use.
+export { reportContents, renderReportDeck } from './reportExport.js';
+export type {
+  ReportContents, ReportDeckRequest, ReportChartInfo, ReportScope, ReportSectionInfo, ReportSectionId, ReportProducer, ReportMetric,
+} from './reportExport.js';
 
 // setDetachWindowOpener is one of two toolbar.ts exports exposed publicly —
 // hosts where `window.open` is blocked/unusable (e.g. Tauri) register a

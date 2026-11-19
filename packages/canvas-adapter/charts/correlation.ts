@@ -15,8 +15,9 @@
 // internally — same end-user behavior, one fewer indirection.
 
 import { buildCoFailureMatrix } from '../../stats/coFailure.js';
-import { buildCorrelationMatrix, demeanWithinGroups, filterCorrelationMatrix, correlationSampleNote, type CorrelationMatrix, type CorrelationTestInfo } from '../../stats/correlation.js';
+import { buildCorrelationMatrix, demeanWithinGroups, groupMeans, filterCorrelationMatrix, correlationSampleNote, type CorrelationMatrix, type CorrelationTestInfo } from '../../stats/correlation.js';
 import { maxOf } from '../../core/utils.js';
+import { parseCssColor } from '../../renderer/colorMap.js';
 import { CORRELATION_POSITIVE, CORRELATION_NEGATIVE } from './palette.js';
 import { mixedFieldLabels, mixedFieldsWarning, type FacetItem, type FacetCuration } from '../../stats/facets.js';
 import type { Die } from '../../core/dies.js';
@@ -26,7 +27,7 @@ import { exportCsv } from '../tableExport.js';
 import { attachChartTip, cardShell, makeSegmented, setChartGrow, isExpandedCard, bodyRoom, observeResize, makeTooltip, positionChartTooltip, makeWaferSelect, renderEmptyState, resolveChartCanvasColors, type SaveImageHandler, prepareCanvas, chartDpr } from './chartShell.js';
 import { escHtml } from '../../core/utils.js';
 import { unmarkedLabel, derivedCsvCell, DERIVED_CSV_HEADER, DERIVED_MARK, DERIVED_KEY } from '../../renderer/testLabel.js';
-import { cardAbout } from './cardAbout.js';
+import { cardAbout, cardKindId } from './cardAbout.js';
 
 const MATRIX_LIMIT_MIN = 5;
 const MATRIX_LIMIT_MAX = 100;
@@ -72,16 +73,6 @@ export interface CorrelationPanelHandle {
   destroy: () => void;
 }
 
-// Parse a CSS colour string (rgb/rgba/#rrggbb) into [r,g,b] components.
-function parseCssRgb(css: string): [number, number, number] | null {
-  const m = css.match(/rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)/);
-  if (m) return [+m[1], +m[2], +m[3]];
-  const hex = css.trim().replace('#', '');
-  if (hex.length === 6) {
-    return [parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16)];
-  }
-  return null;
-}
 
 /**
  * Black or white, whichever reads better ON the given fill.
@@ -98,7 +89,7 @@ function parseCssRgb(css: string): [number, number, number] | null {
  * Rec. 601 luma: cheap, and adequate for a black-or-white decision.
  */
 function textOn(fill: string): string {
-  const rgb = parseCssRgb(fill);
+  const rgb = parseCssColor(fill);
   if (!rgb) return '#000';
   const luma = (rgb[0] * 299 + rgb[1] * 587 + rgb[2] * 114) / 1000;
   return luma > 140 ? '#111' : '#fff';
@@ -106,7 +97,7 @@ function textOn(fill: string): string {
 
 // Interpolate a colour string toward a background RGB by factor t (0=bg, 1=colour).
 function blendTowardBg(colour: string, bg: [number, number, number], t: number): string {
-  const fg = parseCssRgb(colour);
+  const fg = parseCssColor(colour);
   if (!fg) return colour;
   const R = Math.round(bg[0] + (fg[0] - bg[0]) * t);
   const G = Math.round(bg[1] + (fg[1] - bg[1]) * t);
@@ -117,11 +108,12 @@ function blendTowardBg(colour: string, bg: [number, number, number], t: number):
 export function renderCorrelationPanel(options: CorrelationPanelOptions): CorrelationPanelHandle {
   // Cells use the fixed sign-aware correlation hues (palette.ts).
   const { title = 'Test correlation matrix', items, testDefs, onSaveImage, onSelectPair } = options;
-  const { card, body, controlsRow, setPngDecor, setAbout } = cardShell(title, onSaveImage, options.ownerDocument);
+  const { card, body, controlsRow, setPngDecor, setAbout, setCardId } = cardShell(title, onSaveImage, options.ownerDocument);
+  setCardId(cardKindId('correlation'));
   setAbout(cardAbout('correlation'));
   // The sign scale is page markup under the matrix; a saved image gets it as a colour bar so the hues can be read.
   setPngDecor(() => {
-    const bg = parseCssRgb(card.ownerDocument.defaultView?.getComputedStyle(card).backgroundColor ?? '') ?? [255, 255, 255];
+    const bg = parseCssColor(card.ownerDocument.defaultView?.getComputedStyle(card).backgroundColor ?? '') ?? [255, 255, 255];
     return { colorbar: { label: 'Pearson r', lo: '−1', hi: '+1', color: (t: number) => blendTowardBg(t < 0.5 ? CORRELATION_NEGATIVE : CORRELATION_POSITIVE, bg as [number, number, number], Math.abs(2 * t - 1)) } };
   });
   setChartGrow(card, 'square');
@@ -167,9 +159,12 @@ export function renderCorrelationPanel(options: CorrelationPanelOptions): Correl
     controlsRow.appendChild(makeWaferSelect(items, activeWaferIndex, i => { activeWaferIndex = i; rebuild(); }, { ownerDocument: card.ownerDocument }));
   }
 
-  // With groups, how the wafers are correlated: all of them pooled, or within each group (each group's means removed), which
-  // is the right answer when the groups differ and the pooled one is the groups' difference read as a relationship.
-  let within = false;
+  // How the dies are correlated. Within wafers (each wafer's means taken off) is the die-to-die relationship: on a lot of
+  // process splits the pooled matrix mostly measures the splits, which move the tests together or apart. Between wafers is
+  // the wafers' means; all dies pooled is both at once.
+  let mode: 'within' | 'between' | 'pooled' = 'within';
+  /** The mode the matrix on screen was built in (one wafer picked is always pooled). */
+  let shownMode: 'within' | 'between' | 'pooled' = 'within';
   // What the matrix compares: the tests' values (Pearson r), or which dies they fail on (the share of the dies failing either
   // that fail both). Offered when two tests have limits to fail by.
   let fails = false;
@@ -180,10 +175,13 @@ export function renderCorrelationPanel(options: CorrelationPanelOptions): Correl
     kind.dataset.wmapCorrelationKind = '1';
     controlsRow.appendChild(kind);
   }
-  if (options.groups && options.groups.length >= 2) {
+  if (items.length >= 2) {
     const seg = makeSegmented(
-      [['pooled', 'Pooled'], ['within', `Within ${options.groupLabelText ?? 'groups'}`, 'The correlation left once each group’s mean is taken off every test, so a difference between groups is not read as a relationship between tests']],
-      'pooled', v => { within = v === 'within'; rebuild(); }, card.ownerDocument);
+      [['within', 'Within wafers', 'Die to die, once each wafer’s mean is taken off every test: a difference between wafers or splits is not read as a relationship between tests'],
+       // A correlation of four points or fewer says little: between wafers needs five.
+       ...(items.length >= 5 ? [['between', 'Between wafers', 'One point per wafer, its mean of each test: whether a wafer high on one test is high on another']] as Array<[string, string, string]> : []),
+       ['pooled', 'All dies pooled', 'Every die as it is: the relationship within wafers and the difference between them together']],
+      'within', v => { mode = v as typeof mode; rebuild(); }, card.ownerDocument);
     seg.dataset.wmapCorrelationMode = '1';
     controlsRow.appendChild(seg);
   }
@@ -276,7 +274,7 @@ export function renderCorrelationPanel(options: CorrelationPanelOptions): Correl
     if (mixedFields.length > 0) {
       const warn = card.ownerDocument.createElement('div');
       warn.dataset.wmapCaption = '1';
-      warn.textContent = `⚠ ${mixedFieldsWarning(mixedFields, 'correlation')} ${options.groups && options.groups.length >= 2 ? `Choose Within ${options.groupLabelText ?? 'groups'} to take the groups’ differences out, or use the Wafer picker` : 'Use the Wafer picker to narrow to a like-for-like set, or Group by one of these fields where it is in the list'}.`;
+      warn.textContent = `⚠ ${mixedFieldsWarning(mixedFields, 'correlation')} Choose Within wafers to take the wafers’ differences out.`;
       Object.assign(warn.style, { color: CLR.warnText, background: CLR.warnBg, border: `1px solid ${CLR.warnBorder}`, borderRadius: RADIUS.control, padding: `${SPACE.xs} ${SPACE.md}`, fontSize: FONT.body } as Partial<CSSStyleDeclaration>);
       hintRow.appendChild(warn);
     }
@@ -296,7 +294,7 @@ export function renderCorrelationPanel(options: CorrelationPanelOptions): Correl
     hintText.textContent = fails
       ? `Share of the dies failing either that fail both${pairN !== null ? ` · ${pairN.toLocaleString()} failing dies per pair (median)` : ''} · click a cell to view that pair in scatter ·`
       : (pairN !== null
-      ? `Pearson r · n ≈ ${pairN.toLocaleString()} dies per pair · click a cell to view that pair in scatter ·`
+      ? `Pearson r${shownMode === 'within' ? ' within wafers' : shownMode === 'between' ? ' of wafer means' : ''} · n ≈ ${pairN.toLocaleString()} ${shownMode === 'between' ? 'wafers' : 'dies'} per pair · click a cell to view that pair in scatter ·`
       : 'Pearson r · click a cell to view that pair in scatter ·')
       + (anyDerived ? ` ${DERIVED_MARK} ${DERIVED_KEY} ·` : '');
     hint.appendChild(hintText);
@@ -396,7 +394,7 @@ export function renderCorrelationPanel(options: CorrelationPanelOptions): Correl
 
     function drawMatrix() {
       const theme = resolveChartCanvasColors(card);
-      const bgRgb: [number, number, number] = parseCssRgb(theme.bg) ?? [255, 255, 255];
+      const bgRgb: [number, number, number] = parseCssColor(theme.bg) ?? [255, 255, 255];
 
       // body's own width, not card's — see capability.ts's identical fix.
       const availW = body.clientWidth;
@@ -543,10 +541,14 @@ export function renderCorrelationPanel(options: CorrelationPanelOptions): Correl
 
   function rebuild(): void {
     const scopedItems = currentItems();
-    const withinGroups = !fails && within && activeWaferIndex === null && !!options.groups;
-    const dies = withinGroups
-      ? demeanWithinGroups(options.groups!.map(g => g.items.flatMap(it => it.dies ?? [])), testDefs)
-      : scopedItems.flatMap(it => it.dies ?? []);
+    // One wafer picked is within that wafer whatever the mode: there is nothing to take off or to average over.
+    const perWafer = !fails && activeWaferIndex === null && scopedItems.length >= 2 ? mode : 'pooled';
+    const waferDies = scopedItems.map(it => it.dies ?? []);
+    const dies = perWafer === 'within' ? demeanWithinGroups(waferDies, testDefs)
+      : perWafer === 'between' ? groupMeans(waferDies, testDefs)
+      : waferDies.flat();
+    const withinGroups = perWafer !== 'pooled';
+    shownMode = perWafer;
     const fullMatrix = fails ? buildCoFailureMatrix(dies, testDefs) : buildCorrelationMatrix(dies, testDefs);
     const { matrix, strongPairs, moderatePairs, hiddenWeakPairs, strongestPair } = filterCorrelationMatrix(fullMatrix, { minTests: 6, maxTests: limit });
     // Within groups, what mixes the wafers is what was taken out: no warning.

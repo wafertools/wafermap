@@ -12,7 +12,7 @@ import type { Die } from '../core/dies.js';
 import type { TestDef } from '../renderer/buildWaferMap.js';
 import type { BinColors } from '../renderer/binColors.js';
 import type { WaferContextMenuHandler } from './charts/chartShell.js';
-import { defaultPlot, describeTitleDrift, examplePlots, fieldCatalogue, resolvePlot, titleDrift, type PlotContext, type PlotPoint } from '../stats/plotData.js';
+import { defaultPlot, describeTitleDrift, exampleGroups, fieldCatalogue, resolvePlot, titleDrift, type PlotContext, type PlotPoint } from '../stats/plotData.js';
 import { addPlots, newPlotId, readPlotsFile, writePlotsFile, type PlotFilter, type PlotSpec } from '../stats/plotSpec.js';
 import { buildFilterStrip } from './filterEditor.js';
 import { isYieldEligibleDie } from '../core/dies.js';
@@ -90,7 +90,7 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
   // mixed into the list; adding one puts it in My plots.
   let view: 'plots' | 'examples' = 'plots';
   const switcher = makeSegmented(
-    [['plots', 'My plots', 'Your own plots, kept for the next lot'], ['examples', 'Examples', 'One example of each chart type this lot can show, drawn from its own tests. They are not your plots until you add them']],
+    [['plots', 'My plots', 'Your own plots, kept for the next lot'], ['examples', 'Examples', 'Starter plots drawn from this lot’s own tests, grouped by question. They are not your plots until you add them']],
     view, v => showView(v as 'plots' | 'examples'), doc,
   );
   switcher.dataset.wmapPlotViews = '1';
@@ -157,7 +157,7 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
 
   // ── the list ──
   const empty = doc.createElement('div');
-  empty.textContent = 'No plots yet. A plot is any measured value against another, or a distribution, that you choose: New plot starts one, and it is kept for the next lot. Examples shows one of each chart type from this lot, to look at and to add the ones you want.';
+  empty.textContent = 'No plots yet. A plot is any measured value against another, or a distribution, that you choose: New plot starts one, and it is kept for the next lot. Examples has starter plots from this lot, grouped by question (yield and bins, limits, on the wafer, tester, relationships), to look at and to add the ones you want.';
   Object.assign(empty.style, { color: CLR.label, fontSize: FONT.body, padding: `${SPACE.lg} 0` } as Partial<CSSStyleDeclaration>);
   const grid = makeChartGridWrap(doc);
   root.append(empty, grid);
@@ -239,7 +239,10 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
 
   /** Draw the examples: drawn from this lot's own tests and fields, most telling first, none of them saved. False when there are none. */
   function showExamples(): boolean {
-    const examples = examplePlots(catalogue, items.length, newPlotId, { items, ctx });
+    const grouped = exampleGroups(catalogue, items.length, newPlotId, { items, ctx });
+    const examples = grouped.flatMap(g => g.examples.map(e => e.spec));
+    const purposeOf = new Map(grouped.flatMap(g => g.examples.map(e => [e.spec, e.purpose] as const)));
+    const firstOf = new Map(grouped.map(g => [g.examples[0].spec, g.group] as const));
     if (examples.length === 0) {
       say(catalogue.some(f => f.group === 'Tests') ? 'There are no examples this lot can draw.' : 'There are no measured values in this lot to draw examples from.');
       return false;
@@ -264,11 +267,20 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
     const syncAll: Array<() => void> = [];
     const retitle = (): void => {
       const have = addButtons.filter(b => store.get().some(p => exampleKey(p) === exampleKey(b.example))).length;
-      title.textContent = `${examples.length} examples from this lot, drawn for you. They are not your plots until you add them${have ? ` (${have} added)` : ''}; edit them under My plots.`;
+      title.textContent = `${examples.length} starter plots from this lot, by question. They are not your plots until you add them${have ? ` (${have} added)` : ''}; edit them under My plots.`;
       addAll.disabled = have === examples.length;
       addAll.style.opacity = have === examples.length ? '0.6' : '1';
     };
     for (const example of examples) {
+      // Each group of questions under its own heading, across the grid.
+      const group = firstOf.get(example);
+      if (group) {
+        const h = doc.createElement('h3');
+        h.textContent = group;
+        h.dataset.wmapExampleGroup = group;
+        Object.assign(h.style, { gridColumn: '1 / -1', margin: `${SPACE.md} 0 0`, color: CLR.value, fontSize: FONT.heading, fontWeight: '600' } as Partial<CSSStyleDeclaration>);
+        grid2.appendChild(h);
+      }
       let card: { card: HTMLElement; actions: HTMLElement; destroy: () => void };
       if (example.chart === 'sweep') {
         const panel = renderSweepPanel({ spec: plotToSweep(example)!, dies: items.flatMap(it => it.dies), testDefs: d.testDefs, onSaveImage: d.onSaveImage, ownerDocument: doc, onSelectPoint: selectLevel });
@@ -279,6 +291,19 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
         card = chart;
       }
       card.card.dataset.wmapPlotExample = example.chart;
+      // What the example is for, in one line, under its title.
+      const purpose = purposeOf.get(example);
+      if (purpose) {
+        const line = doc.createElement('div');
+        line.textContent = purpose;
+        line.dataset.wmapExamplePurpose = '1';
+        Object.assign(line.style, { fontSize: FONT.meta, color: CLR.label, lineHeight: '1.4' } as Partial<CSSStyleDeclaration>);
+        // Under the title row: the card's child that holds its title, else its first.
+        const title = card.card.dataset.wmapChartTitle;
+        const kids = [...card.card.children];
+        const head = kids.find(k => !!title && k.textContent?.trim() === title) ?? kids[0];
+        if (head?.nextSibling) card.card.insertBefore(line, head.nextSibling); else card.card.appendChild(line);
+      }
       const badge = doc.createElement('span');
       badge.textContent = 'Example';
       badge.dataset.wmapPlotExampleBadge = '1';

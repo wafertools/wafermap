@@ -234,6 +234,23 @@ export function demeanWithinGroups(groups: ReadonlyArray<ReadonlyArray<Die>>, te
 }
 
 /**
+ * One row per group (a wafer) holding the group's mean of every test, for a correlation between wafers: whether a wafer
+ * that runs high on one test runs high on another. A group with no value of a test has none of it.
+ */
+export function groupMeans(groups: ReadonlyArray<ReadonlyArray<Die>>, testDefs: TestDef[]): Die[] {
+  const tests = testInfoFrom(testDefs).map(t => t.testNumber);
+  return groups.map((dies, g) => {
+    const testValues: Record<number, number> = {};
+    for (const t of tests) {
+      let n = 0, s = 0;
+      for (const d of dies) { const v = testValue(d, t); if (v !== undefined && Number.isFinite(v)) { n++; s += v; } }
+      if (n) testValues[t] = s / n;
+    }
+    return { x: g, y: 0, testValues } as unknown as Die;
+  });
+}
+
+/**
  * Pearson correlation matrix for the parametric tests in `testDefs` across the
  * dies in `dies` — every test up to `CORRELATION_TEST_BUDGET` (above it, the
  * chosen ones: `testSample`), every die up to `CORRELATION_DIE_BUDGET` (above it,
@@ -363,8 +380,8 @@ export interface CorrelationSummary {
  * Filter a correlation matrix to tests involved in significant pairs, clamped to
  * [minTests, maxTests]. Pairs are ranked by |r|; the threshold gates which pairs
  * count as "significant" for display selection, but all pair counts are computed
- * over the full input matrix for the summary line. Original test-number order is
- * preserved so matrix axes stay sorted.
+ * over the full input matrix for the summary line. The tests are ordered so that
+ * correlated tests sit side by side.
  */
 export function filterCorrelationMatrix(
   matrix: CorrelationMatrix,
@@ -425,7 +442,21 @@ export function filterCorrelationMatrix(
       cnt.set(yi,  (cnt.get(yi)  ?? 0) + 1);
     }
     const meanR = (i: number) => (cnt.get(i) ?? 0) > 0 ? sumR.get(i)! / cnt.get(i)! : 0;
-    return indices.sort((a, b) => meanR(b) - meanR(a));
+    // A chain from the most correlated test: each next is the remaining test most correlated with the last placed, so
+    // tests that move together sit side by side and a block of them reads as a block.
+    const absOf = new Map<string, number>();
+    for (const { xi, yi, absR } of allPairs) { absOf.set(`${xi},${yi}`, absR); absOf.set(`${yi},${xi}`, absR); }
+    const left = indices.sort((a, b) => meanR(b) - meanR(a));
+    const chain: number[] = [];
+    while (left.length) {
+      const last = chain[chain.length - 1];
+      let k = 0;
+      if (last !== undefined) {
+        for (let j = 1; j < left.length; j++) if ((absOf.get(`${last},${left[j]}`) ?? 0) > (absOf.get(`${last},${left[k]}`) ?? 0)) k = j;
+      }
+      chain.push(left.splice(k, 1)[0]);
+    }
+    return chain;
   })();
   const displayTests = sortedIndices.map(i => matrix.tests[i]);
 

@@ -129,9 +129,16 @@ const dist = resolve(root, 'dist');
 //   list of what was found: each item holds its evidence (the findings on its dies, its mirror and what it explains), a band of
 //   small items holds every strong finding under the floor and each wafer's own defects on a lot, and a repeated lot finding
 //   carries its dies; the pattern classifier is tested against chance (permutationNull.ts). Legitimate library growth.
+//   2026-11-18: render raised 486,000 -> 511,000 minified (measured 495,996; 472,191 at the 2026-11-05 entry; 167.5 KB
+//   gzipped). The Summary panel's lot-at-a-glance sections (the wafer strip, where the dies go, failing tests, test sites,
+//   on the wafer), Worth a look ranked by cost, the failing-tests view, the analysis's cost for every item kind and its
+//   site items, and the earlier unreleased work (the mode button's name, the importance marks). Legitimate library growth.
+//   2026-11-18: root raised 267,000 -> 273,000 minified (measured 267,137; 259,037 before; 92.2 KB gzipped). The report
+//   builders write the wafer and lot reports as sections of blocks for any writer (the HTML report, the slide deck), with
+//   a title page's facts, the data details and the maps a deck draws, and the same batch's Summary panel work.
 const THRESHOLDS = {
-  'wafermap (root)':            267_000,  // minified bytes — measured 259,037 (89.7 KB gzipped)
-  'wafermap/render (initial)':  486_000,  // minified bytes — measured 472,191 (160.5 KB gzipped); plot store, the cards' caption and print support included; guide, Insights, drilldown, data tab and report builders excluded
+  'wafermap (root)':            273_000,  // minified bytes — measured 267,137 (92.2 KB gzipped)
+  'wafermap/render (initial)':  511_000,  // minified bytes — measured 495,996 (167.5 KB gzipped); plot store, the cards' caption and print support included; guide, Insights, drilldown, data tab and report builders excluded
 };
 
 async function bundleSize(entryPoint, plugins = []) {
@@ -234,6 +241,12 @@ const stubReport = {
       contents: 'export const renderWaferReportHtml = () => ""; export const renderLotReportHtml = () => "";',
       loader: 'js',
     }));
+    // A host's Report… (reportExport.ts) loads the deck, its pictures and the builders behind it on first use.
+    b.onResolve({ filter: /\/reportRun\.js$/ }, () => ({ path: 'run', namespace: 'report-run' }));
+    b.onLoad({ filter: /.*/, namespace: 'report-run' }, () => ({
+      contents: 'export const contentsOf = () => ({}); export const deckOf = async () => "";',
+      loader: 'js',
+    }));
   },
 };
 
@@ -310,6 +323,9 @@ test('the report builders are not statically imported by the Summary panel or th
     const src = await readFile(resolve(dist, `packages/canvas-adapter/${file}.js`), 'utf8');
     assert.ok(!staticImportRe.test(src), `${file}.js has a static import of the report builders — must use dynamic import() instead.`);
   }
+  // The report deck behind a host's Report… likewise.
+  const exportSrc = await readFile(resolve(dist, 'packages/canvas-adapter/reportExport.js'), 'utf8');
+  assert.ok(!/^import\s+(?!type\b).*reportRun\.js/m.test(exportSrc), 'reportExport.js has a static import of reportRun — must use dynamic import() instead.');
 });
 
 test('userGuideHtml is not statically imported by renderWaferMap or renderWaferGallery', async () => {

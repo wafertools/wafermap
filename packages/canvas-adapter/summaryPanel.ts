@@ -13,7 +13,7 @@
 // there) without ever being able to drift apart.
 
 import type { Wafer } from '../core/wafer.js';
-import { isYieldEligibleDie } from '../core/dies.js';
+import { isYieldEligibleDie, diePassStatus } from '../core/dies.js';
 import { getDieKey, type Die, type PositionedDie } from '../core/dies.js';
 import { excludedCounts, testValue } from '../core/dieTable.js';
 import { limitSetName } from '../renderer/valueFilter.js';
@@ -21,7 +21,7 @@ import { waferDisplayLabel } from '../core/waferLabel.js';
 import { itemRingCount } from '../core/ringCount.js';
 import { stackBinsAreData } from '../core/aggregates.js';
 import { commonPassBins, itemPassBins, passBinsLabel, requirePassBins } from '../core/passBins.js';
-import { isParametricTest, type BinDef, type TestDef, type YieldSummary, type MetadataFieldDef } from '../renderer/buildWaferMap.js';
+import { binFieldOf, isParametricTest, type BinDef, type TestDef, type YieldSummary, type MetadataFieldDef } from '../renderer/buildWaferMap.js';
 import { testLabel, markedTestLabel, unmarkedLabel, derivedFields, derivedKeyText, derivedCsvCell, isDerivedTest, DERIVED_CSV_HEADER } from '../renderer/testLabel.js';
 import type { StatsFinding, StatsSummary, LotStatsSummary } from '../stats/types.js';
 import { buildRingRegions, buildQuadrantRegions, buildReticlePositionRegions, buildRegionYieldData, diesInRegion, type RegionYieldDatum } from '../stats/regions.js';
@@ -29,10 +29,11 @@ import { computeFunctionalYield } from '../stats/analyzeWaferMap.js';
 // The report builders are loaded when a report is opened, not with the map (see `openReportModal`'s callers):
 // they are most of the report's markup and stylesheet, and a panel that is never exported to a report never needs them.
 import type { ReportMap } from '../stats/renderSummaryReport.js';
-import { buildSynthesis, groupedByField, synthesisKey, synthesisSource, synthesisRowShare, type SynthesisItem, type SynthesisTarget } from '../stats/synthesis.js';
+import { buildSynthesis, groupedByField, isShapeItem, synthesisKey, synthesisSource, type Synthesis, type SynthesisItem, type SynthesisTarget } from '../stats/synthesis.js';
 import { ICONS } from './icons.js';
-import { MEAN_WAFER_YIELD_LABEL, SEVERITY_MARK, meterGlyphs, formatPoints, shortfallColor, synthesisByCategory, importanceWord, itemLevels } from '../stats/presentation.js';
-import { buildPanelTable, type PanelTableSort } from './panelTable.js';
+import { MEAN_WAFER_YIELD_LABEL, SEVERITY_MARK, meterGlyphs, formatPoints, shortfallColor, LEVEL_WORD, itemCostText, worthOrder, shortfallStep } from '../stats/presentation.js';
+import { buildPanelTable, QUANTITY_BAR, type PanelTableSort } from './panelTable.js';
+import { waferColor } from '../renderer/waferColors.js';
 import { regionYieldRows } from '../stats/yieldRows.js';
 import { formatFindingTooltip } from '../stats/findingText.js';
 import { buildFacetTable, attributeLabel, type FacetCuration, type FacetItem } from '../stats/facets.js';
@@ -40,7 +41,7 @@ import { commonMetadata } from '../stats/facets.js';
 import { resolveMetadataColumns, type MetadataColumn } from '../stats/metadataColumns.js';
 import { resolveBinColors, resolveBinColorsByWafer, type BinColors } from '../renderer/binColors.js';
 import { NO_DATA_FILL } from '../renderer/colorMap.js';
-import { classifySpec, isOutOfSpec } from '../renderer/spec.js';
+import { classifySpec } from '../renderer/spec.js';
 import { describeWaferPopulation, populationLabel } from '../stats/population.js';
 import { buildWarningsBanner, collectWarnings, type WaferWarning } from './warnings.js';
 export { buildWarningsBanner };
@@ -51,8 +52,8 @@ import { describeValues } from '../stats/math.js';
 import { pooledTestStatsSteps, type CapabilityItem } from '../stats/capability.js';
 import { binBreakdownRows, binBreakdownTitle, binCountsFrom, totalOf } from '../stats/binRows.js';
 import { poolFunctionalYield } from '../stats/testPassRate.js';
-import { makeSegmented } from './charts/chartShell.js';
-import { SHADOW, MOTION, LEADING, TRACKING, wireControlHover, controlStyle, SPACE, RADIUS, FONT, CLR, sevColor, openModal, wireTooltip, Z_ABOVE2, type SaveTextHandler } from './toolbar.js';
+import { makeSegmented, chartSwatchCss } from './charts/chartShell.js';
+import { SHADOW, MOTION, LEADING, TRACKING, wireControlHover, controlStyle, SPACE, RADIUS, FONT, CLR, sevColor, openModal, wireTooltip, Z_ABOVE2, importanceMark, type SaveTextHandler } from './toolbar.js';
 import { openReportModal } from './guideWindow.js';
 import type { DieListDisplayOptions } from './dieList.js';
 import type { DataTablesInput } from './dataTab.js';
@@ -60,7 +61,7 @@ import { exportCsv, type CsvColumn } from './tableExport.js';
 // Re-exported from its original home so existing importers keep working; the
 // implementation now lives in core/utils.ts (see its comment).
 export { csvField } from '../core/utils.js';
-import { type Chunked, drain } from '../core/utils.js';
+import { type Chunked, drain, maxOf, minOf } from '../core/utils.js';
 import { capabilityShade } from './cellShade.js';
 import { metadataDisplayValue } from '../core/metadata.js';
 import type { WaferMetadata } from '../core/metadata.js';
@@ -1204,7 +1205,7 @@ export function* buildTestSectionSteps(
       testNumber: number; min: number; max: number; mean: number; count: number;
       stddev?: number; median?: number; q1?: number; q3?: number;
     }>;
-    testSpecYield?: Array<{ testNumber: number; totalDies: number; yieldPercent: number | null }>;
+    testSpecYield?: Array<{ testNumber: number; totalDies: number; yieldPercent: number | null; failLowDies?: number; failHighDies?: number }>;
   },
   /** Optional host hook for the "Export CSV" button — see `saveTextFile` (toolbar.ts). */
   onSaveText?: SaveTextHandler,
@@ -1278,6 +1279,9 @@ export function* buildTestSectionSteps(
     stats: TestStatRow;
     specYieldPct: number | null;
     specN: number;
+    /** Dies below the low limit and above the high limit. */
+    below: number | undefined;
+    above: number | undefined;
   };
   const rows: ResolvedRow[] = [];
 
@@ -1336,27 +1340,30 @@ export function* buildTestSectionSteps(
 
     let specYieldPct: number | null = null;
     let specN = 0;
+    let below: number | undefined = 0, above: number | undefined = 0;
     if (hasLimit(entry)) {
       const specYieldEntry = specYieldByNumber.get(entry.testNumber);
       if (specYieldEntry) {
-        ({ yieldPercent: specYieldPct, totalDies: specN } = specYieldEntry);
+        ({ yieldPercent: specYieldPct, totalDies: specN, failLowDies: below, failHighDies: above } = specYieldEntry);
       } else if (pooledSpec) {
         specN = pooledSpec.n;
+        below = pooledSpec.low; above = pooledSpec.high;
         specYieldPct = specN > 0 ? ((specN - pooledSpec.fail) / specN) * 100 : null;
       } else {
         // No precomputed summary and no pooled pass for this test — the last
         // resort, one scan of the dies for this test alone.
         const vals = scanValues();
-        let specFail = 0;
         for (const v of vals) {
-          if (isOutOfSpec(classifySpec(v, entry))) specFail++;
+          const c = classifySpec(v, entry);
+          if (c === 'failLow') below++; else if (c === 'failHigh') above++;
         }
+        const specFail = below + above;
         specN = vals.length;
         specYieldPct = vals.length > 0 ? ((vals.length - specFail) / vals.length) * 100 : null;
       }
     }
 
-    rows.push({ entry, stats, specYieldPct, specN });
+    rows.push({ entry, stats, specYieldPct, specN, below, above });
   }
   if (!rows.length) return null;
 
@@ -1409,8 +1416,8 @@ export function* buildTestSectionSteps(
   const nNote = (uniformN !== null ? ` · N=${uniformN.toLocaleString()}` : '')
     + (excl ? ` · ${exclTotal.toLocaleString()} outside ${limitSetName(excl.by)} excluded` : '');
   const titleText = csv?.populationLabel
-    ? `Test Values  (${rows.length}) — ${csv.populationLabel}${nNote}`
-    : `Test Values  (${rows.length})${nNote}`;
+    ? `Test values  (${rows.length}) — ${csv.populationLabel}${nNote}`
+    : `Test values  (${rows.length})${nNote}`;
   const title = sectionTitle(titleText);
   title.style.marginBottom = '0';
   headerRow.appendChild(title);
@@ -1439,7 +1446,7 @@ export function* buildTestSectionSteps(
       { header: 'Mean', get: r => r.stats.mean },
       { header: 'Q3', get: r => r.stats.q3 },
       { header: 'Max', get: r => r.stats.max },
-      { header: 'StdDev', get: r => r.stats.stddev },
+      { header: 'Std dev', get: r => r.stats.stddev },
     ];
     if (hasPpk) {
       data.push({ header: 'Ppk', get: r => {
@@ -1456,10 +1463,12 @@ export function* buildTestSectionSteps(
       data.push(
         { header: 'Lo limit', get: r => r.entry.limitLow },
         { header: 'Hi limit', get: r => r.entry.limitHigh },
-        { header: 'Limit Yield %', get: r => r.specYieldPct !== null ? r.specYieldPct.toFixed(1) : '' },
+        { header: 'Below lo', get: r => r.entry.limitLow !== undefined ? r.below ?? '' : '' },
+        { header: 'Above hi', get: r => r.entry.limitHigh !== undefined ? r.above ?? '' : '' },
+        { header: 'Limit yield %', get: r => r.specYieldPct !== null ? r.specYieldPct.toFixed(1) : '' },
       );
       if (specNDiffers) {
-        data.push({ header: 'Limit Yield N', get: r => (r.entry.limitLow !== undefined || r.entry.limitHigh !== undefined) ? r.specN : '' });
+        data.push({ header: 'Limit yield N', get: r => (r.entry.limitLow !== undefined || r.entry.limitHigh !== undefined) ? r.specN : '' });
       }
     }
     // Derived tests are stated as data, not a glyph: a CSV has no key, and it
@@ -1500,9 +1509,9 @@ export function* buildTestSectionSteps(
   if (excl) headers.push('Excl.');
   if (columns === 'full') headers.push('Min', 'Q1', 'Median');
   headers.push('Mean');
-  if (columns === 'full') headers.push('Q3', 'Max', 'StdDev');
+  if (columns === 'full') headers.push('Q3', 'Max', 'Std dev');
   if (hasPpk) headers.push('Ppk');
-  if (columns === 'full' && hasAnyLimit) headers.push('Lo limit', 'Hi limit');
+  if (columns === 'full' && hasAnyLimit) headers.push('Lo limit', 'Hi limit', 'Below lo', 'Above hi');
   if (hasAnyLimit) headers.push('Limit yield');
   for (const h of headers) {
     const th = el('th', {
@@ -1526,7 +1535,7 @@ export function* buildTestSectionSteps(
 
   const tbody = document.createElement('tbody');
 
-  for (const { entry, stats, specYieldPct, specN } of rows) {
+  for (const { entry, stats, specYieldPct, specN, below, above } of rows) {
     // One unit for the row: its quartiles, spread and limits beside each other read as one scale.
     const f = fmtRow(stats.median, entry.unit, entry.name, fallbackFormat);
 
@@ -1559,6 +1568,8 @@ export function* buildTestSectionSteps(
     if (columns === 'full' && hasAnyLimit) {
       cell(entry.limitLow  !== undefined ? f(entry.limitLow)  : '—');
       cell(entry.limitHigh !== undefined ? f(entry.limitHigh) : '—');
+      cell(entry.limitLow  !== undefined && below !== undefined ? below.toLocaleString('en-GB') : '—');
+      cell(entry.limitHigh !== undefined && above !== undefined ? above.toLocaleString('en-GB') : '—');
     }
     if (hasAnyLimit) {
       // The per-test spec N is dropped from the cell when it equals the section's
@@ -1877,12 +1888,10 @@ export interface ResultsExtras {
   reportRow?: HTMLElement | null;
   /** Draws an item's chart into its chart view; returns its teardown. Omitted ⇒ the view has the item's sentence only. */
   drawChart?: (item: SynthesisItem, into: HTMLElement) => (() => void) | void;
+  /** The glance sections under the yield ({@link glanceSections}); `openView` opens a reference view by id. */
+  glance?: (openView: (id: string) => void, synthesis: Synthesis) => HTMLElement[];
 }
 
-/** Tests outside limits written out before "N more tests". */
-const TESTS_SHOWN = 3;
-/** Width kept clear at the end of an item's second line for its Chart link. */
-const CHART_LINK_ROOM = '52px';
 
 /** The marker every acting row ends with: this row shows something on the map. */
 /** The tooltip line every row marked by {@link showOnMapMark} ends with. */
@@ -2116,55 +2125,6 @@ export function buildSynthesisSection(
   if (extras.reportRow) { extras.reportRow.style.margin = `0 0 ${SPACE.md}`; list.appendChild(extras.reportRow); }
   if (notice) list.appendChild(buildFindingsNoticeRow(notice, list.ownerDocument));
   if (synthesis.nothing) list.appendChild(el('div', { fontSize: FONT.body, lineHeight: LEADING.base, color: CLR.text, margin: `0 0 ${SPACE.sm}` }, synthesis.nothing));
-
-  // ── A category: one row, tinted by its importance, opening to its items ─────────────────────────────────────────
-  const categoryBlock = (key: string, title: string, headline: string, importance: 'high' | 'medium' | undefined, holdsActive: boolean,
-    fill: (into: HTMLElement) => void): HTMLElement => {
-    const wrap = el('div', { borderBottom: `1px solid ${CLR.separator}` });
-    wrap.dataset.wmapCategory = key;
-    // Closed until the reader opens it, so every category and the tables below fit on the first screen;
-    // the one holding what the map is showing opens with it.
-    const open = ui.categoriesOpen.has(key) || holdsActive;
-    const head = el('button', {
-      display: 'grid', gridTemplateColumns: '12px 1fr auto', gap: SPACE.sm, alignItems: 'start', width: '100%', textAlign: 'left',
-      font: 'inherit', fontSize: FONT.body, color: CLR.text, cursor: 'pointer', padding: `${SPACE.sm} ${SPACE.sm}`,
-      border: 'none', borderLeft: `4px solid ${importance ? CLR.warnText : 'transparent'}`,
-      background: importance === 'high' ? CLR.warnBg : 'transparent', borderRadius: '0',
-    }) as HTMLButtonElement;
-    head.type = 'button';
-    if (importance !== 'high') wireControlHover(head, 'bare');
-    else {
-      // A High row keeps its amber on hover, a shade deeper: the grey hover would make it look less important than the
-      // row below it.
-      const hover = `color-mix(in srgb, ${CLR.warnBg} 82%, ${CLR.warnText})`;
-      head.addEventListener('mouseenter', () => { head.style.background = hover; });
-      head.addEventListener('mouseleave', () => { head.style.background = CLR.warnBg; });
-      head.addEventListener('blur', () => { head.style.background = CLR.warnBg; });
-    }
-    head.setAttribute('aria-expanded', String(open));
-    const chev = el('span', { color: LABEL_COLOR, fontSize: FONT.meta, lineHeight: LEADING.base }, open ? '▾' : '▸');
-    chev.setAttribute('aria-hidden', 'true');
-    const names = el('span', { minWidth: '0' });
-    names.appendChild(el('span', { display: 'block', fontWeight: '600', color: importance === 'high' ? CLR.warnText : CLR.value }, title));
-    names.appendChild(el('span', { display: 'block', fontSize: FONT.meta, color: LABEL_COLOR, lineHeight: LEADING.base }, headline));
-    const lvl = el('span', { fontSize: FONT.meta, color: importance === 'high' ? CLR.warnText : LABEL_COLOR, whiteSpace: 'nowrap', lineHeight: LEADING.base },
-      importance ? importanceWord(importance) : '');
-    head.append(chev, names, lvl);
-    const body = el('div', { padding: `${SPACE.xxs} ${SPACE.xs} ${SPACE.sm} ${SPACE.lg}`, display: open ? 'block' : 'none' });
-    let filled = false;
-    if (open) { fill(body); filled = true; }
-    head.addEventListener('click', () => {
-      const now = body.style.display === 'none';
-      if (now) ui.categoriesOpen.add(key); else ui.categoriesOpen.delete(key);
-      if (now && !filled) { fill(body); filled = true; }
-      body.style.display = now ? 'block' : 'none';
-      chev.textContent = now ? '▾' : '▸';
-      head.setAttribute('aria-expanded', String(now));
-    });
-    wrap.append(head, body);
-    return wrap;
-  };
-
   /**
    * The disclosure under an item about tests that differ between groups: "▸ 6 tests", one row per test with the group it
    * differs on and by how much; each row shows that test with that group outlined. Open while one of its tests, or the
@@ -2216,56 +2176,91 @@ export function buildSynthesisSection(
     return wrap;
   };
 
+  // ── The lot at a glance: the wafers, where the dies go, failing tests, on the wafer, test sites ─────────────────
+  for (const ref of extras.references ?? []) views.set(ref.id, ref);
+  for (const sec of extras.glance?.(id => showView(id), synthesis) ?? []) {
+    // The wafers' strip belongs to the yield it spreads: under the verdict, above the report buttons.
+    if (sec.dataset.wmapWaferStrip && verdict.nextSibling) list.insertBefore(sec, verdict.nextSibling);
+    else list.appendChild(sec);
+  }
+
+  // ── Worth a look: comparisons and patterns, every High and Medium by what it costs, every wafer shape; the rest folded ─
+  const all = [...synthesis.items, ...(synthesis.also?.items ?? []), ...(synthesis.small ?? [])].filter(it => !it.routine);
+  const shown = all.filter(it => it.impact !== 'low' || isShapeItem(it));
+  shown.sort(worthOrder);
+  const folded = all.filter(it => !shown.includes(it));
+  const possible = synthesis.possible ?? [];
+
   /**
-   * An item: its few words across the row's width, then one line with its size and levels, where Chart sits at the right;
-   * then its findings.
+   * The finding window: an item opened over the map, with Insights open or not. Its title; its level and sentence; a muted
+   * line with what it costs and how strong it is; its chart; then Show on map (the row's own action), Open in Insights and
+   * About this chart, which holds the findings it rests on.
    */
-  const itemBlock = (it: SynthesisItem, band: 'large' | 'possible' | 'small', into: HTMLElement): void => {
-    const holder = el('div', { marginBottom: SPACE.xxs });
+  const openFindingWindow = (it: SynthesisItem, from: HTMLElement, rowEl: HTMLElement): void => {
+    const doc = from.ownerDocument;
+    const key = synthesisKey(it);
+    let off: (() => void) | void = undefined;
+    const h = openModal({
+      title: plainBinTerms(it.brief), ownerDocument: doc, anchor: from,
+      boxSize: { width: 'min(760px, 94vw)', height: 'min(640px, 90vh)' },
+      onClose: () => { off?.(); from.focus?.(); },
+    });
+    const body = el('div', { display: 'flex', flexDirection: 'column', gap: SPACE.sm, padding: `${SPACE.sm} ${SPACE.md} ${SPACE.md}`, overflow: 'auto', flex: '1', minWidth: '0', minHeight: '0', color: CLR.text, fontSize: FONT.body, lineHeight: LEADING.base });
+    body.dataset.wmapFindingWindow = key;
+    const sentence = el('div', { display: 'flex', gap: SPACE.sm, alignItems: 'flex-start' });
+    sentence.append(importanceMark(doc, it.impact, LEVEL_WORD[it.impact], `Impact: ${LEVEL_WORD[it.impact]}`), el('span', { flex: '1', minWidth: '0' }, plainBinTerms(it.text)));
+    body.appendChild(sentence);
+    const cost = itemCostText(it, false);
+    const muted = [cost, it.strength ? `Strength: ${LEVEL_WORD[it.strength]}` : ''].filter(Boolean).join(' · ');
+    if (muted) body.appendChild(el('div', { fontSize: FONT.meta, color: LABEL_COLOR }, muted));
+    const chart = el('div', { flex: '1 1 auto', minHeight: '260px', display: 'flex', flexDirection: 'column' });
+    body.appendChild(chart);
+    if (extras.drawChart) off = extras.drawChart(it, chart);
+    else chart.remove();
+    const actions = el('div', { display: 'flex', flexWrap: 'wrap', gap: SPACE.sm, alignItems: 'center' });
+    const btn = (label: string, hook: string, primary: boolean, run: () => void): HTMLButtonElement => {
+      const b = el('button', { ...controlStyle(primary ? 'toggle' : 'outlined', primary) }, label) as HTMLButtonElement;
+      b.type = 'button';
+      b.dataset[hook] = '1';
+      wireControlHover(b);
+      b.addEventListener('click', run);
+      actions.appendChild(b);
+      return b;
+    };
+    btn('Show on map', 'wmapFindingShow', true, () => { h.close(); rowEl.click(); });
+    if (onShowChart) btn('Open in Insights', 'wmapFindingInsights', false, () => { h.close(); onShowChart(key); });
+    body.appendChild(actions);
+    const ev = evidenceToggle(`chart-ev:${key}`, it.evidenceIds, 'About this chart: the findings it rests on');
+    if (ev) body.appendChild(ev);
+    h.contentWrap.appendChild(body);
+  };
+
+  /** One item: its level, its few words, its cost; Map is the row itself, Chart a link beside it; then its findings. */
+  const worthBlock = (it: SynthesisItem, band: 'large' | 'possible' | 'small', into: HTMLElement): void => {
+    const holder = el('div', { borderBottom: `1px solid ${CLR.separator}`, padding: `${SPACE.xxs} 0` });
     holder.setAttribute('role', 'listitem');
-    const line = el('div', { display: 'flex', alignItems: 'flex-start', gap: SPACE.xs, position: 'relative' });
+    const line = el('div', { display: 'flex', alignItems: 'flex-start', gap: SPACE.xs });
+    const level = el('span', { width: '54px', flexShrink: '0', paddingTop: '2px' });
+    level.appendChild(importanceMark(line.ownerDocument, it.impact, LEVEL_WORD[it.impact], `Impact: ${LEVEL_WORD[it.impact]}`));
     const words = el('span', { display: 'flex', flexDirection: 'column', flex: '1', minWidth: '0' });
     const top = el('span', { display: 'flex', gap: SPACE.sm, alignItems: 'baseline' });
     top.append(el('span', { flex: '1', minWidth: '0' }, plainBinTerms(band === 'possible' ? it.text : it.brief)), marked());
     words.appendChild(top);
-    // Room at the line's end for the Chart link, which is a sibling of the row (a button cannot hold a button).
-    const meta = el('span', { fontSize: FONT.meta, color: LABEL_COLOR, fontVariantNumeric: 'tabular-nums', paddingRight: band !== 'small' ? CHART_LINK_ROOM : '0' });
+    const cost = itemCostText(it, band === 'possible');
+    const meta = el('span', { fontSize: FONT.meta, color: LABEL_COLOR, fontVariantNumeric: 'tabular-nums' }, cost);
     meta.dataset.wmapItemLevels = '1';
-    // Its size, then its levels; each stays whole when the line wraps ("Strength: Medium" is never split).
-    const parts = [...(band !== 'possible' && it.measure ? [synthesisRowShare(it)] : []), ...itemLevels(it, band === 'possible').split(' · ')];
-    parts.forEach((part, i) => {
-      if (i > 0) meta.append(' · ');
-      meta.appendChild(el('span', { whiteSpace: 'nowrap' }, part));
-    });
     words.appendChild(meta);
-    const r = row(it.target, [words], it);
+    const r = row(it.target, [level, words], it);
     r.style.flex = '1';
     r.style.minWidth = '0';
+    r.style.alignItems = 'flex-start';
     r.dataset.wmapItem = synthesisKey(it);
     line.appendChild(r);
-    if (band !== 'small') {
-      const key = `chart:${synthesisKey(it)}`;
-      views.set(key, {
-        title: plainBinTerms(it.brief),
-        note: plainBinTerms(it.text),
-        build: (content) => {
-          let off: (() => void) | void = undefined;
-          if (extras.drawChart) off = extras.drawChart(it, content);
-          if (onShowChart) {
-            const more = textLink('Open in Insights ▸', () => onShowChart(synthesisKey(it)));
-            more.style.padding = '0';
-            more.style.marginTop = SPACE.sm;
-            content.appendChild(more);
-          }
-          const ev = evidenceToggle(`chart-ev:${synthesisKey(it)}`, it.evidenceIds, findingsLabel(it.evidenceIds.length));
-          if (ev) { ev.style.marginTop = SPACE.sm; content.appendChild(ev); }
-          return off;
-        },
-      });
-      const link = textLink('Chart ▸', () => showView(key), `Chart: ${it.brief}`);
+    if (band !== 'possible') {
+      const link = textLink('Chart', () => openFindingWindow(it, link, r), `Chart: ${it.brief}`);
       link.dataset.wmapSynthesisChart = synthesisKey(it);
-      wireTooltip(link, 'Show the chart of this here, beside the map');
-      Object.assign(link.style, { position: 'absolute', right: SPACE.sm, bottom: SPACE.xs, alignSelf: 'auto' } as Partial<CSSStyleDeclaration>);
+      wireTooltip(link, 'Open this item’s chart in a window over the map');
+      link.style.paddingTop = '3px';
       line.appendChild(link);
     }
     holder.appendChild(line);
@@ -2278,81 +2273,84 @@ export function buildSynthesisSection(
     }
     into.appendChild(holder);
   };
+  const bandOf = (it: SynthesisItem): 'large' | 'small' => (synthesis.small?.includes(it) ? 'small' : 'large');
 
-  const groups = synthesisByCategory(synthesis);
-  for (const g of groups) {
-    const lead = g.items[0].item;
-    const headline = plainBinTerms(g.items.length === 1 ? lead.brief : `${lead.brief}; ${g.items.length - 1} more`);
-    list.appendChild(categoryBlock(`category:${g.id}`, g.title, headline, g.importance,
-      g.items.some(x => isActive(x.item.target, x.item) || (!!activeFindingId && x.item.evidenceIds.includes(activeFindingId))), (into) => {
-      into.setAttribute('role', 'list');
-      // Counts against limits are the test tables again, one row a test: the first few here, the rest on request.
-      const cap = g.id === 'tests' && g.items.length > TESTS_SHOWN + 1 ? TESTS_SHOWN : g.items.length;
-      for (const x of g.items.slice(0, cap)) itemBlock(x.item, x.band, into);
-      const rest = g.items.slice(cap);
-      if (rest.length) {
-        const key = `more:${g.id}`;
-        const more = el('div', {});
-        more.setAttribute('role', 'list');
-        const open = ui.opened.has(key) || rest.some(x => isActive(x.item.target, x.item));
-        more.style.display = open ? 'block' : 'none';
-        for (const x of rest) itemBlock(x.item, x.band, more);
-        const label = `${rest.length} more tests`;
-        const btn = el('button', {
-          border: 'none', background: 'none', padding: `${SPACE.xxs} ${SPACE.sm}`, fontSize: FONT.meta, color: CLR.icon, cursor: 'pointer', textAlign: 'left',
-        }, `${open ? '▾' : '▸'} ${label}`) as HTMLButtonElement;
-        btn.type = 'button';
-        btn.dataset.wmapMore = g.id;
-        btn.setAttribute('aria-expanded', String(open));
-        wireControlHover(btn, 'bare');
-        btn.addEventListener('click', () => {
-          const now = more.style.display === 'none';
-          if (now) ui.opened.add(key); else ui.opened.delete(key);
-          more.style.display = now ? 'block' : 'none';
-          btn.textContent = `${now ? '▾' : '▸'} ${label}`;
-          btn.setAttribute('aria-expanded', String(now));
-        });
-        into.append(btn, more);
-      }
-    }));
-  }
-  // Low strength: counted, and opened on request; the full report lists them too.
-  if (synthesis.lowStrengthIds.length) {
-    list.appendChild(categoryBlock('category:low', 'Low strength', findingsLabel(synthesis.lowStrengthIds.length), undefined,
-      !!activeFindingId && synthesis.lowStrengthIds.includes(activeFindingId), (into) => {
-      for (const id of synthesis.lowStrengthIds) { const f = byId.get(id); if (f) into.appendChild(findingRow(f)); }
-    }));
-  }
-
-  // ── Reference rows: each opens its detail view ───────────────────────────────────────────────────────────────────
-  // Which wafers, then where the dies went (bins), then where on the wafer (regions), then the tests.
-  const REF_ORDER = ['ref:wafers', 'ref:bins', 'ref:regions', 'ref:tests', 'ref:functional', 'ref:details'];
-  const refs = [...(extras.references ?? [])].sort((a, b) => REF_ORDER.indexOf(a.id) - REF_ORDER.indexOf(b.id));
-  if (refs.length) {
-    const box = el('div', { marginTop: groups.length || synthesis.lowStrengthIds.length ? SPACE.md : '0' });
-    for (const ref of refs) {
-      views.set(ref.id, ref);
-      const b = el('button', {
-        display: 'grid', gridTemplateColumns: '12px 1fr', gap: SPACE.sm, width: '100%', textAlign: 'left', font: 'inherit', fontSize: FONT.body,
-        color: CLR.text, background: 'transparent', border: 'none', borderBottom: `1px solid ${CLR.separator}`, borderLeft: '4px solid transparent',
-        padding: `${SPACE.sm} ${SPACE.sm}`, cursor: 'pointer',
-      }) as HTMLButtonElement;
-      b.type = 'button';
-      wireControlHover(b, 'bare');
-      b.dataset.wmapReference = ref.id;
-      const chev = el('span', { color: LABEL_COLOR, fontSize: FONT.meta, lineHeight: LEADING.base }, '›');
-      chev.setAttribute('aria-hidden', 'true');
-      const names = el('span', { minWidth: '0' });
-      names.appendChild(el('span', { display: 'block', fontWeight: '600', color: CLR.value }, ref.title));
-      if (ref.headline) names.appendChild(el('span', { display: 'block', fontSize: FONT.meta, color: LABEL_COLOR, lineHeight: LEADING.base }, ref.headline));
-      b.append(chev, names);
-      b.addEventListener('click', () => showView(ref.id));
-      box.appendChild(b);
+  if (shown.length || folded.length || possible.length) {
+    const h = el('div', { display: 'flex', alignItems: 'baseline', gap: SPACE.sm, margin: `${SPACE.md} 0 ${SPACE.xs}` });
+    const title = el('span', { fontSize: FONT.meta, fontWeight: '600', color: LABEL_COLOR }, 'Worth a look');
+    title.setAttribute('role', 'heading');
+    title.setAttribute('aria-level', '3');
+    h.appendChild(title);
+    if (onShowChart && shown[0]) {
+      const ins = textLink('all in Insights ▸', () => onShowChart(synthesisKey(shown[0])));
+      Object.assign(ins.style, { marginLeft: 'auto', padding: '0' } as Partial<CSSStyleDeclaration>);
+      h.appendChild(ins);
     }
+    list.appendChild(h);
+    const box = el('div', {});
+    box.setAttribute('role', 'list');
+    box.dataset.wmapWorth = '1';
+    for (const it of shown) worthBlock(it, bandOf(it), box);
     list.appendChild(box);
+    const rest = [...folded.map(it => ({ it, band: bandOf(it) as 'large' | 'possible' | 'small' })), ...possible.map(it => ({ it, band: 'possible' as const }))];
+    if (rest.length) {
+      const key = 'more:worth';
+      const more = el('div', {});
+      more.setAttribute('role', 'list');
+      const open = ui.opened.has(key) || rest.some(x => isActive(x.it.target, x.it));
+      more.style.display = open ? 'block' : 'none';
+      for (const x of rest) worthBlock(x.it, x.band, more);
+      const lows = rest.filter(x => x.band !== 'possible').length;
+      const label = `${rest.length} more${lows === rest.length ? ', all Low' : ''}`;
+      const btn = el('button', {
+        border: 'none', background: 'none', padding: `${SPACE.xs} ${SPACE.sm}`, fontSize: FONT.meta, color: CLR.icon, cursor: 'pointer', textAlign: 'left',
+      }, `${open ? '▾' : '▸'} ${label}`) as HTMLButtonElement;
+      btn.type = 'button';
+      btn.dataset.wmapMore = 'worth';
+      btn.setAttribute('aria-expanded', String(open));
+      wireControlHover(btn, 'bare');
+      btn.addEventListener('click', () => {
+        const now = more.style.display === 'none';
+        if (now) ui.opened.add(key); else ui.opened.delete(key);
+        more.style.display = now ? 'block' : 'none';
+        btn.textContent = `${now ? '▾' : '▸'} ${label}`;
+        btn.setAttribute('aria-expanded', String(now));
+      });
+      list.append(btn, more);
+    }
   }
+  // Findings of low strength no item holds: in the report, and counted in Lot details' What was compared.
 
-  list.appendChild(el('div', { fontSize: FONT.meta, lineHeight: LEADING.base, color: LABEL_COLOR, marginTop: SPACE.md }, plainBinTerms(synthesis.checked)));
+  // ── Lot (or wafer) details, closed: the fields, how the lot is stacked, and what was compared ───────────────────
+  const details = (extras.references ?? []).find(r => r.id === 'ref:details');
+  const checked = plainBinTerms(synthesis.checked);
+  if (details) {
+    views.set(details.id, { ...details, build: (content, rerender) => {
+      details.build(content, rerender);
+      const box = el('div', { marginTop: SPACE.md });
+      box.dataset.wmapChecked = '1';
+      box.appendChild(el('div', { fontWeight: '600', color: CLR.value, marginBottom: SPACE.xxs }, 'What was compared'));
+      box.appendChild(el('div', { fontSize: FONT.meta, color: LABEL_COLOR, lineHeight: LEADING.base }, checked));
+      content.appendChild(box);
+    } });
+    const b = el('button', {
+      display: 'grid', gridTemplateColumns: '12px 1fr', gap: SPACE.sm, width: '100%', textAlign: 'left', font: 'inherit', fontSize: FONT.body,
+      color: CLR.text, background: 'transparent', border: 'none', padding: `${SPACE.sm} ${SPACE.xs}`, cursor: 'pointer', marginTop: SPACE.sm,
+    }) as HTMLButtonElement;
+    b.type = 'button';
+    wireControlHover(b, 'bare');
+    b.dataset.wmapReference = details.id;
+    const chev = el('span', { color: LABEL_COLOR, fontSize: FONT.meta, lineHeight: LEADING.base }, '▸');
+    chev.setAttribute('aria-hidden', 'true');
+    const names = el('span', { minWidth: '0', display: 'flex', gap: SPACE.sm, alignItems: 'baseline' });
+    names.appendChild(el('span', { fontWeight: '600', color: CLR.value }, details.title));
+    if (details.headline) names.appendChild(el('span', { fontSize: FONT.meta, color: LABEL_COLOR, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: '0' }, details.headline));
+    b.append(chev, names);
+    b.addEventListener('click', () => showView(details.id));
+    list.appendChild(b);
+  } else {
+    list.appendChild(el('div', { fontSize: FONT.meta, lineHeight: LEADING.base, color: LABEL_COLOR, marginTop: SPACE.md }, checked));
+  }
   // Without the report button at the top (a host that draws this section alone), the report is offered here.
   if (onOpenReport && !extras.reportRow) {
     const full = textLink('Full report, with every finding ▸', onOpenReport);
@@ -2472,7 +2470,7 @@ export function* buildLotTestSectionSteps(
 
   let pooled: {
     perTestStats?: Array<{ testNumber: number; min: number; max: number; mean: number; count: number }>;
-    testSpecYield?: Array<{ testNumber: number; totalDies: number; yieldPercent: number | null }>;
+    testSpecYield?: Array<{ testNumber: number; totalDies: number; yieldPercent: number | null; failLowDies: number; failHighDies: number }>;
   } | undefined;
 
   if (perWaferSummaries?.length && perWaferSummaries.every(s => s.stats.perTestStats !== undefined)) {
@@ -2498,18 +2496,18 @@ export function* buildLotTestSectionSteps(
   }
 
   if (perWaferSummaries?.length && perWaferSummaries.every(s => s.stats.testSpecYield !== undefined)) {
-    const byTest = new Map<number, { passDies: number; totalDies: number }>();
+    const byTest = new Map<number, { passDies: number; totalDies: number; failLowDies: number; failHighDies: number }>();
     for (const s of perWaferSummaries) {
       for (const t of s.stats.testSpecYield ?? []) {
         const acc = byTest.get(t.testNumber);
-        if (!acc) byTest.set(t.testNumber, { passDies: t.passDies, totalDies: t.totalDies });
-        else { acc.passDies += t.passDies; acc.totalDies += t.totalDies; }
+        if (!acc) byTest.set(t.testNumber, { passDies: t.passDies, totalDies: t.totalDies, failLowDies: t.failLowDies, failHighDies: t.failHighDies });
+        else { acc.passDies += t.passDies; acc.totalDies += t.totalDies; acc.failLowDies += t.failLowDies; acc.failHighDies += t.failHighDies; }
       }
     }
     pooled = {
       ...pooled,
       testSpecYield: [...byTest.entries()].map(([testNumber, acc]) => ({
-        testNumber, totalDies: acc.totalDies,
+        testNumber, totalDies: acc.totalDies, failLowDies: acc.failLowDies, failHighDies: acc.failHighDies,
         yieldPercent: acc.totalDies > 0 ? (acc.passDies / acc.totalDies) * 100 : null,
       })),
     };
@@ -3031,8 +3029,295 @@ function referenceViews(o: {
     });
   }
 
+  // Failing tests: parametric and functional together, by failing dies (the glance's Failing tests, in full).
+  if (spec.length || func.length) {
+    type Row = { n: number; label: string; kind: string; dies: number; rate: number | null; functional: boolean };
+    const rows: Row[] = [
+      ...spec.map(t => ({ n: t.testNumber, label: t.label, kind: 'Limits', dies: t.failLowDies + t.failHighDies, rate: t.yieldPercent ?? null, functional: false })),
+      ...func.map(t => ({ n: t.testNumber, label: t.label, kind: 'Functional', dies: t.failDies, rate: t.passRatePercent ?? null, functional: true })),
+    ];
+    views.push({
+      id: 'ref:failing', title: 'Failing tests', headline: '',
+      note: 'Dies outside each test’s limits, or failing a functional test. Click a test to show it on the map.',
+      fullTable: o.openDataTables,
+      build: (content, rerender) => content.appendChild(buildPanelTable({
+        columns: [
+          { key: 'test', label: 'Test', value: t => plainBinTerms(t.label) },
+          { key: 'kind', label: 'Judged by', value: t => t.kind },
+          { key: 'dies', label: 'Failing dies', numeric: true, value: t => t.dies, text: t => t.dies.toLocaleString('en-GB'), bar: {} },
+          { key: 'rate', label: 'Pass rate', numeric: true, value: t => t.rate ?? undefined, text: t => pct(t.rate) },
+        ],
+        rows, sort: sortOf('failing', 'dies', -1), rowKey: t => (t.functional ? `functional:${t.n}` : `test:${t.n}`),
+        activeKey: activeTest !== null ? `test:${activeTest}` : activeSelection,
+        onRow: t => t.functional
+          ? show({ key: `functional:${t.n}`, label: `${plainBinTerms(t.label)}: failing dies`,
+              dieKeysByWafer: Object.fromEntries(o.wafers.map(w => [w.index, w.testFailures?.[t.n]?.dieKeys ?? []]).filter(([, k]) => (k as string[]).length)) })
+          : (onTestClick ? () => onTestClick(t.n) : undefined),
+        rerender, ownerDocument: content.ownerDocument,
+      })),
+    });
+  }
+
   if (o.details) views.push({ id: 'ref:details', title: o.details.title, headline: o.details.headline, build: content => o.details!.build(content) });
   return views;
+}
+
+/** The data the glance sections read: the same as the reference views', and the analysis they flag from. */
+type GlanceInput = Parameters<typeof referenceViews>[0];
+
+/** Fail bins written out in Where the dies go, and tests in Failing tests, before "N more". */
+const GLANCE_ROWS = 5;
+/** Below this many judged dies per site the panel does not compare sites: one wafer's 55 dies a site is noise. */
+const MIN_SITE_DIES = 150;
+
+/**
+ * The lot (or wafer) at a glance, in a fixed order under the yield: the wafers as a strip with the lowest named (a lot),
+ * where the dies go (fail bins), which tests fail, on the wafer (rings, for one wafer), and the test sites. Each row
+ * shows its dies on the map; each section's "▸" opens the full table in the panel's place. The analysis is not repeated
+ * here, except that a site an item names is marked and its line says what it fails.
+ */
+function glanceSections(o: GlanceInput, openView: (id: string) => void, synthesis: { items: SynthesisItem[]; also?: { items: SynthesisItem[] }; small?: SynthesisItem[] }): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  const doc = o.panel.ownerDocument;
+  const { onShowDies, activeSelection = null, onTestClick, activeTest = null } = o.actions;
+  const pct = (v: number) => `${v.toFixed(1)}%`;
+  const count = (n: number) => Math.round(n).toLocaleString('en-GB');
+
+  const head = (title: string, right?: string, view?: string): HTMLElement => {
+    const h = el('div', { display: 'flex', alignItems: 'baseline', gap: SPACE.sm, margin: `${SPACE.md} 0 ${SPACE.xs}` });
+    const t = view ? textLink(`${title} ▸`, () => openView(view), `${title}: the full table`) : el('span', {}, title);
+    if (view) t.dataset.wmapReference = view;
+    Object.assign(t.style, { fontSize: FONT.meta, fontWeight: '600', color: LABEL_COLOR, padding: '0', textDecoration: 'none' } as Partial<CSSStyleDeclaration>);
+    t.setAttribute('role', 'heading');
+    t.setAttribute('aria-level', '3');
+    h.appendChild(t);
+    if (right) h.appendChild(el('span', { marginLeft: 'auto', fontSize: FONT.meta, color: LABEL_COLOR, fontVariantNumeric: 'tabular-nums' }, right));
+    return h;
+  };
+  const bar = (frac: number, colour: string, width = '80px'): HTMLElement => {
+    const track = el('span', { display: 'inline-block', width, height: '8px', borderRadius: RADIUS.pill, background: CLR.separator, overflow: 'hidden', flexShrink: '0' });
+    track.appendChild(el('span', { display: 'block', height: '100%', width: `${Math.max(0, Math.min(1, frac)) * 100}%`, background: colour }));
+    track.setAttribute('aria-hidden', 'true');
+    return track;
+  };
+  /** One glance row: a button that shows its dies on the map, or a plain row when nothing can show them. */
+  const glanceRow = (cells: HTMLElement[], act: (() => void) | undefined, key: string, active: boolean, tip?: string): HTMLElement => {
+    const style = { display: 'flex', alignItems: 'center', gap: SPACE.sm, width: '100%', textAlign: 'left', font: 'inherit', fontSize: FONT.body,
+      lineHeight: LEADING.base, color: CLR.text, border: `1px solid ${active ? CLR.controlBorder : 'transparent'}`, borderRadius: RADIUS.container,
+      background: active ? CLR.bgActive : 'transparent', padding: `${SPACE.xxs} ${SPACE.sm}`, fontVariantNumeric: 'tabular-nums' } as Partial<CSSStyleDeclaration>;
+    if (!act) { const d = el('div', style); d.append(...cells); return d; }
+    const b = el('button', { ...style, cursor: 'pointer' }) as HTMLButtonElement;
+    b.type = 'button';
+    b.dataset.wmapGlance = key;
+    b.setAttribute('aria-current', active ? 'true' : 'false');
+    if (active) b.dataset.on = 'true';
+    b.append(...cells);
+    wireControlHover(b, 'bare');
+    wireTooltip(b, tip ?? SHOW_ON_MAP_TIP);
+    b.addEventListener('click', act);
+    return b;
+  };
+  const show = (sel: DieSelection) => (onShowDies ? () => onShowDies(sel) : undefined);
+  const keysWhere = (pick: (d: Die) => boolean): Record<number, string[]> => {
+    const by: Record<number, string[]> = {};
+    for (const w of o.wafers) { const keys = w.dies.filter(pick).map(getDieKey); if (keys.length) by[w.index] = keys; }
+    return by;
+  };
+
+  // ── The wafers, as a strip (a lot) ──────────────────────────────────────────────────────────────────────────────
+  const ranked = o.wafers.filter(w => w.yieldPercent !== null);
+  if (o.lot && ranked.length > 1) {
+    const box = el('div', { margin: `${SPACE.sm} 0 ${SPACE.xxs}` });
+    box.dataset.wmapWaferStrip = '1';
+    const mean = ranked.reduce((n, w) => n + w.yieldPercent!, 0) / ranked.length;
+    // Low: a point or more under the wafers' mean, by the report's shortfall rule; at most three are named, worst first.
+    const short = [...ranked].filter(w => shortfallStep(w.yieldPercent! - mean) > 0).sort((a, b) => a.yieldPercent! - b.yieldPercent!);
+    const lowest = short.slice(0, 3);
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = doc.createElementNS(NS, 'svg');
+    // Bars above, and under each low wafer's bar a short mark in the warning colour.
+    const W = 280, BARS = 40, H = BARS + 5, gap = 2, bw = Math.max(2, (W - gap * (ranked.length - 1)) / ranked.length);
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.setAttribute('width', '100%');
+    svg.setAttribute('height', String(H));
+    svg.setAttribute('preserveAspectRatio', 'none');
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', `Yield of each of ${ranked.length} wafers, ${pct(minOf(ranked.map(w => w.yieldPercent!)))} to ${pct(maxOf(ranked.map(w => w.yieldPercent!)))}`);
+    ranked.forEach((w, i) => {
+      const h = Math.max(1, BARS * w.yieldPercent! / 100);
+      const r = doc.createElementNS(NS, 'rect');
+      r.setAttribute('x', String(i * (bw + gap)));
+      r.setAttribute('y', String(BARS - h));
+      r.setAttribute('width', String(bw));
+      r.setAttribute('height', String(h));
+      // Each wafer in its own colour, the same as in every chart and on its card.
+      r.setAttribute('fill', waferColor(w.index));
+      if (short.includes(w)) {
+        const tick = doc.createElementNS(NS, 'rect');
+        for (const [k, v] of [['x', String(i * (bw + gap))], ['y', String(BARS + 2)], ['width', String(bw)], ['height', '3'], ['fill', CLR.warnText]]) tick.setAttribute(k, v);
+        svg.appendChild(tick);
+      }
+      // wafermap's own tooltip, not the browser's slow, unthemed SVG <title>.
+      wireTooltip(r as unknown as HTMLElement, `${w.label}: ${pct(w.yieldPercent!)}${onShowDies ? `\n${SHOW_ON_MAP_TIP}` : ''}`);
+      if (onShowDies) {
+        r.style.cursor = 'pointer';
+        r.addEventListener('click', () => onShowDies({ key: `wafer:${w.index}`, label: w.label, waferIndices: [w.index] }));
+      }
+      svg.appendChild(r);
+    });
+    const line = doc.createElementNS(NS, 'line');
+    const y = BARS - BARS * mean / 100;
+    for (const [k, v] of [['x1', '0'], ['x2', String(W)], ['y1', String(y)], ['y2', String(y)], ['stroke', CLR.value], ['stroke-width', '1'], ['stroke-dasharray', '3 3']]) line.setAttribute(k, v);
+    line.setAttribute('vector-effect', 'non-scaling-stroke');
+    svg.appendChild(line);
+    box.appendChild(svg);
+    const names = el('div', { fontSize: FONT.meta, color: LABEL_COLOR, lineHeight: LEADING.base, display: 'flex', flexWrap: 'wrap', gap: `0 ${SPACE.xs}`, alignItems: 'baseline' });
+    names.appendChild(el('span', {}, lowest.length ? 'Below the mean:' : 'Every wafer within a point of the mean'));
+    lowest.forEach((w, i) => {
+      const link = textLink(`${w.label} ${pct(w.yieldPercent!)}${i < lowest.length - 1 ? ',' : ''}`, () => onShowDies?.({ key: `wafer:${w.index}`, label: w.label, waferIndices: [w.index] }), `Outline ${w.label} on the map`);
+      Object.assign(link.style, { padding: '0', color: i === 0 ? CLR.warnText : CLR.text, fontWeight: i === 0 ? '600' : '400', textDecoration: 'none' } as Partial<CSSStyleDeclaration>);
+      if (!onShowDies) link.disabled = true;
+      names.appendChild(link);
+    });
+    const all = textLink('All wafers ▸', () => openView('ref:wafers'));
+    all.dataset.wmapReference = 'ref:wafers';
+    all.style.padding = '0';
+    all.style.marginLeft = 'auto';
+    names.appendChild(all);
+    box.appendChild(names);
+    out.push(box);
+  }
+
+  // ── Where the dies go: the fail bins ────────────────────────────────────────────────────────────────────────────
+  if (o.binsAreData) {
+    const allDies = o.wafers.flatMap(w => w.dies);
+    // Soft bins when the map shows them, or when the dies carry no hard bin.
+    const mode: 'hard' | 'soft' = ((o.plotMode === 'softBin' || o.plotMode === 'stackedSoftBins') || binFieldOf([allDies]) === 'sbin') && binCountsFrom(allDies, 'soft').size ? 'soft' : 'hard';
+    const counts = binCountsFrom(allDies, mode);
+    const rows = counts.size ? binBreakdownRows(counts, mode === 'hard' ? o.hbinDefs : o.sbinDefs, o.binColors.pass[mode]) : [];
+    const fails = rows.filter(r => !r.passing).sort((a, b) => b.count - a.count);
+    if (fails.length) {
+      const total = totalOf(counts);
+      const failing = fails.reduce((n, r) => n + r.count, 0);
+      const box = el('div', {});
+      box.dataset.wmapGlanceSection = 'bins';
+      box.appendChild(head('Where the dies go', `${count(failing)} fail · ${pct(100 * failing / total)}`, 'ref:bins'));
+      const colours = mode === 'hard' ? o.binColors.hard : o.binColors.soft;
+      const kind = mode === 'hard' ? 'hardBin' as const : 'softBin' as const;
+      for (const r of fails.slice(0, GLANCE_ROWS)) {
+        const colour = colours.get(r.bin) ?? NO_DATA_FILL;
+        const sw = el('span', {});
+        sw.style.cssText = `${chartSwatchCss(colour)};flex-shrink:0`;
+        sw.setAttribute('aria-hidden', 'true');
+        const name = el('span', { flex: '1', minWidth: '0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' });
+        name.append(`Bin ${r.bin}`);
+        if (r.name) name.appendChild(el('span', { color: LABEL_COLOR }, ` ${r.name}`));
+        const key = `bin:${mode}:${r.bin}`;
+        box.appendChild(glanceRow([sw, name, bar(r.count / fails[0].count, colour, '44px'), el('span', { width: '44px', textAlign: 'right' }, count(r.count)), el('span', { width: '40px', textAlign: 'right', color: LABEL_COLOR }, pct(r.percent))],
+          show({ key, label: r.label, bin: { kind, bin: r.bin }, dieKeysByWafer: keysWhere(d => isYieldEligibleDie(d) && (mode === 'hard' ? d.hbin : d.sbin) === r.bin) }), key, activeSelection === key,
+          `${r.label}\n${SHOW_ON_MAP_TIP}`));
+      }
+      if (fails.length > GLANCE_ROWS) {
+        const more = textLink(`${fails.length - GLANCE_ROWS} more bins ▸`, () => openView('ref:bins'));
+        more.style.padding = `0 ${SPACE.sm}`;
+        box.appendChild(more);
+      }
+      out.push(box);
+    }
+  }
+
+  // ── Failing tests: parametric (outside limits) and functional (failing) together, by failing dies ────────────────
+  type TestRow = { n: number; label: string; dies: number; total: number; functional: boolean };
+  const tests: TestRow[] = [
+    ...(o.testSpecYield ?? []).filter(t => t.totalDies > 0).map(t => ({ n: t.testNumber, label: t.label, dies: t.failLowDies + t.failHighDies, total: t.totalDies, functional: false })),
+    ...(o.functionalYield ?? []).filter(t => t.totalDies > 0).map(t => ({ n: t.testNumber, label: t.label, dies: t.failDies, total: t.totalDies, functional: true })),
+  ].filter(t => t.dies > 0).sort((a, b) => b.dies - a.dies);
+  if (tests.length) {
+    const box = el('div', {});
+    box.dataset.wmapGlanceSection = 'tests';
+    box.appendChild(head('Failing tests', `dies · % of ${o.lot ? 'lot' : 'wafer'}`, 'ref:failing'));
+    for (const t of tests.slice(0, GLANCE_ROWS)) {
+      const label = plainBinTerms(t.label);
+      const name = el('span', { flex: '1', minWidth: '0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, label);
+      const cells = [name, bar(t.dies / tests[0].dies, QUANTITY_BAR, '44px'), el('span', { width: '44px', textAlign: 'right' }, count(t.dies)), el('span', { width: '40px', textAlign: 'right', color: LABEL_COLOR }, pct(100 * t.dies / t.total))];
+      if (t.functional) {
+        const key = `functional:${t.n}`;
+        box.appendChild(glanceRow(cells, show({ key, label: `${label}: failing dies`,
+          dieKeysByWafer: Object.fromEntries(o.wafers.map(w => [w.index, w.testFailures?.[t.n]?.dieKeys ?? []]).filter(([, k]) => (k as string[]).length)) }), key, activeSelection === key));
+      } else {
+        box.appendChild(glanceRow(cells, onTestClick ? () => onTestClick(t.n) : undefined, `test:${t.n}`, activeTest === t.n, 'Click to show this test on the map, with the dies it fails'));
+      }
+    }
+    if (tests.length > GLANCE_ROWS) {
+      const more = textLink(`${tests.length - GLANCE_ROWS} more tests ▸`, () => openView('ref:failing'));
+      more.style.padding = `0 ${SPACE.sm}`;
+      box.appendChild(more);
+    }
+    out.push(box);
+  }
+
+  // ── On the wafer: rings, for one wafer (a lot's place on the wafer is in Worth a look and Insights) ─────────────
+  const positioned = o.wafers.filter((w): w is RefWafer & { wafer: Wafer } => !!w.wafer);
+  if (!o.lot && o.binsAreData && positioned.length) {
+    const ringCount = o.ringCount();
+    const rings = buildRegionYieldData(positioned.map(w => [...w.dies]), positioned.map(w => w.wafer), ringCount, k => positioned[k].passBins, buildRingRegions);
+    const quads = buildRegionYieldData(positioned.map(w => [...w.dies]), positioned.map(w => w.wafer), ringCount, k => positioned[k].passBins, buildQuadrantRegions);
+    if (rings.length) {
+      const box = el('div', {});
+      box.dataset.wmapGlanceSection = 'wafer';
+      box.appendChild(head('On the wafer', 'yield', 'ref:regions'));
+      for (const r of rings) {
+        const key = `region:${r.key}`;
+        box.appendChild(glanceRow([el('span', { flex: '1' }, r.label), bar(r.yieldPercent / 100, QUANTITY_BAR, '96px'), el('span', { width: '44px', textAlign: 'right' }, pct(r.yieldPercent))],
+          show({ key, label: r.label, dieKeysByWafer: Object.fromEntries(positioned.map(w => [w.index, diesInRegion(w.dies, w.wafer, ringCount, r.key, buildRingRegions).map(getDieKey)])) }), key, activeSelection === key));
+      }
+      if (quads.length) {
+        const lo = minOf(quads.map(q => q.yieldPercent)), hi = maxOf(quads.map(q => q.yieldPercent));
+        box.appendChild(el('div', { fontSize: FONT.meta, color: LABEL_COLOR, padding: `${SPACE.xxs} ${SPACE.sm}` }, `Quadrants ${pct(lo)}–${pct(hi)}.`));
+      }
+      out.push(box);
+    }
+  }
+
+  // ── Test sites ──────────────────────────────────────────────────────────────────────────────────────────────────
+  const siteTally = new Map<number, { pass: number; total: number }>();
+  for (const w of o.wafers) {
+    const passSet = new Set(w.passBins);
+    for (const d of w.dies) {
+      if (d.siteNum === undefined || !isYieldEligibleDie(d)) continue;
+      const v = diePassStatus(d, passSet);
+      if (v === undefined) continue;
+      const t = siteTally.get(d.siteNum) ?? siteTally.set(d.siteNum, { pass: 0, total: 0 }).get(d.siteNum)!;
+      t.total++;
+      if (v) t.pass++;
+    }
+  }
+  if (siteTally.size > 1) {
+    const sites = [...siteTally].sort((a, b) => a[0] - b[0]);
+    const box = el('div', {});
+    box.dataset.wmapGlanceSection = 'sites';
+    box.appendChild(head('Test sites', 'yield'));
+    const enough = sites.every(([, t]) => t.total >= MIN_SITE_DIES);
+    const all = [...synthesis.items, ...(synthesis.also?.items ?? []), ...(synthesis.small ?? [])];
+    const siteItem = all.find(it => it.category === 'sites');
+    const flagged = siteItem ? Number(/Site (\d+)/.exec(siteItem.subject)?.[1]) : NaN;
+    if (enough) {
+      for (const [site, t] of sites) {
+        const y = 100 * t.pass / t.total;
+        const key = `site:${site}`;
+        const on = site === flagged;
+        box.appendChild(glanceRow([el('span', { flex: '1', fontWeight: on ? '600' : '400', color: on ? CLR.warnText : CLR.text }, `Site ${site}`), bar(y / 100, on ? CLR.warnText : QUANTITY_BAR, '96px'), el('span', { width: '44px', textAlign: 'right' }, pct(y))],
+          show({ key, label: `Site ${site}`, dieKeysByWafer: keysWhere(d => d.siteNum === site && isYieldEligibleDie(d)) }), key, activeSelection === key));
+      }
+      if (siteItem) box.appendChild(el('div', { fontSize: FONT.meta, color: LABEL_COLOR, lineHeight: LEADING.base, padding: `${SPACE.xxs} ${SPACE.sm}` }, plainBinTerms(siteItem.reason)));
+    } else {
+      const ys = sites.map(([, t]) => 100 * t.pass / t.total);
+      box.appendChild(el('div', { fontSize: FONT.meta, color: LABEL_COLOR, lineHeight: LEADING.base, padding: `0 ${SPACE.sm}` },
+        `${pct(minOf(ys))}–${pct(maxOf(ys))} across ${sites.length} sites; about ${count(sites[0][1].total)} dies each is too few to tell them apart.`));
+    }
+    out.push(box);
+  }
+  return out;
 }
 
 /**
@@ -3193,7 +3478,7 @@ export function* renderWaferSummaryContentSteps(
 
   const colours = binColors ?? resolveBinColors(dies, { passBins, hbinDefs, sbinDefs });
   const actions: SynthesisSectionActions = { onFindingClick, activeFindingId, onTestClick, activeTest, binColors: colours, onShowChart, attributes, notice: findingsNotice, onShowDies, activeSelection };
-  const references = referenceViews({
+  const refInput: GlanceInput = {
     panel, lot: false, ringCount: () => ringCount, hbinDefs, sbinDefs, binColors: colours, plotMode, binsAreData,
     wafers: [{ index: 0, label: wafer.metadata?.waferId !== undefined ? String(wafer.metadata.waferId) : 'This wafer', wafer, dies, passBins,
       yieldPercent: statsSummary.stats.yieldPercent ?? null, metadata: wafer.metadata ?? undefined, testFailures: statsSummary.stats.testFailures }],
@@ -3208,10 +3493,11 @@ export function* renderWaferSummaryContentSteps(
         if (yieldSummary && dataCoverage) content.appendChild(buildYieldSection(yieldSummary, dataCoverage, passBins));
       },
     },
-  });
+  };
+  const references = referenceViews(refInput);
   yield;
   panel.appendChild(buildSynthesisSection(statsSummary, passBins, actions, panel, openReport ?? undefined, {
-    references, reportRow,
+    references, reportRow, glance: (open, syn) => glanceSections(refInput, open, syn),
     drawChart: (item, into) => drawItemChart(item, into, [{ label: wafer.metadata?.waferId !== undefined ? String(wafer.metadata.waferId) : 'Wafer', dies, wafer, passBins, ringCount }], testDefs, attributes),
   }));
 
@@ -3358,7 +3644,8 @@ export function* renderLotSummaryContentSteps(
 
   // Names the population, not an assumed lot: "Lot LOT123 · 13 wafers" only
   // when every wafer records that lot, else "26 wafers from 2 lots" / "13 wafers".
-  panel.appendChild(panelHeader(panel, `Summary — ${populationLabel(describeWaferPopulation(lotSummary.perWafer.map(pw => pw.summary.wafer)))}`, onClose));
+  // The lot is the title ("Lot PVT-LOT-05 · 25 wafers"): the panel is already the Summary, and the shorter line fits.
+  panel.appendChild(panelHeader(panel, populationLabel(describeWaferPopulation(lotSummary.perWafer.map(pw => pw.summary.wafer))), onClose));
 
   // collectWarnings de-duplicates on code+message: the same geometry advisory
   // legitimately fires on many wafers of a lot, and listing it once per wafer
@@ -3450,7 +3737,7 @@ export function* renderLotSummaryContentSteps(
   const actions: SynthesisSectionActions = { onFindingClick, activeFindingId, onTestClick, activeTest, binColors: lotBinColors, onShowChart, attributes, onOpenWafer: onWaferClick, notice: findingsNotice, onShowDies, activeSelection };
   const present = items.map((it, i) => ({ it, i })).filter((x): x is { it: NonNullable<typeof x.it>; i: number } => !!x.it);
   const population = describeWaferPopulation(lotSummary.perWafer.map(pw => pw.summary.wafer));
-  const references = referenceViews({
+  const refInput: GlanceInput = {
     panel, lot: true, ringCount: lotRingCount, hbinDefs, sbinDefs, binColors: lotBinColors, plotMode, binsAreData: true,
     groupFields: (() => {
       const syn = buildSynthesis(lotSummary, { passBins: lotPassBins, attributes });
@@ -3478,10 +3765,11 @@ export function* renderLotSummaryContentSteps(
         }
       },
     },
-  });
+  };
+  const references = referenceViews(refInput);
   yield;
   panel.appendChild(buildSynthesisSection(lotSummary, lotPassBins, actions, panel, openReport, {
-    references, reportRow,
+    references, reportRow, glance: (open, syn) => glanceSections(refInput, open, syn),
     drawChart: (item, into) => drawItemChart(item, into, present.map(({ it, i }) => ({
       label: waferDisplayLabel(it, i), dies: it.dies ?? [], wafer: it.wafer, waferIndex: i, passBins: itemPassBins(it, passBins), ringCount: itemRingCount(it, ringCountOpt),
     })), testDefs, attributes),

@@ -125,8 +125,10 @@ test('a lot of one wafer is described from that wafer, not as clean', () => {
 
 test('the lot report opens with the synthesis, and each link lands on a finding row', () => {
   const html = renderLotReportHtml([1, 2, 3, 4, 5].map(tag => wafer({ region: 'quadrant', tag })));
-  assert.match(html, /<section class="report-section synthesis" id="sec-\d+">\s*<h2>What stands out<\/h2>/);
-  assert.ok(html.indexOf('What stands out') < html.indexOf('Per-Wafer Yield'), 'it comes before the detail');
+  assert.match(html, /<section class="report-section synthesis" id="sec-\d+">\s*<h2>Worth a look<\/h2>/);
+  assert.ok(html.indexOf('Worth a look') < html.indexOf('Per-Wafer Yield'), 'it comes before the detail');
+  const order = ['Worth a look', 'Per-Wafer Yield', 'Ring Yield', 'Findings'].map(h => html.indexOf(`<h2>${h}`));
+  assert.deepEqual([...order].sort((a, b) => a - b), order, 'the panel\'s order: what is worth a look, yield, where, every finding');
   const links = [...html.matchAll(/href="#(finding-[^"]+)"/g)].map(m => m[1]);
   assert.ok(links.length > 0, 'the synthesis links to findings');
   for (const id of links) assert.ok(html.includes(`id="${id}"`), `${id} is a row on the page`);
@@ -135,7 +137,7 @@ test('the lot report opens with the synthesis, and each link lands on a finding 
 test('the wafer report carries it too, and a clean wafer says nothing stands out', () => {
   const clean = wafer({ tag: 1 });
   const html = renderWaferReportHtml(clean, analyzeWaferMap(clean));
-  assert.match(html, /<h2>What stands out<\/h2>/);
+  assert.match(html, /<h2>Worth a look<\/h2>/);
   assert.match(html, /Nothing stands out/);
 });
 
@@ -151,8 +153,8 @@ test('finding anchors are unique per id and valid in an id attribute', () => {
 /** A lot of `waferCount` wafers of 100 analysed dies each, with lot-level region findings of given costs. */
 function fakeLot(regions) {
   const waferCount = 2;
-  const findings = regions.map(({ name, dies, drop }, i) => ({
-    id: `lot-region:yield|yield|||ring|ring:${i}`, level: 'lot', severity: 'info',
+  const findings = regions.map(({ name, dies, drop, severity = 'unusual' }, i) => ({
+    id: `lot-region:yield|yield|||ring|ring:${i}`, level: 'lot', severity,
     variable: { kind: 'yield', label: 'Yield' },
     comparison: { family: 'ring', left: name, right: 'Rest of map' },
     effect: { direction: 'lower', absoluteDelta: -drop },
@@ -204,7 +206,7 @@ test('items over the cap go on one "also" line, so nothing material is dropped',
   // 10,000 analysed dies: each region costs drop × dies.  A 400 (4.0%), B 300 (3.0%), C 250 (2.5%), D 150 (1.5%), E 110 (1.1%), F 50 (0.5%, below the floor)
   const s = buildSynthesis(fakeLot([
     { name: 'A', dies: 1000, drop: 0.4 }, { name: 'B', dies: 1000, drop: 0.3 }, { name: 'C', dies: 1000, drop: 0.25 },
-    { name: 'D', dies: 1000, drop: 0.15 }, { name: 'E', dies: 1000, drop: 0.11 }, { name: 'F', dies: 1000, drop: 0.05 },
+    { name: 'D', dies: 1000, drop: 0.15 }, { name: 'E', dies: 1000, drop: 0.11 }, { name: 'F', dies: 1000, drop: 0.05, severity: 'info' },
   ]));
   assert.deepEqual(s.items.map(i => i.brief.split(':')[0]), ['A', 'B', 'C']);
   assert.deepEqual(s.also.items.map(i => i.brief), ['D: pass rate, 150 dies', 'E: pass rate, 110 dies']);
@@ -222,18 +224,26 @@ test('every large item is listed: none is left out as "more"', () => {
   assert.equal(s.also.more, 0);
 });
 
-test('impact tiers follow the share of dies lost: under 2% low, 2–4% medium, 4% and over high', () => {
+test('impact tiers follow the share of dies lost: under 1.5% low, 1.5–4% medium, 4% and over high', () => {
   const s = buildSynthesis(fakeLot([
     { name: 'A', dies: 1000, drop: 0.4 }, { name: 'B', dies: 1000, drop: 0.28 }, { name: 'C', dies: 1000, drop: 0.11 },
   ]));
   assert.deepEqual(s.items.map(i => i.impact), ['high', 'medium', 'low']);
 });
 
-test('the report lists What stands out by category, each item with its levels as words stacked in the first column', () => {
+test('impact is the cost, whatever the strength: every finding has passed its significance test, and Low strength means small, not doubtful', () => {
+  const lot = fakeLot([{ name: 'A', dies: 1000, drop: 0.4 }]);
+  lot.findings[0].severity = 'info';
+  const [item] = buildSynthesis(lot).items;
+  assert.equal(item.strength, 'low');
+  assert.equal(item.impact, 'high', '4% of the dies lost is High, as the cost says');
+});
+
+test('the report lists Worth a look as the panel does: each item\'s impact as a dot and a word, then the item and its cost', () => {
   const html = renderLotReportHtml([1, 2, 3, 4, 5].map(tag => wafer({ region: 'quadrant', tag })));
   assert.ok(!/class="badge/.test(html), 'no coloured badge');
-  assert.match(html, /<h3 class="synthesis-category[^"]*">(Groups of wafers|Tests outside limits|Patterns on the wafer|Test sites|Wafers)/);
-  assert.match(html, /<td class="synthesis-marks">Impact: (High|Medium|Low)(<br>(Strength: (Medium|Low)|Confidence: Low))?<\/td>/);
+  assert.ok(!/synthesis-category/.test(html), 'no categories');
+  assert.match(html, /<td class="synthesis-marks"><span class="importance importance-(high|medium|low)" aria-label="Impact: (High|Medium|Low)"><i aria-hidden="true"><\/i>(High|Medium|Low)<\/span><\/td>/);
   // The Findings table keeps its strength marks.
   assert.match(html, /<span class="meter-dots" aria-hidden="true">●●●<\/span><span class="meter-word">Strength: High<\/span>/);
   assert.match(html, /<tr class="tier-(high|medium|low)"/);
@@ -455,7 +465,7 @@ test('"also seen as" counts a long family instead of naming each', () => {
   assert.match(buildSynthesis(l).items[0].text, /\(also seen as 4 edge arcs\)$/);
 });
 
-test('in the report a test item links to the section its test is in', () => {
+test('in the report a test\'s dies outside its limits are in its test section, not in Worth a look', () => {
   const results = [];
   for (let x = -R; x <= R; x++) for (let y = -R; y <= R; y++) {
     if (Math.hypot(x, y) > R) continue;
@@ -465,7 +475,7 @@ test('in the report a test item links to the section its test is in', () => {
   const m = buildWaferMap({ results, waferConfig: { diameter: 300, notch: { type: 'bottom' } }, hbinDefs: BIN_DEFS, passBins: [1], ringCount: 4,
     testDefs: [{ testNumber: 5, name: 'GAIN', limitLow: 1 }] });
   const html = renderWaferReportHtml(m, analyzeWaferMap(m));
-  assert.match(html, /<a href="#report-tests-">GAIN<\/a>|<a href="#report-tests-">GAIN: /);
+  assert.doesNotMatch(html.slice(html.indexOf('<h2>Worth a look'), html.indexOf('<h2>', html.indexOf('<h2>Worth a look') + 4)), /GAIN: \d+ dies outside limits/, 'a routine count is not an item');
   assert.match(html, /<section class="report-section" id="report-tests-">\s*<h2>Test Values<\/h2>/);
 });
 
@@ -643,9 +653,8 @@ test('in the panel, an item whose tests differ by group lists each test with its
     const { buildSynthesisSection } = await import('../dist/packages/canvas-adapter/summaryPanel.js');
     const shown = [];
     const section = buildSynthesisSection(splitLot({ more: 6 }), [1], { onFindingClick: () => {}, onTestClick: () => { throw new Error('not a failing-dies view'); }, onShowDies: sel => shown.push(sel) });
-    for (const head of section.querySelectorAll('[data-wmap-category] > button[aria-expanded="false"]')) head.click();
-    const cat = section.querySelector('[data-wmap-category="category:groups"]');
-    assert.ok(cat, 'it sits in Groups of wafers');
+    const cat = [...section.querySelectorAll('[data-wmap-worth] > [role="listitem"], [data-wmap-more="worth"] + div > [role="listitem"]')].find(h => /tests differ/.test(h.textContent));
+    assert.ok(cat, 'it is an item of Worth a look');
     assert.match(cat.textContent, /Split: 7 tests differ; largest Vth, higher on B/);
     const toggle = cat.querySelector('button[data-wmap-tests]');
     assert.equal(toggle.textContent, '▸ 7 tests');

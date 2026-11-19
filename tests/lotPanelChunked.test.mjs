@@ -137,7 +137,7 @@ test('pooled pass — every displayed statistic matches a naive per-test computa
     // Formatted to a few significant digits on the way out, so compare
     // relatively rather than demanding the full double back.
     for (const [name, want] of [['Min', expected.min], ['Max', expected.max], ['Mean', expected.mean],
-      ['Median', expected.median], ['Q1', expected.q1], ['Q3', expected.q3], ['StdDev', expected.stddev]]) {
+      ['Median', expected.median], ['Q1', expected.q1], ['Q3', expected.q3], ['Std dev', expected.stddev]]) {
       const got = col(name);
       // The CSV prints three significant digits, so compare at that precision —
       // the point of this assertion is that the pooled pass computes the same

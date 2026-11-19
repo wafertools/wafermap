@@ -14,7 +14,7 @@ import { CLR, FONT, MAP_CHROME_INSET, SPACE } from './toolbar.js';
 import { bodyRoom, cardShell, guideCite, isExpandedCard, makeListSelect, observeResize, renderEmptyState, type SaveImageHandler } from './charts/chartShell.js';
 import { GUIDE_SECTIONS } from '../stats/guideSections.js';
 import { renderWaferMapCard, type CardController, type RenderableWaferMap } from './renderWaferMap.js';
-import { cardAbout } from './charts/cardAbout.js';
+import { cardAbout, cardKindId } from './charts/cardAbout.js';
 
 export interface DifferenceMapPanelOptions {
   groups: ReadonlyArray<{ key: string; items: ReadonlyArray<{ dies: readonly Die[]; passBins: readonly number[]; source?: RenderableWaferMap }> }>;
@@ -30,7 +30,8 @@ const YIELD = '\0yield';
 
 export function renderDifferenceMapPanel(o: DifferenceMapPanelOptions): { card: HTMLElement; setTest: (n: number) => void; destroy: () => void } {
   const doc = o.ownerDocument ?? document;
-  const { card, body, controlsRow, setAbout } = cardShell('Difference map', o.onSaveImage, doc, { png: false });
+  const { card, body, controlsRow, setAbout, setCardId } = cardShell('Difference map', o.onSaveImage, doc, { png: false });
+  setCardId(cardKindId('difference-map'));
   setAbout(cardAbout('difference-map'));
   card.dataset.wmapDifferenceMap = '1';
   const keys = o.groups.map(g => g.key);

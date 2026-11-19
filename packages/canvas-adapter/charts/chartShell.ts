@@ -9,6 +9,7 @@ import { SHADOW, LEADING, wireTooltip, wireControlHover, controlStyle, SPACE, RA
 import { ICONS } from '../icons.js';
 import type { CardAboutLine } from './cardAbout.js';
 import { openGuideAt } from '../guideWindow.js';
+import { catalogueCardId } from '../../stats/chartCatalogue.js';
 import type { GuideSection } from '../../stats/guideSections.js';
 import { minOf, maxOf } from '../../core/utils.js';
 import { robustFence } from '../../stats/math.js';
@@ -905,6 +906,44 @@ export function composeChartPng(canvas: HTMLCanvasElement, header?: PngHeader): 
   return flat;
 }
 
+/**
+ * A host's report, as Insights cards see it: whether a chart is in it, and a way to add or remove one. Given, every chart
+ * card in Insights has "Add to report" (or "Remove from report") in its ⋯ menu.
+ */
+export interface CardReportHook {
+  /** Whether the report has this chart, by the catalogue's id for it (`catalogueCardId`). */
+  has(cardId: string): boolean;
+  /** Adds the chart, or removes it when the report has it. `title` is the card's heading as it is now. */
+  toggle(cardId: string, title: string): void;
+}
+
+/** Each Insights view's report hook, by its root element: only cards inside it offer the row. */
+const reportHooks = new WeakMap<Element, CardReportHook>();
+
+/** Gives the chart cards inside `root` the host's report row (or takes it away). */
+export function setCardReportHook(root: HTMLElement, hook: CardReportHook | undefined): void {
+  if (hook) { reportHooks.set(root, hook); root.dataset.wmapReportScope = '1'; }
+  else { reportHooks.delete(root); delete root.dataset.wmapReportScope; }
+}
+
+/** A card's chart canvas: its first canvas that is not a colour key (a heatmap's key strip comes before its chart). */
+export function chartCanvasOf(card: HTMLElement): HTMLCanvasElement | null {
+  return card.querySelector<HTMLCanvasElement>('canvas:not([data-wmap-key])');
+}
+
+/** A chart card's picture, as its Save as PNG makes it. */
+export interface CardPicture { title: string; canvas: HTMLCanvasElement }
+
+const pictureOf = new WeakMap<HTMLElement, () => CardPicture | undefined>();
+
+/**
+ * The picture a chart card's Save as PNG saves, made now from the card as it is: for a writer that shows charts (a
+ * report). Undefined for a card with nothing to save (a table, a panel saved with its grid).
+ */
+export function cardPicture(card: HTMLElement): CardPicture | undefined {
+  return pictureOf.get(card)?.();
+}
+
 export function saveCanvasPng(canvas: HTMLCanvasElement, filenameStem: string, onSaveImage?: SaveImageHandler, header?: PngHeader): void {
   composeChartPng(canvas, header).toBlob(blob => {
     if (blob) saveImageBlob(blob, filenameStem, onSaveImage);
@@ -927,6 +966,11 @@ export interface CardShell {
   setAbout(line: CardAboutLine | undefined): void;
   /** Rows of the card's own in its ⋯ menu, after Save as PNG (Edit as plot). Read each time the menu opens. */
   setMenuRows(read: () => CardMenuRow[]): void;
+  /**
+   * The card's stable id (`data-wmap-card-id`): what a saved choice of cards (a report's contents) names it by. A plot card's
+   * is its plot's id; a built-in card that is not a plot has `cardKindId(kind)`. Never renamed once released.
+   */
+  setCardId(id: string): void;
 }
 
 /** A row of a card's own in its ⋯ menu: an action, or one greyed with the reason it cannot run now. */
@@ -1155,19 +1199,34 @@ export function cardShell(title: string, onSaveImage?: SaveImageHandler, ownerDo
   const showAbout = (on: boolean): void => { aboutLine.textContent = on ? about?.text ?? '' : ''; aboutLine.style.display = on ? '' : 'none'; };
   let pngCanvas: (() => HTMLCanvasElement | null) | undefined;
   let extraRows: (() => CardMenuRow[]) | undefined;
+  // The card's picture: its canvas with what the card says around it, under the heading as it is now (a plot's title
+  // follows its fields). A bare canvas is marks with no name. Save as PNG saves it, and a report shows it.
+  const picture = (): CardPicture | undefined => {
+    const canvas = pngCanvas ? pngCanvas() : chartCanvasOf(card);
+    if (!canvas) return undefined;
+    const t = heading.textContent || title;
+    return { title: t, canvas: composeChartPng(canvas, { card, title: t, decor: decorFor(card) }) };
+  };
+  if (opts.png !== false) pictureOf.set(card, picture);
   const savePng = (): void => {
-    const canvas = pngCanvas ? pngCanvas() : card.querySelector<HTMLCanvasElement>('canvas');
-    // The heading as it is now: a plot's title follows its fields, so the file is named for what is on screen.
-    // Saved under its title, with what the card says around the canvas: a bare canvas is marks with no name.
-    if (canvas) saveCanvasPng(canvas, heading.textContent || title, onSaveImage, { card, title: heading.textContent || title, decor: decorFor(card) });
+    const p = picture();
+    p?.canvas.toBlob(blob => { if (blob) saveImageBlob(blob, p.title, onSaveImage); }, 'image/png');
   };
   const menuRows = (): CheckMenuRow[] => {
     const rows: CheckMenuRow[] = [];
     const act = (label: string, run: () => void, disabledHint?: string): CheckMenuRow =>
       ({ label, active: false, action: true, enabled: !disabledHint, disabledHint, onClick: () => { closeMenu?.(); run(); } });
     // A card that draws no canvas (a table) has no image to save; a panel of a grid is saved with its grid.
-    if (opts.png !== false && (pngCanvas || card.querySelector('canvas'))) rows.push(act('Save as PNG', savePng));
+    if (opts.png !== false && (pngCanvas || chartCanvasOf(card))) rows.push(act('Save as PNG', savePng));
     for (const r of extraRows?.() ?? []) rows.push(act(r.label, r.onClick, r.disabledHint));
+    // The host's report, for a chart card in Insights: the row says what a click will do.
+    const scope = card.closest<HTMLElement>('[data-wmap-report-scope]');
+    const hook = scope ? reportHooks.get(scope) : undefined;
+    const reportId = card.dataset.wmapCardId;
+    if (hook && reportId && opts.png !== false && (pngCanvas || chartCanvasOf(card))) {
+      const id = catalogueCardId(reportId);
+      rows.push(act(hook.has(id) ? 'Remove from report' : 'Add to report', () => hook.toggle(id, heading.textContent || title)));
+    }
     if (about) {
       const shown = aboutLine.style.display !== 'none';
       rows.push({ label: `About this ${about.noun}`, active: shown, onClick: () => { closeMenu?.(); showAbout(!shown); } });
@@ -1229,6 +1288,7 @@ export function cardShell(title: string, onSaveImage?: SaveImageHandler, ownerDo
     setPngDecor: read => { decorOf.set(card, read); },
     setPngCanvas: make => { pngCanvas = make; },
     setAbout: line => { about = line; showAbout(!!line && aboutLine.style.display !== 'none'); },
+    setCardId: id => { card.dataset.wmapCardId = id; },
     setMenuRows: read => { extraRows = read; },
   };
 }

@@ -21,6 +21,15 @@ export type CardKind =
   | 'capability' | 'correlation' | 'ring-yield' | 'quadrant-yield' | 'reticle-yield'
   | 'comparison' | 'commonality' | 'pat' | 'difference-map';
 
+/** The stable id of a built-in card that is not a plot (a plot card's id is its plot's). Never renamed once released. */
+export const cardKindId = (kind: CardKind): string => `card-${kind}`;
+
+/**
+ * The catalogue's id for a card on screen: its own, except the pass-rate cards, one per judgement (`card-pass-rate-spec`,
+ * `-testFlag`, `-functional`), which the catalogue lists once as `card-pass-rate`.
+ */
+export const catalogueCardId = (cardId: string): string => (cardId.startsWith('card-pass-rate-') ? 'card-pass-rate' : cardId);
+
 /** Where a chart or table is found in Insights; `drilldown` is the menu opened on picked dies. */
 export type CatalogueTab = 'overview' | 'distributions' | 'correlation' | 'data' | 'plots' | 'drilldown';
 
@@ -108,6 +117,11 @@ export const CHART_CATALOGUE: readonly CatalogueEntry[] = [
     see: ['bin-map', 'pareto'],
   },
   {
+    id: 'bins-by-wafer', kind: 'chart', title: 'Bins by wafer', cards: ['card-bins-by-wafer'], tab: 'overview',
+    about: 'Each wafer’s dies as shares of its bins, in the map’s bin colours, so a wafer that loses more, or loses to another bin, stands out.',
+    see: ['bin-pareto', 'yield-by-wafer'],
+  },
+  {
     id: 'pass-rate-by-test', kind: 'chart', title: 'Pass rate by test', cards: ['card-pass-rate'], tab: 'overview',
     about: 'The share of judged dies that pass each test, lowest first, so the tests that fail the most dies lead.',
     see: ['process-capability', 'bin-pareto'],
@@ -152,13 +166,23 @@ export const CHART_CATALOGUE: readonly CatalogueEntry[] = [
   // ── Built-in cards: test values ───────────────────────────────────────────────────────────────────────────────────
   {
     id: 'tests-by-wafer', kind: 'chart', title: 'Tests by wafer', cards: ['card-tests-wafer'], tab: 'distributions',
-    about: 'The tests whose wafers (or groups) differ most, one row each, as a grid of z-scores: where a wafer is above or below that test’s average.',
+    about: 'The tests whose wafers differ most, one row each, as a grid of z-scores: where a wafer is above or below that test’s average. The wafers of a group sit side by side, by Group by or by the field that divides yield most clearly.',
     guide: [GUIDE_SECTIONS.heatmap], see: ['heatmap', 'test-value-distribution', 'comparison-by-group'],
   },
   {
     id: 'test-value-distribution', kind: 'chart', title: 'Test value distribution', cards: ['card-box'], tab: 'distributions',
     about: 'How one test’s values spread on each wafer or group: the box holds the middle half of the dies, the line inside it is the median, and the whiskers reach the lowest and highest values.',
     see: ['box-plot', 'value-histogram'],
+  },
+  {
+    id: 'test-value-by-site', kind: 'chart', title: 'Test value by site', cards: ['card-box-site'], tab: 'distributions',
+    about: 'How one test’s values spread on each test site, over every die the site tested: a site that reads high or low, or wider than the others, shows as a box apart.',
+    see: ['test-value-distribution', 'yield-by-site'],
+  },
+  {
+    id: 'probability-plot-of-a-test', kind: 'chart', title: 'Probability plot of a test', cards: ['card-probability'], tab: 'distributions',
+    about: 'One test’s values against a normal scale, a line per group or site: a straight line is one normal population, a bend or a step is a second population or a tail, and lines apart are groups apart.',
+    guide: [GUIDE_SECTIONS.probability], see: ['probability-plot', 'value-histogram'],
   },
   {
     id: 'value-histogram', kind: 'chart', title: 'Value histogram', cards: ['card-histogram'], tab: 'distributions',
@@ -171,8 +195,8 @@ export const CHART_CATALOGUE: readonly CatalogueEntry[] = [
     see: ['value-histogram'],
   },
   {
-    id: 'wafer-to-wafer-trend', kind: 'chart', title: 'Wafer-to-wafer trend', cards: ['card-trend'], tab: 'distributions',
-    about: 'Each wafer’s mean of one test in wafer order, with a band of one standard deviation either side, to show drift through the lot.',
+    id: 'test-value-by-wafer-order', kind: 'chart', title: 'Test value by wafer order', cards: ['card-trend'], tab: 'distributions',
+    about: 'Each wafer’s mean of one test in wafer order, named by wafer, with a band of one standard deviation either side, to show drift through the lot. The wafers are coloured by Group by, or by the field that divides yield most clearly.',
     guide: [GUIDE_SECTIONS.bands], see: ['control-chart', 'line-chart'],
   },
   {
@@ -232,7 +256,7 @@ export const CHART_CATALOGUE: readonly CatalogueEntry[] = [
   {
     id: 'line-chart', kind: 'chart', title: 'Line chart', chart: 'line', tab: 'plots',
     about: 'A summary value in order along the X axis (wafer order, a test, a condition), to show a trend.',
-    guide: [GUIDE_SECTIONS.bands], see: ['control-chart', 'sweep', 'wafer-to-wafer-trend'],
+    guide: [GUIDE_SECTIONS.bands], see: ['control-chart', 'sweep', 'test-value-by-wafer-order'],
   },
   {
     id: 'sweep', kind: 'chart', title: 'Sweep', chart: 'sweep', tab: 'plots',
@@ -247,7 +271,7 @@ export const CHART_CATALOGUE: readonly CatalogueEntry[] = [
   {
     id: 'control-chart', kind: 'chart', title: 'Control chart', chart: 'control', tab: 'plots',
     about: 'One value per wafer in order against its centre line and control limits, with the points that break a Western Electric rule marked.',
-    guide: [GUIDE_SECTIONS.control], see: ['wafer-to-wafer-trend', 'line-chart', 'capability-goal-plot'],
+    guide: [GUIDE_SECTIONS.control], see: ['test-value-by-wafer-order', 'line-chart', 'capability-goal-plot'],
   },
   {
     id: 'capability-goal-plot', kind: 'chart', title: 'Capability goal plot', chart: 'goal', tab: 'plots',

@@ -86,6 +86,16 @@ export function countOutOfSpec(values: ArrayLike<number>, limits: SpecLimits): n
   return fail;
 }
 
+/** How many of `values` lie below the low limit and above the high limit, by {@link classifySpec}. Any order. */
+export function countOutOfSpecSides(values: ArrayLike<number>, limits: SpecLimits): { low: number; high: number } {
+  let low = 0, high = 0;
+  for (let i = 0; i < values.length; i++) {
+    const c = classifySpec(values[i], limits);
+    if (c === 'failLow') low++; else if (c === 'failHigh') high++;
+  }
+  return { low, high };
+}
+
 /** True when `limits` can produce a verdict at all — i.e. at least one limit is
  *  defined. Used to reject `specPass[n]` at parse time rather than silently
  *  yielding no-data for every die. */

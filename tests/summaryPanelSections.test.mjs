@@ -236,7 +236,7 @@ test('the compact table shows Ppk and drops the columns that never fitted', () =
   assert.deepEqual(headers, ['Test', 'Mean', 'Ppk', 'Limit yield']);
   // Twelve columns in a 260px panel meant four were visible; the rest live in
   // the report and the CSV.
-  for (const gone of ['Q1', 'Q3', 'Median', 'StdDev', 'Min', 'Max', 'LSL', 'USL']) {
+  for (const gone of ['Q1', 'Q3', 'Median', 'Std dev', 'Min', 'Max', 'LSL', 'USL']) {
     assert.ok(!headers.includes(gone), `${gone} should not be an on-screen column`);
   }
 });
@@ -330,11 +330,11 @@ function finding(i) {
 function sectionTitlesOf(panel) {
   return [...panel.querySelectorAll('div, span')]
     .map(e => e.textContent)
-    .filter(t => /^(Findings|Hard Bin Breakdown|Soft Bin Breakdown|Ring Yield|Quadrant Yield|Test Values)/.test(t));
+    .filter(t => /^(Findings|Hard Bin Breakdown|Soft Bin Breakdown|Ring Yield|Quadrant Yield|Test values)/.test(t));
 }
 
 
-test('the finding categories come first, ahead of the reference rows, and hold every finding', () => {
+test('Worth a look comes after the glance, and holds every finding', () => {
   const panel = panelDiv();
   const statsSummary = {
     level: 'wafer', hasNotableFindings: false,
@@ -342,11 +342,10 @@ test('the finding categories come first, ahead of the reference rows, and hold e
     findings: [finding(1)],
   };
   renderWaferSummaryContent(panel, { wafer: wafer(), dies: dualBinDies(), statsSummary, plotMode: 'hardBin', onFindingClick: () => {} });
-  const order = [...panel.querySelectorAll('[data-wmap-category], [data-wmap-reference]')].map(e => e.dataset.wmapCategory ? 'category' : 'reference');
-  assert.ok(order.includes('category') && order.includes('reference'), order.join());
-  assert.ok(order.lastIndexOf('category') < order.indexOf('reference'), `categories before reference rows: ${order}`);
-  for (const head of panel.querySelectorAll('[data-wmap-category] > button[aria-expanded="false"]')) head.click();
-  assert.ok(panel.querySelector('[data-wmap-finding="f1"]'), 'the finding is in a category, as an item or its evidence');
+  const order = [...panel.querySelectorAll('[data-wmap-glance-section], [data-wmap-worth]')].map(e => e.dataset.wmapWorth ? 'worth' : 'glance');
+  assert.ok(order.includes('glance') && order.includes('worth'), order.join());
+  assert.ok(order.lastIndexOf('glance') < order.indexOf('worth'), `the glance before Worth a look: ${order}`);
+  assert.ok(panel.querySelector('[data-wmap-finding="f1"]'), 'the finding is listed, as an item or its evidence');
 });
 
 test('there is no separate Findings section, and no filter controls', () => {
@@ -383,7 +382,6 @@ test('a pattern’s item holds its findings, and a low-strength finding is count
       },
       onFindingClick: () => {}, activeFindingId,
     });
-    for (const head of panel.querySelectorAll('[data-wmap-category]:not([data-wmap-category="category:low"]) > button[aria-expanded="false"]')) head.click();
     return panel;
   };
   const panel = render(null);
@@ -404,9 +402,9 @@ test('a pattern’s item holds its findings, and a low-strength finding is count
   const holding = [...again.querySelectorAll('button[data-wmap-evidence]')].find(b => b.nextElementSibling?.querySelector('[data-wmap-finding="f1"]'));
   if (holding) assert.equal(holding.getAttribute('aria-expanded'), 'true', 'the list holding the finding on the map is open');
 
-  const low = panel.querySelector('[data-wmap-category="category:low"] > button');
-  assert.match(low?.textContent ?? '', /Low strength.*1 finding/s);
-  assert.equal(low.getAttribute('aria-expanded'), 'false', 'low strength starts closed');
+  // A finding of low strength no item holds is counted in what was compared (in the details view), and listed in the report.
+  panel.querySelector('[data-wmap-reference="ref:details"]').click();
+  assert.match(panel.querySelector('[data-wmap-checked]').textContent, /1 finding of low strength/);
 });
 
 test('the lot panel\'s Bins view lists both bin types, and its headline follows the gallery plot mode', () => {
@@ -415,8 +413,8 @@ test('the lot panel\'s Bins view lists both bin types, and its headline follows 
   const item = (label) => ({ label, wafer: wafer(), dies, statsSummary: { level: 'wafer', hasNotableFindings: false, findings: [], stats: { totalDies: 6, testsConsidered: [], hardBinsConsidered: [], analyzedDies: 6, excludedDies: 0 } } });
   renderLotSummaryContent(panel, { lotSummary: lotOf([80, 90]), items: [item('W1'), item('W2')], plotMode: 'softBin' });
   const bins = panel.querySelector('[data-wmap-reference="ref:bins"]');
-  assert.ok(bins, 'a Bins row');
-  assert.match(bins.textContent, /Bin 7/, 'the headline names the soft bins the map shows');
+  assert.ok(bins, 'Where the dies go opens the Bins view');
+  assert.match(panel.querySelector('[data-wmap-glance-section="bins"]').textContent, /Bin 7/, 'where the dies go names the soft bins the map shows');
   bins.click();
   assert.match(panel.textContent, /Hard bins.*Soft bins/s, 'the view lists both bin types');
   assert.equal(panel.querySelectorAll('table').length, 2);
@@ -474,7 +472,7 @@ test('the compact column set is the docked panel\'s alone — other callers keep
   // unconditionally.
   const full = buildLotTestSection(dies, defs, undefined, undefined, undefined, [{ dies }]);
   const fullHeaders = [...full.querySelectorAll('th')].map(t => t.textContent);
-  for (const col of ['Min', 'Q1', 'Median', 'Mean', 'Q3', 'Max', 'StdDev', 'Lo limit', 'Hi limit']) {
+  for (const col of ['Min', 'Q1', 'Median', 'Mean', 'Q3', 'Max', 'Std dev', 'Lo limit', 'Hi limit', 'Below lo', 'Above hi']) {
     assert.ok(fullHeaders.includes(col), `full table must keep ${col}: ${fullHeaders}`);
   }
 
@@ -491,7 +489,7 @@ test('the docked wafer panel asks for the compact set', () => {
     testDefs: [{ testNumber: 1050, name: 'Idsat', unit: 'A', limitLow: 9, limitHigh: 13 }],
   });
   const headers = [...panel.querySelectorAll('th')].map(t => t.textContent);
-  assert.ok(!headers.includes('StdDev'), `panel stays compact: ${headers}`);
+  assert.ok(!headers.includes('Std dev'), `panel stays compact: ${headers}`);
 });
 
 // ── Default collapse state ──────────────────────────────────────────────────
@@ -523,16 +521,13 @@ function fullPanel() {
   return panel;
 }
 
-test('every category starts closed; the reference rows open a detail view in the panel\'s place', () => {
+test('a section\'s ▸ opens its full table in the panel\'s place, and Back returns to the summary', () => {
   const panel = fullPanel();
-  const heads = [...panel.querySelectorAll('[data-wmap-category] > button')];
-  assert.ok(heads.length, 'a category row');
-  for (const h of heads) assert.equal(h.getAttribute('aria-expanded'), 'false', 'every category starts closed');
   const ref = panel.querySelector('[data-wmap-reference]');
-  assert.ok(ref, 'a reference row');
+  assert.ok(ref, 'a section that opens a table');
   ref.click();
   assert.ok(panel.querySelector('[data-wmap-back]'), 'a detail view, with Back');
-  assert.equal(panel.querySelector('[data-wmap-category]').closest('[data-wmap-results] > div').style.display, 'none', 'the list gives way to it');
+  assert.equal(panel.querySelector('[data-wmap-verdict]').closest('[data-wmap-results] > div').style.display, 'none', 'the summary gives way to it');
   panel.querySelector('[data-wmap-back]').click();
   assert.equal(panel.querySelector('[data-wmap-back]'), null);
 });

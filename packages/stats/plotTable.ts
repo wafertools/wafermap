@@ -32,7 +32,8 @@ export function fileStem(title: string): string {
 /** The table of one plot (not its panels), or undefined for a plot with nothing drawn. */
 function tableOfMarks(r: ResolvedPlot, marks: PlotMarks, waferOf: (item: number) => string): { headers: string[]; rows: PlotTableRow[] } | undefined {
   const group = (g: number): string => r.groups[g] ?? '';
-  const grouped = r.groups.length > 1;
+  // A colour that is the X field adds no column: the X column already names it.
+  const grouped = r.groups.length > 1 && !r.colorIsX;
   const gHeader = grouped ? [r.colorLabel ?? 'Group'] : [];
   const gCell = (g: number): PlotTableCell[] => (grouped ? [group(g)] : []);
 

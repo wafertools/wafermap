@@ -154,3 +154,21 @@ export function synthesisByCategory(s: Synthesis): SynthesisCategoryGroup[] {
     return { id: c.id, title: c.title, ...(importance ? { importance } : {}), items };
   }).filter(c => c.items.length > 0);
 }
+
+/**
+ * What an item costs, as its one line in Worth a look (the Summary panel and the report): dies lost, the shift and the
+ * dies it moves, or a shape's own size; nothing when its few words already end with its dies ("Ring 4 (edge): pass
+ * rate, 275 dies"). A group too small to confirm says so instead. The one copy, so the panel and the report agree.
+ */
+export function itemCostText(it: Pick<SynthesisItem, 'kind' | 'measure' | 'affected' | 'diesLost' | 'brief' | 'shape'>, possible = false): string {
+  if (possible) return `Confidence: ${LEVEL_WORD.low}: too few wafers to confirm`;
+  if (it.shape) return it.measure;
+  const extra = it.measure && !/dies?$/.test(it.measure) && !/%$/.test(it.measure) ? it.measure : '';
+  if (/\d dies?$/.test(it.brief)) return extra;
+  if (it.kind === 'signal') return `${/σ$/.test(it.measure) ? `${it.measure} shift` : it.measure}${it.affected >= 1 ? ` on ≈ ${Math.round(it.affected).toLocaleString('en-GB')} dies` : ''}`;
+  return it.diesLost >= 1 ? `≈ ${Math.round(it.diesLost).toLocaleString('en-GB')} dies${extra ? ` · ${extra}` : ''}` : it.measure;
+}
+
+/** Worth a look's order: High, then Medium, then Low, each by what it affects. */
+export const worthOrder = (a: Pick<SynthesisItem, 'impact' | 'affected'>, b: Pick<SynthesisItem, 'impact' | 'affected'>): number =>
+  ({ high: 0, medium: 1, low: 2 })[a.impact] - ({ high: 0, medium: 1, low: 2 })[b.impact] || b.affected - a.affected;

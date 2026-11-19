@@ -68,7 +68,7 @@ const result = buildWaferMap({
 
 renderWaferMap(container, result);
 // hbinDefs and sbinDefs are inherited automatically from the result
-// User can switch between Hard Bin and Soft Bin in the toolbar Mode menu
+// User can switch between Hard bin and Soft bin in the toolbar Mode menu
 ```
 
 ### Pass bins and yield
@@ -396,7 +396,7 @@ const result = buildWaferMap({
 Sometimes a grid position represents a classification rather than a test result —
 which project a die belongs to on a multiproject wafer, vendor/third-party
 ownership, or reserved/shared area. Mapping that onto hard bins borrows
-pass/fail-flavoured colours and "Hard Bin" terminology for data that isn't a bin
+pass/fail-flavoured colours and "Hard bin" terminology for data that isn't a bin
 at all. The `'metadata'` plot mode is a generic alternative: it colours and
 legends the map from whatever key you already have in `die.metadata`, no new
 per-die field required.

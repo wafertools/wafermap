@@ -610,3 +610,17 @@ test('the same names, in any case, draw as before; a sweep with no recorded name
   const unchecked = buildSweepData(CROSSING_DIES, other, SPEC);
   assert.ok(unchecked.crossing);
 });
+
+test('a series whose tests measure different units is not drawn, and says why', () => {
+  const d = [{ testNumber: 1, name: 'Vth', unit: 'mV' }, { testNumber: 2, name: 'Idsat', unit: 'uA' }, { testNumber: 3, name: 'Ioff', unit: 'nA' }];
+  const data = buildSweepData(dies([{ 1: 300, 2: 700, 3: 5 }]), d, { id: 's', title: 'S', series: [{ label: 'Mixed', tests: [1, 2, 3] }] });
+  assert.ok(data.series[0].points.every(p => p.count === 0 && Number.isNaN(p.median)), 'no values drawn');
+  assert.ok(data.warnings.some(w => w.includes('different units') && w.includes('mV') && w.includes('uA') && w.includes('nA')));
+});
+
+test('a series in one unit is drawn; a test with no unit stated does not split it', () => {
+  const d = [{ testNumber: 1, name: 'A', unit: 'mV' }, { testNumber: 2, name: 'B' }, { testNumber: 3, name: 'C', unit: 'mV' }];
+  const data = buildSweepData(dies([{ 1: 1, 2: 2, 3: 3 }]), d, { id: 's', title: 'S', series: [{ label: 'One', tests: [1, 2, 3] }] });
+  assert.deepEqual(data.series[0].points.map(p => p.median), [1, 2, 3]);
+  assert.equal(data.warnings.some(w => w.includes('different units')), false);
+});

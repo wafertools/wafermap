@@ -1,23 +1,19 @@
 import type { StatsFinding, StatsSeverity } from './types.js';
-import { synthesisRowShare, type Synthesis, type SynthesisItem, type SynthesisTarget } from './synthesis.js';
+import { type Synthesis, type SynthesisItem, type SynthesisTarget } from './synthesis.js';
 import { formatFindingTooltip, findingMetricLabel, isProportionFinding } from './findingText.js';
 import { arrangeFindings } from './filterFindings.js';
-import { SEVERITY_MARK, meterGlyphs, importanceWord, itemLevels, synthesisByCategory, shortfallColor, shortfallStep, formatPoints, barPercent, type MeterTier } from './presentation.js';
+import { SEVERITY_MARK, meterGlyphs, itemCostText, worthOrder, shortfallColor, shortfallStep, formatPoints, barPercent, LEVEL_WORD, type MeterTier } from './presentation.js';
 
 export type { MeterTier };
 import { fmt, plainBinTerms } from '../renderer/fmt.js';
 import { buildFacetTable, attributeLabel, type FacetItem } from './facets.js';
 import { escHtml } from '../core/utils.js';
 import { derivedKeyText, derivedFields } from '../renderer/testLabel.js';
-
-export interface MetricItem {
-  label: string;
-  value: string;
-  hint?: string;
-}
+import type { ReportBlock, ReportCell, ReportDocument, ReportMetric, ReportPart, ReportSection } from './reportBlocks.js';
 
 
-export function renderSection(title: string, body: string, className = '', id?: string): string {
+
+function renderSection(title: string, body: string, className = '', id?: string): string {
   const classes = ['report-section', className].filter(Boolean).join(' ');
   return `<section class="${classes}"${id ? ` id="${escHtml(id)}"` : ''}>
   <h2>${escHtml(title)}</h2>
@@ -25,7 +21,7 @@ export function renderSection(title: string, body: string, className = '', id?: 
 </section>`;
 }
 
-export function renderDefinitionList(
+function renderDefinitionList(
   entries: Array<{ label: string; value: string }>,
   className = 'meta-list',
 ): string {
@@ -60,14 +56,7 @@ export function buildMetadataRows(items: FacetItem[]): Array<{ label: string; va
   }));
 }
 
-/** `buildMetadataRows` wrapped in a titled section. Returns `''` when there's nothing to show. */
-export function renderMetadataSection(items: FacetItem[]): string {
-  const rows = buildMetadataRows(items);
-  if (!rows.length) return '';
-  return renderSection('Wafer Info', renderDefinitionList(rows));
-}
-
-export function renderMetricGrid(items: MetricItem[]): string {
+function renderMetricGrid(items: ReportMetric[]): string {
   if (!items.length) return '';
   const nodes = items
     .map((item) => `<div class="metric">
@@ -82,9 +71,9 @@ ${nodes}
 }
 
 /** A table cell: raw HTML (the caller escapes), or HTML with a class for the `<td>`. */
-export type TableCell = string | { html: string; className?: string };
+type TableCell = string | { html: string; className?: string };
 
-export function renderTable(
+function renderTable(
   headers: string[],
   rows: TableCell[][],
   options: { className?: string; emptyMessage?: string } = {},
@@ -125,35 +114,101 @@ export const severityTier = (severity: StatsSeverity): MeterTier => SEVERITY_MAR
  * to its own column's range). The figure sits beside the bar, never on it: a bar takes the bin's
  * own colour, and no one ink reads on every colour a bin can have.
  */
-export function barCell(percent: number, text: string, className = '', color?: string): TableCell {
+function barCell(percent: number, text: string, className = '', color?: string): TableCell {
   const fill = color ? `;background:${escHtml(color)}` : '';
   return { html: `<span class="cellbar"><span class="cellbar-value">${escHtml(text)}</span><span class="cellbar-track" aria-hidden="true"><i style="width:${barPercent(percent).toFixed(1)}%${fill}"></i></span></span>`, className: ['barcell', className].filter(Boolean).join(' ') };
 }
 
 /** A signed difference in yield points, tinted by `shortfallStep` (only a shortfall of a point or more). */
-export function deltaCell(points: number): TableCell {
+function deltaCell(points: number): TableCell {
   const step = shortfallStep(points);
   return { html: escHtml(formatPoints(points)), className: ['numeric', step ? `low-${step}` : ''].filter(Boolean).join(' ') };
 }
 
+// ── The HTML writer of a report document (reportBlocks.ts) ──────────────────────
+
+function cellHtml(cell: ReportCell): TableCell {
+  if (typeof cell === 'string') return escHtml(cell);
+  if ('delta' in cell) return deltaCell(cell.delta);
+  const muted = cell.muted ? 'muted-row' : '';
+  if (cell.bar) return barCell(cell.bar.percent, cell.text, muted, cell.bar.color);
+  const className = [cell.numeric ? 'numeric' : '', muted].filter(Boolean).join(' ');
+  return className ? { html: escHtml(cell.text), className } : escHtml(cell.text);
+}
+
+function blockHtml(block: ReportBlock): string {
+  switch (block.kind) {
+    case 'metrics':     return renderMetricGrid(block.items);
+    case 'definitions': return renderDefinitionList(block.entries);
+    case 'table':       return renderTable(block.headers, block.rows.map((row) => row.map(cellHtml)), { className: 'compact', emptyMessage: block.emptyMessage });
+    case 'text':        return `<p class="report-${block.style}">${escHtml(block.text)}</p>`;
+    case 'subheading':  return `<h${block.level} class="report-subheading">${escHtml(block.text)}</h${block.level}>`;
+    case 'findings':    return findingsTableHtml(block.findings, block.totalWafers, block.scope, block.live);
+    case 'synthesis':   return synthesisBodyHtml(block.synthesis, block.anchorFor);
+    // The HTML report has no pictures: its figures are left out.
+    case 'figure':
+    case 'figures':
+    case 'charts':      return '';
+  }
+}
+
+/** A section the HTML report shows: one with more than pictures. */
+const hasText = (s: ReportSection): boolean => s.blocks.some((b) => b.kind !== 'figure' && b.kind !== 'figures' && b.kind !== 'charts');
+
 /**
- * Section ids and a contents line for a report body. Every section is produced by `renderSection`,
- * so its `<h2>` is the title; the ids carry `scope` so several reports in one document cannot clash.
- * Under four sections there is nothing to navigate and the body is returned unchanged.
+ * A part's sections, with a contents line when there are four or more. The ids carry the part's `scope`
+ * so several parts in one document cannot clash; a section with its own anchor keeps it.
  */
-export function withSectionNav(sectionsHtml: string, scope = ''): string {
-  const titles: Array<{ id: string; title: string }> = [];
-  let n = 0;
-  // A section that already has an id (one the synthesis links to) keeps it.
-  const body = sectionsHtml.replace(/<section class="(report-section[^"]*)"(?: id="([^"]*)")?>(\s*<h2>)(.*?)(<\/h2>)/g, (_m, cls, own, mid, title, end) => {
-    ++n;
-    const id = own ?? `sec-${scope}${n}`;
-    titles.push({ id, title });
-    return `<section class="${cls}" id="${id}">${mid}${title}${end}`;
-  });
-  if (titles.length < 4) return sectionsHtml;
-  const links = titles.map((s) => `<a href="#${s.id}">${s.title}</a>`).join('');
-  return `<nav class="report-toc" aria-label="Sections">${links}</nav>\n${body}`;
+function partSectionsHtml(part: ReportPart): string {
+  const shown = part.sections.filter(hasText);
+  const nav = shown.length >= 4;
+  const ids = shown.map((s, i) => s.anchor ?? (nav ? `sec-${part.scope}${i + 1}` : undefined));
+  const sections = shown.map((s, i) => renderSection(s.title, s.blocks.map(blockHtml).join('\n'), s.className, ids[i])).join('\n');
+  if (!nav) return sections;
+  const links = shown.map((s, i) => `<a href="#${ids[i]}">${escHtml(s.title)}</a>`).join('');
+  return `<nav class="report-toc" aria-label="Sections">${links}</nav>\n${sections}`;
+}
+
+function partMainHtml(part: ReportPart, now: string): string {
+  return `<main class="report">
+  <header class="report-header">
+    <h1>${escHtml(part.title)}</h1>
+    <p class="report-subtitle">Generated ${escHtml(now)}</p>
+  </header>
+  ${partSectionsHtml(part)}
+  <p class="footer">Generated ${escHtml(now)}</p>
+</main>`;
+}
+
+/** A report document as one standalone HTML page, for `openHtmlReport()`. `now` is the time it states it was made. */
+export function renderReportHtml(doc: ReportDocument, now: string): string {
+  const head = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>${escHtml(doc.title)}</title>
+<style>
+${reportStyles()}
+</style>
+</head>
+<body>`;
+  const foot = `${reportScripts(doc.live)}
+</body>
+</html>`;
+  if (!doc.banner) return `${head}\n${doc.parts.map((p) => partMainHtml(p, now)).join('\n')}\n${foot}`;
+  // Several parts: a banner says why, and a rule spaces each part from the one before; each part's own
+  // header already names it.
+  const banner = `<p style="max-width:1080px;margin:0 auto 8px;padding:8px 12px;background:var(--report-surface);border:1px solid var(--report-line);border-radius:4px;font-size:12px;color:var(--report-muted);">${escHtml(doc.banner)}</p>`;
+  const mains = doc.parts.map((p, i) => {
+    const spacer = i === 0 ? '' : '<hr style="max-width:1080px;margin:32px auto 0;border:none;border-top:3px solid var(--report-line-strong);">';
+    return `${spacer}\n${partMainHtml(p, now)}`;
+  }).join('\n');
+  return `${head}
+<div class="report" style="padding-top:24px;">
+${banner}
+</div>
+${mains}
+${foot}`;
 }
 
 export function formatFindingDelta(finding: Pick<StatsFinding, 'effect' | 'variable'>): string {
@@ -221,7 +276,22 @@ export function findingAnchor(id: string, scope = ''): string {
 /** Said under a findings table that has a pattern, since the indent alone does not say what the order is. */
 const FINDINGS_ORDER_NOTE = 'Indented rows are the findings a pattern explains, most severe first. The other findings follow, grouped by region, most severe first.';
 
-export function findingsTableHtml(findings: StatsFinding[], totalWafers?: number, anchorScope?: string, live = false): string {
+/** A findings table's rows as text, in the panel's order, for every writer: the HTML table below and the slide deck. */
+export interface FindingRow {
+  finding: StatsFinding;
+  /** A finding a pattern explains, shown under that pattern. */
+  nested: boolean;
+  region: string;
+  metric: string;
+  delta: string;
+  coverage: string;
+}
+
+/**
+ * The rows of a findings table, the note on their order when a pattern is among them, and the derived-test
+ * key. `totalWafers` makes the coverage a count of wafers (a lot's findings).
+ */
+export function findingRows(findings: StatsFinding[], totalWafers?: number): { rows: FindingRow[]; coverageHeader: string; notes: string[] } {
   // The panel's arrangement: each pattern with the findings it explains beneath it, then the rest
   // by region, most severe first. The same finding sits in the same place on both surfaces.
   const arranged = arrangeFindings(findings);
@@ -229,16 +299,32 @@ export function findingsTableHtml(findings: StatsFinding[], totalWafers?: number
     ...arranged.patterns.flatMap((p) => [{ f: p.finding, nested: false }, ...p.children.map((f) => ({ f, nested: true }))]),
     ...arranged.groups.flatMap((g) => g.findings.map((f) => ({ f, nested: false }))),
   ];
-  const rows = ordered.length
-    ? ordered.map(({ f, nested }) => `<tr class="tier-${severityTier(f.severity)}${nested ? ' nested' : ''}${live ? ' live' : ''}"${anchorScope !== undefined ? ` id="${findingAnchor(f.id, anchorScope)}"` : ''}${live ? ` data-finding="${escHtml(f.id)}"` : ''} title="${escHtml(formatFindingTooltip(f))}${live ? '\nClick to show it on the map' : ''}">
+  const rows = ordered.map(({ f, nested }): FindingRow => ({
+    finding: f, nested,
+    region: f.comparison.left,
+    metric: plainBinTerms(findingMetricLabel(f)),
+    delta: formatFindingDelta(f),
+    coverage: formatFindingCoverage(f, totalWafers),
+  }));
+  const derived = derivedKeyText(findings.map(f => ({ label: f.variable.label, ...derivedFields(f.variable) })));
+  return {
+    rows,
+    coverageHeader: totalWafers !== undefined ? 'Wafers' : 'N (region/rest)',
+    notes: [...(arranged.patterns.length ? [FINDINGS_ORDER_NOTE] : []), ...(derived ? [derived] : [])],
+  };
+}
+
+export function findingsTableHtml(findings: StatsFinding[], totalWafers?: number, anchorScope?: string, live = false): string {
+  const { rows: read, coverageHeader, notes } = findingRows(findings, totalWafers);
+  const rows = read.length
+    ? read.map(({ finding: f, nested, region, metric, delta, coverage }) => `<tr class="tier-${severityTier(f.severity)}${nested ? ' nested' : ''}${live ? ' live' : ''}"${anchorScope !== undefined ? ` id="${findingAnchor(f.id, anchorScope)}"` : ''}${live ? ` data-finding="${escHtml(f.id)}"` : ''} title="${escHtml(formatFindingTooltip(f))}${live ? '\nClick to show it on the map' : ''}">
       <td class="tight">${renderSeverityMeter(f.severity)}</td>
-      <td class="tight">${escHtml(f.comparison.left)}</td>
-      <td>${escHtml(plainBinTerms(findingMetricLabel(f)))}</td>
-      <td class="numeric">${escHtml(formatFindingDelta(f))}</td>
-      <td class="numeric">${escHtml(formatFindingCoverage(f, totalWafers))}</td>
+      <td class="tight">${escHtml(region)}</td>
+      <td>${escHtml(metric)}</td>
+      <td class="numeric">${escHtml(delta)}</td>
+      <td class="numeric">${escHtml(coverage)}</td>
     </tr>`).join('\n')
     : '<tr><td colspan="5" class="no-data">No significant findings</td></tr>';
-  const coverageHeader = totalWafers !== undefined ? 'Wafers' : 'N (region/rest)';
   return `<table class="report-table findings-table compact">
   <thead>
     <tr>
@@ -252,40 +338,64 @@ export function findingsTableHtml(findings: StatsFinding[], totalWafers?: number
   <tbody>
     ${rows}
   </tbody>
-</table>${arranged.patterns.length ? `<p class="report-note">${escHtml(FINDINGS_ORDER_NOTE)}</p>` : ''}${derivedFindingsKeyHtml(findings)}`;
+</table>${notes.map((n) => `<p class="report-note">${escHtml(n)}</p>`).join('')}`;
 }
 
 /**
- * The synthesis as a section: the headline, the items, and what was compared. Every item links to its
+ * The synthesis section's body: the headline, the items, and what was compared. Every item links to its
  * evidence the same way — the lead by a "See" line naming its target and its parts, each further item and
  * Watch line by its own text — wherever `anchorFor` finds that evidence on the page, so a link never points
  * at nothing and no item is linked only because of where its figures came from.
  */
-export function synthesisSectionHtml(synthesis: Synthesis, anchorFor: (target: SynthesisTarget) => string | undefined): string {
+/** One line of "Worth a look", as text, for every writer. */
+export interface SynthesisRow {
+  item: SynthesisItem;
+  /** High, Medium or Low: what the item costs. */
+  impact: string;
+  brief: string;
+  text: string;
+  cost: string;
+}
+
+/**
+ * "Worth a look", as the panel lists it: the comparisons and patterns, High and Medium first by what they cost, then the
+ * Low ones (the report has room for every one), then groups too small to confirm, then the possible ones. A test's dies
+ * outside its limits are in the test tables, not here. Strength is in the Findings table.
+ */
+export function synthesisRows(synthesis: Synthesis): SynthesisRow[] {
+  const listed = [...synthesis.items, ...(synthesis.also?.items ?? []), ...(synthesis.small ?? [])].filter((it) => !it.routine).sort(worthOrder);
+  const row = (item: SynthesisItem, possible: boolean): SynthesisRow => ({
+    item, impact: LEVEL_WORD[item.impact], brief: plainBinTerms(item.brief), text: plainBinTerms(item.text), cost: itemCostText(item, possible),
+  });
+  return [...listed.map((it) => row(it, false)), ...(synthesis.possible ?? []).map((it) => row(it, true))];
+}
+
+/** The line under "Worth a look" that counts the findings of low strength, when there are any. */
+export function synthesisLowStrengthLine(synthesis: Synthesis): string | undefined {
+  const n = synthesis.lowStrengthIds.length;
+  return n ? `Low strength: ${n} finding${n === 1 ? '' : 's'}, in the Findings table below.` : undefined;
+}
+
+function synthesisBodyHtml(synthesis: Synthesis, anchorFor: (target: SynthesisTarget) => string | undefined): string {
   const link = (text: string, target: SynthesisTarget): string => {
     const anchor = anchorFor(target);
     return anchor ? `<a href="#${escHtml(anchor)}">${escHtml(text)}</a>` : escHtml(text);
   };
-  // The panel's categories, in its order and words. Each item's two levels sit stacked in the first column, so its
-  // sentence has the rest of the width.
-  const row = (it: SynthesisItem, band: 'large' | 'possible' | 'small'): string =>
-    `<tr><td class="synthesis-marks">${itemLevels(it, band === 'possible').split(' · ').map(escHtml).join('<br>')}</td>`
-    + `<td><span class="synthesis-brief">${link(plainBinTerms(it.brief), it.target)}</span> ${escHtml(plainBinTerms(it.text))}</td>`
-    + `<td class="synthesis-share">${band === 'possible' ? '' : escHtml(synthesisRowShare(it))}</td></tr>`;
-  const categories = synthesisByCategory(synthesis).map((g) =>
-    `<h3 class="synthesis-category${g.importance ? ` importance-${g.importance}` : ''}">${escHtml(g.title)}${g.importance ? `<span>${escHtml(importanceWord(g.importance))}</span>` : ''}</h3>
-  <table class="synthesis-table">
-${g.items.map((x) => row(x.item, x.band)).join('\n')}
-  </table>`).join('\n');
+  const rows = synthesisRows(synthesis).map((r) =>
+    `<tr><td class="synthesis-marks"><span class="importance importance-${r.item.impact}" aria-label="Impact: ${escHtml(r.impact)}"><i aria-hidden="true"></i>${escHtml(r.impact)}</span></td>`
+    + `<td><span class="synthesis-brief">${link(r.brief, r.item.target)}</span> ${escHtml(r.text)}</td>`
+    + `<td class="synthesis-share">${escHtml(r.cost)}</td></tr>`);
+  const table = rows.length ? `<table class="synthesis-table">
+${rows.join('\n')}
+  </table>` : '';
   const none = synthesis.nothing ? `<p class="synthesis-none">${escHtml(synthesis.nothing)}</p>` : '';
-  const low = synthesis.lowStrengthIds.length
-    ? `<p class="synthesis-checked">Low strength: ${synthesis.lowStrengthIds.length} finding${synthesis.lowStrengthIds.length === 1 ? '' : 's'}, in the Findings table below.</p>`
-    : '';
-  return renderSection('What stands out', `<p class="synthesis-headline">${escHtml(synthesis.headline)}</p>
+  const lowLine = synthesisLowStrengthLine(synthesis);
+  const low = lowLine ? `<p class="synthesis-checked">${escHtml(lowLine)}</p>` : '';
+  return `<p class="synthesis-headline">${escHtml(synthesis.headline)}</p>
   ${none}
-  ${categories}
+  ${table}
   ${low}
-  <p class="synthesis-checked">${escHtml(synthesis.checked)} Every finding is in the Findings table below.</p>`, 'synthesis');
+  <p class="synthesis-checked">${escHtml(synthesis.checked)} Every finding is in the Findings table below.</p>`;
 }
 
 
@@ -396,7 +506,6 @@ export function reportStyles(): string {
     --report-low-3: ${shortfallColor(3)};
     --report-bar: #9db8d3;
     /* Importance: attention, not failure (red is the fail bins'). */
-    --report-attention-bg: #fff8e1;
     --report-attention-edge: #92400e;
   }
 
@@ -467,14 +576,14 @@ export function reportStyles(): string {
   .synthesis-checked, .synthesis-none { color: var(--report-muted); margin: 0; }
   .synthesis a { color: var(--report-link); text-decoration: underline; text-underline-offset: 2px; }
   .synthesis-see { display: block; margin-top: 4px; color: var(--report-muted); }
-  .synthesis-category { display: flex; gap: 12px; margin: 12px 0 4px; padding: 6px 10px; font-size: 14px;
-    border-left: 4px solid var(--report-line); }
-  .synthesis-category span { margin-left: auto; font-weight: 400; font-size: 12px; }
-  .synthesis-category.importance-high { border-color: var(--report-attention-edge); background: var(--report-attention-bg); color: var(--report-attention-edge); }
-  .synthesis-category.importance-medium { border-color: var(--report-attention-edge); }
+  /* An item's impact as the panel shows it: a dot and the level's word (a ring for Low), no tint. */
+  .importance { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--report-muted); }
+  .importance i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .importance-high { color: var(--report-attention-edge); font-weight: 600; }
+  .importance-low i { background: none; border: 1.5px solid currentColor; }
   .synthesis-table { width: 100%; border-collapse: collapse; margin: 0 0 8px; line-height: 1.45; }
   .synthesis-table td { padding: 4px 8px; border-bottom: 1px solid var(--report-line); vertical-align: top; }
-  .synthesis-table td.synthesis-marks { width: 9.5em; color: var(--report-muted); font-size: 12px; white-space: nowrap; }
+  .synthesis-table td.synthesis-marks { width: 6em; color: var(--report-muted); font-size: 12px; white-space: nowrap; }
   .synthesis-table td.synthesis-share { text-align: right; white-space: nowrap; }
   .synthesis-brief { font-weight: 600; }
 

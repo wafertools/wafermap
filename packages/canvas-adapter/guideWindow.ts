@@ -538,9 +538,11 @@ function openGuideInPopup(popupWin: Window, title: string, contentHtml: string, 
   const doc = popupWin.document;
   doc.title = title;
   Object.assign(doc.documentElement.style, { height: '100%' });
+  // Ground and text from the copied tokens below, so the window is never the browser's white
+  // on a dark theme.
   Object.assign(doc.body.style, {
     margin: '0', height: '100vh', overflow: 'hidden', display: 'flex', flexDirection: 'column',
-    fontFamily: FONT.family,
+    fontFamily: FONT.family, background: CLR.menuBg, color: CLR.text,
   });
   // Not tied to any one render container (the guide can be opened from a
   // single map, a gallery, or programmatically via a controller's own

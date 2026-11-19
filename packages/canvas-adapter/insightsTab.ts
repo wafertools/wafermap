@@ -24,10 +24,11 @@
 import type { Die, PositionedDie } from '../core/dies.js';
 import type { Wafer } from '../core/wafer.js';
 import type { LotStatsSummary, StatsSummary } from '../stats/types.js';
-import { MEAN_WAFER_YIELD_LABEL, importanceWord, itemLevels, synthesisByCategory } from '../stats/presentation.js';
+import { MEAN_WAFER_YIELD_LABEL, LEVEL_WORD } from '../stats/presentation.js';
+import { plainBinTerms } from '../renderer/fmt.js';
 import { buildFacetTable, facetValueOf, FACET_NONE_VALUE, DEFAULT_FACET_CURATION, type FacetCuration, type FacetItem } from '../stats/facets.js';
 import { mergeTestDefs } from '../stats/mergeTestDefs.js';
-import { isParametricTest, type TestDef } from '../renderer/buildWaferMap.js';
+import { binFieldOf, isParametricTest, type TestDef } from '../renderer/buildWaferMap.js';
 import { dieFailsTest, hasJudgeableTests, testsForPassKind, buildTestPassRateData, type TestPassKind } from '../stats/testPassRate.js';
 import { fmt } from '../renderer/fmt.js';
 import { testLabel } from '../renderer/testLabel.js';
@@ -36,24 +37,26 @@ import { waferDisplayLabel, waferIdentityLabel } from '../core/waferLabel.js';
 import { waferPopulation } from './chartPopulation.js';
 import { openDrilldownMenu } from './drilldown.js';
 import { plotStoreFor, type PlotStore } from './plotStore.js';
-import type { PlotFilter, PlotSpec } from '../stats/plotSpec.js';
+import { type PlotFilter, type PlotSpec } from '../stats/plotSpec.js';
 import type { SavedFilter } from '../stats/filterFile.js';
 import { createPageFilter, type PageFilterController } from './pageFilter.js';
 import { bandButton as makeBandButton, filterKeepsNothing } from './filterButton.js';
 import { itemPassBins, passBinsLabel as describePassBins } from '../core/passBins.js';
 import type { BinColors } from '../renderer/binColors.js';
 import { describeWaferPopulation, populationStat } from '../stats/population.js';
-import { LEADING, ALPHA, SPACE, EDGE_GUTTER, FONT, CLR, RADIUS, SHADOW, controlStyle, wireControlHover, wireTooltip, type SaveImageHandler, type SaveTextHandler } from './toolbar.js';
+import { LEADING, ALPHA, SPACE, EDGE_GUTTER, FONT, CLR, RADIUS, SHADOW, controlStyle, wireControlHover, wireTooltip, importanceMark, type SaveImageHandler, type SaveTextHandler } from './toolbar.js';
 import { ICONS } from './icons.js';
 import { renderCapabilityPanel } from './charts/capability.js';
 import { renderGroupComparisonPanel } from './charts/groupComparison.js';
 import { renderCommonalityPanel } from './charts/commonality.js';
+import { rankCommonality } from '../stats/commonality.js';
+import { buildCorrelationMatrix, demeanWithinGroups } from '../stats/correlation.js';
 import { renderPatCard } from './charts/patCard.js';
 import { renderDifferenceMapPanel } from './differenceMapPanel.js';
 import type { RenderableWaferMap } from './renderWaferMap.js';
 import type { SweepSpec } from '../stats/sweep.js';
 import { renderCorrelationPanel } from './charts/correlation.js';
-import { cardFrameStyle, pairCards, makeChartGridWrap, makeLabeledSelect, makeLinkedGroupSelect, makeLinkedTestSelect, makeWaferSelect, makeTestSelect, isExpandedCard, makeLinkedAxisPrefs, makeToggle, limitLines, limitExtent, shouldIncludeLimitsByDefault, hasBothLimitKinds, type AxisPrefs, type WaferContextMenuHandler } from './charts/chartShell.js';
+import { chartSwatchCss, cardFrameStyle, pairCards, setCardReportHook, type CardReportHook, makeChartGridWrap, makeLabeledSelect, makeLinkedGroupSelect, makeLinkedTestSelect, makeWaferSelect, makeTestSelect, isExpandedCard, makeLinkedAxisPrefs, makeToggle, limitLines, limitExtent, shouldIncludeLimitsByDefault, hasBothLimitKinds, type AxisPrefs, type WaferContextMenuHandler } from './charts/chartShell.js';
 import { maxOf, minOf } from '../core/utils.js';
 import { buildYieldData, buildYieldDataCombined } from '../stats/yield.js';
 import { buildLotTestSectionSteps, buildLotFunctionalSection, buildMetadataStripBox } from './summaryPanel.js';
@@ -62,12 +65,14 @@ import { buildRegionYieldData, buildRingRegions, buildQuadrantRegions, buildReti
 import { renderDataSection, type DataView } from './dataTab.js';
 import { sourceFromDies, toPlotItems } from './plotItems.js';
 import { rankTestsByWaferSpread } from '../stats/testsByWafer.js';
-import { isYieldEligibleDie } from '../core/dies.js';
+import { diePassStatus, isYieldEligibleDie } from '../core/dies.js';
+import { testValue } from '../core/dieTable.js';
+import { buildCapabilityFigures } from '../stats/capability.js';
 import { renderPlotCard, type CardChoice } from './plotCard.js';
 import type { SelectInfo } from './charts/plotChart.js';
-import { plotTestNumber, orderFieldValues, axisValues, type PlotContext, type PlotItem, type PlotPoint } from '../stats/plotData.js';
+import { orderFieldValues, axisValues, type PlotContext, type PlotItem, type PlotPoint } from '../stats/plotData.js';
 import type { CardSpec } from '../stats/cardSpec.js';
-import { buildSynthesis, groupColouredChart, synthesisKey, groupedByField, type SynthesisItem, type SynthesisTarget } from '../stats/synthesis.js';
+import { buildSynthesis, synthesisKey, type SynthesisItem, type SynthesisTarget } from '../stats/synthesis.js';
 import { commonPassBins } from '../core/passBins.js';
 import { renderRegionYieldDiagram } from './charts/regionYieldDiagram.js';
 
@@ -136,6 +141,11 @@ export interface InsightsOptions {
    * the browser's own file input; a desktop host passes its native dialog.
    */
   onPickPlotsFile?: () => Promise<string | null>;
+  /**
+   * The host's report of charts: given, every chart card's ⋯ menu offers "Add to report" (or "Remove from report"), which
+   * calls `toggle` with the chart's id (the one a report asks for it by) and title. Without it the row is not shown.
+   */
+  report?: CardReportHook;
   /**
    * The page filter to start with: conditions the wafers and dies of the gallery, the map and every Insights tab must
    * meet (one split, the edge ring, a range of a test), with `off` to keep them unapplied. It is one filter for all of
@@ -245,6 +255,7 @@ export interface InsightsTabDeps {
   plots?: PlotSpec[];
   onPlotsChange?: (plots: PlotSpec[]) => void;
   onPickPlotsFile?: () => Promise<string | null>;
+  report?: CardReportHook;
   /**
    * Leaves Insights and shows a "What stands out" item on the map, as its row in the Summary panel does: a finding's dies,
    * or a test's value map with the dies it fails. Omitted ⇒ the Worth a look cards offer no Show on map.
@@ -351,6 +362,20 @@ const TAB_TIPS: Partial<Record<InsightsView, string>> = {
 };
 
 /** The test a chart's row or category names, by the label the chart shows it with. */
+/** The two tests most correlated die to die once each wafer's means are taken off, by |r|. */
+function strongestWithinPair(wafers: ReadonlyArray<ReadonlyArray<Die>>, tests: TestDef[]): [number, number] | undefined {
+  const m = buildCorrelationMatrix(demeanWithinGroups(wafers, tests), tests);
+  let best: { x: number; y: number; r: number } | undefined;
+  for (const c of m.cells) {
+    if (c.xIndex >= c.yIndex || c.r === null || !Number.isFinite(c.r)) continue;
+    if (!best || Math.abs(c.r) > Math.abs(best.r)) best = { x: m.tests[c.xIndex].testNumber, y: m.tests[c.yIndex].testNumber, r: c.r };
+  }
+  return best ? [best.x, best.y] : undefined;
+}
+
+/** Impact as a sort key, High first. */
+const TIER: Record<string, number> = { high: 0, medium: 1, low: 2 };
+
 function testNumberNamed(defs: readonly TestDef[], label: string | undefined): number | undefined {
   if (label === undefined) return undefined;
   return defs.find(d => d.testNumber !== undefined && (d.name === label || testLabel(d, d.testNumber) === label))?.testNumber;
@@ -378,6 +403,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
   // bound from its own container) should apply overflow-y:auto on ITS OWN
   // wrapper instead, not rely on this element doing it internally.
   const rootEl = doc.createElement('div');
+  setCardReportHook(rootEl, deps.report);
   Object.assign(rootEl.style, {
     display: 'none',
     flexDirection: 'column',
@@ -585,6 +611,8 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
   // `scopedTestDefs` in `render`), so a scope change has to re-derive it, and
   // section-local state would be discarded on every such change.
   let activeSectionTest: number | null = null;
+  /** The Data tab's Statistics By choice (see `DataSectionDeps.statsBy`), kept across rebuilds. */
+  let dataStatsBy: string | undefined;
   /** The group comparison's control group, kept at tab level so a rebuild or a tab switch keeps the choice. */
   let compareControl: string | null = null;
   /** The wafer fields that divide the wafers, as the Group by list offers them: what the commonality card compares. */
@@ -817,7 +845,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
      *  sort controls that can never reorder anything is noise; the caller
      *  renders stat tiles instead (see renderSingleWaferTiles). */
     includeYieldPanel = true,
-  ): { card: HTMLElement; destroy: () => void } {
+  ): { card: HTMLElement; yieldCard?: HTMLElement; binCard: HTMLElement; destroy: () => void } {
     const wrap = makeChartGridWrap(doc);
 
     const binColors = getBinColors();
@@ -839,7 +867,8 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     const yieldSpec = (sort: boolean, bars: number, nested = false): CardSpec => ({
       id: 'card-yield', title: groups ? `Yield by ${label} (pass: ${passBinsLabel})` : `Yield by wafer (pass: ${passBinsLabel})`, chart: 'bar',
       // Nested, each group's wafers sit inside it: the spread between groups and within them in one view (no sort: the order is the nesting).
-      fields: { x: nested ? [{ slot: 'groupBy' }, { builtin: 'wafer' }] : { slot: 'groupBy' }, y: { builtin: 'yield' }, color: groups ? { follow: 'groupBy' } : { none: true } },
+      // Ungrouped, each bar in its wafer's colour, the same in every chart; grouped, the group's colour.
+      fields: { x: nested ? [{ slot: 'groupBy' }, { builtin: 'wafer' }] : { slot: 'groupBy' }, y: { builtin: 'yield' }, color: groups ? { follow: 'groupBy' } : { builtin: 'wafer' } },
       ...(nested ? {} : { valueLabels: true }), ...(sort && !nested ? { sort: 'value' as const } : {}),
       ...(bars >= 3 ? { axes: { y: { references: [{ stat: 'median' as const }] } } } : {}),
     });
@@ -881,7 +910,11 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     // The pareto is a plot (plotCard.ts): bars by bin, largest first. Alone, each bar in its bin's map colour with the
     // cumulative share; with Group by on, one bar per group within each bin, as counts or as each group's share of its
     // own dies, so splits of different sizes compare. A bar is a bin (in one group): click it for its dies.
-    const binChoice: CardChoice = { current: 'hbin', options: [['hbin', 'Hard bins', 'The physical sort result: where the part goes on the handler'], ['sbin', 'Soft bins', 'The test program’s failure category: many soft bins can map to one hard bin']] };
+    // Soft bins only when the dies carry no hard bin: then they are the only choice.
+    const binField = binFieldOf(items.map(it => it.dies));
+    const binChoice: CardChoice = binField === 'sbin'
+      ? { current: 'sbin', options: [['sbin', 'Soft bins', 'The test program’s failure category; these dies have no hard bin']] }
+      : { current: 'hbin', options: [['hbin', 'Hard bins', 'The physical sort result: where the part goes on the handler'], ['sbin', 'Soft bins', 'The test program’s failure category: many soft bins can map to one hard bin']] };
     // Grouped, each group's share by default: groups of different sizes then compare bin for bin; counts are a click away.
     const shareChoice: CardChoice = { current: 'share', options: [['count', 'Counts'], ['share', `Share of ${label}`, `Each ${label}’s dies in a bin as a share of all its dies, so ${label} values of different sizes compare`], ['mix', 'Bin mix', `Each ${label} as one bar split into its bins, as shares of its own dies`]] };
     const BIN_PARETO_TOP = 15;
@@ -929,7 +962,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     });
     binPanel.card.style.minHeight = '360px';
     wrap.appendChild(binPanel.card);
-    return { card: wrap, destroy: () => { yieldPanel?.destroy(); binPanel.destroy(); } };
+    return { card: wrap, yieldCard: yieldPanel?.card, binCard: binPanel.card, destroy: () => { yieldPanel?.destroy(); binPanel.destroy(); } };
   }
 
   /** A plain (non-canvas) content card matching the chart panels' own
@@ -1015,8 +1048,9 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     groupsForPassRate?: { key: string; items: Item[] }[],
     /** What the Group by field is called, for the cards that name it in their title. */
     groupLabelText?: string,
-  ): { elements: HTMLElement[]; destroy: () => void } {
-    if (!items.length) return { elements: [], destroy: () => {} };
+  ): { elements: HTMLElement[]; named: Partial<Record<'passRate' | 'ring' | 'quadrant' | 'reticle' | 'site' | 'reprobed', HTMLElement>>; destroy: () => void } {
+    const named: Partial<Record<'passRate' | 'ring' | 'quadrant' | 'reticle' | 'site' | 'reprobed', HTMLElement>> = {};
+    if (!items.length) return { elements: [], named, destroy: () => {} };
     const allWafers = items.map(it => it.wafer);
     const diesByWafer = items.map(it => it.dies);
     const ringCount = getRingCount();
@@ -1114,6 +1148,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       });
       passRate.card.style.minHeight = '300px';
       elements.push(passRate.card);
+      named.passRate = passRate.card;
       destroyFns.push(passRate.destroy);
     }
 
@@ -1142,17 +1177,19 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
         chart: { onSaveImage, onSelectPoints: marksMenu(plotItems, items, (info, one) => cellName(info, one, `in a ${noun.toLowerCase()}`)) },
       });
       card.card.style.minHeight = '300px';
-      elements.push(diagram ? pairCards([{ label: 'Heatmap', card: card.card }, { label: 'Diagram', card: diagram.card }], doc) : card.card);
+      const el = diagram ? pairCards([{ label: 'Heatmap', card: card.card }, { label: 'Diagram', card: diagram.card }], doc) : card.card;
+      elements.push(el);
+      named[region] = el;
       destroyFns.push(card.destroy);
     };
     if (ringRows.length && items.length >= 2) regionByWafer('card-ring-wafer', 'ring', 'Ring', ring);
-    else if (ring) elements.push(ring.card);
+    else if (ring) { elements.push(ring.card); named.ring = ring.card; }
     const quadrantRows = buildRegionYieldData(diesByWafer, allWafers, ringCount, wi => items[wi].passBins, buildQuadrantRegions);
     if (quadrantRows.length) {
       const quadrant = renderRegionYieldDiagram({ title: 'Quadrant yield', mode: 'quadrant', rows: quadrantRows, onSelectRegion: regionClick(buildQuadrantRegions), onSaveImage, ownerDocument: doc });
       destroyFns.push(quadrant.destroy);
       if (items.length >= 2) regionByWafer('card-quadrant-wafer', 'quadrant', 'Quadrant', quadrant);
-      else elements.push(quadrant.card);
+      else { elements.push(quadrant.card); named.quadrant = quadrant.card; }
     }
 
     // Reticle cell yield: the field as a grid, one cell per position in it, pooled over every field on every wafer. Only when
@@ -1167,6 +1204,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
           onSelectRegion: regionClick(cellBuilder), onSaveImage, ownerDocument: doc,
         });
         elements.push(cells.card);
+        named.reticle = cells.card;
         destroyFns.push(cells.destroy);
       }
     }
@@ -1186,6 +1224,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
         chart: { onSaveImage, onSelectPoints: marksMenu(plotItems, items, info => `at site ${info?.category ?? ''}`) },
       });
       elements.push(card.card);
+      named.site = card.card;
       destroyFns.push(card.destroy);
     }
 
@@ -1201,10 +1240,11 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       });
       card.card.style.minHeight = '300px';
       elements.push(card.card);
+      named.reprobed = card.card;
       destroyFns.push(card.destroy);
     }
 
-    return { elements, destroy: () => { for (const d of destroyFns) d(); } };
+    return { elements, named, destroy: () => { for (const d of destroyFns) d(); } };
   }
 
   /**
@@ -1393,6 +1433,230 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     return dropTrailingDivider(card) as HTMLDivElement;
   }
 
+  // ── The Overview's tables (v3): plain cards framed as the charts are ──────────────────────────────────────────────
+
+  /** A table card: its title, an optional note on what it counts, and the body to fill. */
+  function tableCard(title: string, note?: string): { card: HTMLDivElement; body: HTMLElement } {
+    const card = plainCard();
+    card.style.gap = SPACE.sm;
+    card.dataset.wmapChartTitle = title;
+    const h = doc.createElement('div');
+    h.textContent = title;
+    Object.assign(h.style, { fontSize: FONT.heading, fontWeight: '600', color: CLR.value, paddingBottom: '6px', borderBottom: `1px solid ${CLR.menuBorder}` } as Partial<CSSStyleDeclaration>);
+    card.appendChild(h);
+    if (note) {
+      const n = doc.createElement('div');
+      n.textContent = note;
+      Object.assign(n.style, { fontSize: FONT.meta, color: CLR.label, lineHeight: LEADING.base } as Partial<CSSStyleDeclaration>);
+      card.appendChild(n);
+    }
+    const body = doc.createElement('div');
+    body.style.overflowX = 'auto';
+    card.appendChild(body);
+    return { card, body };
+  }
+
+  /** A compact table: header cells, then rows of cells (text, or an element); `numeric` columns align right. */
+  function miniTable(head: Array<{ label: string; numeric?: boolean; swatch?: string }>, rows: Array<Array<string | HTMLElement>>, onCell?: (r: number, c: number, e: MouseEvent) => void): HTMLTableElement {
+    const t = doc.createElement('table');
+    Object.assign(t.style, { width: '100%', borderCollapse: 'collapse', fontSize: FONT.body, color: CLR.text, fontVariantNumeric: 'tabular-nums' } as Partial<CSSStyleDeclaration>);
+    const tr0 = doc.createElement('tr');
+    for (const h of head) {
+      const th = doc.createElement('th');
+      th.textContent = h.label;
+      th.scope = 'col';
+      // A bin's column carries the bin's map colour as a swatch: the key to the colours in its cells.
+      if (h.swatch) {
+        const sw = doc.createElement('span');
+        sw.setAttribute('aria-hidden', 'true');
+        sw.style.cssText = `${chartSwatchCss(h.swatch)};margin-right:${SPACE.xs};vertical-align:baseline`;
+        th.prepend(sw);
+      }
+      Object.assign(th.style, { textAlign: h.numeric ? 'right' : 'left', fontWeight: '500', color: CLR.label, fontSize: FONT.meta, padding: `${SPACE.xs} ${SPACE.sm}`, borderBottom: `1px solid ${CLR.menuBorder}`, whiteSpace: 'nowrap' } as Partial<CSSStyleDeclaration>);
+      tr0.appendChild(th);
+    }
+    const thead = doc.createElement('thead'); thead.appendChild(tr0); t.appendChild(thead);
+    const tbody = doc.createElement('tbody');
+    rows.forEach((row, ri) => {
+      const tr = doc.createElement('tr');
+      row.forEach((cell, ci) => {
+        const td = doc.createElement('td');
+        if (typeof cell === 'string') td.textContent = cell; else td.appendChild(cell);
+        Object.assign(td.style, { padding: `${SPACE.xxs} ${SPACE.sm}`, borderBottom: `1px solid ${CLR.separator}`, textAlign: head[ci]?.numeric ? 'right' : 'left', whiteSpace: ci === 0 ? 'nowrap' : '' } as Partial<CSSStyleDeclaration>);
+        if (onCell && ci > 0) {
+          td.style.cursor = 'pointer';
+          td.addEventListener('click', e => onCell(ri, ci, e));
+        }
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    t.appendChild(tbody);
+    return t;
+  }
+
+  /** The tests the Overview's tables judge: parametric tests with a limit, and functional tests. */
+  function judgedTests(allTestDefs: TestDef[]): Array<{ def: TestDef; kind: TestPassKind }> {
+    return allTestDefs.flatMap(def => isParametricTest(def)
+      ? (def.limitLow !== undefined || def.limitHigh !== undefined ? [{ def, kind: 'spec' as TestPassKind }] : [])
+      : [{ def, kind: 'functional' as TestPassKind }]);
+  }
+
+  /**
+   * Tests behind each bin: for each fail bin, how many of its dies fail each test. A die that fails several tests counts
+   * under each, and the card says so. A cell opens its dies.
+   */
+  function testsBehindBinsCard(items: Item[], allTestDefs: TestDef[]): HTMLElement | null {
+    const tests = judgedTests(allTestDefs);
+    if (!tests.length) return null;
+    // Hard bins, or soft bins when the dies carry no hard bin, in the map's colours for them.
+    const field = binFieldOf(items.map(it => it.dies));
+    const colours = field === 'sbin' ? getBinColors().soft : getBinColors().hard;
+    const binOf = (d: Die): number | undefined => d[field];
+    const binCount = new Map<number, number>();
+    const counts = new Map<number, Map<number, number>>();
+    for (const it of items) {
+      const pass = new Set(it.passBins);
+      for (const d of it.dies) {
+        const b = binOf(d);
+        if (!isYieldEligibleDie(d) || b === undefined || diePassStatus(d, pass) !== false) continue;
+        binCount.set(b, (binCount.get(b) ?? 0) + 1);
+        for (const { def, kind } of tests) {
+          if (dieFailsTest(d, def, kind) !== true) continue;
+          const row = counts.get(def.testNumber) ?? counts.set(def.testNumber, new Map()).get(def.testNumber)!;
+          row.set(b, (row.get(b) ?? 0) + 1);
+        }
+      }
+    }
+    const bins = [...binCount].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([b]) => b);
+    const ranked = tests.map(t => ({ ...t, total: [...(counts.get(t.def.testNumber)?.values() ?? [])].reduce((a, b) => a + b, 0) }))
+      .filter(t => t.total > 0).sort((a, b) => b.total - a.total);
+    if (!bins.length || !ranked.length) return null;
+    const shown = ranked.slice(0, 10);
+    const max = maxOf(shown.flatMap(t => bins.map(b => counts.get(t.def.testNumber)?.get(b) ?? 0)));
+    const { card, body } = tableCard('Tests behind each bin', 'Dies in each fail bin that fail each test. A die that fails several tests counts under each. Click a count for its dies.');
+    const cell = (n: number, bin: number): HTMLElement => {
+      const span = doc.createElement('span');
+      span.textContent = n ? n.toLocaleString('en-GB') : '·';
+      const c = colours.get(bin) ?? CLR.separator;
+      Object.assign(span.style, { display: 'block', textAlign: 'right', padding: '0 4px', borderRadius: RADIUS.control,
+        background: n ? `color-mix(in srgb, ${c} ${Math.round(12 + 50 * n / max)}%, transparent)` : 'transparent' } as Partial<CSSStyleDeclaration>);
+      return span;
+    };
+    body.appendChild(miniTable(
+      [{ label: 'Test' }, ...bins.map(b => ({ label: `${field === 'sbin' ? 'Soft bin' : 'Bin'} ${b}`, numeric: true, swatch: colours.get(b) })), { label: 'Dies', numeric: true }],
+      shown.map(t => [testLabel(t.def, t.def.testNumber), ...bins.map(b => cell(counts.get(t.def.testNumber)?.get(b) ?? 0, b)), t.total.toLocaleString('en-GB')]),
+      (r, c, e) => {
+        const t = shown[r];
+        const bin = bins[c - 1];
+        openDiesMenu(e, items, `failing ${testLabel(t.def, t.def.testNumber)}${bin !== undefined ? ` in ${field === 'sbin' ? 'soft' : 'hard'} bin ${bin}` : ''}`,
+          d => isYieldEligibleDie(d) && (bin === undefined ? binOf(d) !== undefined : binOf(d) === bin) && dieFailsTest(d, t.def, t.kind) === true,
+          isParametricTest(t.def) ? t.def.testNumber : undefined);
+      }));
+    if (ranked.length > shown.length) {
+      const more = doc.createElement('div');
+      more.textContent = `${ranked.length - shown.length} more tests fail dies: see the Data tab.`;
+      Object.assign(more.style, { fontSize: FONT.meta, color: CLR.label } as Partial<CSSStyleDeclaration>);
+      card.appendChild(more);
+    }
+    return card;
+  }
+
+  /** Parametric tests outside their limits: below and above, as two shades of one bar, with Ppk from the capability figures. */
+  function limitsCard(items: Item[], testDefs: TestDef[]): HTMLElement | null {
+    const defs = testDefs.filter(d => isParametricTest(d) && (d.limitLow !== undefined || d.limitHigh !== undefined));
+    if (!defs.length) return null;
+    const ppk = new Map<number, number | undefined>(buildCapabilityFigures(items.map(it => ({ dies: it.dies })), defs).map(c => [c.testNumber, c.ppk ?? undefined]));
+    const rows = defs.map(def => {
+      let lo = 0, hi = 0;
+      for (const it of items) for (const d of it.dies) {
+        if (!isYieldEligibleDie(d)) continue;
+        const v = testValue(d, def.testNumber);
+        if (v === undefined || !Number.isFinite(v)) continue;
+        if (def.limitLow !== undefined && v < def.limitLow) lo++;
+        else if (def.limitHigh !== undefined && v > def.limitHigh) hi++;
+      }
+      return { def, lo, hi, ppk: ppk.get(def.testNumber) };
+    }).filter(r => r.lo + r.hi > 0).sort((a, b) => (b.lo + b.hi) - (a.lo + a.hi));
+    if (!rows.length) return null;
+    const max = rows[0].lo + rows[0].hi;
+    const { card, body } = tableCard('Parametric tests outside limits', 'Dies below the low limit (light) and above the high limit (dark). Ppk against the same limits. Click a row for its dies.');
+    const bar = (lo: number, hi: number): HTMLElement => {
+      const track = doc.createElement('span');
+      Object.assign(track.style, { display: 'flex', width: '160px', height: '9px', borderRadius: RADIUS.pill, background: CLR.separator, overflow: 'hidden' } as Partial<CSSStyleDeclaration>);
+      const seg = (n: number, mix: number) => { const e = doc.createElement('span'); Object.assign(e.style, { width: `${100 * n / max}%`, background: `color-mix(in srgb, ${CLR.barFill} ${mix}%, ${CLR.panelBg})` } as Partial<CSSStyleDeclaration>); return e; };
+      track.append(seg(lo, 45), seg(hi, 100));
+      track.setAttribute('aria-hidden', 'true');
+      return track;
+    };
+    const ppkCell = (v: number | undefined): HTMLElement => {
+      const e = doc.createElement('span');
+      e.textContent = v === undefined || !Number.isFinite(v) ? '—' : v.toFixed(2);
+      if (v !== undefined && v < 1) Object.assign(e.style, { color: CLR.warnText, fontWeight: '600' } as Partial<CSSStyleDeclaration>);
+      return e;
+    };
+    body.appendChild(miniTable(
+      [{ label: 'Test' }, { label: '' }, { label: 'Dies', numeric: true }, { label: 'Low / high', numeric: true }, { label: 'Ppk', numeric: true }],
+      rows.map(r => [testLabel(r.def, r.def.testNumber), bar(r.lo, r.hi), (r.lo + r.hi).toLocaleString('en-GB'), `${r.lo} / ${r.hi}`, ppkCell(r.ppk)]),
+      (ri, _c, e) => { const r = rows[ri]; openDiesMenu(e, items, `outside the limits of ${testLabel(r.def, r.def.testNumber)}`, d => dieFailsTest(d, r.def, 'spec') === true, r.def.testNumber); }));
+    return card;
+  }
+
+  /**
+   * Test fail rate by site: each test's fail rate on each test site, with the yield on top. A cell is shaded when its rate
+   * is more than 2.5 times the median of the other sites and at least 2 points above it: a site's probe or channel.
+   */
+  function siteFailCard(items: Item[], allTestDefs: TestDef[]): { card: HTMLElement; flagged: boolean } | null {
+    const sites = [...new Set(items.flatMap(it => it.dies.map(d => d.siteNum)).filter((s): s is number => s !== undefined))].sort((a, b) => a - b);
+    if (sites.length < 2) return null;
+    const tests = judgedTests(allTestDefs);
+    const judged = new Map<number, number>(), passed = new Map<number, number>();
+    const fails = new Map<number, Map<number, number>>();
+    for (const it of items) {
+      const pass = new Set(it.passBins);
+      for (const d of it.dies) {
+        const verdict = diePassStatus(d, pass);
+        if (d.siteNum === undefined || !isYieldEligibleDie(d) || verdict === undefined) continue;
+        judged.set(d.siteNum, (judged.get(d.siteNum) ?? 0) + 1);
+        if (verdict) passed.set(d.siteNum, (passed.get(d.siteNum) ?? 0) + 1);
+        for (const { def, kind } of tests) {
+          if (dieFailsTest(d, def, kind) !== true) continue;
+          const row = fails.get(def.testNumber) ?? fails.set(def.testNumber, new Map()).get(def.testNumber)!;
+          row.set(d.siteNum, (row.get(d.siteNum) ?? 0) + 1);
+        }
+      }
+    }
+    const rate = (t: number, s: number) => 100 * (fails.get(t)?.get(s) ?? 0) / (judged.get(s) || 1);
+    const flaggedAt = (t: number, s: number): boolean => {
+      const others = sites.filter(x => x !== s).map(x => rate(t, x)).sort((a, b) => a - b);
+      const med = others[Math.floor(others.length / 2)] ?? 0;
+      const v = rate(t, s);
+      return v > 2.5 * med && v - med >= 2;
+    };
+    const ranked = tests.filter(t => fails.has(t.def.testNumber)).map(t => ({ ...t, flagged: sites.some(s => flaggedAt(t.def.testNumber, s)),
+      total: [...fails.get(t.def.testNumber)!.values()].reduce((a, b) => a + b, 0) }))
+      .sort((a, b) => Number(b.flagged) - Number(a.flagged) || b.total - a.total).slice(0, 10);
+    const { card, body } = tableCard('Test fail rate by site', 'The share of each site’s dies that fail each test. A shaded cell is a site failing a test at more than 2.5 times the other sites’ rate. Click a cell for its dies.');
+    const pctCell = (v: number, on: boolean): HTMLElement => {
+      const e = doc.createElement('span');
+      e.textContent = `${v.toFixed(1)}%`;
+      if (on) Object.assign(e.style, { display: 'block', padding: '0 4px', borderRadius: RADIUS.control, color: CLR.warnText, fontWeight: '600', background: CLR.warnBg } as Partial<CSSStyleDeclaration>);
+      return e;
+    };
+    const yieldRow = ['Yield', ...sites.map(s => `${(100 * (passed.get(s) ?? 0) / (judged.get(s) || 1)).toFixed(1)}%`)];
+    body.appendChild(miniTable(
+      [{ label: 'Test' }, ...sites.map(s => ({ label: `Site ${s}`, numeric: true }))],
+      [yieldRow, ...ranked.map(t => [testLabel(t.def, t.def.testNumber), ...sites.map(s => pctCell(rate(t.def.testNumber, s), flaggedAt(t.def.testNumber, s)))])],
+      (r, c, e) => {
+        const site = sites[c - 1];
+        if (r === 0) { openDiesMenu(e, items, `at site ${site}`, d => d.siteNum === site && isYieldEligibleDie(d)); return; }
+        const t = ranked[r - 1];
+        openDiesMenu(e, items, `failing ${testLabel(t.def, t.def.testNumber)} at site ${site}`, d => d.siteNum === site && dieFailsTest(d, t.def, t.kind) === true,
+          isParametricTest(t.def) ? t.def.testNumber : undefined);
+      }));
+    return { card, flagged: ranked.some(t => t.flagged) };
+  }
+
   function renderOverviewSection(
     items: Item[],
     testDefs: TestDef[],
@@ -1402,198 +1666,189 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
   ): { card: HTMLElement; destroy: () => void } {
     const outer = doc.createElement('div');
     Object.assign(outer.style, { display: 'flex', flexDirection: 'column', gap: SPACE.lg } as Partial<CSSStyleDeclaration>);
-
+    const destroys: Array<() => void> = [];
     const single = items.length === 1 && !groups;
-    // Tiles for both cases now — a lot's Overview previously named no population
-    // at all. Still suppressed when grouping is active: the tiles describe the
-    // whole population while every chart below is split by group, and a headline
-    // that silently disagrees with the charts under it is worse than none.
-    if (items.length && !groups) outer.appendChild(renderOverviewTiles(items));
+    const pct = (v: number) => `${v.toFixed(1)}%`;
+    const count = (n: number) => Math.round(n).toLocaleString('en-GB');
+
+    // The lot line: what every chart below counts. Not while grouped (the line is lot-wide, the charts are by group).
+    const tiles = items.length && !groups ? renderOverviewTiles(items) : null;
+    if (tiles) outer.appendChild(tiles);
+
+    // What the analysis says, placed in the section it is about. A filter narrows the charts to a population the analysis
+    // was not made from, so then the sentences are the sections' own figures only.
+    const { summary, listed } = analysisOf(items);
+    const SECTION_OF: Record<string, string> = { wafers: 'yield', groups: 'why', patterns: 'where', sites: 'where', tests: 'tests' };
+    const itemsOf = (section: string) => listed.filter(it => SECTION_OF[it.category] === section)
+      .sort((a, b) => TIER[a.impact] - TIER[b.impact] || b.affected - a.affected);
+    groupYieldKeys = new Set();
+
+    /** One section: a heading, one sentence (its top item with its level, else its own figures), then its cards. */
+    const section = (id: string, title: string, sentence: { text: string; level?: 'high' | 'medium' | 'low' } | null, cards: HTMLElement[], full = false): HTMLElement | null => {
+      if (!cards.length) return null;
+      const box = doc.createElement('section');
+      box.dataset.wmapOverviewSection = id;
+      Object.assign(box.style, { display: 'flex', flexDirection: 'column', gap: SPACE.sm } as Partial<CSSStyleDeclaration>);
+      const h = doc.createElement('h3');
+      h.textContent = title;
+      Object.assign(h.style, { margin: `${SPACE.sm} 0 0`, fontSize: FONT.heading, fontWeight: '600', color: CLR.value } as Partial<CSSStyleDeclaration>);
+      box.appendChild(h);
+      const keys = itemsOf(id).map(synthesisKey);
+      if (keys.length) box.dataset.wmapWorthKeys = keys.join(' ');
+      if (sentence) {
+        const p = doc.createElement('div');
+        p.dataset.wmapOverviewSentence = id;
+        Object.assign(p.style, { display: 'flex', alignItems: 'baseline', gap: SPACE.sm, fontSize: FONT.body, color: CLR.text, lineHeight: LEADING.base,
+          borderLeft: `3px solid ${sentence.level === 'high' ? CLR.warnText : CLR.controlBorder}`, padding: `${SPACE.xxs} 0 ${SPACE.xxs} ${SPACE.md}` } as Partial<CSSStyleDeclaration>);
+        if (sentence.level) p.appendChild(importanceMark(doc, sentence.level, LEVEL_WORD[sentence.level], `Impact: ${LEVEL_WORD[sentence.level]}`));
+        const t = doc.createElement('span');
+        t.textContent = sentence.text;
+        p.appendChild(t);
+        box.appendChild(p);
+      }
+      if (full) for (const c of cards) box.appendChild(c);
+      else { const grid = makeChartGridWrap(doc); for (const c of cards) grid.appendChild(c); box.appendChild(grid); }
+      return box;
+    };
+    const itemSentence = (sec: string): { text: string; level: 'high' | 'medium' | 'low' } | null => {
+      const top = itemsOf(sec)[0];
+      return top ? { text: plainBinTerms(top.reason), level: top.impact } : null;
+    };
 
     const yieldBins = renderYieldBinsSection(items, groups, groupLabelText, !single);
-
-    // Ring/quadrant cards join the same grid `yieldBins.card` already is (see
-    // renderYieldBinsSection — it returns a makeChartGridWrap() wrapper), so
-    // they wrap responsively at the same width as the yield/bin cards above.
-    // They always reflect the whole population, even when "Group by" is
-    // active — regional/test stats aren't a per-group chart like yield/bins,
-    // and pooling them across groups is still a meaningful, single "how does
-    // this wafer/lot look overall" summary.
     const details = renderOverviewDetailsCards(items, testDefs, allTestDefs, groups, groupLabelText);
-    for (const c of details.elements) yieldBins.card.appendChild(c);
+    destroys.push(yieldBins.destroy, details.destroy);
+    const sections: Array<HTMLElement | null> = [];
 
-    // What stands out leads, as charts, then the ranking of the fields that divide yield, and the fixed cards below as
-    // reference: the answer first, the standard pictures after. A lot with nothing to show has no Worth a look, so its
-    // Overview is the fixed cards as they always were.
-    const worth = renderWorthALook(items, allTestDefs);
-    if (worth) outer.appendChild(worth.el);
+    // 1. Yield: the yield chart and each wafer's bins.
+    if (!single) {
+      const ys = buildYieldData(items.map(it => ({ ...it, key: it.waferIndex })));
+      const named = ys.map((y, i) => ({ y: y.percent, label: items[i].identity ?? items[i].label.replace(/\s*·\s*\d+(\.\d+)?%$/, '') })).filter(x => Number.isFinite(x.y)).sort((a, b) => a.y - b.y);
+      const facts = named.length > 1 ? { text: `Yield runs from ${pct(named[0].y)} (${named[0].label}) to ${pct(named[named.length - 1].y)} (${named[named.length - 1].label}).` } : null;
+      const binsByWafer = renderCardWithSave({
+        doc, editAsPlot, ctx: { testDefs: allTestDefs, groupBy: groups ? analysisGroupKey : undefined, curation: deps.attributes },
+        items: toPlotItems(items.map(it => ({ label: it.identity ?? it.label, dies: it.dies, waferIndex: it.waferIndex, wafer: it.wafer, passBins: it.passBins, ringCount: getRingCount() }))),
+        spec: { id: 'card-bins-by-wafer', title: 'Bins by wafer', chart: 'bar', stack: 'percent',
+          fields: { x: groups ? [{ slot: 'groupBy' }, { builtin: 'wafer' }] : { builtin: 'wafer' }, color: { builtin: binFieldOf(items.map(it => it.dies)) } } } as CardSpec,
+        chart: { onSaveImage, binColors: getBinColors(), onWaferMenu: waferContextMenu(items),
+          onOpenWafer: openWafer ? (i, tn, view) => openWaferDetailModal(items[i]?.waferIndex ?? i, `Wafer ${items[i]?.label}`, tn, view) : undefined },
+      });
+      binsByWafer.card.style.minHeight = '320px';
+      destroys.push(binsByWafer.destroy);
+      sections.push(section('yield', 'Yield', itemSentence('yield') ?? facts, [...(yieldBins.yieldCard ? [yieldBins.yieldCard] : []), binsByWafer.card]));
+    }
 
-    // Which wafer field divides yield: a lot with fields to compare gets the ranking, and a row groups the tab by it.
+    // 2. Bins: the pareto, and the tests behind each bin.
+    {
+      const tally = new Map<number, number>();
+      let failing = 0;
+      const field = binFieldOf(items.map(it => it.dies));
+      for (const it of items) {
+        const pass = new Set(it.passBins);
+        for (const d of it.dies) {
+          const b = d[field];
+          if (isYieldEligibleDie(d) && b !== undefined && diePassStatus(d, pass) === false) { tally.set(b, (tally.get(b) ?? 0) + 1); failing++; }
+        }
+      }
+      const top = [...tally].sort((a, b) => b[1] - a[1])[0];
+      const facts = top && failing ? { text: `${field === 'sbin' ? 'Soft' : 'Hard'} bin ${top[0]} holds ${pct(100 * top[1] / failing)} of the ${count(failing)} failing dies.` } : null;
+      const behind = testsBehindBinsCard(items, allTestDefs);
+      sections.push(section('bins', 'Bins', facts, [yieldBins.binCard, ...(behind ? [behind] : [])]));
+    }
+
+    // 3. Tests: outside limits with Ppk, and every test's pass rate.
+    {
+      const limits = limitsCard(items, testDefs);
+      const lotTests = (summary?.stats as { testSpecYield?: Array<{ label: string; failLowDies: number; failHighDies: number; totalDies: number }> } | undefined)?.testSpecYield ?? [];
+      const worst = [...lotTests].sort((a, b) => (b.failLowDies + b.failHighDies) - (a.failLowDies + a.failHighDies))[0];
+      const n = lotTests.filter(t => t.failLowDies + t.failHighDies > 0).length;
+      const facts = worst && worst.failLowDies + worst.failHighDies > 0
+        ? { text: `${n} parametric test${n === 1 ? '' : 's'} put dies outside limits; most, ${plainBinTerms(worst.label)} on ${count(worst.failLowDies + worst.failHighDies)} dies (${pct(100 * (worst.failLowDies + worst.failHighDies) / worst.totalDies)}).` }
+        : null;
+      sections.push(section('tests', 'Tests', facts, [...(limits ? [limits] : []), ...(details.named.passRate ? [details.named.passRate] : [])]));
+    }
+
+    // 4. Where: on the tester (sites) and on the wafer (rings); the other region charts behind "More charts".
+    {
+      const sites = siteFailCard(items, allTestDefs);
+      const where = [...(sites ? [sites.card] : []), ...(details.named.ring ? [details.named.ring] : [])];
+      const more = (['quadrant', 'reticle', 'site', 'reprobed'] as const).flatMap(k => (details.named[k] ? [details.named[k]!] : []));
+      const facts = itemSentence('where') ?? (where.length ? { text: 'No region, pattern or test site stands out.' } : null);
+      const sec = section('where', 'Where', facts, where);
+      if (sec && more.length) {
+        const grid = makeChartGridWrap(doc);
+        for (const c of more) grid.appendChild(c);
+        grid.style.display = 'none';
+        const btn = doc.createElement('button');
+        btn.type = 'button';
+        btn.textContent = `▸ More charts (${more.length})`;
+        btn.dataset.wmapOverviewMore = 'where';
+        btn.setAttribute('aria-expanded', 'false');
+        Object.assign(btn.style, { alignSelf: 'flex-start', border: 'none', background: 'none', padding: '0', cursor: 'pointer', font: 'inherit', fontSize: FONT.body, color: CLR.iconActive } as Partial<CSSStyleDeclaration>);
+        wireControlHover(btn, 'bare');
+        btn.addEventListener('click', () => {
+          const open = grid.style.display === 'none';
+          grid.style.display = open ? '' : 'none';
+          btn.textContent = `${open ? '▾' : '▸'} More charts (${more.length})`;
+          btn.setAttribute('aria-expanded', String(open));
+        });
+        sec.append(btn, grid);
+      }
+      sections.push(sec);
+    }
+
+    // 5. Why: which wafer field divides yield.
     if (items.length >= 4 && dividingFields.length) {
       const commonality = renderCommonalityPanel({
         wafers: items, fields: dividingFields, curation, groupedBy: analysisGroupKey,
         onGroupBy: key => { analysisGroupKey = key; activeSectionGroup = null; render(); },
         ownerDocument: doc,
       });
-      outer.appendChild(commonality.card);
+      for (const it of itemsOf('why')) groupYieldKeys.add(synthesisKey(it));
+      sections.push(section('why', 'Why', itemSentence('why') ?? { text: 'No wafer field divides yield clearly.' }, [commonality.card], true));
     }
 
-    outer.appendChild(yieldBins.card);
+    // The sections, linked from the lot line.
+    const present = sections.filter((x): x is HTMLElement => !!x);
+    if (tiles && present.length > 1) {
+      const links = doc.createElement('div');
+      Object.assign(links.style, { marginLeft: 'auto', display: 'flex', gap: SPACE.sm, alignItems: 'baseline', fontSize: FONT.meta, color: CLR.label } as Partial<CSSStyleDeclaration>);
+      links.append('Sections:');
+      for (const sec of present) {
+        const b = doc.createElement('button');
+        b.type = 'button';
+        b.textContent = sec.querySelector('h3')?.textContent ?? '';
+        Object.assign(b.style, { border: 'none', background: 'none', padding: '0', cursor: 'pointer', font: 'inherit', color: CLR.iconActive } as Partial<CSSStyleDeclaration>);
+        wireControlHover(b, 'bare');
+        b.addEventListener('click', () => sec.scrollIntoView({ block: 'start' }));
+        links.appendChild(b);
+      }
+      tiles.appendChild(links);
+    }
+    for (const sec of present) outer.appendChild(sec);
 
-    // What part-average testing sets apart: a lot with tests that have both limits gets the per-wafer table.
+    // Part average testing: one line that opens its card in place.
     const pat = renderPatCard({ items: items.map(it => ({ ...it, ringCount: getRingCount() })), testDefs: allTestDefs, ownerDocument: doc, showMap: deps.showPatMap });
-    if (pat) outer.appendChild(pat.card);
+    if (pat) {
+      const btn = doc.createElement('button');
+      btn.type = 'button';
+      btn.dataset.wmapOverviewMore = 'pat';
+      btn.setAttribute('aria-expanded', 'false');
+      btn.textContent = '▸ Part average testing';
+      Object.assign(btn.style, { alignSelf: 'flex-start', border: 'none', background: 'none', padding: '0', cursor: 'pointer', font: 'inherit', fontSize: FONT.body, fontWeight: '600', color: CLR.value } as Partial<CSSStyleDeclaration>);
+      wireControlHover(btn, 'bare');
+      pat.card.style.display = 'none';
+      btn.addEventListener('click', () => {
+        const open = pat.card.style.display === 'none';
+        pat.card.style.display = open ? '' : 'none';
+        btn.textContent = `${open ? '▾' : '▸'} Part average testing`;
+        btn.setAttribute('aria-expanded', String(open));
+      });
+      outer.append(btn, pat.card);
+    }
 
     outer.appendChild(dataTabLink());
-
-    return { card: outer, destroy: () => { yieldBins.destroy(); details.destroy(); worth?.destroy(); } };
-  }
-
-  /**
-   * Worth a look: the items "What stands out" lists beside the map (the results synthesis, one list for both), each
-   * drawn as the chart that shows it, with the sentence that says why and Show on map. The smaller items are What stands
-   * out's to list; here they would repeat it. The list describes what the filter keeps, as What stands out does, so
-   * while Show narrows to one group it says so instead of drawing charts of a population the list was not made from.
-   * Null when there is no analysis to make it from.
-   */
-  function renderWorthALook(items: Item[], allTestDefs: TestDef[]): { el: HTMLElement; destroy: () => void } | null {
-    const summary = deps.getSynthesisSummary?.() ?? (filtering ? undefined : getLotStats?.() ?? (items.length === 1 ? items[0].statsSummary : undefined));
-    if (!summary) return null;
-    const el = doc.createElement('section');
-    el.dataset.wmapWorthALook = '1';
-    Object.assign(el.style, { display: 'flex', flexDirection: 'column', gap: SPACE.md } as Partial<CSSStyleDeclaration>);
-    const heading = doc.createElement('h3');
-    heading.textContent = 'What stands out';
-    Object.assign(heading.style, { margin: '0', fontSize: FONT.heading, fontWeight: '600', color: CLR.value } as Partial<CSSStyleDeclaration>);
-    el.appendChild(heading);
-    const line = (text: string, hook?: string) => {
-      const p = doc.createElement('p');
-      p.textContent = text;
-      if (hook) p.dataset[hook] = '1';
-      Object.assign(p.style, { margin: '0', fontSize: FONT.body, color: CLR.label, lineHeight: LEADING.base } as Partial<CSSStyleDeclaration>);
-      el.appendChild(p);
-    };
-    if (activeSectionGroup !== null) {
-      line('What stands out describes every group, as it does beside the map. Show all groups to see it here.', 'wmapWorthNarrowed');
-      return { el, destroy: () => {} };
-    }
-    const synthesis = buildSynthesis(summary, { passBins: commonPassBins(items.map(it => it.passBins)), attributes: deps.attributes });
-    if (synthesis.items.length === 0 && !synthesis.small?.length) {
-      line(synthesis.nothing ?? 'Nothing stands out.', 'wmapWorthNothing');
-      return { el, destroy: () => {} };
-    }
-    if (synthesis.nothing) line(synthesis.nothing, 'wmapWorthNothing');
-    const plotItems = toPlotItems(items.map(it => ({ label: it.identity ?? it.label, dies: it.dies, waferIndex: it.waferIndex, wafer: it.wafer, passBins: it.passBins, ringCount: getRingCount() })));
-    const destroys: Array<() => void> = [];
-    // Every item with a card has it here, a group's yield too: the Summary panel's Open in Insights finds it by its key.
-    groupYieldKeys = new Set();
-    const drawCard = (item: SynthesisItem, i: number, gridFor: HTMLElement): void => {
-      // A group item is drawn as yield by that field, which the Overview's own yield card already shows once Group by is on it or on a field that gives the same groups.
-      if (item.target.kind === 'group' && analysisGroupKey !== undefined && item.target.fields.includes(analysisGroupKey)) return;
-      // Why the card is here, in one sentence (the chart says the rest): a line of its own across the card, plain, not a
-      // warning. The panel's whole sentence, with the bins and tests it names, is on hover.
-      const why = doc.createElement('div');
-      why.dataset.wmapWorthWhy = '1';
-      // Its levels first, in the words the panel uses: how much, and (when it rests on a test) how clear and how large.
-      why.textContent = `${itemLevels(item)}. Shown because: ${item.reason}`;
-      if (item.text !== item.reason) wireTooltip(why, item.text);
-      Object.assign(why.style, { flexBasis: '100%', fontSize: FONT.body, color: CLR.text, lineHeight: LEADING.base } as Partial<CSSStyleDeclaration>);
-      const extras: HTMLElement[] = [why];
-      // An item about groups of wafers has no place on the map to show.
-      if (deps.showOnMap && (item.target.kind !== 'group' || item.target.waferIndices?.length)) {
-        const btn = doc.createElement('button');
-        btn.type = 'button';
-        // An item about groups of wafers that leads with a test shows that test's map, not the groups: the button says which test.
-        const grouped = item.target.kind === 'test' && groupedByField(item) !== undefined;
-        const leadDef = grouped && item.target.kind === 'test' ? allTestDefs.find(d => d.testNumber === (item.target as { testNumber: number }).testNumber) : undefined;
-        btn.textContent = leadDef ? `Show ${testLabel(leadDef, leadDef.testNumber)} on map` : 'Show on map';
-        btn.dataset.wmapWorthShowOnMap = '1';
-        Object.assign(btn.style, { ...controlStyle('outlined'), fontSize: FONT.body, padding: `0 ${SPACE.md}` } as Partial<CSSStyleDeclaration>);
-        wireControlHover(btn);
-        wireTooltip(btn, leadDef ? `Leave Insights and show ${testLabel(leadDef, leadDef.testNumber)} on the map, with the group's wafers outlined` : 'Leave Insights and show this on the map, as its row in the Summary panel does');
-        btn.addEventListener('click', () => deps.showOnMap!(item.target, item));
-        extras.push(btn);
-      }
-      const card = renderCardWithSave({
-        doc, items: plotItems, ctx: { testDefs: allTestDefs, curation, groupBy: analysisGroupKey },
-        spec: { id: `worth-${i}`, ...groupColouredChart(item.chart, !!analysisGroupKey) } as CardSpec,
-        extras, editAsPlot,
-        // The chart's marks answer a click and a right-click as every other Insights chart does.
-        chart: {
-          onSaveImage,
-          onSelectPoints: marksMenu(plotItems, items, (info, one) => {
-            // A histogram bar is a range of the chart's test, said as the Distributions histogram says it.
-            const def = info?.range ? allTestDefs.find(d => d.testNumber === plotTestNumber(item.chart as PlotSpec)) : undefined;
-            return def && info?.range
-              ? `with ${testLabel(def, def.testNumber)} from ${fmt(info.range.lo, def.unit, 'engineering')} to ${fmt(info.range.hi, def.unit, 'engineering')}${info.group ? ` in ${info.group}` : ''}`
-              : cellName(info, one, 'in this part of the chart');
-          }, info => testNumberNamed(allTestDefs, info?.cell?.row ?? info?.category) ?? plotTestNumber(item.chart as PlotSpec)),
-          onWaferMenu: waferContextMenu(items),
-          onOpenWafer: openWafer ? (i, tn, view) => openWaferDetailModal(plotItems[i].waferIndex ?? i, `Wafer ${plotItems[i].label}`, tn, view) : undefined,
-        },
-      });
-      card.card.dataset.wmapWorthKey = synthesisKey(item);
-      gridFor.appendChild(card.card);
-      destroys.push(card.destroy);
-    };
-
-    /** An item past its category's first three, or a small one: a line with its levels, and where it shows. */
-    const lineItem = (item: SynthesisItem, band: 'large' | 'possible' | 'small', into: HTMLElement): void => {
-      const p = doc.createElement('div');
-      p.dataset.wmapWorthSmall = synthesisKey(item);
-      Object.assign(p.style, { display: 'flex', alignItems: 'center', gap: SPACE.sm, fontSize: FONT.body, color: CLR.text, lineHeight: LEADING.base } as Partial<CSSStyleDeclaration>);
-      const words = doc.createElement('span');
-      words.style.flex = '1';
-      words.textContent = `${itemLevels(item, band === 'possible')}. ${band === 'possible' ? item.text : item.brief}`;
-      if (item.text !== item.brief) wireTooltip(words, item.text);
-      p.appendChild(words);
-        const button = (text: string, tip: string, onClick: () => void): void => {
-          const btn = doc.createElement('button');
-          btn.type = 'button';
-          btn.textContent = text;
-          Object.assign(btn.style, { ...controlStyle('outlined'), fontSize: FONT.body, padding: `0 ${SPACE.md}`, flexShrink: '0' } as Partial<CSSStyleDeclaration>);
-          wireControlHover(btn);
-          wireTooltip(btn, tip);
-          btn.addEventListener('click', onClick);
-          p.appendChild(btn);
-        };
-        if (band === 'possible') {
-          // A group too small to confirm: said, with nothing to show.
-        } else if (item.target.kind === 'wafer') {
-          const target = item.target;
-          if (openWafer) button('Open wafer', 'Open this wafer, where this was found', () => openWaferDetailModal(target.waferIndex, `Wafer ${item.subject.replace(/: .*$/, '')}`));
-        } else if (deps.showOnMap) {
-          button('Show on map', 'Leave Insights and show this on the map, as its row in the Summary panel does', () => deps.showOnMap!(item.target, item));
-        }
-      into.appendChild(p);
-    };
-    // The panel's categories, in its order and words: each a heading with its importance, the first three large items as
-    // charts, the rest as lines.
-    let n = 0;
-    for (const g of synthesisByCategory(synthesis)) {
-      const h = doc.createElement('h4');
-      h.dataset.wmapWorthCategory = g.id;
-      h.textContent = g.title;
-      Object.assign(h.style, { margin: `${SPACE.sm} 0 0`, fontSize: FONT.body, fontWeight: '600', padding: `${SPACE.xs} ${SPACE.sm}`,
-        color: g.importance === 'high' ? CLR.warnText : CLR.value, background: g.importance === 'high' ? CLR.warnBg : 'transparent',
-        borderLeft: `4px solid ${g.importance ? CLR.warnText : CLR.separator}`, display: 'flex', gap: SPACE.sm } as Partial<CSSStyleDeclaration>);
-      if (g.importance) {
-        const lvl = doc.createElement('span');
-        lvl.textContent = importanceWord(g.importance);
-        Object.assign(lvl.style, { marginLeft: 'auto', fontWeight: '400', fontSize: FONT.meta } as Partial<CSSStyleDeclaration>);
-        h.appendChild(lvl);
-      }
-      el.appendChild(h);
-      const large = g.items.filter(x => x.band === 'large');
-      if (large.length) {
-        const cards = makeChartGridWrap(doc);
-        el.appendChild(cards);
-        large.slice(0, 3).forEach(x => drawCard(x.item, n++, cards));
-        if (!cards.childElementCount) cards.remove();
-      }
-      for (const x of [...large.slice(3), ...g.items.filter(x => x.band !== 'large')]) lineItem(x.item, x.band, el);
-    }
-    return { el, destroy: () => destroys.forEach(d => d()) };
+    return { card: outer, destroy: () => { for (const d of destroys) d(); } };
   }
 
   /** The Overview's pointer to the tables that used to sit at its foot. */
@@ -1668,6 +1923,9 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       buildStatistics: its => buildStatisticsCards(its as Item[], testDefs, allTestDefs),
       view: dataView,
       onViewChange: v => { dataView = v; rebuild(); },
+      byFields: dividingFields,
+      statsBy: dataStatsBy,
+      onStatsByChange: by => { dataStatsBy = by; rebuild(); },
       diesLayout,
       // Remembered only: the Dies table switches its export layout in place, keeping its sort.
       onDiesLayoutChange: l => { diesLayout = l; },
@@ -1688,6 +1946,50 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     return el;
   }
 
+  /**
+   * What the analysis says about the population in view: its summary and the items Worth a look lists, costliest first.
+   * A filter narrows the population to one the analysis was not made from: then there is none, unless the host gives one.
+   */
+  function analysisOf(items: Item[]): { summary?: StatsSummary | LotStatsSummary; listed: SynthesisItem[] } {
+    const summary = activeSectionGroup !== null ? undefined
+      : deps.getSynthesisSummary?.() ?? (filtering ? undefined : getLotStats?.() ?? (items.length === 1 ? items[0].statsSummary : undefined));
+    const synthesis = summary ? buildSynthesis(summary, { passBins: commonPassBins(items.map(it => it.passBins)), attributes: deps.attributes }) : undefined;
+    const listed = synthesis ? [...synthesis.items, ...(synthesis.also?.items ?? []), ...(synthesis.small ?? [])].filter(it => !it.routine) : [];
+    listed.sort((a, b) => TIER[a.impact] - TIER[b.impact] || b.affected - a.affected);
+    return { summary, listed };
+  }
+
+  /** The wafer field that divides yield most clearly (q below 0.05), for a chart to colour its wafers by. */
+  function strongestField(items: Item[]): string | undefined {
+    if (items.length < 4 || !dividingFields.length) return undefined;
+    const rows = rankCommonality(items, dividingFields, deps.attributes).rows
+      .filter(r => r.measure.kind === 'yield' && r.pAdjusted < 0.05)
+      .sort((a, b) => a.pAdjusted - b.pAdjusted);
+    return rows[0]?.field.key;
+  }
+
+  /**
+   * The test a tab opens on: the test of the costliest item the analysis lists, else the parametric test with the lowest
+   * Ppk, else the first. Never simply the first by number, which nothing may point at.
+   */
+  function pointedTest(items: Item[], tests: readonly TestDef[]): number | undefined {
+    const have = new Set(tests.map(t => t.testNumber).filter((n): n is number => n !== undefined));
+    const { summary, listed } = analysisOf(items);
+    const findings = new Map((summary?.findings ?? []).map(f => [f.id, f]));
+    for (const it of listed) {
+      const t = it.target;
+      const n = t.kind === 'test' ? t.testNumber
+        : t.kind === 'finding' ? (findings.get(t.id)?.variable.kind === 'test' ? findings.get(t.id)?.variable.index : undefined)
+        : undefined;
+      if (n !== undefined && have.has(n)) return n;
+    }
+    const parametric = tests.filter(t => t.testNumber !== undefined && isParametricTest(t));
+    const worst = buildCapabilityFigures(items.map(it => ({ dies: it.dies })), parametric)
+      .filter(c => c.ppk !== null && c.ppk !== undefined && Number.isFinite(c.ppk))
+      .sort((a, b) => (a.ppk as number) - (b.ppk as number))[0];
+    return worst?.testNumber ?? [...have][0];
+  }
+
   function renderDistributionsSection(
     items: Item[],
     testDefs: TestDef[],
@@ -1696,6 +1998,8 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
   ): { card: HTMLElement; destroy: () => void } {
     const wrap = makeChartGridWrap(doc);
     const leafAction = testLeafAction(items);
+    // The tab opens on the test the analysis points at, and keeps the reader's choice after that.
+    if (activeSectionTest === null) activeSectionTest = pointedTest(items, testDefs.filter(isParametricTest)) ?? null;
 
     // The axis toggles are shared across the three distribution panels, the same
     // way the selected test already is (they were per-panel, so setting "axis
@@ -1807,7 +2111,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
         boxRadial = view === 'radius';
         return ({
         id: 'card-box', title: boxRadial ? 'Test value by radius' : 'Test value distribution', chart: 'box', orientation: 'horizontal',
-        fields: { x: boxRadial ? { builtin: 'ring' } : boxNested ? [{ slot: 'groupBy' }, { builtin: 'wafer' }] : grouped && !narrowed ? { slot: 'groupBy' } : { builtin: 'wafer' }, y: { slot: 'test' }, color: boxNested ? { follow: 'groupBy' } : { none: true } },
+        fields: { x: boxRadial ? { builtin: 'ring' } : boxNested ? [{ slot: 'groupBy' }, { builtin: 'wafer' }] : grouped && !narrowed ? { slot: 'groupBy' } : { builtin: 'wafer' }, y: { slot: 'test' }, color: boxNested ? { follow: 'groupBy' } : boxRadial || (grouped && !narrowed) ? { none: true } : { builtin: 'wafer' } },
         ...(narrowed ? { where: { conditions: [{ field: { meta: analysisGroupKey! }, values: [activeSectionGroup!] }] } } : {}),
         ...axisSpec('y', p, log),
         });
@@ -1841,15 +2145,14 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       // Cumulative is the same values as a curve (the probability plot): where a group sits and how wide it is read off the
       // curve, and curves overlap more readably than bars.
       choices: [
-        { current: 'bars', options: [['bars', 'Histogram'], ['cumulative', 'Cumulative', 'The share of dies at or below each value, as one curve per colour']] },
         ...(grouped ? [{ current: 'percent', options: [['percent', `Share of ${groupLabelText ?? 'group'}`, 'Each group’s bars as a share of its own dies, so groups of different sizes compare'], ['count', 'Counts']] as Array<[string, string, string?]> }] : []),
       ],
       // Narrowed to a group (from the box plot or Show): Back shows every group again, as on the box plot. A legend click only filters this plot, as on every other.
       card: activeSectionGroup !== null ? { externalBack: { shown: () => activeSectionGroup !== null, onBack: () => selectGroupEverywhere(null) } } : {},
-      build: (p, log, [view, norm]) => ({
-        id: 'card-histogram', title: view === 'cumulative' ? 'Cumulative distribution' : 'Value histogram', chart: view === 'cumulative' ? 'probability' : 'histogram',
+      build: (p, log, [norm]) => ({
+        id: 'card-histogram', title: 'Value histogram', chart: 'histogram',
         fields: { y: { slot: 'test' }, color: grouped ? { follow: 'groupBy' } : { none: true } },
-        ...(grouped && norm !== 'count' && view !== 'cumulative' ? { histNorm: 'percent' as const } : {}),
+        ...(grouped && norm !== 'count' ? { histNorm: 'percent' as const } : {}),
         ...(histWafer !== null ? { where: { conditions: [{ field: { builtin: 'wafer' }, values: [plotItems[histWafer].label] }] } } : {}),
         ...axisSpec('x', p, log),
       }),
@@ -1867,6 +2170,35 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
         },
       },
     });
+    // By site: a box per test site over every die it tested. A site's offset is a test engineer's first suspect, and a
+    // site that fails a functional test more often is confirmed or cleared on the parametric values here.
+    const siteCount = new Set(items.flatMap(it => it.dies.map(d => d.siteNum)).filter(n => n !== undefined)).size;
+    const bySite = siteCount >= 2 ? distributionCard({
+      valueRole: 'y', logToggle: true,
+      build: (p, log) => ({
+        id: 'card-box-site', title: 'Test value by site', chart: 'box', orientation: 'horizontal',
+        fields: { x: { builtin: 'site' }, y: { slot: 'test' }, color: { none: true } },
+        ...(narrowed ? { where: { conditions: [{ field: { meta: analysisGroupKey! }, values: [activeSectionGroup!] }] } } : {}),
+        ...axisSpec('y', p, log),
+      }),
+      chart: { onSaveImage },
+    }) : undefined;
+    // Probability plot: each group's (or site's) values against a normal scale. A straight line is one normal population;
+    // a bend or a step is a second population or a tail, and lines apart are groups apart.
+    const probability = distributionCard({
+      valueRole: 'x', logToggle: true,
+      choices: grouped && siteCount >= 2 ? [{ current: 'group', options: [['group', `By ${groupLabelText ?? 'group'}`], ['site', 'By site']] }] : [],
+      build: (p, log, [by]) => ({
+        id: 'card-probability', title: 'Probability plot', chart: 'probability',
+        fields: { y: { slot: 'test' }, color: grouped && by !== 'site' ? { follow: 'groupBy' } : siteCount >= 2 ? { builtin: 'site' } : { none: true } },
+        ...(narrowed ? { where: { conditions: [{ field: { meta: analysisGroupKey! }, values: [activeSectionGroup!] }] } } : {}),
+        ...axisSpec('x', p, log),
+      }),
+      chart: { onSaveImage },
+    });
+    // The field the wafers of the tests-by-wafer grid are ordered by: Group by when it is set, else the field that divides
+    // yield most clearly. (The trend's points take each wafer's own colour.)
+    const trendColour = grouped ? undefined : strongestField(items);
     // Wafer-to-wafer trend joins the cross-panel test link below, so picking a
     // test in capability drives boxplot, histogram AND this — all four then answer
     // the same question about the same test, rather than each starting from
@@ -1883,12 +2215,12 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       // The same wafers in the same order, read two ways: the spread of dies within each wafer, or the wafer means against control limits.
       choices: items.length >= 3 ? [{ current: 'trend', options: [['trend', 'Trend', 'Each wafer’s mean with a band of one standard deviation'], ['control', 'Control chart', 'One value per wafer against control limits, with the points that break a Western Electric rule marked']] }] : [],
       build: (p, log, [view]) => view === 'control' ? ({
-        id: 'card-trend', title: 'Wafer-to-wafer control chart', chart: 'control', aggregate: 'mean',
+        id: 'card-trend', title: 'Control chart by wafer', chart: 'control', aggregate: 'mean',
         fields: { x: { builtin: 'waferOrder' }, y: { slot: 'test' }, color: grouped ? { follow: 'groupBy' } : { none: true } },
         ...axisSpec('y', p, log),
       }) : ({
-        id: 'card-trend', title: 'Wafer-to-wafer trend', chart: 'line', aggregate: 'mean', spread: 'sd',
-        fields: { x: { builtin: 'waferOrder' }, y: { slot: 'test' }, color: { none: true } },
+        id: 'card-trend', title: 'Test value by wafer order', chart: 'line', aggregate: 'mean', spread: 'sd',
+        fields: { x: { builtin: 'waferOrder' }, y: { slot: 'test' }, color: grouped ? { follow: 'groupBy' } : { none: true } },
         ...axisSpec('y', p, log),
         axes: { ...axisSpec('y', p, log).axes, y: { ...axisSpec('y', p, log).axes!.y, references: [{ stat: 'mean', label: populationStat(describeWaferPopulation(items.map(it => it.wafer.metadata)), 'mean') }] } },
       }),
@@ -1921,6 +2253,8 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       boxplot.setTest(testNumber);
       histogram.setTest(testNumber);
       trend.setTest(testNumber);
+      bySite?.setTest(testNumber);
+      probability.setTest(testNumber);
       // Capability included: it is the fourth chart on this page, and it used
       // to broadcast a selection while never showing one — the only panel here
       // that could not say which test its siblings were displaying.
@@ -1950,7 +2284,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       ? renderDifferenceMapPanel({ groups, testDefs, groupLabelText, selectedTestNumber: activeSectionTest ?? undefined, onSaveImage, ownerDocument: doc })
       : undefined;
 
-    axisPrefsPanels.set('distribution', [boxplot, histogram, trend]);
+    axisPrefsPanels.set('distribution', [boxplot, histogram, trend, probability, ...(bySite ? [bySite] : [])]);
 
     const capability = renderCapabilityPanel({
       title: 'Process capability',
@@ -1972,30 +2306,22 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       : [];
     const testsGrid = gridTests.length >= 2
       ? renderCardWithSave({
-        doc, editAsPlot, items: plotItems, ctx: plotCtx,
-        spec: { id: 'card-tests-wafer', title: `Tests by ${groups ? groupLabelText ?? 'group' : 'wafer'} (z-scores)`, chart: 'heatmap', level: 'wafer', aggregate: 'mean', normalize: 'zscore',
-          fields: { x: { slot: 'groupBy' }, y: { tests: gridTests } } },
+        // A column per wafer, the wafers of a group side by side: by Group by when it is set, else by the field that divides
+        // yield most clearly, so a pattern that belongs to a split reads as a block of columns rather than stripes.
+        doc, editAsPlot, items: plotItems, ctx: grouped ? plotCtx : { ...plotCtx, groupBy: trendColour },
+        spec: { id: 'card-tests-wafer', title: 'Tests by wafer (z-scores)', chart: 'heatmap', level: 'wafer', aggregate: 'mean', normalize: 'zscore',
+          fields: { x: { builtin: 'wafer' }, y: { tests: gridTests } } },
         chart: { onSaveImage, onSelectPoints: marksMenu(plotItems, items, (info, one) => `${one ? '' : `in ${info?.cell?.column ?? 'the group'}, `}for ${info?.cell?.row ?? 'a test'}`, info => testNumberNamed(testDefs, info?.cell?.row)) },
       })
       : undefined;
     if (testsGrid) testsGrid.card.style.minHeight = '300px';
-    // With Group by on, the cards that compare the groups come first, together, under their own heading, so they are not
-    // lost among the cards about each test.
-    if (testsGrid) {
-      wrap.append(rowHeading(`Tests across ${groups ? groupLabelText ?? 'groups' : 'wafers'}`, 'tests-grid'));
-      wrap.append(testsGrid.card);
-    }
-    if (compare || difference) {
-      wrap.append(rowHeading(`Comparing ${groupLabelText ?? 'groups'}`, 'comparing'));
-      if (compare) wrap.append(compare.card);
-      if (difference) wrap.append(difference.card);
-    }
-    // The test the cards below are about, chosen once for all of them (a card keeps its own picker for when it is expanded).
+    // Test by test first: an engineer usually arrives with a test in mind. The test is chosen once for all of these cards
+    // (a card keeps its own picker for when it is expanded).
     if (hasSharedPicker) {
       sectionSel = makeLinkedTestSelect(sectionTests, activeSectionTest ?? sectionTests[0]?.testNumber ?? null, n => selectTestEverywhere(n), { ownerDocument: doc });
       const row = doc.createElement('div');
       row.dataset.wmapSectionTest = '1';
-      Object.assign(row.style, { gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: SPACE.lg, flexWrap: 'wrap', marginTop: SPACE.md } as Partial<CSSStyleDeclaration>);
+      Object.assign(row.style, { gridColumn: '1 / -1', display: 'flex', alignItems: 'center', gap: SPACE.lg, flexWrap: 'wrap' } as Partial<CSSStyleDeclaration>);
       const heading = rowHeading('Test by test', 'tests');
       heading.style.margin = '0';
       const label = doc.createElement('label');
@@ -2004,16 +2330,26 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       label.append(text, sectionSel.el);
       row.append(heading, label);
       wrap.append(row);
-    } else if (compare || difference) {
+    } else {
       wrap.append(rowHeading('Test by test', 'tests'));
     }
-    wrap.append(capability.card, boxplot.card, histogram.card, trend.card);
+    wrap.append(histogram.card, boxplot.card, ...(bySite ? [bySite.card] : []), probability.card, trend.card);
+    // Then every test at once: capability, the program's one-look summary, and the tests whose wafers differ most.
+    wrap.append(rowHeading('All tests', 'all-tests'));
+    wrap.append(capability.card);
+    if (testsGrid) wrap.append(testsGrid.card);
+    // With Group by on, the cards that compare the groups test by test, together under their own heading.
+    if (compare || difference) {
+      wrap.append(rowHeading(`Comparing ${groupLabelText ?? 'groups'}`, 'comparing'));
+      if (compare) wrap.append(compare.card);
+      if (difference) wrap.append(difference.card);
+    }
 
     return {
       card: wrap,
       destroy: () => {
         for (const mo of observers) mo.disconnect();
-        capability.destroy(); boxplot.destroy(); histogram.destroy(); trend.destroy(); compare?.destroy(); difference?.destroy(); testsGrid?.destroy();
+        capability.destroy(); boxplot.destroy(); histogram.destroy(); trend.destroy(); bySite?.destroy(); probability.destroy(); compare?.destroy(); difference?.destroy(); testsGrid?.destroy();
       },
     };
   }
@@ -2037,7 +2373,9 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     const leaf = testLeafAction(items);
     const plotItems = toPlotItems(items.map(it => ({ label: it.identity ?? it.label, dies: it.dies, waferIndex: it.waferIndex, wafer: it.wafer, passBins: it.passBins, ringCount: getRingCount() })));
     const scTests = testDefs.filter((d): d is TestDef & { testNumber: number } => d.testNumber !== undefined && isParametricTest(d));
-    let sx = scTests[0]?.testNumber, sy = scTests[1]?.testNumber ?? sx;
+    // The scatter opens on the pair that moves together most die to die, within wafers, as the matrix's default reads it.
+    const strongest = items.length >= 2 && scTests.length >= 2 ? strongestWithinPair(items.map(it => it.dies), scTests) : undefined;
+    let sx = strongest?.[0] ?? scTests[0]?.testNumber, sy = strongest?.[1] ?? scTests[1]?.testNumber ?? sx;
     let scWafer: number | null = null;
     let scPrefs: AxisPrefs = axisPrefs;
     const grouped = !!groups && !!analysisGroupKey;
@@ -2083,7 +2421,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       spec: { choices: [], build: () => ({
         id: 'card-scatter', title: 'Test scatter', chart: 'scatter', limits: scPrefs.limits ?? 'both',
         axes: { ...axisSpec('x', scPrefs, logX).axes, ...axisSpec('y', scPrefs, logY).axes },
-        fields: { x: named(sx), y: named(sy), color: grouped ? { follow: 'groupBy' } : { builtin: 'hbin' } },
+        fields: { x: named(sx), y: named(sy), color: grouped ? { follow: 'groupBy' } : { builtin: binFieldOf(items.map(it => it.dies)) } },
         // A line per group shows whether the relationship is the same in each; ungrouped the colour is the bin, where a line per bin would not read.
         ...(grouped ? { fit: 'linear' as const } : {}),
         ...(scWafer !== null ? { where: { conditions: [{ field: { builtin: 'wafer' }, values: [plotItems[scWafer].label] }] } } : {}),
@@ -2370,7 +2708,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     showWorthCard: (key) => {
       if (activeView !== 'overview') { activeView = 'overview'; render({ keepSections: true }); }
       // An item about the yield of groups of wafers is drawn in What divides yield.
-      const card = [...bodyEl.querySelectorAll<HTMLElement>('[data-wmap-worth-key]')].find(c => c.dataset.wmapWorthKey === key)
+      const card = [...bodyEl.querySelectorAll<HTMLElement>('[data-wmap-worth-key], [data-wmap-worth-keys]')].find(c => c.dataset.wmapWorthKey === key || !!c.dataset.wmapWorthKeys?.split(' ').includes(key))
         ?? (groupYieldKeys.has(key) ? bodyEl.querySelector<HTMLElement>('[data-wmap-commonality]') ?? undefined : undefined);
       if (!card) return false;
       // After the frames in which opening Insights restores its own scroll position, which would otherwise undo this.
@@ -2385,3 +2723,4 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     },
   };
 }
+

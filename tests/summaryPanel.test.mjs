@@ -53,7 +53,7 @@ test('buildTestSection — precomputed perTestStats/testSpecYield produce the sa
   const fallback = buildTestSection(dies, testDefs);
   const precomputed = buildTestSection(dies, testDefs, undefined, {
     perTestStats: [{ testNumber: 1050, min: 1, max: 5, mean: 3, count: 3 }],
-    testSpecYield: [{ testNumber: 1050, totalDies: 3, yieldPercent: 100 }],
+    testSpecYield: [{ testNumber: 1050, totalDies: 3, yieldPercent: 100, failLowDies: 0, failHighDies: 0 }],
   });
   assert.equal(fallback.textContent, precomputed.textContent);
 });

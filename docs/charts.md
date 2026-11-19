@@ -195,7 +195,7 @@ The test numbers and wafer attributes in the examples (`1060`, `processSplit`) a
 
 **Why it is useful.** It answers "which wafers are different?" before any other question: the wafer that fell away, the pair that sit apart, the drift down the cassette. It is also where a split experiment first shows: with **Group by** on, one bar per group says whether the groups differ in yield at all.
 
-**How to read it.** Each bar is one wafer's yield, passing dies over judged dies. The pass bins are named in the card's title, so the yield says what it counts. The value is written at the end of the bar and the line is the median of the bars, so a bar far from the line is the wafer to open. Sort by yield to rank them or by wafer ID to see the cassette order. Click a bar to open that wafer's map; right-click it to chart that wafer alone. With Group by on, each bar is a group, pooled as passing dies over judged dies; click a group's bar to see its wafers and **Back** to return, or choose **Group, then wafer** to see every group's wafers inside it at once.
+**How to read it.** Each bar is one wafer's yield, passing dies over judged dies. The pass bins are named in the card's title, so the yield says what it counts. The value is written at the end of the bar and the line is the median of the bars, so a bar far from the line is the wafer to open. Sort by yield to rank them or by wafer ID to see the cassette order. Click a bar to open that wafer's map; right-click it to chart that wafer alone. With Group by on, each bar is a group, pooled as passing dies over judged dies; click a group's bar to see its wafers and **Back** to return, or choose **Group, then wafer** to see every group's wafers inside it at once. Each bar is in its wafer's own colour, the same in every chart and on the wafer's card; with Group by on, a bar is a group, in the group's colour.
 
 **Notes.**
 
@@ -218,6 +218,25 @@ See [Using a plot's JSON](#using-a-plots-json).
 </details>
 
 **See also.** [Bin pareto](#bin-pareto), [What divides yield](#what-divides-yield). The [user guide](user-guide.md#8-insights-tab) describes the Overview tab.
+
+### Bins by wafer
+
+![Each wafer as one bar split into its bins, in the map's bin colours](examples/thumbs/bins-by-wafer.webp)
+
+*Each wafer’s dies as shares of its bins, in the map’s bin colours, so a wafer that loses more, or loses to another bin, stands out.*
+
+**Why it is useful.** The yield chart says how much each wafer lost; this says to what. A wafer that drops for the same reason as the rest is a taller band of the same colour, and one that fails another way is a band of a colour the others do not have.
+
+**How to read it.** One bar per wafer, from 0 to 100% of its judged dies, split into its hard bins in the colours the map draws them in: the passing bin at the bottom, the failing bins above it. With **Group by** on, each group's wafers sit together under it. Click a bar to open that wafer.
+
+**Notes.**
+
+- **Each bar is a share of its own wafer's dies,** so wafers of different sizes compare; the counts are in the bin pareto.
+- **Hard bins only.** The soft bins are in the bin pareto's toggle.
+
+**Where to find it.** **Insights ▸ Overview**, in the Yield section.
+
+**See also.** [Bin pareto](#bin-pareto), [Yield by wafer](#yield-by-wafer).
 
 ### Bin pareto
 
@@ -400,7 +419,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 ### Tests by wafer
 
-*The tests whose wafers (or groups) differ most, one row each, as a grid of z-scores: where a wafer is above or below that test’s average.*
+*The tests whose wafers differ most, one row each, as a grid of z-scores: where a wafer is above or below that test’s average. The wafers of a group sit side by side, by Group by or by the field that divides yield most clearly.*
 
 **Why it is useful.** A lot has dozens or hundreds of tests, and the question "which tests move, and on which wafers?" is not answered by opening them one at a time. Each row is a test, rescaled by its own spread so a shift in volts and one in nanoamps share the colours, and the tests shown are the ones where the wafers differ most from each other. Blocks of the same colour across several rows are wafers that moved together.
 
@@ -423,7 +442,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 **Why it is useful.** It is the [box plot](#box-plot) for the test you are looking at, one box per wafer down the left (or one per group with Group by on), so a wafer that shifted, widened or grew a tail stands out beside the rest.
 
-**How to read it.** Read it as a box plot: the box holds the middle half of the dies, the line inside it is the median and the whiskers reach the lowest and highest values. Click a group's box to see its wafers and **Back** to return, or choose **Group, then wafer** to draw every group's wafers inside it, coloured by group. Pick the test at the top. **Axis includes limits** widens the axis to the test's limits, **Clip outliers** narrows it to a robust range, and you choose which limits to draw. A change here reaches the histogram and the trend beside it.
+**How to read it.** Read it as a box plot: the box holds the middle half of the dies, the line inside it is the median and the whiskers reach the lowest and highest values. Click a group's box to see its wafers and **Back** to return, or choose **Group, then wafer** to draw every group's wafers inside it, coloured by group. Pick the test at the top. **Axis includes limits** widens the axis to the test's limits, **Clip outliers** narrows it to a robust range, and you choose which limits to draw. A change here reaches the other charts of **Test by test**.
 
 **Notes.**
 
@@ -434,6 +453,44 @@ See [Using a plot's JSON](#using-a-plots-json).
 **Where to find it.** **Insights ▸ Distributions**.
 
 **See also.** [Box plot](#box-plot), [Value histogram](#value-histogram).
+
+### Test value by site
+
+![Test value by site: a box of one test's values for each test site](examples/thumbs/test-value-by-site.webp)
+
+*How one test’s values spread on each test site, over every die the site tested: a site that reads high or low, or wider than the others, shows as a box apart.*
+
+**Why it is useful.** When a test site fails more often, the first question is whether the site measures differently or the dies it tested are different. A box per site answers it for the parametric tests: boxes that line up clear the site's measurement, a box apart points at the site.
+
+**How to read it.** One box per site, over every die each site tested on the wafers in view. Read it as a [box plot](#box-plot). It follows the test chosen at the top of **Test by test**.
+
+**Notes.**
+
+- **Shown when there are two sites or more.** A single-site program has no card.
+- **It is a plot.** **Edit as plot** in the card's ⋯ menu opens it as one of your own.
+
+**Where to find it.** **Insights ▸ Distributions**.
+
+**See also.** [Test value distribution](#test-value-distribution), [Yield by site](#yield-by-site).
+
+### Probability plot of a test
+
+![Probability plot of a test: one test's values on a normal scale, a line per group](examples/thumbs/probability-plot-of-a-test.webp)
+
+*One test’s values against a normal scale, a line per group or site: a straight line is one normal population, a bend or a step is a second population or a tail, and lines apart are groups apart.*
+
+**Why it is useful.** It is the standard way to compare distributions: a shift, a wider spread, a tail or a second population each have their own shape, and lines overlap where histograms would hide each other.
+
+**How to read it.** Each die is placed at the share of its group's dies at or below its value, on a normal-probability scale. A straight line is a normal population; its slope is the spread. With **Group by** on there is one line per group (or choose **By site**); without it, one line per test site when there are several.
+
+**Notes.**
+
+- **Pooled dies can bend the line.** Two splits on one line make an S shape; colour by the split to see two straight lines.
+- **It is a plot.** **Edit as plot** opens it as one of your own.
+
+**Where to find it.** **Insights ▸ Distributions**.
+
+**See also.** [Probability plot](#probability-plot), [Value histogram](#value-histogram).
 
 ### Value histogram
 
@@ -448,7 +505,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 **Notes.**
 
 - **Pooling can make two humps.** A histogram of every die in a lot mixes its splits and wafers; use Group by, or colour a plot by the split, to see whether one hump is really two groups.
-- **Cumulative.** The view choice draws the same values as a cumulative curve, one per colour: the share of dies at or below each value, so where a group sits and how wide it is are read off the curve and curves overlap more readably than bars.
+- **Probability plot.** The [probability plot of a test](#probability-plot-of-a-test) beside it draws the same values as one curve per group or site, which overlap more readably than bars.
 - **A limit shows where the values lie, not what the limit should be.** For "what if the limit moved" use a plot with what-if limits (see the [histogram](#histogram)).
 - **It is a plot.** **Edit as plot** opens it as one of your own, and the right-click [histogram of the dies picked](#histogram-of-the-dies-picked) is the same chart for a selection.
 
@@ -602,13 +659,13 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 **Why it is useful.** With dozens of tests, you cannot scatter every pair. The matrix shows all the pairs at once, so the few that move together are the ones to open.
 
-**How to read it.** Each cell is the Pearson correlation (r) of two tests over the dies, with the number of pairs it rests on, coloured from strong negative to strong positive. A strong colour means two tests move together or against each other. The card counts the pairs by strength ("1 moderate (0.4 to 0.7) pair found") and a **Max tests** box limits how many tests it draws. Click a cell to show that pair in the [scatter](#test-scatter).
+**How to read it.** Each cell is the Pearson correlation (r) of two tests over the dies, with the number of pairs it rests on, coloured from strong negative to strong positive. A strong colour means two tests move together or against each other. The card counts the pairs by strength ("1 moderate (0.4 to 0.7) pair found") and a **Max tests** box limits how many tests it draws. Click a cell to show that pair in the [scatter](#test-scatter), which opens on the pair most correlated within wafers.
 
 **Notes.**
 
 - **Fails together.** The **Values | Fails together** choice compares failures instead of values: each cell is the share of the dies failing either of two tests that fail both, judged by the tests' limits, so two symptoms of one defect show as a pair even when their values do not correlate. Tests without limits, and tests that fail on fewer than two dies, are left out; the colour runs from 0 to 1.
-- **Pooled groups can mislead.** When the dies pool several values of a split, lot or other field, the card warns that correlations may be misleading (Simpson's paradox); with **Group by** on, choose **Within** (beside **Pooled**) to take each group's mean off every test first, or use the **Wafer** picker to narrow to like-for-like.
-- **With Group by on, Show decides the dies.** Pick one group in **Show** to see the correlations inside it; with **All groups** the matrix pools every wafer, and the card warns when that mixes groups.
+- **Within wafers, by default.** On a lot the matrix takes each wafer's mean off every test first, so it reads how tests move together die to die. Pooled, a lot of process splits mostly measures the splits, which move tests together or apart. **Between wafers** (from five wafers) correlates the wafers' means; **All dies pooled** is both at once, and warns when the dies pool several values of a split, lot or other field. One wafer picked in the **Wafer** picker is that wafer's dies as they are.
+- **Tests that move together sit side by side**, so a block of related tests reads as a block.
 - **Dies on one wafer are not independent**, so a pair's n overstates how well it is known.
 - **Correlation says two tests move together, not why.**
 
@@ -682,11 +739,11 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 ## Time, drift and control
 
-### Wafer-to-wafer trend
+### Test value by wafer order
 
-![Wafer-to-wafer trend: each wafer's mean of a test in order, with a band of one standard deviation](examples/thumbs/wafer-to-wafer-trend.webp)
+![Test value by wafer order: each wafer's mean of a test in order, with a band of one standard deviation](examples/thumbs/test-value-by-wafer-order.webp)
 
-*Each wafer’s mean of one test in wafer order, with a band of one standard deviation either side, to show drift through the lot.*
+*Each wafer’s mean of one test in wafer order, named by wafer, with a band of one standard deviation either side, to show drift through the lot. The wafers are coloured by Group by, or by the field that divides yield most clearly.*
 
 **Why it is useful.** A lot is run in an order, and a slow drift across a cassette only reads in that order. The trend shows each wafer's mean in sequence, so a climb, a step or a sawtooth is visible.
 
@@ -733,7 +790,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 </details>
 
-**See also.** [Wafer-to-wafer trend](#wafer-to-wafer-trend), [Line chart](#line-chart), [Capability goal plot](#capability-goal-plot). [Control charts](user-guide.md#107-control-charts) in the user guide gives the formulae.
+**See also.** [Test value by wafer order](#test-value-by-wafer-order), [Line chart](#line-chart), [Capability goal plot](#capability-goal-plot). [Control charts](user-guide.md#107-control-charts) in the user guide gives the formulae.
 
 ### Line chart
 
@@ -741,7 +798,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 *A summary value in order along the X axis (wafer order, a test, a condition), to show a trend.*
 
-**Why it is useful.** A summary value in order shows a trend: a test across wafers, a measurement across a condition. It is the plot behind the wafer-to-wafer trend, for any X and Y you choose.
+**Why it is useful.** A summary value in order shows a trend: a test across wafers, a measurement across a condition. It is the plot behind the trend by wafer order, for any X and Y you choose.
 
 **How to read it.** A line joins the combined value (mean, median or another, chosen with **Combine values by**) at each X. A **Band** shows the spread of the values combined at each X: *±1 SD* (mean plus and minus one standard deviation), *95% CI* (the range that would contain the true mean 95% of the time, from Student's t, so it narrows with more dies and says nothing about how spread out they are), *Quartiles* (Q1 to Q3) or *Range* (smallest to largest). Use SD or quartiles to see how much the values vary, the interval to see how well the mean is pinned down.
 
@@ -764,7 +821,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 </details>
 
-**See also.** [Control chart](#control-chart), [Sweep](#sweep), [Wafer-to-wafer trend](#wafer-to-wafer-trend).
+**See also.** [Control chart](#control-chart), [Sweep](#sweep), [Test value by wafer order](#test-value-by-wafer-order).
 
 ### Sweep
 
@@ -798,7 +855,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 **Why it is useful.** Tests are in different units, so their spreads cannot be compared as measured. Putting every test with limits on one scale, relative to its own limits, shows which tests have the least room, and so which to look at first.
 
-**How to read it.** Each test is a box on a common scale where its low limit is 0 and its high limit is 1, and the tests are sorted with the lowest Ppk first. The Ppk bands the card colours by are *Capable* (Ppk 1.33 or more), *Marginal* (1.0 or more) and *Poor* (under 1.0). A box centred between the limits with whiskers well inside is comfortable; one pressed against a limit, or wider than the window, is not. Tests without both limits still appear, normalised onto their own range and drawn muted and dashed, with no Ppk. Spec limits are used where a test has both kinds, otherwise the test limits, and the card says which. Click a test's box to move the box plot, histogram and trend to that test.
+**How to read it.** Each test is a box on a common scale where its low limit is 0 and its high limit is 1, and the tests are sorted with the lowest Ppk first. The Ppk bands the card colours by are *Capable* (Ppk 1.33 or more), *Marginal* (1.0 or more) and *Poor* (under 1.0). A box centred between the limits with whiskers well inside is comfortable; one pressed against a limit, or wider than the window, is not. Tests without both limits still appear, normalised onto their own range and drawn muted and dashed, with no Ppk. Spec limits are used where a test has both kinds, otherwise the test limits, and the card says which. Under each box, ▽ counts the dies below its low limit and △ those above its high limit (the total alone where the column is narrow). Click a test's box to move the charts of **Test by test** to that test.
 
 **Notes.**
 
@@ -819,7 +876,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 **Why it is useful.** A low Ppk can mean two different things with two different fixes: the mean is off centre (shift the process) or the spread is too wide (reduce the variation). The goal plot separates them.
 
-**How to read it.** Each test with both limits is a point placed by how far its mean is from the centre of its limit window (left and right) and by its standard deviation (up), both as shares of the window. Every point on a triangle has the same Ppk: the dashed triangle is Ppk 1 and the solid one Ppk 1.33, so a test outside the solid triangle is short of 1.33. A point to the side is off centre; a point high up is too wide. Tests short of 1.33 are named. Colour by a split to see each test move between splits. Spec limits are used where a test has both kinds, otherwise the test limits, and the chart says which.
+**How to read it.** Each test with both limits is a point placed by how far its mean is from the centre of its limit window (left and right) and by its standard deviation (up), both as shares of the window. Every point on a triangle has the same Ppk: the dashed triangle is Ppk 1 and the solid one Ppk 1.33, so a test outside the solid triangle is short of 1.33. A point to the side is off centre; a point high up is too wide. Tests below Ppk 1, outside the dashed triangle, are named; hover a point for any other. Colour by a split to see each test move between splits. Spec limits are used where a test has both kinds, otherwise the test limits, and the chart says which.
 
 **Notes.**
 

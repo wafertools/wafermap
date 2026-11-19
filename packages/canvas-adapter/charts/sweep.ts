@@ -108,7 +108,8 @@ export function renderSweepPanel(options: SweepPanelOptions): SweepPanelHandle {
   let dies = options.dies;
 
 
-  const { card, body, heading, controlsRow, setAbout } = cardShell(spec.title, onSaveImage, options.ownerDocument);
+  const { card, body, heading, controlsRow, setAbout, setCardId } = cardShell(spec.title, onSaveImage, options.ownerDocument);
+  setCardId(spec.id);
   setAbout(plotAbout({ id: spec.id, chart: 'sweep' }));
   card.style.alignSelf = 'start';
   const doc = card.ownerDocument;

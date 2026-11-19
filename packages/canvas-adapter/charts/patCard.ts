@@ -9,7 +9,7 @@ import type { RenderableWaferMap } from '../renderWaferMap.js';
 import { CLR, FONT, SPACE, controlStyle, wireControlHover, wireTooltip } from '../toolbar.js';
 import { cardShell, firstRowsToggle, guideCite } from './chartShell.js';
 import { GUIDE_SECTIONS } from '../../stats/guideSections.js';
-import { cardAbout } from './cardAbout.js';
+import { cardAbout, cardKindId } from './cardAbout.js';
 
 export interface PatCardOptions {
   items: ReadonlyArray<{ label: string; dies: readonly Die[]; allDies?: readonly Die[]; passBins: readonly number[]; ringCount: number; source?: RenderableWaferMap }>;
@@ -27,7 +27,8 @@ export function renderPatCard(o: PatCardOptions): { card: HTMLElement; destroy: 
   const sum = summarisePat(o.items, o.testDefs);
   if (!sum) return undefined;
   const doc = o.ownerDocument ?? document;
-  const { card, body, setAbout } = cardShell('Part average testing (PAT)', undefined, doc);
+  const { card, body, setAbout, setCardId } = cardShell('Part average testing (PAT)', undefined, doc);
+  setCardId(cardKindId('pat'));
   setAbout(cardAbout('pat'));
   card.dataset.wmapPatCard = '1';
   card.style.gridColumn = '1 / -1';

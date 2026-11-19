@@ -255,7 +255,7 @@ test('Test statistics opens the Test Values table over just the selection, stamp
   rows().find(r => r.textContent === 'Test statistics').click();
   await waitFor(() => document.querySelector('.wmap-overlay-box [data-wmap-data-tab]'), 'the table opened');
   const box = document.querySelector('.wmap-overlay-box');
-  assert.match(box.textContent, /Test Values/);
+  assert.match(box.textContent, /Test values/);
   assert.match(box.textContent, /N=6/);
   [...box.querySelectorAll('button')].find(b => /Test values CSV$/i.test(b.textContent)).click();
   const [header, first] = saved.c.split('\n');

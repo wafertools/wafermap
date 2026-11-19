@@ -73,6 +73,30 @@ The report HTML is a complete standalone document (own `<style>`, own `<!DOCTYPE
 
 `opts.anchor`, when given, resolves the modal into the correct document/stacking root the same way every other overlay in this library does (e.g. a summary panel rendered inside a gallery card detached into its own window) — pass the triggering element (a button, the panel container) when in doubt.
 
+### 9.2.1 Report slide deck — `reportContents`, `renderReportDeck`
+
+```ts
+import { reportContents, renderReportDeck } from '@wafertools/wafermap/render';
+
+reportContents(maps: WaferMapResult[], scope: 'wafer' | 'lot', plots?: PlotSpec[]): Promise<ReportContents>
+renderReportDeck(maps: WaferMapResult[], request: ReportDeckRequest): Promise<string>
+```
+
+A report of the maps as a self-contained HTML slide deck, for a host's own "Report…" command. Present it in a browser
+(arrow keys move between slides), print it there to make a PDF, or save the string as one HTML file.
+
+- **`reportContents`** says what a report of these maps can hold, so a host can offer a choice: `sections`, in the
+  report's own order, each with `available` (and `empty`, the reason, when this data gives it nothing to show), and
+  `charts`, every chart a report can include — Insights' built-in charts, then the host's own `plots`.
+- **`renderReportDeck`** makes the deck. `request.scope` is one map's wafer report or a lot report of all of them;
+  `sections` and `charts` pick and order the contents (all sections when absent); `title`, `subtitle` and `producer`
+  (the program's name, version, URL and mark) go on the title page; `details` adds lines to the data details slide;
+  `gallery` passes the host's gallery options so the charts are coloured, named and plotted as in the app;
+  `onProgress` reports each step in words; `signal` stops it (the promise rejects with an `AbortError`).
+
+Both load the report builders on first use, so a host that never makes a report never downloads them.
+`InsightsOptions.report` adds **Add to report** / **Remove from report** to each Insights chart's ⋯ menu.
+
 ### 9.3 `openWaferMapGuide`
 
 ```ts

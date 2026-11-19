@@ -149,10 +149,10 @@ test('a single wafer keeps its own tiles rather than gaining lot ones', () => {
 
 // ── Wafer-to-wafer trend ────────────────────────────────────────────────────
 
-test('Distributions carries a wafer-to-wafer trend card, explained', () => {
+test('Distributions carries a trend by wafer order, explained', () => {
   const { items, lot } = lotItems(6);
   const tab = mountInsights(items, lot, 'distributions');
-  assert.ok(cardTitles(tab).some(t => /Wafer-to-wafer trend/.test(t)), cardTitles(tab).join(' | '));
+  assert.ok(cardTitles(tab).some(t => /Test value by wafer order/.test(t)), cardTitles(tab).join(' | '));
   const body = text(tab);
   // What a point and its band are, and that the axis is the wafers' own order — the whole premise: a reader who
   // assumes the x axis is sorted reads drift backwards.
@@ -527,12 +527,23 @@ const checkbox = (card, text) => [...card.querySelectorAll('label')].find(l => l
 test('every value-axis card offers the same axis choices: clip outliers and a log scale on the box, histogram and trend', () => {
   const { items, lot } = lotItems(3);
   const tab = mountInsights(items, lot, 'distributions');
-  for (const title of ['Test value distribution', 'Value histogram', 'Wafer-to-wafer trend']) {
+  for (const title of ['Test value distribution', 'Value histogram', 'Probability plot', 'Test value by wafer order']) {
     const labels = labelsOf(tab.el.querySelector(`[data-wmap-chart-title="${title}"]`));
     assert.ok(labels.some(t => t.includes('Clip outliers')), `${title}: Clip outliers`);
     assert.ok(labels.some(t => t.includes('Log scale')), `${title}: Log scale`);
   }
   tab.destroy();
+});
+
+test('the correlation matrix reads within wafers by default; between wafers is offered from five wafers', () => {
+  for (const [n, between] of [[6, true], [3, false]]) {
+    const { items, lot } = lotItems(n);
+    const tab = mountInsights(items, lot, 'correlation');
+    const seg = tab.el.querySelector('[data-wmap-correlation-mode]');
+    const values = [...seg.querySelectorAll('input[type="radio"]')].map(r => `${r.value}${r.checked ? '*' : ''}`);
+    assert.deepEqual(values, between ? ['within*', 'between', 'pooled'] : ['within*', 'pooled'], `${n} wafers`);
+    tab.destroy();
+  }
 });
 
 test('the test scatter takes the shared axis choices over both its axes, and a log scale for each', () => {
@@ -578,7 +589,7 @@ test('the Distributions section has one Test picker, and a card shows its own on
   assert.match(row.textContent, /Test by test/);
   assert.match(row.textContent, /vth_mV/, 'it names the test now in force');
   const ownPicker = (title) => [...tab.el.querySelector(`[data-wmap-chart-title="${title}"]`).querySelectorAll('button')].find(b => /vth_mV|Idsat/.test(b.textContent) && /▾/.test(b.textContent));
-  for (const title of ['Test value distribution', 'Value histogram', 'Wafer-to-wafer trend']) {
+  for (const title of ['Test value distribution', 'Value histogram', 'Probability plot', 'Test value by wafer order']) {
     assert.ok(ownPicker(title), `${title} has a picker of its own`);
     assert.equal(ownPicker(title).style.display, 'none', `${title}: hidden until the card is expanded`);
   }

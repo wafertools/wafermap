@@ -169,6 +169,28 @@ export function valueToGreyscale(t: number): string {
   return `rgb(${v},${v},${v})`;
 }
 
+/**
+ * A CSS colour as `[r, g, b]` (0–255): `#rgb`, `#rrggbb`, `#rrggbbaa` (alpha ignored), `rgb()` or `rgba()`. `null` for
+ * anything else (a named colour, `color-mix()`, an empty string), so a caller can fall back rather than guess.
+ */
+export function parseCssColor(css: string): [number, number, number] | null {
+  const s = css.trim();
+  const m = s.match(/^rgba?\(\s*(\d+(?:\.\d+)?)[\s,]+(\d+(?:\.\d+)?)[\s,]+(\d+(?:\.\d+)?)/);
+  if (m) return [+m[1], +m[2], +m[3]];
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(s)?.[1];
+  if (!hex) return null;
+  const full = hex.length === 3 ? [...hex].map(c => c + c).join('') : hex;
+  return [parseInt(full.slice(0, 2), 16), parseInt(full.slice(2, 4), 16), parseInt(full.slice(4, 6), 16)];
+}
+
+/** `a` moved a fraction `t` of the way toward `b`, as `rgb()`; `null` when either colour cannot be read. */
+export function mixCssColors(a: string, b: string, t: number): string | null {
+  const ca = parseCssColor(a), cb = parseCssColor(b);
+  if (!ca || !cb) return null;
+  const [r, g, bl] = ca.map((v, i) => Math.round(v + (cb[i] - v) * clamp01(t)));
+  return `rgb(${r},${g},${bl})`;
+}
+
 /** Return '#000000' or '#ffffff' for maximum contrast against the given colour. */
 export function contrastTextColor(cssColor: string): '#000000' | '#ffffff' {
   let r = 0, g = 0, b = 0;

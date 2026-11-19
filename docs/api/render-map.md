@@ -374,16 +374,17 @@ a display face.
 | --- | --- | --- |
 | `--wmap-font-family` | DOM-chrome typeface (canvas text is unaffected) | `inherit` |
 | `--wmap-canvas-bg` | Wafer canvas background | `#f5f5f5` (falls back to `--wmap-surface`) |
+| `--wmap-wafer-bg` | Ground of the wafer disc, under the dies and in the gaps between them | The canvas background moved 16% toward `--wmap-text` |
 | `--wmap-surface` | Menus, panels, toolbar surfaces, gallery cards | `#fff` |
 | `--wmap-panel-bg` | Summary-panel base | `#fafbfc` |
 | `--wmap-border` | Borders, dividers, axis tick lines | `rgba(0,0,0,0.12)` |
 | `--wmap-control-border` | Button, toggle and input edges — deliberately stronger than `--wmap-border`, which is a hairline divider | `--wmap-border` if set, else `rgba(0,0,0,0.30)` |
 | `--wmap-text` | Primary text (chrome + canvas axis/legend) | `#333` |
-| `--wmap-text-muted` | Secondary/muted text | `#66788a` |
+| `--wmap-text-muted` | Secondary/muted text | `#5d6e7e` |
 | `--wmap-text-strong` | Emphasis text — Summary-panel headings, big stat numbers, metadata badge values | `#1f2f43` |
 | `--wmap-icon` | Toolbar icon default | `#506784` |
 | `--wmap-icon-hover` | Toolbar icon hover | `#2a3f5f` |
-| `--wmap-icon-active` | Active icon / on-canvas accent | `#1a66cc` |
+| `--wmap-icon-active` | Active icon / on-canvas accent | `#1a65ca` |
 | `--wmap-bg-hover` / `--wmap-bg-active` | Hover / active row backgrounds | `#edf0f8` / `#dce8f8` |
 | `--wmap-menu-hover` / `--wmap-menu-active` | Menu-item hover / active | `#f0f4fc` / `#dce8f8` |
 | `--wmap-separator` | Faint separators | `rgba(0,0,0,0.12)` |
@@ -853,8 +854,8 @@ Choose the right update method:
 | Zoom + | Zoom in centred on canvas |
 | Zoom − | Zoom out centred on canvas |
 | Reset | Return to fitted view (also: double-click canvas) |
-| Mode | Grouped dropdown: **Test Value** section (one entry per test — labelled by `testDef.name` when provided, otherwise `Test {N}` using the testNumber; cascade submenu when > 6 tests) · **Bins** section (Hard Bin, Soft Bin) · **Lot Aggregation** section (Stacked Test Values, Stacked Hard Bins, Stacked Soft Bins). Only modes for which data is actually present are shown. |
-| Palette | Menu: in Hard/Soft Bin mode, the registered bin colour schemes (plus **Use colours from bin definitions** when a `BinDef` carries a colour); in every other mode, the registered value gradients. Hidden in `'metadata'` mode. |
+| Mode | Grouped dropdown: **Test value** section (one entry per test — labelled by `testDef.name` when provided, otherwise `Test {N}` using the testNumber; cascade submenu when > 6 tests) · **Bins** section (Hard bin, Soft bin) · **Lot Aggregation** section (Stacked test values, Stacked hard bins, Stacked soft bins). Only modes for which data is actually present are shown. |
+| Palette | Menu: in Hard/Soft bin mode, the registered bin colour schemes (plus **Use colours from bin definitions** when a `BinDef` carries a colour); in every other mode, the registered value gradients. Hidden in `'metadata'` mode. |
 | Log scale | Toggle log₁₀ scale for the colour bar and value normalization. Shown only in `value` / `stackedValues` modes, and hidden (not just dimmed) whenever a solid pass/fail display is active or the active test is functional, since log scale has no effect on pass/fail colouring. Overrides the per-test `TestDef.logScale` default. Silently falls back to linear when vMin ≤ 0. |
 | Colour bar range | Toggle colour bar range between the **limits** (`[limitLow, limitHigh]`) and the **data** (actual min/max). Only shown in `value` mode when the active testDef has at least one limit defined. Active (highlighted) = limit range; inactive = data range. In both states all dies keep the gradient fill and dies outside the limits are flagged with a triangle marker (▽ below `limitLow`, △ above `limitHigh`) over that fill. |
 | Rings | Toggle ring boundary overlay |

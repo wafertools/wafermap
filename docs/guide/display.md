@@ -154,7 +154,7 @@ bar above the gallery grid.  Which buttons appear depends on the context and the
 | <img src="../images/icons/zoomIn.svg" width="20" height="20"> <img src="../images/icons/zoomOut.svg" width="20" height="20"> <img src="../images/icons/reset.svg" width="20" height="20"> | Zoom in / Zoom out / Reset | Always | Step zoom; Reset returns to fitted view |
 | <img src="../images/icons/pan.svg" width="20" height="20"> | Pan mode | Always | Drag to pan |
 | <img src="../images/icons/boxSelect.svg" width="20" height="20"> | Box select | Always | Drag to select a group of dies; fires `onSelect` when provided |
-| <img src="../images/icons/mode.svg" width="20" height="20"> | Plot mode | Always | Opens mode menu: Test Value, Hard Bin, Soft Bin, and Stacked modes (only when map was built with `lotStack`) |
+| <img src="../images/icons/mode.svg" width="20" height="20"> | Plot mode | Always | Opens mode menu: Test value, Hard bin, Soft bin, and Stacked modes (only when map was built with `lotStack`) |
 | <img src="../images/icons/palette.svg" width="20" height="20"> | Colour palette | Always | Opens colour scheme picker |
 | <img src="../images/icons/logScale.svg" width="20" height="20"> | Log scale | Value / stacked-values mode only | Toggles log₁₀ colour normalisation; disabled when min ≤ 0; hidden whenever a solid pass/fail display is active or the active test is functional (log scale has no effect on pass/fail colouring) |
 | <img src="../images/icons/specRange.svg" width="20" height="20"> | Colour bar range | Value mode, test has `limitLow` or `limitHigh`, pass/fail display off | Toggles the colour bar's numeric range between the test-limit range (`[limitLow, limitHigh]`) and the data range (actual min/max). Dies outside the limits are flagged with ▽/△ markers in both. |
@@ -187,7 +187,7 @@ The gallery control bar is always visible above the card grid.
 | --- | --- | --- | --- |
 | <img src="../images/icons/mode.svg" width="20" height="20"> | Plot mode | Always | Same mode menu as single map; stacked modes always available in the gallery |
 | <img src="../images/icons/palette.svg" width="20" height="20"> | Colour palette | Always | Colour scheme picker; applies to all cards |
-| <img src="../images/icons/aggr.svg" width="20" height="20"> | Aggregation method | Stacked Test Values mode only | Selects mean, median, std dev, min, max, or count; re-aggregates all cards immediately |
+| <img src="../images/icons/aggr.svg" width="20" height="20"> | Aggregation method | Stacked test values mode only | Selects mean, median, std dev, min, max, or count; re-aggregates all cards immediately |
 | <img src="../images/icons/logScale.svg" width="20" height="20"> | Log scale | Value / stacked-values mode only | Applies to all cards |
 | <img src="../images/icons/specRange.svg" width="20" height="20"> | Colour bar range | Value mode, active test has `limitLow` or `limitHigh`, pass/fail display off | Toggles the colour bar's numeric range: test-limit range ↔ data range. Dies outside the limits are flagged with ▽/△ markers in both; applies to all cards |
 | <img src="../images/icons/overlays.svg" width="20" height="20"> | Overlays | Always | Dropdown: Ring boundaries, Quadrant lines, Die labels, Reticle grid (when any card has reticles), XY indicator, Limit pass/fail (value mode, active test has limits), Test pass/fail (value mode, active test is functional or has recorded verdicts) — applies to all cards |
@@ -240,11 +240,11 @@ Bin maps and value maps have **separate** colour schemes, each its own view opti
 registry, so a user can keep Mako for values and the colour-blind-safe palette for bins
 without either resetting the other on a mode switch:
 
-- **`binColorScheme`** — `'default'` or `'accessible'` (colour-blind safe). Used by Hard Bin and
-  Soft Bin maps.
+- **`binColorScheme`** — `'default'` or `'accessible'` (colour-blind safe). Used by Hard bin and
+  Soft bin maps.
 - **`valueColorScheme`** — `'default'` (Viridis), `'cividis'` (colour-blind safe), `'greyscale'`,
   `'plasma'`, `'inferno'`, `'mako'`, `'traffic'` (green→yellow→red, low=good) and
-  `'jet'` (the MATLAB rainbow). Used by Test Value maps and all three stacked modes — a stacked-bin
+  `'jet'` (the MATLAB rainbow). Used by Test value maps and all three stacked modes — a stacked-bin
   map is a value map, showing how often a bin occurs at each position.
 - **`reverseValueScheme`** — flips whichever gradient is selected, offered in the menu as
   **Reverse gradient**. One flag rather than a reversed twin of every ramp, so it works on a

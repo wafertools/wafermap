@@ -723,7 +723,7 @@ test('renderWaferMap toolbar menus carry ARIA roles and expanded state', () => {
     const buttons = [...root.querySelectorAll('button')];
 
     // Plot mode trigger advertises a popup and reflects expanded state.
-    const modeBtn = buttons.find((b) => b.ariaLabel === 'Plot mode');
+    const modeBtn = buttons.find((b) => b.ariaLabel?.startsWith('Plot mode'));
     assert.ok(modeBtn, 'Plot mode button exists');
     assert.equal(modeBtn.getAttribute('aria-haspopup'), 'menu');
     assert.equal(modeBtn.getAttribute('aria-expanded'), 'false');
@@ -1168,23 +1168,23 @@ test('a reattached card follows the gallery again, not the options it had while 
     const expandBtn = () => container.querySelector('[data-wmap-expand-btn]');
     const box = () => window.document.querySelector('.wmap-window-box');
     const checkedMode = () => {
-      click(window, [...box().querySelectorAll('button')].find(b => b.ariaLabel === 'Plot mode'));
+      click(window, [...box().querySelectorAll('button')].find(b => b.ariaLabel?.startsWith('Plot mode')));
       const menu = [...window.document.querySelectorAll('[role="menu"]')].at(-1);
       return [...menu.querySelectorAll('[role="menuitemradio"]')].find(r => r.getAttribute('aria-checked') === 'true')?.textContent;
     };
     const pickMode = (label) => {
-      click(window, [...box().querySelectorAll('button')].find(b => b.ariaLabel === 'Plot mode'));
+      click(window, [...box().querySelectorAll('button')].find(b => b.ariaLabel?.startsWith('Plot mode')));
       click(window, [...window.document.querySelectorAll('[role="menuitemradio"]')].find(r => r.textContent === label));
     };
 
     click(window, expandBtn());                 // expand card A
-    pickMode('Soft Bin');                       // change it while expanded
-    assert.equal(checkedMode(), 'Soft Bin');
+    pickMode('Soft bin');                       // change it while expanded
+    assert.equal(checkedMode(), 'Soft bin');
     click(window, window.document.body);        // close the menu
     click(window, expandBtn());                 // reattach
 
     click(window, expandBtn());                 // expand it again: it opens from the card's own view
-    assert.equal(checkedMode(), 'Hard Bin', 'the reattached card took the gallery\'s plot mode again');
+    assert.equal(checkedMode(), 'Hard bin', 'the reattached card took the gallery\'s plot mode again');
     gallery.destroy();
   } finally {
     cleanup();
@@ -1903,7 +1903,7 @@ test('renderWaferMap: metadata mode menu entry appears only when a configured fi
 
     const ctrl = renderWaferMap(container, wafer);
     const buttons = [...root.querySelectorAll('button')];
-    const modeBtn = buttons.find((b) => b.ariaLabel === 'Plot mode');
+    const modeBtn = buttons.find((b) => b.ariaLabel?.startsWith('Plot mode'));
 
     const menuRowByLabel = (label) =>
       [...window.document.querySelectorAll('[role="menuitemradio"]')].find((el) => el.textContent === label);
@@ -2200,7 +2200,7 @@ test('gallery summary panel has no Lot/Findings tab row', async () => {
     // And the lot content is present without having to pick a tab.
     const panelText = container.textContent;
     // No lot ID on these wafers, so the header names the wafers, not a lot.
-    assert.match(panelText, /Summary — 2 wafers/);
+    assert.match(panelText, /2 wafers/, 'the title names the population');
     assert.doesNotMatch(panelText, /Lot Summary/);
     assert.ok(container.querySelector('[data-wmap-reference="ref:wafers"]'), 'a Wafers row');
   } finally {
@@ -2212,7 +2212,7 @@ test('gallery summary panel has no Lot/Findings tab row', async () => {
 //
 // Hard and soft bins are independent number spaces, so a bare "Bin 3" swatch is
 // ambiguous. This matters most in the gallery: a card draws its own legend with a
-// "Hard Bin"/"Soft Bin" title from buildMapTitle, but that legend is suppressed
+// "Hard bin"/"Soft bin" title from buildMapTitle, but that legend is suppressed
 // below BIN_LEGEND_MIN_CANVAS_W/H — at gallery card sizes the shared strip is
 // frequently the only legend on screen.
 
@@ -2241,11 +2241,11 @@ test('gallery bin legend names the bin space, and follows the plot mode', () => 
     };
 
     const hard = legendText('hardBin');
-    assert.match(hard, /^Hard Bin/, `hard-bin legend must say so: ${hard}`);
+    assert.match(hard, /^Hard bin/, `hard-bin legend must say so: ${hard}`);
     assert.match(hard, /Fail A/, 'and list the hard bin names');
 
     const soft = legendText('softBin');
-    assert.match(soft, /^Soft Bin/, `soft-bin legend must say so: ${soft}`);
+    assert.match(soft, /^Soft bin/, `soft-bin legend must say so: ${soft}`);
     // Soft bin 5 is "Vt low"; hard bin 5 does not exist. Proves the caption and
     // the swatches are reading the same bin space.
     assert.match(soft, /Vt low/);

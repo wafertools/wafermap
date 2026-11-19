@@ -188,10 +188,9 @@ test('a wafer summary has no trend, but a spread too wide for its limits is an i
 test('the panel and the report both show the trend as an item', () => {
   const l = lotSummary({ findings: [driftFinding()] });
   const section = buildSynthesisSection(l, [1], { onFindingClick: () => {} });
-  assert.ok(section.querySelector('[data-wmap-category="category:wafers"]'), 'a trend across the wafers sits in Wafers');
+  assert.ok(section.querySelector('[data-wmap-worth]'), 'a trend across the wafers is in Worth a look');
   assert.match(section.textContent, /Yield: drifts across the wafers/);
   assert.doesNotMatch(section.textContent, /Watch/, 'one list: no tier of its own');
-  section.querySelector('[data-wmap-category="category:wafers"] > button').click();
   const link = section.querySelector('button[data-wmap-finding="drift:yield"]');
   assert.ok(link, 'the trend is a row for its finding');
 

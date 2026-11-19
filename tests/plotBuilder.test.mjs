@@ -745,7 +745,7 @@ test('hovering a line names the x and each series\' value there', async () => {
   hover(card, 70);
   const t = tip(card);
   assert.ok(t);
-  assert.match(t.textContent, /^Wafer order: /);
+  assert.match(t.textContent, /^Wafer: W\d+/, 'a wafer-order axis names the wafer');
   assert.match(t.textContent, /\(1 wafers\)/);
 });
 
@@ -803,13 +803,14 @@ test('the editor says so under the title box, live', () => {
   assert.equal('title' in emitted.at(-1), false);
 });
 
-const EXAMPLE_CHARTS = ['scatter', 'histogram', 'box', 'bar', 'bar', 'line', 'probability', 'heatmap', 'heatmap', 'box', 'box', 'histogram', 'line', 'line', 'bar', 'bar', 'sweep'];
+// No sweep: the lot's two tests are in different units, so they are no sweep run. No limits: nothing under Limits.
+const EXAMPLE_CHARTS = ['bar', 'box', 'histogram', 'scatter', 'box'];
 const gallery = s => s.querySelector('[data-wmap-plot-gallery]');
 const exampleCards = s => [...gallery(s).querySelectorAll('[data-wmap-plot-example]')];
 /** The My plots | Examples switch: a click on a segment's label, as a reader's click is. */
 const showView = (s, view) => click(s.querySelector(`[data-wmap-plot-views] input[value="${view}"]`).closest('label'));
 
-test('Examples shows one of each type from the lot without saving any, and My plots brings the list back', async () => {
+test('Examples shows starter plots from the lot, grouped by question, without saving any, and My plots brings the list back', async () => {
   const { tab, store } = mountPlot({ plots: [SCATTER] });
   const s = await section(tab);
   assert.equal(gallery(s).style.display, 'none');
@@ -817,12 +818,14 @@ test('Examples shows one of each type from the lot without saving any, and My pl
   assert.equal(gallery(s).style.display, 'flex');
   assert.equal(cards(tab).length > 0 && cards(tab)[0].parentElement.style.display, 'none', 'the list is not on screen beside them: one grid at a time');
   assert.deepEqual(exampleCards(s).map(c => c.dataset.wmapPlotExample), EXAMPLE_CHARTS);
+  assert.deepEqual([...gallery(s).querySelectorAll('[data-wmap-example-group]')].map(h => h.textContent), ['Yield and bins', 'On the wafer', 'Relationships']);
   for (const c of exampleCards(s)) {
     assert.ok(c.querySelector('canvas'), c.dataset.wmapChartTitle);
     assert.ok(c.querySelector('[data-wmap-plot-example-badge]'), 'each is marked as an example');
+    assert.match(c.querySelector('[data-wmap-example-purpose]')?.textContent ?? '', /^Use it to /, 'with what it is for');
   }
   assert.equal(store.get().length, 1, 'looking at them saves nothing');
-  assert.match(gallery(s).textContent, /17 examples from this lot, drawn for you\. They are not your plots until you add them/);
+  assert.match(gallery(s).textContent, /5 starter plots from this lot, by question\. They are not your plots until you add them/);
   showView(s, 'plots');
   assert.equal(gallery(s).style.display, 'none');
   assert.equal(exampleCards(s).length, 0, 'the cards are gone');
@@ -835,7 +838,7 @@ test('Add to my plots adds that one example, and the card then says it is in the
   click(button(s, 'wmap-plot-examples'));
   const first = exampleCards(s)[0];
   click(first.querySelector('[data-wmap-plot-example-add]'));
-  assert.deepEqual(store.get().map(p => p.chart), ['scatter']);
+  assert.deepEqual(store.get().map(p => p.chart), [EXAMPLE_CHARTS[0]]);
   assert.equal(first.querySelector('[data-wmap-plot-example-add]').textContent, 'In your plots');
   assert.equal(first.querySelector('[data-wmap-plot-example-add]').disabled, true);
   await tick(10);
@@ -850,17 +853,17 @@ test('Add all adds every example once, then shows My plots with an Undo, and kee
   assert.deepEqual(store.get().map(p => p.chart), EXAMPLE_CHARTS);
   assert.equal(gallery(s).style.display, 'none', 'the reader is taken to the plots they now have');
   assert.equal(exampleCards(s).length, 0);
-  assert.match(s.querySelector('[role="status"]').textContent, /Added 17 plots to My plots\./);
+  assert.match(s.querySelector('[role="status"]').textContent, /Added 5 plots to My plots\./);
   click(button(s, 'wmap-plot-examples'));
   assert.equal(button(s, 'wmap-plot-examples-add-all').disabled, true, 'nothing left to add');
   click(button(s, 'wmap-plot-examples-add-all'));
-  assert.equal(store.get().length, 17, 'a second click adds nothing');
+  assert.equal(store.get().length, 5, 'a second click adds nothing');
   const second = store.get()[1];
   store.remove(second.id);
   assert.equal(button(s, 'wmap-plot-examples-add-all').disabled, false, 'the heading and buttons follow the list');
   click(button(s, 'wmap-plot-examples-add-all'));
-  assert.equal(store.get().length, 17);
-  assert.equal(store.get().at(-1).chart, 'histogram', 'only the missing one comes back, at the end');
+  assert.equal(store.get().length, 5);
+  assert.equal(store.get().at(-1).chart, EXAMPLE_CHARTS[1], 'only the missing one comes back, at the end');
 });
 
 test('Undo after Add all removes exactly what it added', async () => {
@@ -900,7 +903,9 @@ test('a plot saved as a PNG carries its title, its population and its colour key
 
 // ── sweeps as plots ──────────────────────────────────────────────────────────
 
-const SWEEP = { id: 'sw1', title: 'Two-test sweep', chart: 'sweep', sweep: { series: [{ label: 'Run', tests: [1050, 1060] }] } };
+// One series of one quantity: the lot's two tests are in different units (V and A), and a series that mixes units is not
+// drawn, so the sweep runs over Vth alone and the second series below adds Idsat as a series of its own.
+const SWEEP = { id: 'sw1', title: 'Two-test sweep', chart: 'sweep', sweep: { series: [{ label: 'Run', tests: [1050] }] } };
 const FOREIGN_SWEEP = { id: 'sw2', title: 'Other program', chart: 'sweep', sweep: { series: [{ label: 'Run', tests: [9001, 9002] }] } };
 const SWEEP_TEXT = (win, hook, i) => win.querySelector(`[data-${hook}="${i}"]`);
 const type = (input, text) => { input.value = text; input.dispatchEvent(new dom.window.Event('input', { bubbles: true })); };
@@ -944,7 +949,7 @@ test('a sweep is a chart type of the one editor: New plot, then Sweep, swaps the
   chooseMark({ el: win }, 'sweep');
   assert.equal(store.get().length, 1);
   assert.equal(store.get()[0].chart, 'sweep');
-  assert.deepEqual(store.get()[0].sweep.series[0].tests, [1050, 1060], 'on the lot\'s first tests');
+  assert.deepEqual(store.get()[0].sweep.series[0].tests, [1050], 'on the lot\'s first tests in the first test\'s unit: Idsat is in A, not V');
   assert.equal('fields' in store.get()[0], false, 'a sweep has no fields');
   assert.ok(win.querySelector('[data-wmap-sweep-editor]'), 'the series form, inside the one plot editor');
   assert.ok(win.querySelector('[data-wmap-plot-editor]'));
@@ -1119,7 +1124,7 @@ test('Reset and Cancel work on a sweep, and Reset brings back the editor\'s own 
   click(button(win, 'wmap-plot-reset'));
   assert.deepEqual(store.get()[0], SWEEP);
   assert.equal(win.querySelector('[data-wmap-sweep-title]').value, 'Two-test sweep', 'the editor shows the restored value');
-  assert.equal(SWEEP_TEXT(win, 'wmap-sweep-tests', 0).value, '1050, 1060');
+  assert.equal(SWEEP_TEXT(win, 'wmap-sweep-tests', 0).value, '1050');
   type(win.querySelector('[data-wmap-sweep-title]'), 'Again');
   click(button(win, 'wmap-plot-cancel'));
   assert.deepEqual(store.get()[0], SWEEP);

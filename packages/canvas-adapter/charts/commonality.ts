@@ -11,7 +11,7 @@ import { CLR, FONT, RADIUS, SPACE, controlStyle, wireControlHover, wireTooltip }
 import { shortfallShade } from '../cellShade.js';
 import { cardShell, firstRowsToggle, guideCite, renderEmptyState } from './chartShell.js';
 import { GUIDE_SECTIONS } from '../../stats/guideSections.js';
-import { cardAbout } from './cardAbout.js';
+import { cardAbout, cardKindId } from './cardAbout.js';
 
 export interface CommonalityPanelOptions {
   wafers: readonly CommonalityWafer[];
@@ -33,7 +33,8 @@ const BAR_W = 110;
 
 export function renderCommonalityPanel(o: CommonalityPanelOptions): { card: HTMLElement; destroy: () => void } {
   const doc = o.ownerDocument ?? document;
-  const { card, body, setAbout } = cardShell('What divides yield', undefined, doc);
+  const { card, body, setAbout, setCardId } = cardShell('What divides yield', undefined, doc);
+  setCardId(cardKindId('commonality'));
   setAbout(cardAbout('commonality'));
   card.dataset.wmapCommonality = '1';
   card.style.gridColumn = '1 / -1';

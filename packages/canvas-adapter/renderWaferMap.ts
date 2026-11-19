@@ -9,7 +9,7 @@ import { buildWaferMap, computeCoverage, computeYield, defaultBinMode, getTestPa
 import type { TestDef, BinDef, MetadataFieldDef, ReticleConfig, WaferMapResult } from '../renderer/buildWaferMap.js';
 import type { StatsFinding, StatsSummary } from '../stats/types.js';
 import { analyzeWaferMap } from '../stats/analyzeWaferMap.js';
-import { SHADOW, LEADING, wireControlHover, SPACE, EDGE_GUTTER, RADIUS, FONT, CLR, applyOverlayZ, getTooltip, hideTooltip, positionTooltip, createToolbarHelpers, buildModeMenuEl, openReparentedModal, makePaletteBtn, makeLogScaleBtn, makeLegendStyleBtn, makeOverlaysBtn, makeOrientationBtn, menuLayerFor, saveImageBlob, markMenuTrigger, wireMenuA11y, wireExpandToggle, nextFrame, requestedPassFailDisplay, overlayMenuRows, anyOverlayActive, openCompactDiagnostics, roomForPanel, logWmapVersionOnce, type ModeEntry, type SaveImageHandler, type SaveTextHandler, type CheckMenuRow, type OverlayHandle , buildDataModeEntries, metadataKeyHasData, metadataModeEntry} from './toolbar.js';
+import { SHADOW, LEADING, wireControlHover, SPACE, EDGE_GUTTER, RADIUS, FONT, CLR, applyOverlayZ, getTooltip, hideTooltip, positionTooltip, createToolbarHelpers, buildModeMenuEl, openReparentedModal, makePaletteBtn, makeLogScaleBtn, makeLegendStyleBtn, makeOverlaysBtn, makeOrientationBtn, menuLayerFor, saveImageBlob, markMenuTrigger, wireMenuA11y, wireExpandToggle, nextFrame, requestedPassFailDisplay, overlayMenuRows, anyOverlayActive, openCompactDiagnostics, roomForPanel, logWmapVersionOnce, type ModeEntry, type SaveImageHandler, type SaveTextHandler, type CheckMenuRow, type OverlayHandle , buildDataModeEntries, metadataKeyHasData, metadataModeEntry, plotModeName, wireModeButtonName, type ModeButtonName} from './toolbar.js';
 import { openUserGuideWindow, registerGuideOpener, type UserGuideExtension } from './guideWindow.js';
 import { waferIdentityLabel } from '../core/waferLabel.js';
 import { metadataDisplayValue } from '../core/metadata.js';
@@ -1224,6 +1224,8 @@ export function renderWaferMapCard(
   let hbinDefs: BinDef[]    | undefined = result.hbinDefs;
   let sbinDefs: BinDef[]    | undefined = result.sbinDefs;
   let testDefs: TestDef[]   | undefined = result.testDefs;
+  // The Plot mode button's name for the mode (wireModeButtonName); set once the toolbar is built, read by every rebuild.
+  let modeButtonName: ModeButtonName | null = null;
   let metadataFields: MetadataFieldDef[] | undefined = result.metadataFields;
   let reticles: Reticle[]   | undefined = result.reticles?.length ? result.reticles : undefined;
   let reticleConfig: ReticleConfig | undefined = result.reticleConfig;
@@ -1396,7 +1398,7 @@ export function renderWaferMapCard(
       onSaveImage: exportHooks.onSaveImage,
       onSaveText: exportHooks.onSaveText,
       defaultView: insightsOpts?.defaultView,
-      plotStore, onPickPlotsFile: insightsOpts?.onPickPlotsFile,
+      plotStore, onPickPlotsFile: insightsOpts?.onPickPlotsFile, report: insightsOpts?.report,
       // A Worth a look card's Show on map: back to the map, showing the item as its row in the panel does, with the panel
       // open so the row is seen beside it.
       showPatMap: () => {
@@ -1601,6 +1603,7 @@ export function renderWaferMapCard(
     // with no map drawn — stays hidden regardless of Insights state.
     if (mapToolsEl) mapToolsEl.style.display = (open || isMapless) ? 'none' : 'flex';
     if (mapViewControlsEl) mapViewControlsEl.style.display = open ? 'none' : 'flex';
+    if (!open) modeButtonName?.refit();
     // Expand stays available in Insights. It is a view-level control — "give
     // this more room" — and the chart suite is the view that most wants it,
     // since the charts on a page interact and reading them side by side in a
@@ -1766,6 +1769,11 @@ export function renderWaferMapCard(
       refreshWarnings();
       if (warningUiReady) syncWarningButton();
     }
+    syncModeButtonName();
+  }
+  /** The Plot mode button names what the map is now coloured by (see wireModeButtonName). */
+  function syncModeButtonName(): void {
+    modeButtonName?.update(plotModeName(viewOpts, testDefs, drawnMetadataFields()));
   }
 
   rebuildView();
@@ -2474,6 +2482,8 @@ export function renderWaferMapCard(
           patch => applyOpts(patch),
         );
         mapViewControlsEl!.appendChild(btnMode);
+        modeButtonName = wireModeButtonName(btnMode, toolbar!, chromeRowEl, () => metadataBadge?.nameCut() ?? false);
+        syncModeButtonName();
         // btnPalette stays even when isMapless: it drives the bin/value colour schemes,
         // which buildMaplessSummary's bin breakdown reads too (see
         // refreshMaplessPanel's syncOpts hook) — genuinely functional here,

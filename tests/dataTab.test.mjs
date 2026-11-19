@@ -240,7 +240,7 @@ test('Statistics: with Group by on, one table compares every test across the gro
   click(box.querySelector('[data-wmap-group-stats-csv]'));
   assert.match(saved.n, /^statistics-by-split\.csv$/);
   const lines = saved.c.split('\n');
-  assert.equal(lines[0], 'Test number,Test,Unit,Split,N,Min,Q1,Median,Mean,Q3,Max,Std dev,Ppk,Limit yield %');
+  assert.equal(lines[0], 'Test number,Test,Unit,Split,N,Min,Q1,Median,Mean,Q3,Max,Std dev,Below lo,Above hi,Ppk,Limit yield %');
   assert.equal(lines.length, 5);
   tab.destroy();
 });
@@ -450,4 +450,34 @@ test('virtual table: a header is operable from the keyboard', () => {
   assert.equal(th.tabIndex, 0);
   th.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   assert.equal(th.getAttribute('aria-sort'), 'ascending');
+});
+
+test('Statistics By Wafer: one table, a row per test and wafer, with dies below and above the limits', () => {
+  const { items, lot } = lotItems(4);
+  const tab = mount(items, lot, 'data');
+  dom.window.document.body.appendChild(tab.el);
+  choose(tab, 'statistics');
+  dataRoot(tab).querySelector('[data-wmap-select="stats-by"]').click();
+  [...dom.window.document.querySelectorAll('[role="option"]')].find(o => o.textContent.trim() === 'Wafer').click();
+  const box = dataRoot(tab).querySelector('[data-wmap-group-stats]');
+  assert.ok(box, 'the comparison table');
+  assert.match(box.textContent, /Compared across Wafer/);
+  const heads = [...box.querySelectorAll('th')].map(t => t.textContent);
+  assert.ok(heads.includes('Below lo') && heads.includes('Above hi'), heads.join());
+  const rows = [...box.querySelectorAll('tbody tr[aria-rowindex]')];
+  assert.equal(rows.length, 8, 'two tests on four wafers');
+  tab.destroy();
+});
+
+test('Wafers: each hard bin is a column of dies and share, and Yield-eligible dies only when it differs from Dies', () => {
+  const { items, lot } = lotItems(4);
+  const tab = mount(items, lot, 'data');
+  choose(tab, 'wafers');
+  const heads = [...dataRoot(tab).querySelectorAll('thead th')].map(t => t.textContent);
+  assert.ok(heads.some(h => /^Bin 1 \(pass\)/.test(h)), heads.join());
+  assert.ok(heads.findIndex(h => /^Bin 1 \(pass\)/.test(h)) < heads.findIndex(h => /^Bin \d+$/.test(h)), 'pass bins first');
+  assert.ok(!heads.includes('Yield-eligible dies'), 'every die is yield-eligible here');
+  const cell = dataRoot(tab).querySelector('tbody tr[aria-rowindex]').children[heads.findIndex(h => /^Bin 1/.test(h))].textContent;
+  assert.match(cell, /^\d[\d,]* · \d+\.\d%$/);
+  tab.destroy();
 });

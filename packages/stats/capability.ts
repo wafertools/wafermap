@@ -41,7 +41,7 @@ import { isYieldEligibleDie } from '../core/dies.js';
 import { excludedCounts, testValuesReader } from '../core/dieTable.js';
 import { type Chunked, drain } from '../core/utils.js';
 import { isParametricTest, type TestDef } from '../renderer/buildWaferMap.js';
-import { countOutOfSpec, hasSpecLimits } from '../renderer/spec.js';
+import { countOutOfSpecSides, hasSpecLimits } from '../renderer/spec.js';
 import { testLabel, derivedFields } from '../renderer/testLabel.js';
 import { type DescriptiveStats, describeValues } from './math.js';
 import type { TestCapability } from './types.js';
@@ -90,6 +90,9 @@ export interface CapabilityDatum {
   median: number;
   q3: number;
   max: number;
+  /** With limits: the dies below `lsl` and above `usl`, the limits the box is placed between. */
+  below?: number;
+  above?: number;
 }
 
 export interface CapabilityItem {
@@ -326,7 +329,7 @@ export interface PooledTestStats {
    * every die-test reading in the lot (~160 MB on a 200k x 100 lot, §5's
    * browser ceiling territory) and must not outlive the pass that built them.
    */
-  specTally: Map<number, { n: number; fail: number }>;
+  specTally: Map<number, { n: number; fail: number; low: number; high: number }>;
   /** Capability indices plus the chart's normalised five-number summary,
    *  worst-Ppk first. */
   capability: CapabilityDatum[];
@@ -458,7 +461,7 @@ function* computePooledTestStats(
   const accs = yield* accumulateMomentsSteps(items, defByTestNumber, values);
 
   const stats = new Map<number, DescriptiveStats>();
-  const specTally = new Map<number, { n: number; fail: number }>();
+  const specTally = new Map<number, { n: number; fail: number; low: number; high: number }>();
   const out: CapabilityDatum[] = [];
   // Values the value filter excluded, over the same dies the pass above counted.
   const excluded = new Map<number, number>();
@@ -486,7 +489,8 @@ function* computePooledTestStats(
     // The spec tally reads the values before `describeValues` reorders them —
     // though order does not matter to a count.
     if (hasSpecLimits(def)) {
-      specTally.set(testNumber, { n: allValues.length, fail: countOutOfSpec(allValues, def) });
+      const { low, high } = countOutOfSpecSides(allValues, def);
+      specTally.set(testNumber, { n: allValues.length, fail: low + high, low, high });
     }
     const described = describeValues(allValues);
     stats.set(testNumber, described);
@@ -504,8 +508,11 @@ function* computePooledTestStats(
       norm = dataSpan > 0 ? (v: number) => (v - dataMin) / dataSpan : () => 0.5;
     }
     const lost = excluded.get(testNumber);
+    let below = 0, above = 0;
+    if (spec) for (const v of allValues) { if (v < spec.lsl) below++; else if (v > spec.usl) above++; }
     out.push({
       ...figures,
+      ...(spec ? { below, above } : {}),
       ...(lost && excludedSet ? { excluded: { count: lost, limitSet: excludedSet } } : {}),
       min: norm(described.min),
       q1: norm(described.q1),

@@ -6,9 +6,10 @@
 // and by chart type for a reader's own plot.
 
 import type { PlotChart } from '../../stats/plotSpec.js';
-import { CHART_CATALOGUE, type CardKind } from '../../stats/chartCatalogue.js';
+import { CHART_CATALOGUE, cardKindId, catalogueCardId, type CardKind } from '../../stats/chartCatalogue.js';
 
 export type { CardKind };
+export { cardKindId };
 
 /** The About lines by built-in card id, by built-in card kind and by plot chart type: read from the catalogue, written there once. */
 const CARDS: Record<string, string> = {};
@@ -28,8 +29,7 @@ export interface CardAboutLine { text: string; noun: 'chart' | 'table' }
 
 /** The About line of a plot: its built-in card's, or its chart type's for a reader's own plot. */
 export function plotAbout(spec: { id: string; chart: PlotChart }): CardAboutLine {
-  const card = spec.id.startsWith('card-pass-rate-') ? 'card-pass-rate' : spec.id;
-  return { text: CARDS[card] ?? CHARTS[spec.chart], noun: 'chart' };
+  return { text: CARDS[catalogueCardId(spec.id)] ?? CHARTS[spec.chart], noun: 'chart' };
 }
 
 /** The About line of a built-in card that is not a plot. */

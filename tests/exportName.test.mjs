@@ -20,7 +20,7 @@ test('parts the data does not have are left out, never invented', () => {
 
 test('a map title becomes a lowercase, filesystem-safe content part', () => {
   assert.equal(buildExportFilename({ lots: ['L1'], wafer: 'W1' }, 'Vdd (mV) · #1050.png'), 'L1_W1_vdd-mv-1050.png');
-  assert.equal(buildExportFilename({ lots: ['L1'], wafer: 'W1' }, 'Hard Bin.png'), 'L1_W1_hard-bin.png');
+  assert.equal(buildExportFilename({ lots: ['L1'], wafer: 'W1' }, 'Hard bin.png'), 'L1_W1_hard-bin.png');
 });
 
 test('identity keeps its case and non-Latin letters, but loses path and reserved characters', () => {

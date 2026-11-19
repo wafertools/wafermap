@@ -243,6 +243,52 @@ function resolveSeries(s: SweepSeriesSpec, defs: Map<number, TestDef>, warnings:
   return { spec: s, tests, usedRange };
 }
 
+/** A unit the swept quantity may be written in right after its number in a test name ("Fmax @ 0.70V"). */
+const SWEPT_UNITS = ['V', 'mV', 'A', 'mA', 'uA', 'µA', 'Hz', 'kHz', 'MHz', 'GHz', 'C', '°C', 'dBm', 'dB', 's', 'ms', 'us', 'ns', 'W', 'mW', 'Ω', 'ohm'];
+
+/** A run of tests that read as one sweep: one unit, one name with only the swept number changing. */
+export interface SweepRun {
+  /** The name with the swept number replaced by `{x}`: also the series' `xFromName` pattern. */
+  pattern: string;
+  /** The tests, in order of their swept value. */
+  tests: number[];
+  unit?: string;
+  /** The swept quantity's unit, when the name writes one right after the number. */
+  xUnit?: string;
+}
+
+/**
+ * The runs of parametric tests in a program that form a sweep: at least `minTests` tests sharing a unit and a name that
+ * differs only in one number ("Fmax @ 0.65V" … "Fmax @ 0.95V"), longest first. A series must be one quantity, so tests
+ * are never grouped across units; a name with no number is in no run.
+ */
+export function sweepRuns(testDefs: readonly TestDef[] | undefined, minTests = 3): SweepRun[] {
+  const runs = new Map<string, { pattern: string; unit?: string; members: Array<{ test: number; x: number }> }>();
+  for (const d of testDefs ?? []) {
+    if (!isParametricTest(d) || !d.name) continue;
+    const m = /-?\d+(?:\.\d+)?/.exec(d.name);
+    if (!m) continue;
+    const pattern = d.name.slice(0, m.index) + '{x}' + d.name.slice(m.index + m[0].length);
+    const unit = d.unit?.trim() || undefined;
+    const key = `${unit ?? ''}\u0000${pattern.toLowerCase()}`;
+    const run = runs.get(key) ?? { pattern, unit, members: [] };
+    run.members.push({ test: d.testNumber, x: Number(m[0]) });
+    runs.set(key, run);
+  }
+  return [...runs.values()]
+    .filter(r => r.members.length >= minTests && new Set(r.members.map(m => m.x)).size === r.members.length)
+    .map(r => {
+      const after = /^[A-Za-zµΩ°]+/.exec(r.pattern.slice(r.pattern.indexOf('{x}') + 3))?.[0];
+      return {
+        pattern: r.pattern,
+        tests: [...r.members].sort((a, b) => a.x - b.x).map(m => m.test),
+        ...(r.unit ? { unit: r.unit } : {}),
+        ...(after && SWEPT_UNITS.includes(after) ? { xUnit: after } : {}),
+      };
+    })
+    .sort((a, b) => b.tests.length - a.tests.length || a.tests[0] - b.tests[0]);
+}
+
 /**
  * Whether `spec` names at least one parametric test in `testDefs` — i.e.
  * whether it can draw anything for data with these tests. False means none of
@@ -501,6 +547,13 @@ export function buildSweepData(
   const series: SweepSeriesData[] = resolved.map(({ spec: s, tests }, si) => {
     const physical = xIsPhysical ? xs[si]!.xs : undefined;
     const wrong: string[] = [];
+    // One series is one quantity on one axis: tests in different units (mV beside µA) would be read on the first
+    // test's unit, so a series that mixes them is not drawn at all. A test with no unit stated does not count as a unit.
+    const units = [...new Set(tests.flatMap(tn => { const u = defs.get(tn)?.unit?.trim(); return u ? [u] : []; }))];
+    const mixedUnits = units.length > 1;
+    if (mixedUnits) {
+      warnings.push(`"${s.label}": its tests measure different units (${units.join(', ')}), so it is not drawn. A series is one quantity: put tests of one unit in it.`);
+    }
 
     const points = tests.map((tn, i) => {
       const def = defs.get(tn);
@@ -516,7 +569,7 @@ export function buildSweepData(
       }
 
       const values: number[] = [];
-      if (def !== undefined && isParametricTest(def) && !isRenamed) {
+      if (def !== undefined && isParametricTest(def) && !isRenamed && !mixedUnits) {
         for (const die of eligible) {
           const v = testValue(die, tn);
           if (v !== undefined && Number.isFinite(v)) values.push(v);

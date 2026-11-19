@@ -93,7 +93,7 @@ test('single-wafer boxplot click puts that test on the map and leaves Insights',
 
   const opts = ctrl.getOptions();
   assert.equal(opts.plotMode, 'value', 'the map switched to test-value mode');
-  assert.equal(opts.activeTest, 1050, 'on the test the boxplot was showing');
+  assert.equal(opts.activeTest, 1051, 'on the test the boxplot was showing: the one the analysis points at, the lowest Ppk');
   assert.equal(insightsEl.style.display, 'none',
     'and Insights stepped aside, so the map it just changed is what you see');
   ctrl.destroy();

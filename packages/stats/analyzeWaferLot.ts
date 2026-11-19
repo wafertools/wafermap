@@ -192,9 +192,29 @@ function combine(
   return { z, delta: deltaSum / meanN, relativeDelta: relAll ? relSum / meanN : undefined, size: dSum / meanN };
 }
 
-function passesCombinedGate(c: RegionCandidate, adjustedP: number, combined: Combined, options: ResolvedOptions): boolean {
+/**
+ * The smallest difference in a rate (a region's yield, a bin's share) the lot reports from all wafers combined. A wafer's
+ * own finding needs 20 points or a doubled fail rate (`minimumEffectSize`, `minimumRelativeEffect`), because one wafer's
+ * region holds a few dozen dies and smaller gaps there are mostly noise. Pooled over the lot the p-value, adjusted for
+ * every region and measure compared, already keeps chance out, so the floor only has to keep out the trivial: 5 points.
+ * The wafer floor would miss a 13-point edge loss on every wafer of a 25-wafer lot (p ≈ 1e-28). Below the wafer floor the region must also go the same way on most
+ * wafers (`LOT_CONSISTENT_SHARE`).
+ */
+const LOT_MIN_RATE_DELTA = 0.05;
+
+/** Below the wafer floor, a lot region must also be worse (or better) on this share of its wafers: a real edge loss is
+ *  consistent from wafer to wafer, a chance one in the pooled counts is not. */
+const LOT_CONSISTENT_SHARE = 0.6;
+
+function passesCombinedGate(c: RegionCandidate, adjustedP: number, combined: Combined, options: ResolvedOptions,
+  entries?: readonly { c: RegionCandidate }[]): boolean {
+  if (c.rate && Math.abs(combined.delta) < options.minimumEffectSize && combined.size < options.minimumRelativeEffect) {
+    const sign = Math.sign(combined.delta);
+    const consistent = entries ? entries.filter(e => Math.sign(e.c.delta) === sign).length / entries.length : 0;
+    if (consistent < LOT_CONSISTENT_SHARE) return false;
+  }
   return c.rate
-    ? passesRateGate(adjustedP, combined.delta, combined.size, options)
+    ? passesRateGate(adjustedP, combined.delta, combined.size, { ...options, minimumEffectSize: Math.min(options.minimumEffectSize, LOT_MIN_RATE_DELTA) })
     : adjustedP <= options.significanceLevel && Math.abs(combined.size) >= options.minimumEffectSize;
 }
 
@@ -248,7 +268,7 @@ function buildPooledRegionFindings(
   }
   adjustPValues(all.map(a => a.finding as Parameters<typeof adjustPValues>[0][number]));
 
-  const significant = all.filter(a => passesCombinedGate(a.entries[0].c, a.finding.stats.adjustedPValue ?? 1, a.combined, options));
+  const significant = all.filter(a => passesCombinedGate(a.entries[0].c, a.finding.stats.adjustedPValue ?? 1, a.combined, options, a.entries));
   const comparisonKey = (a: Candidate) => {
     const x = a.entries[0].c;
     return [x.source, x.variable.kind, x.variable.bin ?? '', x.variable.index ?? '', x.region.family].join('\u0000');
@@ -271,7 +291,7 @@ function buildPooledRegionFindings(
     const rawP = a.finding.stats.pValue ?? 1;
     const multiplier = rawP > 0 ? (a.finding.stats.adjustedPValue ?? rawP) / rawP : 1;
     const pValue = Math.min(1, zPValue(re.z) * multiplier);
-    return { pValue, passes: Math.sign(re.z) === Math.sign(a.combined.z) && passesCombinedGate(a.entries[0].c, pValue, re, options) };
+    return { pValue, passes: Math.sign(re.z) === Math.sign(a.combined.z) && passesCombinedGate(a.entries[0].c, pValue, re, options, entries) };
   };
   // A loss is judged by the combined direction: the lot's region worse than its rest.
   const kept = confirmRegionalFindings(significant, comparisonKey, retest, a => {
@@ -412,7 +432,8 @@ function mergeRun(
   const rawP = zPValue(combined.z);
   const multiplier = weakestMultiplier(run.map(r => r.finding));
   const adjusted = Math.min(1, rawP * multiplier);
-  if (!passesCombinedGate(first, adjusted, combined, options)) return undefined;
+  // Each wafer's direction for the consistency check: the union's own z, since a union keeps its first part's delta.
+  if (!passesCombinedGate(first, adjusted, combined, options, unions.map(u => ({ c: { ...u.c, delta: u.z } })))) return undefined;
 
   const shown = unions.filter(u => Math.sign(u.z) === sign && zPValue(u.z) <= options.significanceLevel);
   if (!shown.length) return undefined;

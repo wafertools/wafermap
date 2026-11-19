@@ -14,7 +14,7 @@ import { CLR, FONT, SPACE, controlStyle, wireControlHover, wireTooltip, type Sav
 import { exportCsv } from '../tableExport.js';
 import { cardShell, guideCite, makeListSelect, renderEmptyState } from './chartShell.js';
 import { GUIDE_SECTIONS } from '../../stats/guideSections.js';
-import { cardAbout } from './cardAbout.js';
+import { cardAbout, cardKindId } from './cardAbout.js';
 import { shadesAmong } from '../cellShade.js';
 
 export interface GroupComparisonPanelOptions {
@@ -42,7 +42,8 @@ const MAX_GROUP_COLUMNS = 6;
 export function renderGroupComparisonPanel(o: GroupComparisonPanelOptions): { card: HTMLElement; setTest: (n: number) => void; destroy: () => void } {
   const doc = o.ownerDocument ?? document;
   const label = o.groupLabelText ?? 'group';
-  const { card, body, controlsRow, setAbout } = cardShell(o.title ?? `Comparison by ${label.toLowerCase()}`, undefined, doc);
+  const { card, body, controlsRow, setAbout, setCardId } = cardShell(o.title ?? `Comparison by ${label.toLowerCase()}`, undefined, doc);
+  setCardId(cardKindId('comparison'));
   setAbout(cardAbout('comparison'));
   card.dataset.wmapGroupComparison = '1';
   card.style.gridColumn = '1 / -1';   // a table of many columns needs the row's width

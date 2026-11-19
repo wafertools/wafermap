@@ -286,7 +286,10 @@ test('a lot finding combines its wafers\' z by Stouffer, weighted by each wafer\
   const maps = buildLot(spec);
   const lot = analyzeWaferLot(maps);
   let checked = 0;
-  for (const f of lot.findings.filter(x => x.level === 'lot' && x.variable.kind === 'yield' && ['ring', 'quadrant'].includes(x.comparison.family) && x.highlight.dieKeysByWafer)) {
+  // Recomputed from the highlighted wafers' dies, which are every wafer combined only when every wafer shows the region:
+  // a region worse on some wafers highlights those, while its p combines them all.
+  for (const f of lot.findings.filter(x => x.level === 'lot' && x.variable.kind === 'yield' && ['ring', 'quadrant'].includes(x.comparison.family)
+    && x.highlight.dieKeysByWafer && Object.keys(x.highlight.dieKeysByWafer).length === maps.length)) {
     let zw = 0, ww = 0;
     for (const [w, keys] of Object.entries(f.highlight.dieKeysByWafer)) {
       const pool = maps[+w].dies.filter(d => !d.partial && !d.edgeExcluded && d.hbin !== undefined);

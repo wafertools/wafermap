@@ -4,7 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildWaferMap } from '../dist/index.js';
-import { resolvePlot, plotFootnote, plotTitle, combine, combinationIssue, fieldCatalogue, fieldsForRole, defaultPlot, fieldKey, titleDrift, describeTitleDrift, examplePlots } from '../dist/packages/stats/plotData.js';
+import { resolvePlot, plotFootnote, plotTitle, combine, combinationIssue, fieldCatalogue, fieldsForRole, defaultPlot, fieldKey, titleDrift, describeTitleDrift, examplePlots, exampleGroups, EXAMPLE_GROUPS, defaultSweep } from '../dist/packages/stats/plotData.js';
+import { sweepRuns } from '../dist/packages/stats/sweep.js';
 import { yieldCounts } from '../dist/packages/stats/yield.js';
 
 const DEFS = [
@@ -475,48 +476,86 @@ test('generic words and lot fields in a title are not mistaken for fields', () =
 
 // ── examples ──
 
-test('examples: one of each type the lot can show, and the newer features, built from its own tests and fields', () => {
+test('examples: about a dozen starter plots grouped by question, each titled with a line on what it is for, and each resolves', () => {
   const cat = fieldCatalogue(lot(), ctx);
   let n = 0;
-  const ex = examplePlots(cat, 3, () => `e${n++}`);
-  assert.deepEqual(ex.map(p => p.chart), ['scatter', 'histogram', 'box', 'bar', 'line', 'probability', 'heatmap', 'heatmap', 'box', 'box', 'histogram', 'line', 'line', 'bar', 'bar', 'sweep']);
-  assert.deepEqual(ex[0].fields, { x: { test: 1050, name: 'Vth' }, y: { test: 1060, name: 'Idsat' }, color: { meta: 'split' } }, 'coloured by the split');
-  assert.deepEqual(ex[3].fields.color, { meta: 'split' }, 'a bar per split, each its own colour');
-  assert.equal(ex[0].fit, 'linear');
-  assert.deepEqual(ex[6].fields.y, { tests: [1050, 1060], names: { 1050: 'Vth', 1060: 'Idsat' } }, 'the lot\'s tests as one set, rescaled');
-  assert.equal(ex[6].normalize, 'zscore');
-  assert.deepEqual(ex[6].fields.x, { meta: 'split' }, 'under a split the tests are a grid by split, not dozens of boxes');
-  assert.deepEqual(ex[9].fields.x, [{ meta: 'split' }, { builtin: 'wafer' }], 'wafers nested in their split');
-  assert.deepEqual(ex[11].fields.x, { binned: { test: 1060, name: 'Idsat' }, bins: 5 });
-  assert.equal(ex[13].cumulative, true, 'a pareto of the hard bins');
-  assert.deepEqual(ex[3].fields.x, { meta: 'split' }, 'the first lot field that divides the wafers');
-  assert.deepEqual(ex[3].fields.y, { builtin: 'yield' });
-  assert.equal(new Set(ex.map(p => p.id)).size, 16);
-  for (const p of ex.filter(p => p.chart !== 'sweep')) {
-    assert.equal('title' in p, false, 'untitled, so each is named by what it plots');
+  const groups = exampleGroups(cat, 3, () => `e${n++}`);
+  assert.deepEqual(groups.map(g => g.group), EXAMPLE_GROUPS.filter(g => groups.some(x => x.group === g)), 'in the order of the questions');
+  const all = groups.flatMap(g => g.examples);
+  assert.ok(all.length >= 6 && all.length <= 14, `${all.length} examples`);
+  assert.equal(new Set(all.map(e => e.spec.id)).size, all.length);
+  for (const { spec: p, purpose } of all) {
+    assert.ok(p.title && !/^Mean \d|\bby Test and\b/.test(p.title), `a plain title: ${p.title}`);
+    assert.match(purpose, /^Use it to /, p.title);
+    if (p.chart === 'sweep') continue;
     const r = resolvePlot(p, lot(), ctx);
-    assert.deepEqual(r.issues, [], `${p.chart}: ${r.issues}`);
-    assert.ok(r.plotted > 0, p.chart);
+    assert.deepEqual(r.issues, [], `${p.title}: ${r.issues}`);
+    assert.ok(r.plotted > 0, p.title);
   }
-  const sweep = ex[15];
-  assert.equal(sweep.title, 'Example sweep', 'a sweep has no fields to name it, so it is titled');
-  assert.deepEqual(sweep.sweep.series, [{ label: 'Series 1', tests: [1050, 1060], testNames: { 1050: 'Vth', 1060: 'Idsat' } }], 'the lot\'s own tests, in test order');
+  const rel = groups.find(g => g.group === 'Relationships').examples[0].spec;
+  assert.deepEqual(rel.fields, { x: { test: 1050, name: 'Vth' }, y: { test: 1060, name: 'Idsat' }, color: { meta: 'split' } }, 'two tests, coloured by the split');
+  assert.equal(rel.fit, 'linear');
+  assert.deepEqual(examplePlots(cat, 3, () => 'x').map(p => p.chart), all.map(e => e.spec.chart), 'examplePlots is the groups in order');
+  assert.equal(all.some(e => e.spec.chart === 'sweep'), false, 'Vth and Idsat are not a sweep: no run of one unit, so no example sweep');
+});
+
+test('examples repeat no chart the Overview or Distributions draws', () => {
+  const items = Array.from({ length: 6 }, (_, i) => wafer(`W${i + 1}`, { vth0: 0.4 + i * 0.01, meta: { split: i % 2 ? 'FF' : 'TT' } }));
+  const ex = examplePlots(fieldCatalogue(items, ctx), items.length, () => 'x');
+  assert.equal(ex.some(p => p.chart === 'control'), false, 'the trend card has the control chart');
+  assert.equal(ex.some(p => p.chart === 'probability'), false, 'Distributions has the probability plot');
+  assert.equal(ex.some(p => p.chart === 'box' && p.fields?.x?.builtin === 'wafer'), false, 'nor the box by wafer');
+  assert.equal(ex.some(p => p.fields?.y?.builtin === 'yield'), false, 'nor a bar of yield, which Yield and Why draw');
+  for (const p of ex.filter(p => p.chart !== 'sweep')) assert.deepEqual(resolvePlot(p, items, ctx).issues, [], p.title);
+});
+
+test('examples: a sweep for each run of tests in one unit whose names differ only in the swept value', () => {
+  const defs = [
+    ...[0.65, 0.75, 0.85].map((v, i) => ({ testNumber: 3001 + i, name: `Fmax @ ${v.toFixed(2)}V`, unit: 'MHz', testType: 'P' })),
+    ...[0.65, 0.75, 0.85].map((v, i) => ({ testNumber: 3101 + i, name: `Iddq @ ${v.toFixed(2)}V`, unit: 'uA', testType: 'P' })),
+    { testNumber: 1050, name: 'Vth', unit: 'mV', testType: 'P' },
+  ];
+  const runs = sweepRuns(defs);
+  assert.deepEqual(runs.map(r => [r.pattern, r.tests, r.unit, r.xUnit]), [
+    ['Fmax @ {x}V', [3001, 3002, 3003], 'MHz', 'V'],
+    ['Iddq @ {x}V', [3101, 3102, 3103], 'uA', 'V'],
+  ]);
+  const p = defaultSweep(defs, 's');
+  assert.equal(p.title, 'Fmax @ …V');
+  assert.deepEqual(p.sweep.series[0].tests, [3001, 3002, 3003]);
+  assert.equal(p.sweep.series[0].xFromName, 'Fmax @ {x}V', 'the x axis is the voltage read from the names');
+  assert.equal(p.sweep.xUnit, 'V');
+});
+
+test('sweep runs never mix units, and a name with no number is in no run', () => {
+  const defs = [
+    { testNumber: 1, name: 'Leak @ 1V', unit: 'nA', testType: 'P' },
+    { testNumber: 2, name: 'Leak @ 2V', unit: 'uA', testType: 'P' },
+    { testNumber: 3, name: 'Leak @ 3V', unit: 'nA', testType: 'P' },
+    { testNumber: 4, name: 'Vth', unit: 'mV', testType: 'P' },
+  ];
+  assert.deepEqual(sweepRuns(defs), [], 'two in nA and one in µA: no run of three in one unit');
+  const p = defaultSweep(defs, 's');
+  assert.deepEqual(p.sweep.series[0].tests, [1, 3], 'with no run, the first tests in the first test\'s unit only');
 });
 
 test('examples: a single wafer gets only what makes sense for one', () => {
   const cat = fieldCatalogue([lot()[0]], ctx);
-  assert.deepEqual(examplePlots(cat, 1, () => 'x').map(p => p.chart), ['scatter', 'histogram', 'probability', 'box', 'histogram', 'box', 'box', 'bar', 'sweep']);
+  const ex = examplePlots(cat, 1, () => 'x');
+  assert.equal(ex.some(p => /^Bin share by/.test(p.title)), false, 'nothing compares wafers or splits');
+  for (const p of ex) assert.deepEqual(resolvePlot(p, [lot()[0]], ctx).issues, [], p.title);
 });
 
-test('examples: with no tests there is nothing to draw but yield and the bins', () => {
+test('examples: with no tests there is nothing to draw but the bins', () => {
   const cat = fieldCatalogue(lot(), ctx).filter(f => f.group !== 'Tests');
-  assert.deepEqual(examplePlots(cat, 3, () => 'x').map(p => p.chart), ['bar', 'bar', 'bar']);
+  assert.deepEqual(examplePlots(cat, 3, () => 'x').map(p => p.title), ['Bin share by split', 'Hard bins, largest first']);
 });
 
-test('examples: yield is by wafer when no lot field divides them', () => {
+test('examples: with no field that divides the wafers, nothing is split by one', () => {
   const items = [wafer('a'), wafer('b'), wafer('c')];
   const ex = examplePlots(fieldCatalogue(items, ctx), 3, () => 'x');
-  assert.deepEqual(ex.find(p => p.chart === 'bar').fields.x, { builtin: 'wafer' });
+  assert.ok(ex.length > 0);
+  assert.equal(ex.some(p => p.fields?.color && 'meta' in p.fields.color), false);
 });
 
 test('combinationIssue: one rule for the chart and the editor, in a long and a short form', () => {
@@ -592,14 +631,6 @@ test('a ring or quadrant of a plot is the wafer\'s own ring, whatever the defaul
   assert.throws(() => rings({ ...item(6), ringCount: undefined }), /no ring count/, 'no default stands in for a missing one');
 });
 
-test('examples: five or more wafers add a control chart, and it resolves', () => {
-  const items = Array.from({ length: 6 }, (_, i) => wafer(`W${i + 1}`, { vth0: 0.4 + i * 0.01, meta: { split: i % 2 ? 'FF' : 'TT' } }));
-  const ex = examplePlots(fieldCatalogue(items, ctx), items.length, () => 'x');
-  const control = ex.find(p => p.chart === 'control');
-  assert.ok(control, 'a control chart of the first test');
-  assert.deepEqual(resolvePlot(control, items, ctx).issues, []);
-  for (const p of ex.filter(p => p.chart !== 'sweep')) assert.deepEqual(resolvePlot(p, items, ctx).issues, [], p.chart);
-});
 
 test('examples are drawn from the data: the test that moves most between wafers leads, and the split that explains it', () => {
   // Three tests: Flat barely moves between wafers, Drift rises wafer by wafer, Follow tracks Drift. Split A/B divides the drift.
@@ -615,14 +646,14 @@ test('examples are drawn from the data: the test that moves most between wafers 
   const items = [mk('W1', 1, 'A'), mk('W2', 1.1, 'A'), mk('W3', 2, 'B'), mk('W4', 2.1, 'B')];
   const c3 = { testDefs: DEFS3, passBins: [1] };
   const ex = examplePlots(fieldCatalogue(items, c3), items.length, () => 'x', { items, ctx: c3 });
-  assert.equal(ex[0].chart, 'scatter');
-  assert.equal(ex[0].fields.x.test, 2, 'Drift leads');
-  assert.equal(ex[0].fields.y.test, 3, 'Follow, which tracks it, is the partner');
-  assert.deepEqual(ex.find(p => p.chart === 'bar').fields.x, { meta: 'split' });
+  const sc = ex.find(p => p.chart === 'scatter');
+  assert.equal(sc.fields.x.test, 2, 'Drift leads');
+  assert.equal(sc.fields.y.test, 3, 'Follow, which tracks it, is the partner');
+  assert.deepEqual(ex.find(p => p.chart === 'bar' && p.stack === 'percent').fields.x, { meta: 'split' }, 'the bins by the split that explains it');
   for (const p of ex.filter(p => p.chart !== 'sweep')) assert.deepEqual(resolvePlot(p, items, c3).issues, [], p.chart);
 });
 
-test('examples follow the data: the worst ring filtered, the most-failing test rated and widened, a verdict as a category', () => {
+test('examples follow the data: the most-failing test widened, the tests placed in their limits, no split that explains nothing', () => {
   // Vth fails its limits on a few dies, Leak on many; the outer ring yields worst; Scan is a pass/fail test.
   const DEFS4 = [
     { testNumber: 1, name: 'Vth', unit: 'V', limitLow: 0.1, limitHigh: 0.9 },
@@ -643,33 +674,23 @@ test('examples follow the data: the worst ring filtered, the most-failing test r
   const items = [0, 1, 2, 3].map(i => mk(`W${i + 1}`, i));
   const c = { testDefs: DEFS4 };
   const ex = examplePlots(fieldCatalogue(items, c), items.length, () => 'x', { items, ctx: c });
-  const ringBar = ex.find(p => p.where);
-  assert.deepEqual(ringBar.where.conditions[0].field, { builtin: 'ring' });
-  assert.deepEqual(ringBar.where.conditions[0].values, ['Ring 4'], 'the edge yields least here');
-  const rate = ex.find(p => p.chart === 'bar' && p.fields?.y && 'passRate' in p.fields.y && !('tests' in p.fields.y));
-  assert.equal(rate.fields.y.passRate, 2, 'Leak, which fails most, not Vth, which comes first');
   const whatIf = ex.find(p => p.whatIf);
-  assert.equal(whatIf.fields.y.test, 2);
+  assert.equal(whatIf.fields.y.test, 2, 'Leak, which fails most, not Vth, which comes first');
+  assert.match(whatIf.title, /^What wider limits of Leak would pass/);
   assert.ok(whatIf.whatIf.lo < 0 && whatIf.whatIf.hi > 2e-9, 'the limits widened by a tenth of the window');
-  assert.ok(ex.some(p => p.chart === 'box' && p.fields.x?.test === 3), 'the lead test by the pass/fail test');
-  assert.ok(ex.some(p => p.chart === 'heatmap' && p.normalize === 'limits' && p.fields.y.tests.length === 2), 'the tests with limits, each placed between them, by split');
-  const grid = ex.find(p => p.chart === 'heatmap' && p.fields.y.passRate);
-  assert.deepEqual([grid.fields.y.tests, grid.fields.x], [[1, 2], { meta: 'split' }], 'which tests fail in which split');
-  assert.equal(ex.find(p => p.chart === 'histogram' && p.normalCurve).histNorm, 'percent', 'the split\'s arms as shares of their own dies');
-  assert.ok(ex.some(p => p.chart === 'line') && !ex.some(p => p.chart === 'control'), 'under five wafers the trend line carries the wafer order; from five, the control chart');
-  assert.deepEqual(ex.find(p => p.axes?.y?.references).axes.y.references, [{ stat: 'median' }]);
+  assert.ok(ex.some(p => p.normalize === 'limits' && p.fields.y.tests.length === 2), 'the tests with limits, each placed between them');
+  assert.equal(ex.some(p => p.fields?.color?.meta === 'split' || p.fields?.x?.meta === 'split'), false, 'a split that explains nothing about the lead test divides no example');
   for (const p of ex.filter(p => p.chart !== 'sweep')) assert.deepEqual(resolvePlot(p, items, c).issues, [], p.chart);
 });
 
-test('examples add a goal plot and a pass-rate bar only where the test definitions carry limits', () => {
+test('examples add a goal plot only where the test definitions carry limits', () => {
   const L = [{ testNumber: 1050, name: 'Vth', unit: 'V', limitLow: 0.3, limitHigh: 0.7 }, { testNumber: 1060, name: 'Idsat', unit: 'A', limitLow: 0 }];
   const items = lot();
   const c = { testDefs: L, passBins: [1] };
   const ex = examplePlots(fieldCatalogue(items, c), items.length, () => 'x', { items, ctx: c });
-  assert.ok(ex.some(p => p.chart === 'goal'), 'a goal plot, coloured by the split');
-  const rate = ex.find(p => p.chart === 'bar' && p.fields?.y && 'passRate' in p.fields.y && !('tests' in p.fields.y));
-  assert.ok(rate, 'a pass-rate bar');
-  for (const p of ex.filter(p => p.chart === 'goal' || p === rate)) assert.deepEqual(resolvePlot(p, items, c).issues, [], p.chart);
+  const goal = ex.find(p => p.chart === 'goal');
+  assert.ok(goal, 'a goal plot, coloured by the split');
+  assert.deepEqual(resolvePlot(goal, items, c).issues, []);
   const none = examplePlots(fieldCatalogue(items, ctx), items.length, () => 'x', { items, ctx });
   assert.equal(none.some(p => p.chart === 'goal'), false, 'no limits, no goal plot');
 });
@@ -745,4 +766,26 @@ test('a heatmap of wafers under Group by sits the wafers with their group', () =
   const heat = (c) => resolvePlot(spec('heatmap', { x: { builtin: 'wafer' }, y: { tests: [1050, 1060] } }, { level: 'wafer', aggregate: 'mean', normalize: 'zscore' }), wafers, c);
   assert.deepEqual(heat(ctx).marks.cols, ['W1', 'W2', 'W3', 'W4'], 'in the lot\'s order without grouping');
   assert.deepEqual(heat({ ...ctx, groupBy: 'split' }).marks.cols, ['W2', 'W4', 'W1', 'W3'], 'group A, then group B');
+});
+
+test('a wafer keeps one identity colour in every plot, by its position in the set loaded', async () => {
+  const { WAFER_COLORS, waferColor } = await import('../dist/packages/renderer/waferColors.js');
+  assert.ok(WAFER_COLORS.length >= 25 && new Set(WAFER_COLORS).size === WAFER_COLORS.length, 'at least 25 distinct colours');
+  assert.equal(waferColor(WAFER_COLORS.length), WAFER_COLORS[0], 'then it wraps');
+  const items = lot().map((it, i) => ({ ...it, waferIndex: i + 4 }));
+  const bar = resolvePlot(spec('bar', { x: { builtin: 'wafer' }, y: { builtin: 'yield' }, color: { builtin: 'wafer' } }), items, ctx);
+  assert.deepEqual(bar.groupColors, bar.groups.map(g => waferColor(items.find(it => it.label === g).waferIndex)));
+  assert.equal(bar.colorRepeatsX, true, 'the axis names the wafers: no legend');
+  // The same wafer in a narrower plot keeps its colour.
+  const one = resolvePlot(spec('bar', { x: { builtin: 'wafer' }, y: { builtin: 'yield' }, color: { builtin: 'wafer' } }), items.slice(1), ctx);
+  assert.equal(one.groupColors[0], waferColor(items[1].waferIndex));
+  const trend = resolvePlot(spec('line', { x: { builtin: 'waferOrder' }, y: T(1050, 'Vth'), color: { none: true } }, { aggregate: 'mean' }), items, ctx);
+  assert.deepEqual(trend.x.nameColors, items.map(it => waferColor(it.waferIndex)), 'wafer order carries each wafer\'s colour');
+});
+
+test('a bin chart keys its bins even when the bins are its X; a table of it has no repeated column', () => {
+  const r = resolvePlot(spec('bar', { x: { builtin: 'hbin' }, color: { builtin: 'hbin' } }), lot(), ctx);
+  assert.equal(r.colorRepeatsX, undefined, 'a legend of the bins\' map colours');
+  assert.equal(r.colorIsX, true);
+  assert.equal(r.colorBins, 'hard');
 });

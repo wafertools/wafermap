@@ -164,6 +164,7 @@
       "WaferWarning"
     ],
     "./render": [
+      "CardReportHook",
       "DetachWindowOpener",
       "DieListDisplayOptions",
       "FindingsNotice",
@@ -173,6 +174,14 @@
       "InsightsView",
       "OverlayHandle",
       "RenderOptions",
+      "ReportChartInfo",
+      "ReportContents",
+      "ReportDeckRequest",
+      "ReportMetric",
+      "ReportProducer",
+      "ReportScope",
+      "ReportSectionId",
+      "ReportSectionInfo",
       "SummaryPanelOptions",
       "ToCanvasOptions",
       "UserGuideExtension",
@@ -418,6 +427,7 @@
       "onRemoveSweeps",
       "onSavedFiltersChange",
       "plots",
+      "report",
       "savedFilters",
       "sweeps"
     ],

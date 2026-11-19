@@ -58,18 +58,17 @@ function mount(extra = {}) {
   return { tab, shown };
 }
 const worthKeys = tab => [...tab.el.querySelectorAll('[data-wmap-worth-key]')].map(c => c.dataset.wmapWorthKey);
-const groupCard = tab => tab.el.querySelector('[data-wmap-worth-key="group:probe_card"]');
 
 test('the lot has an item about its probe card, with every field that gives the same groups', () => {
   assert.ok(groupItem, 'the weak probe card is an item');
   assert.deepEqual(groupItem.target.fields, ['probe_card', 'card_label']);
 });
 
-test('an item about the yield of groups of wafers has its own card in Groups of wafers, and What divides yield keeps its row', () => {
+test('an item about the yield of groups of wafers is in the Why section, whose What divides yield has its row', () => {
   const { tab } = mount();
-  assert.ok(groupCard(tab), 'its own card');
-  assert.ok(tab.el.querySelector('[data-wmap-commonality-group="probe_card"]'), 'What divides yield has a row for the probe card');
-  assert.ok(tab.el.querySelector('[data-wmap-worth-key]')?.querySelector('[data-wmap-worth-show-on-map]'), 'the other cards still offer Show on map');
+  const why = tab.el.querySelector('[data-wmap-overview-section="why"]');
+  assert.ok(why?.dataset.wmapWorthKeys?.split(' ').includes('group:probe_card'), 'the Why section holds it');
+  assert.ok(why.querySelector('[data-wmap-commonality-group="probe_card"]'), 'What divides yield has a row for the probe card');
 });
 
 test('Open in Insights for it lands on its card', () => {

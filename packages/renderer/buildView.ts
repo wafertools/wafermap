@@ -883,9 +883,9 @@ export interface MapTitleParts {
  * Primary / secondary per mode:
  * - value            → "{name} ({unit})"            / —
  * - stackedValues    → "{name} ({unit}) · {method}" / "stacked ({n} wafers)"
- * - hardBin/softBin  → "Hard Bin" / "Soft Bin"      / —
- * - stackedBins      → "Hard Bin {bin}" (or "Hard Bin") / "stacked ({n} wafers)"
- * - stackedSoftBins  → "Soft Bin {bin}" (or "Soft Bin") / "stacked ({n} wafers)"
+ * - hardBin/softBin  → "Hard bin" / "Soft bin"      / —
+ * - stackedBins      → "Hard bin {bin}" (or "Hard bin") / "stacked ({n} wafers)"
+ * - stackedSoftBins  → "Soft bin {bin}" (or "Soft bin") / "stacked ({n} wafers)"
  *
  * @param fallbackFormat unitless value formatting — matches the colorbar tick formatting.
  * @param binDefs the active bin defs (hbinDefs for hard modes, sbinDefs for soft) — used to name
@@ -918,18 +918,18 @@ export function buildMapTitle(
       ? `stacked (${view.lotSize} ${view.lotSize === 1 ? 'wafer' : 'wafers'})`
       : 'stacked';
 
-  // Name the single bin a stacked-bin card represents, e.g. "Hard Bin 2" or "Hard Bin 2 · Leakage".
+  // Name the single bin a stacked-bin card represents, e.g. "Hard bin 2" or "Hard bin 2 · Leakage".
   const stackedBinPrimary = (kind: 'Hard' | 'Soft'): string => {
     const def = binDefs?.length === 1 ? binDefs[0] : undefined;
-    if (def === undefined) return `${kind} Bin`;
-    return def.name ? `${kind} Bin ${def.bin} · ${def.name}` : `${kind} Bin ${def.bin}`;
+    if (def === undefined) return `${kind} bin`;
+    return def.name ? `${kind} bin ${def.bin} · ${def.name}` : `${kind} bin ${def.bin}`;
   };
 
   switch (view.plotMode) {
     case 'hardBin':
-      return { primary: 'Hard Bin', secondary: '' };
+      return { primary: 'Hard bin', secondary: '' };
     case 'softBin':
-      return { primary: 'Soft Bin', secondary: '' };
+      return { primary: 'Soft bin', secondary: '' };
     case 'stackedBins':
       return { primary: stackedBinPrimary('Hard'), secondary: stackedContext };
     case 'stackedSoftBins':

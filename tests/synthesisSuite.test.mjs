@@ -555,16 +555,15 @@ test('the panel shows every item as a row that acts, and nothing else acts', asy
     for (const c of CASES) {
       const s = synth(c.lot, c.passBins);
       const section = buildSynthesisSection(c.lot, c.passBins, { onFindingClick: () => {}, onTestClick: () => {} });
-      // Every category open, so every row is built.
-      for (const head of section.querySelectorAll('[data-wmap-category] > button[aria-expanded="false"]')) head.click();
       const acting = [...section.querySelectorAll('button[data-wmap-finding], button[data-wmap-test]')];
-      // Every item that shows a finding or a test, every finding under an item (its evidence, less the item's own), and the
-      // findings of low strength: nothing else acts, and nothing of strength high or medium is left out.
-      const all = [...s.items, ...(s.also?.items ?? []), ...(s.small ?? [])];
+      // Every item of Worth a look that shows a finding or a test, and every finding under an item (its evidence, less the
+      // item's own): nothing else acts, and nothing of strength high or medium is left out. A test's dies outside its limits
+      // is a routine fact, shown in Failing tests (the glance), not here; findings of low strength are in the report.
+      const all = [...s.items, ...(s.also?.items ?? []), ...(s.small ?? [])].filter(i => !i.routine);
       const onMap = all.filter(i => i.target.kind === 'finding' || i.target.kind === 'test');
       const evidence = all.filter(i => i.target.kind !== 'wafer')
         .reduce((n, i) => n + i.evidenceIds.filter(id => !(i.target.kind === 'finding' && i.target.id === id)).length, 0);
-      const expected = onMap.length + evidence + s.lowStrengthIds.length;
+      const expected = onMap.length + evidence;
       assert.equal(acting.length, expected, `${c.name}: rows and findings that act`);
       const ids = new Set(synthesisSource(c.lot).findings.map(f => f.id));
       for (const b of acting) if (b.dataset.wmapFinding) assert.ok(ids.has(b.dataset.wmapFinding), `${c.name}: ${b.dataset.wmapFinding}`);

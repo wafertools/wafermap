@@ -22,7 +22,7 @@ import { exportCsv } from '../tableExport.js';
 import { tableToTsv } from '../../core/tableCsv.js';
 import { plotTable } from '../../stats/plotTable.js';
 import {
-  cardShell, appendGuideCites, observeResize, makeTooltip, attachChartTip, chartFillHeight, applyCanvasFlow, prepareCanvas, positionChartTooltip,
+  cardShell, chartCanvasOf, appendGuideCites, observeResize, makeTooltip, attachChartTip, chartFillHeight, applyCanvasFlow, prepareCanvas, positionChartTooltip,
   resolveChartCanvasColors, makeAxisFormat, horizontalTickSpacing, VERTICAL_TICK_SPACING_PX, makeSeriesLegendItem,
   renderEmptyState, isExpandedCard, makeLabeledSelect, fillTextOnHalo, limitLines, limitExtent, stackLabelRows, placeClearOf, type LabelBox, strokeLimitLine, drawOffAxisLimits, limitLabelPlacement, shouldIncludeLimitsByDefault,
   WAFER_MENU_HINT, type CardMenuRow, type LimitLine, type SaveImageHandler, type SeriesLegendItem, type WaferContextMenuHandler,
@@ -122,6 +122,11 @@ export interface PlotChartOptions {
   selectActionLabel?: string;
   /** What a drag across a line chart selects, in the reader's words ("wafers"). Default `a run of points`. */
   selectRangeLabel?: string;
+  /** Said after the title, to tell two charts of the same kind apart ("Yield by split · Ring 4"). */
+  titleNote?: string;
+  /** The statement of what the chart shows (its wafers and dies, how it counts) goes in the card's About this chart line
+   *  instead of above the chart: for a card that leads with one sentence of its own. */
+  footnoteInAbout?: boolean;
   /** What a click on a point does, in the reader's words. Default `open this wafer`. */
   openActionLabel?: string;
   /** Drag a rectangle over a scatter: the dies inside it, the pointer position and the canvas to anchor a menu on. */
@@ -256,6 +261,11 @@ function makeScale(values: readonly number[], axis: ResolvedAxis, opts: { floorA
  * still sparse. Over a narrower range decades would leave one tick or none, so the ticks are the round values of a
  * linear axis (0.9, 1.0, 1.1…), placed by the log scale: the spacing shows it is logarithmic, the labels stay readable.
  */
+/** An X value as a reader names it: on a wafer-order axis, the wafer. */
+function xValueText(axis: ResolvedAxis, v: number): string {
+  return axis.names?.[Math.round(v) - 1] ?? fmt(v, axis.unit);
+}
+
 function logTicks(lo: number, hi: number, lengthPx: number, minSpacing: (step: number, ticks: number[]) => number): { ticks: number[]; step: number } {
   if (hi / lo < 10) return fitTicks(lo, hi, lengthPx, minSpacing);
   const first = Math.floor(Math.log10(lo)), last = Math.ceil(Math.log10(hi));
@@ -272,7 +282,7 @@ function logTicks(lo: number, hi: number, lengthPx: number, minSpacing: (step: n
 export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
   const doc = options.ownerDocument ?? document;
   // A panel is saved as part of its grid, so it offers no PNG of its own.
-  const { card, heading, body, controlsRow, setPngDecor, setPngCanvas, setAbout, setMenuRows: setShellMenuRows } = cardShell(options.panel?.title ?? 'Plot', options.onSaveImage, doc, { png: !options.panel });
+  const { card, heading, body, controlsRow, setPngDecor, setPngCanvas, setAbout, setCardId, setMenuRows: setShellMenuRows } = cardShell(options.panel?.title ?? 'Plot', options.onSaveImage, doc, { png: !options.panel });
   if (options.panel) card.dataset.wmapPlotPanel = '1';
   /** A faceted plot's panels, each its own chart. */
   let panels: PlotChartHandle[] = [];
@@ -348,6 +358,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
       const bin = binOfLabel(label);
       return bin === undefined ? NO_DATA_FILL : (resolved.colorBins === 'hard' ? options.binColors.hard : options.binColors.soft).get(bin) ?? NO_DATA_FILL;
     }
+    if (resolved?.groupColors?.[g]) return resolved.groupColors[g];
     return VERDICT_COLOUR[label] ?? categorical(g);
   };
   const groupLabel = (g: number): string => resolved?.groups[g] || '';
@@ -566,6 +577,19 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
           }
         }
         ctx.fillStyle = theme.textMuted;
+      }
+    } else if (xAxis.names?.length) {
+      // Wafer order: a tick on a wafer, labelled with its ID, as many as fit side by side.
+      const names = xAxis.names;
+      const widest = maxOf(names.map(n => ctx.measureText(n).width)) + 10;
+      const first = Math.max(1, Math.ceil(x.lo)), last = Math.min(names.length, Math.floor(x.hi));
+      const perPx = plotW / Math.max(1, x.hi - x.lo);
+      const step = Math.max(1, Math.ceil(widest / Math.max(perPx, 1e-9)));
+      for (let v = first; v <= last; v += step) {
+        const cx = LEFT + x.frac(v) * plotW;
+        ctx.beginPath(); ctx.moveTo(cx, TOP); ctx.lineTo(cx, TOP + plotH); ctx.stroke();
+        ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+        ctx.fillText(names[v - 1] ?? '', cx, TOP + plotH + 4);
       }
     } else {
       const xSpacing = horizontalTickSpacing(ctx, Math.max(Math.abs(x.lo), Math.abs(x.hi)), xAxis.unit);
@@ -1041,6 +1065,8 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
           ctx.globalAlpha = 0.9;
           ctx.fillRect(...box(a0 + 1, a0 + gw - 1, base, p));
           ctx.globalAlpha = 1;
+          // A wafer's light identity colour keeps an outline, so a pale bar reads on a light ground.
+          if (resolved.groupColors) { ctx.strokeStyle = theme.textMuted; ctx.lineWidth = 1; ctx.strokeRect(...box(a0 + 1.5, a0 + gw - 1.5, base, p)); }
           if (labelBars) {
             ctx.fillStyle = theme.text;
             ctx.font = `${fontPx(-1)}px system-ui, sans-serif`;
@@ -1053,7 +1079,9 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
           if (cell.length === 0) continue;
           const mid = a0 + gw / 2, bw = Math.max(3, Math.min(gw * 0.7, 46));
           const q = fiveNumberSummary(Float64Array.from(cell));
-          ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.5;
+          // A wafer's light identity colour fills the box fully and the lines are the text's muted colour, so it reads.
+          const wafers = !!resolved.groupColors;
+          ctx.strokeStyle = wafers ? theme.textMuted : color; ctx.fillStyle = color; ctx.lineWidth = 1.5;
           if (cell.length === 1) {
             ctx.beginPath();
             if (across) ctx.arc(vp(q.median), ap(mid), 3, 0, Math.PI * 2); else ctx.arc(ap(mid), vp(q.median), 3, 0, Math.PI * 2);
@@ -1062,7 +1090,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
           }
           seg(mid, vp(q.min), mid, vp(q.max));
           for (const v of [q.min, q.max]) seg(mid - bw / 4, vp(v), mid + bw / 4, vp(v));
-          ctx.globalAlpha = 0.35;
+          ctx.globalAlpha = wafers ? 0.9 : 0.35;
           ctx.fillRect(...box(mid - bw / 2, mid + bw / 2, vp(q.q1), vp(q.q3)));
           ctx.globalAlpha = 1;
           ctx.strokeRect(...box(mid - bw / 2, mid + bw / 2, vp(q.q1), vp(q.q3)));
@@ -1228,9 +1256,14 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
         pen = true;
       });
       ctx.stroke();
+      // One line along wafer order: each point in its wafer's colour, outlined so a light colour reads on the ground.
+      const waferFill = m.values.length === 1 ? resolved!.x!.nameColors : undefined;
       series.forEach((v, i) => {
         if (!Number.isFinite(v)) return;
-        ctx.beginPath(); ctx.arc(lineX[i], TOP + (1 - y.frac(v)) * plotH, hoveredLine === i ? 4.5 : 3, 0, Math.PI * 2); ctx.fill();
+        const own = waferFill?.[Math.round(m.xs[i]) - 1];
+        ctx.beginPath(); ctx.arc(lineX[i], TOP + (1 - y.frac(v)) * plotH, (hoveredLine === i ? 4.5 : 3) + (own ? 1 : 0), 0, Math.PI * 2);
+        if (own) { ctx.fillStyle = own; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = theme.text; ctx.stroke(); ctx.fillStyle = colorOf(g); ctx.strokeStyle = colorOf(g); ctx.lineWidth = 2; }
+        else ctx.fill();
       });
     });
     if (hoveredLine >= 0) {
@@ -1249,7 +1282,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     if (best < 0) return null;
     const noun = resolved.level === 'die' ? 'dies' : 'wafers';
     const rows = m.values.map((series, g) => ({ g, v: series[best], n: m.counts[g][best] })).filter(r => Number.isFinite(r.v) && (active.size === 0 || active.has(r.g)));
-    return `<strong>${escHtml(`${resolved.x.label}: ${fmt(m.xs[best], resolved.x.unit)}`)}</strong><br>`
+    return `<strong>${escHtml(`${resolved.x.label}: ${xValueText(resolved.x, m.xs[best])}`)}</strong><br>`
       + rows.map(r => {
         const lo = m.band?.lo[r.g][best], hi = m.band?.hi[r.g][best];
         const band = lo !== undefined && hi !== undefined && Number.isFinite(lo) && Number.isFinite(hi) ? `, band ${fmt(lo, resolved!.y!.unit)} to ${fmt(hi, resolved!.y!.unit)}` : '';
@@ -1355,7 +1388,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     const where = p.die && p.die.x !== undefined ? `die (${p.die.x}, ${p.die.y})` : '';
     const head = [wafer, where].filter(Boolean).join(' · ');
     return (head ? `<strong>${escHtml(head)}</strong><br>` : '')
-      + escHtml(`${r.x!.label}: ${fmt(p.x, r.x!.unit)}`) + '<br>'
+      + escHtml(`${r.x!.label}: ${xValueText(r.x!, p.x)}`) + '<br>'
       // The rank is the fact; the share is where (rank − ½) / n puts it on the axis, not a count at or below.
       + escHtml(`rank ${rank.toLocaleString('en-GB')} of ${n.toLocaleString('en-GB')}, plotted at ${+(p.y * 100).toPrecision(3)}%`)
       + (r.groups.length > 1 ? `<br>${escHtml(groupLabel(p.group))}` : '')
@@ -1530,8 +1563,11 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
       const chosen = filtered && active.has(g);
       const dim = filtered && !chosen;
       ctx.globalAlpha = dim ? 0.2 : 1;
-      ctx.beginPath(); ctx.arc(px(k), py(v), (rules ? 4.5 : 3) + (chosen ? 1.5 : 0), 0, Math.PI * 2);
-      ctx.fillStyle = rules ? theme.alert : colorOf(g); ctx.fill();
+      // Ungrouped along wafer order, each point in its wafer's colour, outlined; a rule break stays the alert colour.
+      const own = resolved!.groups.length <= 1 ? resolved!.x?.nameColors?.[Math.round(m.xs[k]) - 1] : undefined;
+      ctx.beginPath(); ctx.arc(px(k), py(v), (rules ? 4.5 : 3) + (chosen ? 1.5 : 0) + (own && !rules ? 1 : 0), 0, Math.PI * 2);
+      ctx.fillStyle = rules ? theme.alert : own ?? colorOf(g); ctx.fill();
+      if (own && !rules && !chosen) { ctx.lineWidth = 1; ctx.strokeStyle = theme.text; ctx.stroke(); }
       if (chosen) { ctx.lineWidth = 1.5; ctx.strokeStyle = theme.text; ctx.stroke(); }
       if (rules) { ctx.fillStyle = theme.alert; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText(rules.join(','), px(k), py(v) - (chosen ? 8 : 6)); }
       ctx.globalAlpha = 1;
@@ -1588,15 +1624,16 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
       ctx.beginPath(); ctx.arc(px(p.x), py(p.y), 4, 0, Math.PI * 2); ctx.fillStyle = colorOf(p.group); ctx.fill();
       drawn.push({ p: { x: p.x, y: p.y, group: p.group, item: -1, value: p.testNumber }, cx: px(p.x), cy: py(p.y) });
     }
-    // The tests short of Ppk 1.33 are named, worst first, each beside its point where the text clears every point and
-    // every name already placed; a crowded one goes unnamed (hover names it), so the names that are drawn can be read.
+    // The tests outside the Ppk 1 triangle are named, worst first, each beside its point where the text clears every point
+    // and every name already placed; a crowded one, and every test at Ppk 1 or better, goes unnamed (hover names it), so the
+    // names that are drawn can be read and are the ones to act on.
     const taken: LabelBox[] = shown.map(p => ({ x0: px(p.x) - 5, x1: px(p.x) + 5, y0: py(p.y) - 5, y1: py(p.y) + 5 }));
     const fit = { x0: LEFT, x1: LEFT + plotW, y0: TOP, y1: TOP + plotH };
     const clear = (b: LabelBox) => b.x0 >= fit.x0 && b.x1 <= fit.x1 && b.y0 >= fit.y0 && b.y1 <= fit.y1
       && !taken.some(t => b.x0 < t.x1 && b.x1 > t.x0 && b.y0 < t.y1 && b.y1 > t.y0);
     const rowH = fontPx(-1) + 2;
     ctx.fillStyle = theme.text; ctx.textBaseline = 'middle';
-    for (const p of [...shown].filter(q => q.ppk < 1.33).sort((a, b) => a.ppk - b.ppk)) {
+    for (const p of [...shown].filter(q => q.ppk < 1).sort((a, b) => a.ppk - b.ppk)) {
       const cx = px(p.x), cy = py(p.y), tw = ctx.measureText(p.label).width;
       const spots: Array<[number, number, CanvasTextAlign]> = [[cx + 7, cy, 'left'], [cx - 7, cy, 'right'], [cx, cy - 13, 'center'], [cx, cy + 13, 'center']];
       for (const [tx, ty, align] of spots) {
@@ -1695,6 +1732,8 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     row.dataset.wmapPlotColorbar = '1';
     Object.assign(row.style, { display: 'flex', alignItems: 'center', gap: SPACE.md, marginTop: SPACE.md, marginBottom: SPACE.xl, fontSize: FONT.body, color: CLR.label } as Partial<CSSStyleDeclaration>);
     const strip = doc.createElement('canvas');
+    // A key, not the chart: a saved picture draws its own key from the card's description (`PngDecor.colorbar`).
+    strip.dataset.wmapKey = '1';
     strip.width = 200; strip.height = 10;
     Object.assign(strip.style, { width: '200px', height: '10px', borderRadius: RADIUS.control, flex: '0 0 auto' } as Partial<CSSStyleDeclaration>);
     const g = strip.getContext('2d');
@@ -1726,7 +1765,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     // appears and goes with a sub-pixel overflow resizes the canvas every frame at a fractional device pixel ratio.
     body.style.overflowY = 'hidden';
     delete card.dataset.wmapPlotPanelsOwner; delete card.dataset.wmapPanelsHover;
-    setPngCanvas(() => card.querySelector<HTMLCanvasElement>('canvas'));
+    setPngCanvas(() => chartCanvasOf(card));
     const r = resolved;
     // A plot of panels is as tall as its grid: the card is not a flex item filled by one canvas (with no canvas to size
     // it, a zero basis collapses it to its heading), and in a grid of cards it takes the whole row, where a column
@@ -1735,7 +1774,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     card.style.flex = paneled ? '0 0 auto' : '1 1 0px';
     card.style.gridColumn = paneled ? '1 / -1' : '';
     if (!r) return;
-    heading.textContent = options.panel ? options.panel.title : plotTitle(r);
+    heading.textContent = options.panel ? options.panel.title : options.titleNote ? `${plotTitle(r)} · ${options.titleNote}` : plotTitle(r);
     card.dataset.wmapChartTitle = heading.textContent;
 
     if (r.issues.length || !r.marks) {
@@ -1763,7 +1802,11 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     above = doc.createElement('div');
     above.style.display = 'flow-root';   // keeps the legend's margin inside, so the canvas starts below it
     body.appendChild(above);
-    above.appendChild(hint);
+    if (options.footnoteInAbout && !options.panel) {
+      setAbout({ text: `${plotAbout(r.spec).text} ${hint.textContent}`, noun: 'chart' });
+    } else {
+      above.appendChild(hint);
+    }
     // Each fitted line in words: its equation, R² and n.
     for (const line of r.fitNotes ?? []) {
       const n = doc.createElement('div');
@@ -2158,7 +2201,13 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
   return {
     card,
     actions: controlsRow,
-    setPlot(next) { resolved = next; setAbout(plotAbout(next.spec)); rebuild(); },
+    setPlot(next) {
+      resolved = next;
+      // A panel of a faceted plot is part of its grid's card, which carries the plot's id.
+      if (!options.panel) setCardId(next.spec.id);
+      setAbout(plotAbout(next.spec));
+      rebuild();
+    },
     setMenuRows(read) { hostMenuRows = read; },
     setActiveGroups(groups) {
       active.clear();

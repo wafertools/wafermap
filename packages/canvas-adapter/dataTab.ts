@@ -18,11 +18,12 @@ import type { Die } from '../core/dies.js';
 import { isYieldEligibleDie } from '../core/dies.js';
 import { testValue } from '../core/dieTable.js';
 import { metadataDisplayValue } from '../core/metadata.js';
-import { attributeLabel, type FacetCuration } from '../stats/facets.js';
+import { attributeLabel, facetValueOf, type FacetCuration } from '../stats/facets.js';
+import { makeLabeledSelect } from './charts/chartShell.js';
 import { tableToTsv, type CsvCell, type CsvColumn } from '../core/tableCsv.js';
 import { commonMetadata } from '../stats/facets.js';
 import { buildYieldData } from '../stats/yield.js';
-import { isParametricTest, type MetadataFieldDef, type TestDef } from '../renderer/buildWaferMap.js';
+import { binFieldOf, isParametricTest, type MetadataFieldDef, type TestDef } from '../renderer/buildWaferMap.js';
 import { fmt as fmtValue, fmtRow } from '../renderer/fmt.js';
 import { testLabel } from '../renderer/testLabel.js';
 import { resolveDieColumns, type DieListDisplayOptions } from './dieList.js';
@@ -106,6 +107,11 @@ export interface DataSectionDeps {
   population?: { phrase: string; fileTag: string };
   view: DataView;
   onViewChange: (view: DataView) => void;
+  /** The wafer fields that divide the wafers, as Group by lists them: the Statistics view's By offers each. */
+  byFields?: ReadonlyArray<{ key: string; label: string }>;
+  /** What the Statistics view compares across: 'lot', 'wafer', 'site', 'group' (Group by's field) or 'field:<key>'. */
+  statsBy?: string;
+  onStatsByChange?: (by: string) => void;
   /** The Dies view's Wide | Long choice. */
   diesLayout: 'wide' | 'long';
   onDiesLayoutChange: (layout: 'wide' | 'long') => void;
@@ -235,6 +241,28 @@ function buildStatisticsView(deps: DataSectionDeps): ViewResult {
   Object.assign(wrap.style, { display: 'flex', flexDirection: 'column', gap: SPACE.lg, minWidth: '0' } as Partial<CSSStyleDeclaration>);
   const destroyFns: Array<() => void> = [];
 
+  // By: what the statistics are compared across. The lot (or Group by's groups), each wafer, each test site, or a wafer
+  // field: one table, a row per test and group, so statistics by site or by split are a table rather than a chart hunt.
+  const byOptions = statsByOptions(deps);
+  const by = byOptions.some(o => o.value === deps.statsBy) ? deps.statsBy! : byOptions[0].value;
+  if (byOptions.length > 1 && deps.onStatsByChange) {
+    const row = doc.createElement('div');
+    row.appendChild(makeLabeledSelect('By', byOptions, by, v => deps.onStatsByChange!(v), { hook: 'stats-by', ownerDocument: doc, hint: 'Compare each test’s statistics across the wafers, the test sites or a wafer field' }));
+    wrap.appendChild(row);
+  }
+  if (by !== 'lot' && by !== 'group') {
+    const across = statsByGroups(deps, by);
+    const label = byOptions.find(o => o.value === by)!.label;
+    const compared = across.length > 1 ? buildGroupStatsTable({ ...deps, groupLabelText: label }, across) : null;
+    if (compared) { wrap.appendChild(compared.el); destroyFns.push(compared.destroy); }
+    else {
+      const none = doc.createElement('div');
+      none.textContent = `No test statistics to compare by ${label.toLowerCase()}.`;
+      Object.assign(none.style, { color: CLR.label, fontSize: FONT.body } as Partial<CSSStyleDeclaration>);
+      wrap.appendChild(none);
+    }
+    return { el: wrap, destroy: () => { for (const d of destroyFns) d(); } };
+  }
   const groups = deps.groups && deps.groups.length > 0 ? deps.groups : undefined;
   const blocks = groups ?? [{ key: '', items: deps.items }];
   // With groups, every test's statistics for every group in one table, a test's groups side by side, above each group's own.
@@ -274,6 +302,9 @@ interface GroupStatsRow {
   yieldShade?: string;
   /** The share of dies inside the test's spec limits, in percent, when it has limits. */
   limitYield: number | undefined;
+  /** Dies below the low limit and above the high limit, when the test has that limit. */
+  below?: number;
+  above?: number;
 }
 
 /**
@@ -281,6 +312,49 @@ interface GroupStatsRow {
  * each other so they can be read across, with the Ppk and the share inside limits. Built in slices, as each group's own
  * statistics card is, so a large lot does not hold the page while it works.
  */
+/** The Statistics view's By choices: the lot (or Group by's field), each wafer, each test site, each wafer field. */
+function statsByOptions(deps: DataSectionDeps): Array<{ value: string; label: string }> {
+  const out: Array<{ value: string; label: string }> = [];
+  if (deps.groups && deps.groups.length > 1) out.push({ value: 'group', label: deps.groupLabelText ?? 'Group' });
+  out.push({ value: 'lot', label: deps.items.length > 1 ? 'Lot' : 'Wafer' });
+  if (deps.items.length > 1) out.push({ value: 'wafer', label: 'Wafer' });
+  const sites = new Set<number>();
+  for (const it of deps.items) for (const d of it.dies) if (d.siteNum !== undefined) { sites.add(d.siteNum); if (sites.size > 1) break; }
+  if (sites.size > 1) out.push({ value: 'site', label: 'Site' });
+  // A field is offered when it puts the wafers in at least two groups of two or more on average: one group per wafer (a
+  // date, a wafer ID) is By Wafer again.
+  for (const f of deps.byFields ?? []) {
+    const values = new Set(deps.items.map(it => facetValueOf(it.wafer?.metadata, f.key, deps.attributes)).filter(v => v !== undefined));
+    if (values.size >= 2 && values.size <= deps.items.length / 2) out.push({ value: `field:${f.key}`, label: f.label });
+  }
+  return out;
+}
+
+/** The groups a By choice compares: each wafer, the dies of each site, or the wafers of each value of a field. */
+function statsByGroups(deps: DataSectionDeps, by: string): Array<{ key: string; items: DataItem[] }> {
+  if (by === 'wafer') return deps.items.map(it => ({ key: it.label, items: [it] }));
+  if (by === 'site') {
+    const bySite = new Map<number, DataItem[]>();
+    for (const it of deps.items) {
+      const parts = new Map<number, Die[]>();
+      for (const d of it.dies) if (d.siteNum !== undefined) (parts.get(d.siteNum) ?? parts.set(d.siteNum, []).get(d.siteNum)!).push(d);
+      for (const [site, dies] of parts) (bySite.get(site) ?? bySite.set(site, []).get(site)!).push({ ...it, dies, allDies: it.allDies ?? it.dies });
+    }
+    return [...bySite].sort((a, b) => a[0] - b[0]).map(([site, items]) => ({ key: `Site ${site}`, items }));
+  }
+  if (by.startsWith('field:')) {
+    const key = by.slice('field:'.length);
+    const byValue = new Map<string, DataItem[]>();
+    for (const it of deps.items) {
+      const v = facetValueOf(it.wafer?.metadata, key, deps.attributes);
+      if (v === undefined) continue;
+      (byValue.get(v) ?? byValue.set(v, []).get(v)!).push(it);
+    }
+    return [...byValue].sort((a, b) => a[0].localeCompare(b[0], 'en', { numeric: true })).map(([k, items]) => ({ key: k, items }));
+  }
+  return [];
+}
+
 function buildGroupStatsTable(deps: DataSectionDeps, groups: ReadonlyArray<{ key: string; items: DataItem[] }>): { el: HTMLElement; destroy: () => void } | null {
   const { doc } = deps;
   const defs = deps.testDefs.filter((d): d is TestDef & { testNumber: number } => d.testNumber !== undefined && isParametricTest(d));
@@ -318,6 +392,8 @@ function buildGroupStatsTable(deps: DataSectionDeps, groups: ReadonlyArray<{ key
           def, group: g.key, count: stat.count, min: stat.min, q1: stat.q1, median: stat.median, mean: stat.mean, q3: stat.q3, max: stat.max, stddev: stat.stddev,
           ppk: p.capability.find(c => c.testNumber === def.testNumber)?.ppk ?? null,
           limitYield: tally && tally.n > 0 ? 100 * (1 - tally.fail / tally.n) : undefined,
+          below: tally && def.limitLow !== undefined ? tally.low : undefined,
+          above: tally && def.limitHigh !== undefined ? tally.high : undefined,
         });
       }
     }
@@ -352,6 +428,8 @@ function buildGroupStatsTable(deps: DataSectionDeps, groups: ReadonlyArray<{ key
       { header: 'Q3', ...value(r => r.q3) },
       { header: 'Max', ...value(r => r.max) },
       { header: 'Std dev', ...value(r => r.stddev) },
+      { header: 'Below lo', ...plain(r => r.below, v => v.toLocaleString('en-GB')) },
+      { header: 'Above hi', ...plain(r => r.above, v => v.toLocaleString('en-GB')) },
       { header: 'Ppk', ...plain(r => r.ppk ?? undefined, v => v.toFixed(2)), shade: r => capabilityShade(r.ppk) },
       { header: 'Limit yield %', ...plain(r => r.limitYield, v => v.toFixed(1)), shade: r => r.yieldShade },
     ];
@@ -366,6 +444,7 @@ function buildGroupStatsTable(deps: DataSectionDeps, groups: ReadonlyArray<{ key
       { header: groupLabel, get: r => r.group },
       { header: 'N', get: r => r.count }, { header: 'Min', get: r => r.min }, { header: 'Q1', get: r => r.q1 }, { header: 'Median', get: r => r.median },
       { header: 'Mean', get: r => r.mean }, { header: 'Q3', get: r => r.q3 }, { header: 'Max', get: r => r.max }, { header: 'Std dev', get: r => r.stddev },
+      { header: 'Below lo', get: r => r.below ?? null }, { header: 'Above hi', get: r => r.above ?? null },
       { header: 'Ppk', get: r => r.ppk }, { header: 'Limit yield %', get: r => r.limitYield ?? null },
     ];
     const csv = actionButton(doc, 'Statistics CSV');
@@ -564,9 +643,34 @@ function buildWafersView(deps: DataSectionDeps): ViewResult {
   const groupKey = deps.groupLabelText ? varyingKeys.find(k => attributeLabel(k, deps.attributes) === deps.groupLabelText) : undefined;
   const waferYields = rows.map(r => r.yieldPercent).filter((v): v is number => v !== null && Number.isFinite(v));
   const lotYield = waferYields.length ? waferYields.reduce((a, b) => a + b, 0) / waferYields.length : undefined;
+  // Each wafer's dies in each hard bin, with the bin's share of its judged dies: the classic bin summary. Pass bins first,
+  // then the fail bins by their dies over the lot, as every bin list orders them.
+  // Hard bins, or soft bins when the dies carry no hard bin.
+  const binField = binFieldOf(items.map(it => it.dies));
+  const binWord = binField === 'sbin' ? 'Soft bin' : 'Bin';
+  const binCounts = rows.map(r => {
+    const m = new Map<number, number>();
+    for (const d of r.item.dies) { const b = d[binField]; if (isYieldEligibleDie(d) && b !== undefined) m.set(b, (m.get(b) ?? 0) + 1); }
+    return m;
+  });
+  const judgedOf = binCounts.map(m => [...m.values()].reduce((a, b) => a + b, 0));
+  const lotBins = new Map<number, number>();
+  for (const m of binCounts) for (const [b, n] of m) lotBins.set(b, (lotBins.get(b) ?? 0) + n);
+  const passSet = new Set(items.flatMap(it => it.passBins));
+  const binOrder = [...lotBins.keys()].sort((a, b) => Number(passSet.has(b)) - Number(passSet.has(a)) || lotBins.get(b)! - lotBins.get(a)! || a - b);
+  const BIN_COLUMNS = 8;
+  const binCol = (b: number): WaferColumn => {
+    const at = new Map(rows.map((r, i) => [r, i]));
+    const n = (r: WaferRow) => binCounts[at.get(r)!].get(b) ?? 0;
+    const share = (r: WaferRow) => { const j = judgedOf[at.get(r)!]; return j ? 100 * n(r) / j : 0; };
+    return { header: `${binWord} ${b}${passSet.has(b) ? ' (pass)' : ''}`, cell: n, numeric: true, show: r => `${n(r).toLocaleString('en-GB')} · ${share(r).toFixed(1)}%`, opens: 'bins' };
+  };
+  // Yield-eligible dies only when some wafer has dies that are not (edge-excluded, no bin): otherwise it repeats Dies.
+  const eligibleOf = (r: WaferRow) => r.item.dies.filter(d => isYieldEligibleDie(d)).length;
+  const eligibleDiffers = rows.some(r => eligibleOf(r) !== r.item.dies.length);
   const numberCols: WaferColumn[] = [
     { header: 'Dies', cell: r => r.item.dies.length, numeric: true },
-    { header: 'Yield-eligible dies', cell: r => r.item.dies.filter(d => isYieldEligibleDie(d)).length, numeric: true },
+    ...(eligibleDiffers ? [{ header: 'Yield-eligible dies', cell: eligibleOf, numeric: true } as WaferColumn] : []),
     { header: 'Yield %', cell: r => r.yieldPercent === null ? '' : r.yieldPercent,
       show: r => r.yieldPercent === null ? '' : r.yieldPercent.toFixed(1), numeric: true,
       // A wafer short of the lot's figure (the mean per-wafer yield, as the panel and the reports state it) is tinted, as there.
@@ -587,14 +691,23 @@ function buildWafersView(deps: DataSectionDeps): ViewResult {
       };
     }),
   ];
+  // A field that only repeats the wafer's label (a wafer ID the label is made from) is left out of the table.
+  const repeatsLabel = (k: string) => rows.every(r => metaOf(r, k) === r.item.label);
   const shown: WaferColumn[] = [
     { header: 'Wafer', cell: r => r.item.label },
     ...(groupKey ? [metaCol(groupKey)] : []),
     ...numberCols,
-    ...varyingKeys.filter(k => k !== groupKey).map(metaCol),
+    ...binOrder.slice(0, BIN_COLUMNS).map(binCol),
+    ...varyingKeys.filter(k => k !== groupKey && !repeatsLabel(k)).map(metaCol),
   ];
-  // The export keeps every attribute, the constant ones last.
-  const cols: WaferColumn[] = [...shown, ...constantKeys.map(metaCol)];
+  // The export keeps every attribute and every bin, the constant attributes last.
+  const cols: WaferColumn[] = [
+    ...shown.filter(c => !c.header.startsWith(`${binWord} `)),
+    ...(eligibleDiffers ? [] : [{ header: 'Yield-eligible dies', cell: eligibleOf, numeric: true } as WaferColumn]),
+    ...binOrder.map(binCol).flatMap(c => [c, { header: `${c.header} %`, cell: (r: WaferRow) => { const i = rows.indexOf(r); return judgedOf[i] ? 100 * (binCounts[i].get(Number(/\d+/.exec(c.header)![0])) ?? 0) / judgedOf[i] : 0; }, numeric: true } as WaferColumn]),
+    ...varyingKeys.filter(k => repeatsLabel(k) && k !== groupKey).map(metaCol),
+    ...constantKeys.map(metaCol),
+  ];
 
   const vcols: VirtualColumn<WaferRow>[] = shown.map(c => ({
     header: c.header,
@@ -614,8 +727,10 @@ function buildWafersView(deps: DataSectionDeps): ViewResult {
   table.el.style.minHeight = '120px';
 
   const csvCols = (): CsvColumn<WaferRow>[] => cols.map(c => ({ header: c.header, get: c.cell }));
-  const cutNote = deps.testDefs.length > tests.length
-    ? ` Mean columns cover the first ${tests.length} of ${deps.testDefs.length} tests.` : '';
+  const cutNote = (deps.testDefs.length > tests.length
+    ? ` Mean columns cover the first ${tests.length} of ${deps.testDefs.length} tests.` : '')
+    + (binOrder.length > BIN_COLUMNS ? ` Bin columns show ${BIN_COLUMNS} of ${binOrder.length} hard bins; the export has every one.` : '')
+    + (binOrder.length ? ' A bin cell is its dies and their share of the wafer’s judged dies.' : '');
   // What is the same on every wafer is said once, above the table.
   let el: HTMLElement = table.el;
   if (constantKeys.length) {

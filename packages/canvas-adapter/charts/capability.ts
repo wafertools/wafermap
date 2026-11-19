@@ -22,7 +22,7 @@ import { fmt } from '../../renderer/fmt.js';
 import { limitSetName } from '../../renderer/valueFilter.js';
 import { escHtml } from '../../core/utils.js';
 import { DERIVED_MARK, DERIVED_KEY } from '../../renderer/testLabel.js';
-import { cardAbout } from './cardAbout.js';
+import { cardAbout, cardKindId } from './cardAbout.js';
 
 /**
  * Names for the limits a capability column is normalised to. Capability uses
@@ -55,7 +55,7 @@ const CAP_MIN_COL = 30;
 // stretch to fill it, capped generously rather than pinned small, or a
 // handful of tests would leave most of the width empty.
 const CAP_MAX_COL = 160;
-const CAP_LABEL_H = 90;
+const CAP_LABEL_H = 104;
 // Room above the plot for each column's Ppk readout. The chart is sorted
 // worst-Ppk-first, so printing the number turns an ordering the user has to
 // infer into one they can read — and it's the figure a capability chart exists
@@ -119,7 +119,8 @@ export function renderCapabilityPanel(options: CapabilityPanelOptions): Capabili
   const { title = 'Process capability', items, testDefs, onSaveImage, onSelectTest } = options;
   /** Test the surrounding section is showing, marked in the plot. */
   let selectedTest: number | null = options.selectedTestNumber ?? null;
-  const { card, body, setAbout } = cardShell(title, onSaveImage, options.ownerDocument);
+  const { card, body, setAbout, setCardId } = cardShell(title, onSaveImage, options.ownerDocument);
+  setCardId(cardKindId('capability'));
   setAbout(cardAbout('capability'));
 
   const hasData = testDefs.some(d => d.testNumber !== undefined);
@@ -501,11 +502,20 @@ export function renderCapabilityPanel(options: CapabilityPanelOptions): Capabili
         ctx.fillStyle = d.hasSpec ? color : theme.textMuted;
         ctx.fillText(d.hasSpec ? fmtIndex(d.ppk) : '—', midX, plotTop - 8);
 
+        // Under the box, the dies outside its limits: ▽ below the low limit, △ above the high one, as the map marks them.
+        // The total alone when both do not fit the column.
+        if (d.hasSpec && ((d.below ?? 0) + (d.above ?? 0)) > 0) {
+          const both = [d.below ? `▽${d.below}` : '', d.above ? `△${d.above}` : ''].filter(Boolean).join(' ');
+          const text = ctx.measureText(both).width <= cs - 2 ? both : String((d.below ?? 0) + (d.above ?? 0));
+          ctx.fillStyle = theme.text;
+          ctx.textBaseline = 'top';
+          ctx.fillText(text, midX, plotBottom + 3);
+        }
         // Truncate the NAME, then place the marker in front of it — so a long
         // name can never eat the one glyph that says this was not measured.
         const lbl = d.label.length > 12 ? `${d.label.slice(0, 11)}…` : d.label;
         ctx.save();
-        ctx.translate(midX, plotBottom + 6);
+        ctx.translate(midX, plotBottom + 20);
         ctx.rotate(-Math.PI / 4);
         ctx.textAlign = 'right';
         ctx.textBaseline = 'middle';
@@ -564,6 +574,7 @@ export function renderCapabilityPanel(options: CapabilityPanelOptions): Capabili
             + `mean ${fv(d.mean)}<br>`
             + `Cp ${fmtIndex(d.cp)} · Cpk ${fmtIndex(d.cpk)}<br>`
             + `Pp ${fmtIndex(d.pp)} · Ppk ${fmtIndex(d.ppk)}`
+            + (d.below !== undefined ? `<br>${d.below.toLocaleString('en-GB')} below ${limitNames(d.limitBasis).lo} · ${(d.above ?? 0).toLocaleString('en-GB')} above ${limitNames(d.limitBasis).hi}` : '')
           : `<em>No limits — sorted by variability</em><br>`
             + `mean ${fv(d.mean)} · stddev ${fv(d.stdOverall)}`)
         + (onSelectTest ? '<br><em>click to view in boxplot</em>' : '');

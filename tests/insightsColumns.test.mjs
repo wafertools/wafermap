@@ -72,17 +72,18 @@ test('the chosen columns are a most: each tab uses the smaller of it and the car
     const { ctrl, root } = await openInsights();
     const fullest = () => Math.max(0, ...Array.from(root.querySelectorAll('[data-wmap-chart-grid]')).map(g => g.children.length));
     const current = () => cols(root.querySelector('[data-wmap-chart-grid]'));
+    // The Overview is sections, each a small grid of its own; every tab uses the smaller of five and its fullest grid.
     const overview = fullest();
-    assert.ok(overview >= 5, `the Overview has a grid of ${overview} cards`);
+    assert.ok(overview >= 2, `the Overview has a grid of ${overview} cards`);
     press(document.body, '5');
-    assert.equal(current(), '5', 'a tab with five cards or more uses all five');
+    await waitFor(() => current() === String(Math.min(5, overview)), `the Overview uses ${Math.min(5, overview)} columns`);
     root.querySelector('[data-wmap-insights-tab="correlation"]').click();
     await waitFor(() => root.querySelector('[data-wmap-chart-card][data-wmap-chart-title*="correlation matrix"]'), 'the Correlation tab');
     const correlation = fullest();
     assert.ok(correlation >= 1 && correlation < 5, `the Correlation tab has a fullest grid of ${correlation} cards`);
     await waitFor(() => current() === String(correlation), `the Correlation tab uses ${correlation} columns, not five`);
     root.querySelector('[data-wmap-insights-tab="overview"]').click();
-    await waitFor(() => fullest() >= 5 && current() === '5', 'back on the Overview the five columns return');
+    await waitFor(() => fullest() === overview && current() === String(Math.min(5, overview)), 'back on the Overview its columns return');
     press(document.body, '0');
     assert.equal(current(), '', 'Auto is unaffected');
     ctrl.destroy();
@@ -157,10 +158,11 @@ test('the Insights tab\'s keys stand down while the pointer is over a plot of pa
   const marker = document.createElement('div');
   marker.dataset.wmapPanelsHover = '1';
   document.body.appendChild(marker);
-  press(document.body, '3');
+  // Two: the Overview's sections are grids of two cards here, and a tab uses no more columns than its fullest grid.
+  press(document.body, '2');
   assert.equal(cols(grid), '');
   marker.remove();
-  press(document.body, '3');
-  assert.equal(cols(grid), '3');
+  press(document.body, '2');
+  assert.equal(cols(grid), '2');
   ctrl.destroy();
 });

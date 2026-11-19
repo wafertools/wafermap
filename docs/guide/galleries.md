@@ -141,14 +141,14 @@ picker** in the gallery control bar:
 
 | Mode | What each card shows |
 | --- | --- |
-| **Stacked Test Values** | Per-die mean (or median, std dev, min, max) across all wafers |
-| **Stacked Hard Bins** | Per-die count of wafers on which that hard bin appeared |
-| **Stacked Soft Bins** | Per-die count of wafers on which that soft bin appeared |
+| **Stacked test values** | Per-die mean (or median, std dev, min, max) across all wafers |
+| **Stacked hard bins** | Per-die count of wafers on which that hard bin appeared |
+| **Stacked soft bins** | Per-die count of wafers on which that soft bin appeared |
 
 Switching to a stacked mode rebuilds the card set automatically; switching back
 restores the original per-wafer cards.
 
-**Aggregation method.** For Stacked Test Values the default aggregation is `mean`.
+**Aggregation method.** For Stacked test values the default aggregation is `mean`.
 Change it via the **Σ button** in the gallery control bar (visible only in this mode),
 or programmatically:
 
@@ -192,9 +192,9 @@ renderWaferGallery(container, items);
 **→ [Demo: Building a lot gallery](../examples/statistics.html#lot-gallery)**  
 See also: [Demo: Lot-level findings with stacked modes](../examples/statistics.html#lot-findings)
 
-![Gallery in Stacked Hard Bins mode — one card per bin aggregated across the lot](../images/guide-gallery-stacked-bins.png)
+![Gallery in Stacked hard bins mode — one card per bin aggregated across the lot](../images/guide-gallery-stacked-bins.png)
 
-![Gallery in per-wafer Hard Bin mode — one card per wafer](../images/guide-gallery-per-wafer.png)
+![Gallery in per-wafer Hard bin mode — one card per wafer](../images/guide-gallery-per-wafer.png)
 
 
 ## Lot-level statistical findings

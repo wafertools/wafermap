@@ -54,8 +54,8 @@
  *
  *   ['mouseUp']                             release the mouse button (after boxSelect)
  *
- *   ['selectMode', 'Soft Bin']              pick a plot-mode item (menu closes after)
- *   ['selectMode', 'Soft Bin', '#my-map']
+ *   ['selectMode', 'Soft bin']              pick a plot-mode item (menu closes after)
+ *   ['selectMode', 'Soft bin', '#my-map']
  *
  *   ['toggleOverlay', 'Ring boundaries']    toggle a check-menu overlay item (menu stays open)
  *   ['toggleOverlay', 'Ring boundaries', 'Overlays']          custom button aria-label
@@ -64,8 +64,8 @@
  *   ['selectColumns', '3 columns']          pick a column count in gallery toolbar
  *
  *   ['openDropdown', 'Plot mode']           open a dropdown and leave it open (for UI shots)
- *   ['openDropdown', 'Plot mode', 'Soft Bin']        …with an item highlighted
- *   ['openDropdown', 'Plot mode', 'Soft Bin', '#my-map']
+ *   ['openDropdown', 'Plot mode', 'Soft bin']        …with an item highlighted
+ *   ['openDropdown', 'Plot mode', 'Soft bin', '#my-map']
  *
  *   ['closeDropdown']                       dismiss any open dropdown (Escape + edge click)
  *   ['closeDropdown', '#my-map']
@@ -243,7 +243,7 @@ async function selectToolbarDropdownItem(page, btnAriaLabel, itemLabel) {
   // Ensure the button is visible so Playwright can click it
   await page.evaluate((label) => {
     const btn = [...document.querySelectorAll('button')]
-      .find(b => b.ariaLabel === label);
+      .find(b => (b.dataset.wmapModeButton ? 'Plot mode' : b.ariaLabel) === label);
     if (!btn) return;
     let el = btn.parentElement;
     while (el) {
@@ -254,7 +254,7 @@ async function selectToolbarDropdownItem(page, btnAriaLabel, itemLabel) {
     }
   }, btnAriaLabel);
 
-  await page.click(`button[aria-label="${btnAriaLabel}"]`);
+  await page.click(`button[aria-label="${btnAriaLabel}"], button[data-wmap-mode-button][aria-label^="${btnAriaLabel}: "]`);
   await page.waitForTimeout(300);
 
   const clicked = await page.evaluate((label) => {
@@ -293,7 +293,7 @@ async function toggleToolbarCheckItem(page, itemLabel, btnAriaLabel = 'Overlays'
   // (toolbar opacity:0) so we force it visible first.
   await page.evaluate((label) => {
     const btn = [...document.querySelectorAll('button')]
-      .find(b => b.ariaLabel === label);
+      .find(b => (b.dataset.wmapModeButton ? 'Plot mode' : b.ariaLabel) === label);
     if (!btn) return;
     // Ensure the toolbar is visible so Playwright can click the button
     let el = btn.parentElement;
@@ -308,7 +308,7 @@ async function toggleToolbarCheckItem(page, itemLabel, btnAriaLabel = 'Overlays'
   }, btnAriaLabel);
 
   // Real click so the browser event loop fully settles before continuing
-  await page.click(`button[aria-label="${btnAriaLabel}"]`);
+  await page.click(`button[aria-label="${btnAriaLabel}"], button[data-wmap-mode-button][aria-label^="${btnAriaLabel}: "]`);
   await page.waitForTimeout(300);
 
   // Now click the item inside the open menu
@@ -336,7 +336,7 @@ async function openToolbarDropdown(page, btnAriaLabel, highlightItemLabel = null
   await page.evaluate(([sel, label]) => {
     const scope = document.querySelector(sel) ?? document;
     const btn = [...scope.querySelectorAll('button')]
-      .find(b => b.ariaLabel === label);
+      .find(b => (b.dataset.wmapModeButton ? 'Plot mode' : b.ariaLabel) === label);
     if (btn) btn.click();
   }, [containerSel, btnAriaLabel]);
   await page.waitForTimeout(150);
@@ -485,7 +485,7 @@ async function runSetup(page, steps) {
       case 'clickButton':
         await page.evaluate(({ label, sel }) => {
           const root = document.querySelector(sel) ?? document;
-          const btn = [...root.querySelectorAll('button')].find(b => b.ariaLabel === label);
+          const btn = [...root.querySelectorAll('button')].find(b => (b.dataset.wmapModeButton ? 'Plot mode' : b.ariaLabel) === label);
           if (btn) btn.click();
         }, { label: args[0], sel: args[1] ?? '#map' });
         await page.waitForTimeout(600);

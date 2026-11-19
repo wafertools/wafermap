@@ -39,56 +39,46 @@ function mount(extra = {}) {
   tab.render();
   return { tab, shown };
 }
-const worth = tab => tab.el.querySelector('[data-wmap-worth-a-look]');
-const cards = tab => [...worth(tab).querySelectorAll('[data-wmap-worth-key]')];
+const sections = tab => [...tab.el.querySelectorAll('[data-wmap-overview-section]')];
+const keysIn = tab => sections(tab).flatMap(sec => sec.dataset.wmapWorthKeys?.split(' ') ?? []);
+const listed = s => [...s.items, ...(s.also?.items ?? []), ...(s.small ?? [])].filter(i => !i.routine);
 
-test('the Overview draws the panel\'s items as cards, in its order, each saying why with its levels', () => {
-  assert.ok(synthesis.items.length >= 1, 'the lot has items');
+test('the Overview is sections in the engineer\'s order: Yield, Bins, Tests, Where, Why', () => {
   const { tab } = mount();
-  assert.ok(worth(tab), 'a What stands out section on Overview');
-  assert.match(worth(tab).querySelector('h3').textContent, /^What stands out$/, 'the same name as beside the map');
-  const want = carded(synthesis);
-  assert.deepEqual(cards(tab).map(c => c.dataset.wmapWorthKey), want.map(synthesisKey), 'the same items, in the same order');
-  for (const [i, c] of cards(tab).entries()) {
-    assert.ok(c.textContent.includes(`Shown because: ${want[i].reason}`), 'the item in one short sentence');
-    assert.match(c.textContent, /Impact: (High|Medium|Low)\./, 'its impact, in the panel\'s words');
-    assert.ok(want[i].text.startsWith(want[i].reason.replace(/ — about [\d,]+ dies lost$/, '')), 'the start of the panel\'s sentence');
-    assert.ok(c.querySelector('canvas'), 'a chart');
+  const ids = sections(tab).map(sec => sec.dataset.wmapOverviewSection);
+  const ORDER = ['yield', 'bins', 'tests', 'where', 'why'];
+  assert.ok(ids.length >= 3, ids.join());
+  assert.deepEqual(ids, ORDER.filter(id => ids.includes(id)), 'in order');
+  assert.equal(tab.el.querySelector('[data-wmap-worth-a-look]'), null, 'no separate list repeating them');
+});
+
+test('every item What stands out lists is placed in its section, which leads with the top one as its sentence', () => {
+  const { tab } = mount();
+  const keys = keysIn(tab);
+  for (const it of listed(synthesis)) assert.ok(keys.includes(synthesisKey(it)), `${it.brief} has a section`);
+  for (const sec of sections(tab)) {
+    const own = sec.dataset.wmapWorthKeys?.split(' ') ?? [];
+    if (!own.length) continue;
+    const top = listed(synthesis).find(i => synthesisKey(i) === own[0]);
+    const sentence = sec.querySelector('[data-wmap-overview-sentence]');
+    assert.ok(sentence.textContent.includes(top.reason.slice(0, 30)), `${sec.dataset.wmapOverviewSection}: its top item, in one sentence`);
+    assert.ok(sentence.querySelector('[aria-label^="Impact:"]'), 'with its level as a word');
   }
 });
 
-test('Worth a look leads the Overview: it comes before the fixed cards, which follow as reference', () => {
-  const { tab } = mount();
-  const w = worth(tab);
-  const fixed = [...tab.el.querySelectorAll('[data-wmap-card-menu]')].find(b => !w.contains(b));
-  assert.ok(fixed, 'the fixed cards are there');
-  assert.ok(w.compareDocumentPosition(fixed) & window.Node.DOCUMENT_POSITION_FOLLOWING, 'Worth a look is first');
-});
-
-test('Show on map hands the item\'s target to the host, as its row would', () => {
-  const { tab, shown } = mount();
-  click(window, cards(tab)[0].querySelector('[data-wmap-worth-show-on-map]'));
-  assert.deepEqual(shown, [synthesis.items[0].target]);
-});
-
-test('without a host that shows the map, the cards offer no Show on map', () => {
-  const { tab } = mount({ showOnMap: undefined });
-  assert.equal(worth(tab).querySelector('[data-wmap-worth-show-on-map]'), null);
-});
-
-test('under a filter, Worth a look draws the list What stands out has for what the filter keeps', () => {
+test('under a filter, the sections follow what What stands out has for what the filter keeps', () => {
   const filter = { conditions: [{ field: { builtin: 'wafer' }, values: ['W1', 'W2'] }] };
-  // The host's analysis over the wafers kept, as What stands out beside the map shows it.
   const kept = analyzeWaferLot(maps.slice(0, 2));
   const { tab } = mount({ filter, getSynthesisSummary: () => kept });
-  const want = carded(buildSynthesis(kept, { passBins })).map(synthesisKey);
-  assert.deepEqual(cards(tab).map(c => c.dataset.wmapWorthKey), want);
-  for (const key of want) assert.equal(tab.showWorthCard(key), true, `the panel's Chart link for ${key} finds its card`);
+  const want = listed(buildSynthesis(kept, { passBins })).map(synthesisKey);
+  assert.deepEqual(new Set(keysIn(tab)), new Set(want));
+  for (const key of want) assert.equal(tab.showWorthCard(key), true, `the panel's Chart link for ${key} finds its section`);
 });
 
-test('under a filter with no analysis of what it keeps yet, Worth a look is left out rather than drawn from the whole lot', () => {
+test('under a filter with no analysis of what it keeps yet, no section claims an item: their sentences are their own figures', () => {
   const { tab } = mount({ filter: { conditions: [{ field: { builtin: 'wafer' }, values: ['W1'] }] }, getSynthesisSummary: () => undefined });
-  assert.equal(worth(tab), null);
+  assert.deepEqual(keysIn(tab), []);
+  for (const sentence of tab.el.querySelectorAll('[data-wmap-overview-sentence]')) assert.equal(sentence.querySelector('[aria-label^="Impact:"]'), null);
 });
 
 test('showWorthCard opens the Overview at that card, and says when there is none', () => {
@@ -100,22 +90,34 @@ test('showWorthCard opens the Overview at that card, and says when there is none
   assert.equal(tab.showWorthCard('finding:no-such'), false);
 });
 
-test('every large item has one Chart link, which opens its chart view in the panel, with a way on to Insights', () => {
-  const asked = [];
-  const section = buildSynthesisSection(lot, passBins, { onFindingClick: () => {}, onTestClick: () => {}, onShowChart: key => asked.push(key) });
-  for (const head of section.querySelectorAll('[data-wmap-category] > button[aria-expanded="false"]')) click(window, head);
+test('every item of Worth a look has one Chart link, which opens the finding window over the map, with Show on map and Open in Insights', () => {
+  const asked = [], findings = [];
+  const section = buildSynthesisSection(lot, passBins, { onFindingClick: id => findings.push(id), onTestClick: () => {}, onShowChart: key => asked.push(key) });
+  document.body.appendChild(section);
   const links = [...section.querySelectorAll('[data-wmap-synthesis-chart]')];
-  const large = [...synthesis.items, ...(synthesis.also?.items ?? []), ...(synthesis.possible ?? [])];
-  assert.deepEqual(new Set(links.map(l => l.dataset.wmapSynthesisChart)), new Set(large.map(synthesisKey)), 'one per large item, none for small ones');
+  // Every comparison and pattern, large or small; a group too small to confirm has none, and a routine count is not listed.
+  const listed = [...synthesis.items, ...(synthesis.also?.items ?? []), ...(synthesis.small ?? [])].filter(i => !i.routine);
+  assert.deepEqual(new Set(links.map(l => l.dataset.wmapSynthesisChart)), new Set(listed.map(synthesisKey)), 'one per listed item');
   for (const l of links) assert.equal(l.closest('button[data-wmap-finding], button[data-wmap-test]'), null, 'never inside the row\'s own button');
-  click(window, links[0]);
-  assert.ok(section.querySelector('[data-wmap-back]'), 'the chart view opens in the panel\'s place, with Back');
-  const onward = [...section.querySelectorAll('button')].find(b => /Open in Insights/.test(b.textContent));
-  assert.ok(onward, 'and a way on to Insights');
-  click(window, onward);
-  assert.deepEqual(asked, [links[0].dataset.wmapSynthesisChart]);
+  const findingLink = links.find(l => listed.find(i => synthesisKey(i) === l.dataset.wmapSynthesisChart)?.target.kind === 'finding') ?? links[0];
+  click(window, findingLink);
+  const win = () => document.querySelector(`[data-wmap-finding-window="${findingLink.dataset.wmapSynthesisChart}"]`);
+  assert.ok(win(), 'the finding window opens');
+  assert.equal(section.querySelector('[data-wmap-back]'), null, 'the panel stays as it is');
+  assert.ok(win().querySelector('[aria-label^="Impact:"]'), 'with its level');
+  click(window, win().querySelector('[data-wmap-finding-insights]'));
+  assert.deepEqual(asked, [findingLink.dataset.wmapSynthesisChart]);
+  assert.equal(win(), null, 'Open in Insights closes it');
+  click(window, findingLink);
+  click(window, win().querySelector('[data-wmap-finding-show]'));
+  assert.equal(win(), null, 'Show on map closes it');
+  assert.ok(findings.length >= 1, 'and does what the row does');
   const none = buildSynthesisSection(lot, passBins, { onFindingClick: () => {}, onTestClick: () => {} });
-  for (const head of none.querySelectorAll('[data-wmap-category] > button[aria-expanded="false"]')) click(window, head);
-  click(window, none.querySelector('[data-wmap-synthesis-chart]'));
-  assert.ok(![...none.querySelectorAll('button')].some(b => /Open in Insights/.test(b.textContent)), 'no Insights, no way on to it');
+  document.body.appendChild(none);
+  const l2 = none.querySelector('[data-wmap-synthesis-chart]');
+  click(window, l2);
+  const w2 = document.querySelector(`[data-wmap-finding-window="${l2.dataset.wmapSynthesisChart}"]`);
+  assert.equal(w2.querySelector('[data-wmap-finding-insights]'), null, 'no Insights, no way on to it');
+  click(window, w2.querySelector('[data-wmap-finding-show]'));
+  section.remove(); none.remove();
 });

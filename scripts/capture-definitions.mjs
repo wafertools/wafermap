@@ -52,7 +52,7 @@
  *   ['mouseUp']                             release the mouse button (after boxSelect)
  *
  *   ['selectDropdown', 'Legend style', 'Bottom']  pick from any single-select dropdown
- *   ['selectMode', 'Soft Bin']              shorthand for selectDropdown on 'Plot mode'
+ *   ['selectMode', 'Soft bin']              shorthand for selectDropdown on 'Plot mode'
  *   ['selectColumns', '3 columns']          shorthand for selectDropdown on 'Columns'
  *
  *   ['toggleOverlay', 'Ring boundaries']    toggle a check-menu overlay item (menu stays open)
@@ -62,8 +62,8 @@
  *
  *
  *   ['openDropdown', 'Plot mode']           open a dropdown and leave it open (for UI shots)
- *   ['openDropdown', 'Plot mode', 'Soft Bin']        …with an item highlighted
- *   ['openDropdown', 'Plot mode', 'Soft Bin', '#my-map']
+ *   ['openDropdown', 'Plot mode', 'Soft bin']        …with an item highlighted
+ *   ['openDropdown', 'Plot mode', 'Soft bin', '#my-map']
  *
  *   ['closeDropdown']                       dismiss any open dropdown (Escape + edge click)
  *   ['closeDropdown', '#my-map']
@@ -86,8 +86,8 @@
  * ─── Valid item labels ────────────────────────────────────────────────────────
  *
  * selectMode (Plot mode dropdown):
- *   'Test Value'  'Hard Bin'  'Soft Bin'
- *   'Stacked Test Values'  'Stacked Hard Bins'  'Stacked Soft Bins'
+ *   'Test value'  'Hard bin'  'Soft bin'
+ *   'Stacked test values'  'Stacked hard bins'  'Stacked soft bins'
  *
  * toggleOverlay (Overlays dropdown, default btn):
  *   'Ring boundaries'  'Quadrant lines'  'Die labels'
@@ -646,8 +646,9 @@ export const CAPTURES = [
         ['overview', 'pass-rate-by-test', /^Parametric pass rate/], ['overview', 'ring-yield', /^Ring yield by wafer/, 'Diagram', /^Ring yield(?! by wafer)/], ['overview', 'ring-yield-by-wafer', /^Ring yield by wafer/],
         ['overview', 'quadrant-yield', /^Quadrant yield by/, 'Diagram', /^Quadrant yield(?! by)/], ['overview', 'quadrant-yield-by-wafer', /^Quadrant yield by/], ['overview', 'reticle-cell-yield', /^Reticle cell yield/],
         ['overview', 'what-divides-yield', /^What divides yield/], ['overview', 'part-average-testing-pat', /^Part average testing/],
-        ['distributions', 'test-value-distribution', /^Test value distribution/], ['distributions', 'value-histogram', /^Value histogram/],
-        ['distributions', 'tests-by-wafer', /^Tests by wafer/], ['distributions', 'wafer-to-wafer-trend', /^Wafer-to-wafer trend/], ['distributions', 'process-capability', /^Process capability/],
+        ['overview', 'bins-by-wafer', /^Bins by wafer/],
+        ['distributions', 'test-value-distribution', /^Test value distribution/], ['distributions', 'value-histogram', /^Value histogram/], ['distributions', 'probability-plot-of-a-test', /^Probability plot/],
+        ['distributions', 'tests-by-wafer', /^Tests by wafer/], ['distributions', 'test-value-by-wafer-order', /^Test value by wafer order/], ['distributions', 'process-capability', /^Process capability/],
         ['correlation', 'test-correlation-matrix', /^Test correlation matrix/], ['correlation', 'test-scatter', /^Test scatter/],
         // The comparison and the difference map only exist once Group by is on.
         ['grouped', 'comparison-by-group', /^Comparison by/], ['grouped', 'difference-map', /^Difference map/],
@@ -660,6 +661,10 @@ export const CAPTURES = [
       const open = async tab => {
         await page.locator(`[data-wmap-insights-tab="${tab}"]`).click();
         await page.waitForTimeout(1800);
+        // The Overview keeps its less-used charts behind "More charts": open them so every card can be shot.
+        const closed = page.locator('[data-wmap-overview-more][aria-expanded="false"]');
+        while (await closed.count()) await closed.first().click();
+        await page.waitForTimeout(600);
       };
       const shoot = async (locator, id, maxHeight = MAX_H) => {
         if (!(await locator.isVisible())) throw new Error(`chart-gallery: no visible card for "${id}" - the catalogue and this list have drifted`);
@@ -717,9 +722,16 @@ export const CAPTURES = [
       await siteHost.locator('[data-wmap-view-switch] [role="tab"]', { hasText: 'Insights' }).click().catch(() => {});
       await siteHost.locator('[data-wmap-insights-tab="overview"]').click();
       await page.waitForTimeout(2200);
+      const siteClosed = siteHost.locator('[data-wmap-overview-more][aria-expanded="false"]');
+      while (await siteClosed.count()) await siteClosed.first().click();
+      await page.waitForTimeout(600);
       for (const [id, m] of [['yield-by-site', /^Yield by site/], ['re-probed-dies', /^Re-probed dies/]]) {
         await shoot(siteHost.locator('[data-wmap-chart-card]').filter({ hasText: m }).first(), id);
       }
+      // Test value by site, on Distributions of the same lot.
+      await siteHost.locator('[data-wmap-insights-tab="distributions"]').click();
+      await page.waitForTimeout(2200);
+      await shoot(siteHost.locator('[data-wmap-chart-card]').filter({ hasText: /^Test value by site/ }).first(), 'test-value-by-site');
       await page.evaluate(() => document.getElementById('site-shot')?.remove());
       // Group by Process Split: the comparison and the difference map appear on Distributions.
       await open('distributions');
@@ -1004,7 +1016,7 @@ export const CAPTURES = [
     ],
   },
 
-  // ── guide-gallery-stacked-bins.png — §12 Stacked Hard Bins gallery: one card per bin ─
+  // ── guide-gallery-stacked-bins.png — §12 Stacked hard bins gallery: one card per bin ─
   {
     file: 'guide-gallery-stacked-bins',
     group: 'gallery',
@@ -1013,10 +1025,10 @@ export const CAPTURES = [
     wait: 2000,
     setup: [
       ['selectColumns', '2 columns'],
-      ['selectMode', 'Stacked Hard Bins'],
+      ['selectMode', 'Stacked hard bins'],
       ['wait', 800],
       ['openDropdown', 'Plot mode'],
-      ['showCursorOn', 'Stacked Hard Bins', 10, 10],
+      ['showCursorOn', 'Stacked hard bins', 10, 10],
     ],
   },
 

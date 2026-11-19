@@ -43,18 +43,18 @@ const pooled = (items, testDefs) => drain(pooledTestStatsSteps(items, testDefs))
 
 /** The spec tally computed the long way, straight off the dies. */
 function naiveSpecTally(items, def) {
-  let n = 0, fail = 0;
+  let n = 0, fail = 0, low = 0, high = 0;
   for (const item of items) {
     for (const die of item.dies ?? []) {
       if (die.partial || die.edgeExcluded) continue;
       const v = die.testValues?.[def.testNumber];
       if (v === undefined || !Number.isFinite(v)) continue;
       n++;
-      if ((def.limitLow !== undefined && v < def.limitLow)
-        || (def.limitHigh !== undefined && v > def.limitHigh)) fail++;
+      if (def.limitLow !== undefined && v < def.limitLow) { fail++; low++; }
+      else if (def.limitHigh !== undefined && v > def.limitHigh) { fail++; high++; }
     }
   }
-  return { n, fail };
+  return { n, fail, low, high };
 }
 
 test('specTally matches a naive per-die count, test by test', () => {
@@ -82,7 +82,7 @@ test('a value exactly ON a limit is in spec — the tally is strict < / >, like 
   const dies = [-3, -2, -1, 0, 1, 2, 3].map((v, i) => ({ x: i, y: 0, testValues: { 1050: v } }));
   const testDefs = [{ testNumber: 1050, name: 'Idsat', limitLow: -2, limitHigh: 2 }];
   const out = pooled([{ dies }], testDefs);
-  assert.deepEqual(out.specTally.get(1050), { n: 7, fail: 2 }, 'only -3 and 3 are out of spec');
+  assert.deepEqual(out.specTally.get(1050), { n: 7, fail: 2, low: 1, high: 1 }, 'only -3 and 3 are out of spec');
 });
 
 test('a second call over the same dies arrays returns the identical memoised result', () => {
@@ -150,9 +150,9 @@ test('a changed spec limit misses, and the tally follows the new limit', () => {
   const dies = [-3, -1, 1, 3].map((v, i) => ({ x: i, y: 0, testValues: { 1050: v } }));
   const items = [{ dies }];
   const wide = pooled(items, [{ testNumber: 1050, name: 'Idsat', limitLow: -4, limitHigh: 4 }]);
-  assert.deepEqual(wide.specTally.get(1050), { n: 4, fail: 0 });
+  assert.deepEqual(wide.specTally.get(1050), { n: 4, fail: 0, low: 0, high: 0 });
   const narrow = pooled(items, [{ testNumber: 1050, name: 'Idsat', limitLow: -2, limitHigh: 2 }]);
-  assert.deepEqual(narrow.specTally.get(1050), { n: 4, fail: 2 },
+  assert.deepEqual(narrow.specTally.get(1050), { n: 4, fail: 2, low: 1, high: 1 },
     'the tighter limit must not read the wide limit\'s cached tally');
 });
 
@@ -196,7 +196,7 @@ test('partial and edge-excluded dies are outside the population, in the tally as
     { x: 2, y: 0, testValues: { 1050: 9 }, edgeExcluded: true },
   ];
   const out = pooled([{ dies }], testDefs);
-  assert.deepEqual(out.specTally.get(1050), { n: 1, fail: 0 },
+  assert.deepEqual(out.specTally.get(1050), { n: 1, fail: 0, low: 0, high: 0 },
     'the two excluded dies would each have been a spec failure had they counted');
   assert.equal(out.stats.get(1050).count, 1);
 });
@@ -273,4 +273,15 @@ test('when every caller is cancelled the pass is abandoned: the next caller star
   const again = stepAll(pooledTestStatsSteps(items, manyDefs()));
   assert.equal(again.steps, alone.steps, 'a new caller runs the whole pass, not the remains of the abandoned one');
   assert.deepEqual(again.value.capability, alone.value.capability);
+});
+
+test('capability counts the dies below and above the limits its box is placed between', () => {
+  clearPooledTestStatsCache();
+  const dies = [-3, -2.5, -1, 0, 1, 3].map((v, i) => ({ x: i, y: 0, testValues: { 1050: v } }));
+  const out = pooled([{ dies }], [{ testNumber: 1050, name: 'Idsat', limitLow: -2, limitHigh: 2 }]);
+  const c = out.capability.find(d => d.testNumber === 1050);
+  assert.deepEqual([c.below, c.above], [2, 1]);
+  clearPooledTestStatsCache();
+  const none = pooled([{ dies }], [{ testNumber: 1050, name: 'Idsat' }]).capability.find(d => d.testNumber === 1050);
+  assert.equal(none.below, undefined, 'no limits, no count');
 });

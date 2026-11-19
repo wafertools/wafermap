@@ -144,6 +144,13 @@ export interface SynthesisItem {
    * histogram, a trend as a control chart, an outlier wafer as yield by wafer. Its title is the plot's own.
    */
   chart: Omit<PlotSpec, 'id'>;
+  /**
+   * A routine fact rather than a comparison: a test's dies outside its limits, a Ppk. The Summary panel shows these in
+   * Failing tests and Insights in its Tests section; Worth a look holds the rest (groups, regions, sites, wafers, shifts).
+   */
+  routine?: true;
+  /** A wafer shape (a scratch, a cluster, an edge ring), other than near-full: listed for what it is, see {@link isShapeItem}. */
+  shape?: true;
 }
 
 export interface Synthesis {
@@ -208,12 +215,12 @@ const MAX_LOSS_ITEMS = 3;
  */
 const MIN_SHARE_OF_DIES = 0.01;
 /**
- * Impact tiers, by the higher of two measures. Of the lot's dies: 2% is medium, 4% high. Of the lot's loss
+ * Impact tiers, by the higher of two measures. Of the lot's dies: 1.5% is medium, 4% high. Of the lot's loss
  * (the dies that fail): 15% is medium, 40% high. The second is what makes a small area with a severe fault
  * read as it should: on a 97.6% lot, 114 failing dies is 1.4% of the dies and still more than half of
  * everything that fails. Judgements, like the floor.
  */
-const MEDIUM_SHARE = 0.02;
+const MEDIUM_SHARE = 0.015;
 const HIGH_SHARE = 0.04;
 const MEDIUM_SHARE_OF_LOSS = 0.15;
 const HIGH_SHARE_OF_LOSS = 0.4;
@@ -1294,7 +1301,9 @@ function variableField(f: StatsFinding): PlotField {
  * One item of the small band: a group of findings on the same dies, led by the strongest. Its sentence is the lead's,
  * and says how many more findings stand on the same dies; its chart draws the lead's variable by the lead's kind of region.
  */
-function smallItem(group: StatsFinding[], total: number, target?: SynthesisTarget, prefix = ''): SynthesisItem {
+function smallItem(group: StatsFinding[], total: number, target?: SynthesisTarget, prefix = '',
+  waferDies?: (waferIndex: number) => number | undefined): SynthesisItem {
+  if (group.length > 1 && group.every(f => f.comparison.family === 'test-site' && siteIsWorse(f))) return siteItem(group, total, target, prefix);
   const sorted = [...group].sort(byStrength);
   // The most specific explanation leads, whatever its strength: a pattern names the shape, a cluster or an arc the spot,
   // and the region findings on the same dies are what they look like from a ring or a quadrant.
@@ -1308,13 +1317,23 @@ function smallItem(group: StatsFinding[], total: number, target?: SynthesisTarge
   // seen on several wafers (an edge ring, a cluster) stays a count of wafers: its dies hold the wafer's ordinary fails
   // too, so they are not all its cost.
   const nearFull = lead.comparison.family === 'spatial-pattern' && lead.comparison.left === PATTERN_LABELS['near-full'];
-  const lost = nearFull ? dieKeySet(lead).size : repeated ? 0 : isProportionFinding(lead) ? diesLostBy(lead) : 0;
+  // A low wafer of a lot costs its shortfall against the lot on its own dies: "21 points lower" on 593 dies is ~125 dies.
+  const lowWafer = lead.level !== 'wafer' && lead.comparison.family === 'wafer' && lead.variable.kind === 'yield'
+    && lead.effect.direction === 'lower' && 'waferIndices' in lead.highlight && lead.highlight.waferIndices?.length === 1
+    ? waferDies?.(lead.highlight.waferIndices[0]) : undefined;
+  // A shape other than near-full (a scratch, a cluster) is not costed: its highlight holds every failing die of the wafer,
+  // so a cost from it would count the wafer's ordinary fails as the shape's. Its size is its own description ("a line 26
+  // dies long"), and Worth a look lists it for what it is, not for what it costs (`isShapeItem`).
+  const lost = nearFull ? dieKeySet(lead).size : lowWafer !== undefined ? shortfall(lead) * lowWafer
+    : repeated ? 0 : isProportionFinding(lead) ? diesLostBy(lead) : 0;
+  const described = lead.comparison.family === 'spatial-pattern' && !nearFull ? /— (.*)$/.exec(lead.summary)?.[1] : undefined;
   const delta = lead.effect.absoluteDelta;
   const measure = repeated
     ? `${lead.stats.sampleSizeLeft}/${lead.stats.sampleSizeLeft + (lead.stats.sampleSizeRight ?? 0)} wafers`
     : lead.comparison.family === 'cluster' || lead.comparison.family === 'spatial-pattern' || lead.comparison.family === 'edge-arc'
       ? plural(diesIn(lead) ?? lead.stats.sampleSizeLeft, 'die')
       : delta !== undefined && Math.abs(delta) <= 1 ? `${points(Math.abs(delta))} points` : '';
+  const measureSaid = described ?? measure;
   const text = `${prefix}${plainBinTerms(lead.summary)}${more > 0 ? `. ${plural(more, 'more finding')} on the same dies` : ''}`;
   const name = nameOf(lead);
   const brief = lead.comparison.family === 'spatial-pattern' ? `${prefix}${lead.variable.label} pattern`
@@ -1327,7 +1346,8 @@ function smallItem(group: StatsFinding[], total: number, target?: SynthesisTarge
     shareOfDies: total > 0 ? lost / total : 0,
     diesLost: lost,
     affected: lost,
-    measure,
+    measure: measureSaid,
+    ...(described !== undefined ? { shape: true as const } : {}),
     severity: lead.severity,
     text, reason: text, brief,
     subject: `${prefix}${subjectOf(lead)}`,
@@ -1339,6 +1359,52 @@ function smallItem(group: StatsFinding[], total: number, target?: SynthesisTarge
     testNumbers: isTest ? [lead.variable.index!] : [],
     chart: isTest
       ? { chart: 'box', fields: { x: regionField(lead), y: testField(lead.variable.index!), color: { none: true } }, axes: { y: { references: [{ stat: 'median' }] } } }
+      : rateBars(regionField(lead), variableField(lead)),
+  };
+}
+
+/**
+ * One test site's findings as one item: every test the site fails more often than the others, costed by all of them
+ * (each test's excess fails on the site's dies), so a weak contact that shows on two tests reads as one problem of
+ * its full size. Its chart is the tests' pass rates by site.
+ */
+/** A site finding that says the site does worse: a lower pass rate or yield, or a higher fail rate or fail bin share. */
+function siteIsWorse(f: StatsFinding): boolean {
+  const lowerIsWorse = f.variable.kind === 'functionalTest' || f.variable.kind === 'yield' || /pass rate/i.test(f.variable.label);
+  return f.effect.direction === (lowerIsWorse ? 'lower' : 'higher');
+}
+
+function siteItem(group: StatsFinding[], total: number, target: SynthesisTarget | undefined, prefix: string): SynthesisItem {
+  // What the site fails, said once: its tests; a bin only when no test explains it, and a hard bin over its soft bins.
+  const tests = group.filter(f => f.variable.kind === 'functionalTest' || f.variable.kind === 'test');
+  const bins = group.filter(f => f.variable.kind === 'hardBin');
+  const said = tests.length ? tests : bins.length ? bins : group;
+  const sorted = [...said].sort((a, b) => diesLostBy(b) - diesLostBy(a));
+  const lead = sorted[0];
+  const site = String(lead.comparison.left ?? subjectOf(lead));
+  // The tests by name: "io_loopback", not its measure ("io_loopback pass rate"), which the sentence says once.
+  const names = sorted.map(f => nameOf(f).replace(/ (pass rate|limit fail rate|fail rate)$/i, ''));
+  const lost = sorted.reduce((n, f) => n + (isProportionFinding(f) ? diesLostBy(f) : 0), 0);
+  const text = `${prefix}${site} fails ${joinNames(names)} more often than the other sites: ${sorted.map(f => plainBinTerms(f.summary)).join('; ')}`;
+  const testNumbers = sorted.flatMap(f => (f.variable.index !== undefined ? [f.variable.index] : []));
+  return {
+    kind: lost > 0 ? 'loss' : 'signal',
+    impact: impactTier(total > 0 ? lost / total : 0, 0),
+    shareOfDies: total > 0 ? lost / total : 0,
+    diesLost: lost, affected: lost,
+    measure: plural(lost, 'die'),
+    severity: [...group].sort(byStrength)[0].severity,
+    text, reason: `${prefix}${site} fails ${joinNames(names)} more often than the other sites.`,
+    brief: `${prefix}${site} fails ${joinNames(names)} more often`,
+    subject: `${prefix}${site}`,
+    target: target ?? findingTarget(lead),
+    chips: sorted.map((f, i) => ({ label: names[i], target: findingTarget(f) })),
+    findingIds: sorted.map(f => f.id), evidenceIds: [...sorted, ...group.filter(f => !sorted.includes(f))].map(f => f.id),
+    category: UNSORTED,
+    strength: strengthOf([...group].sort(byStrength)[0].severity),
+    testNumbers,
+    chart: testNumbers.length >= 2
+      ? { chart: 'heatmap', fields: { x: { builtin: 'site' }, y: { tests: testNumbers, passRate: true } }, aggregate: 'mean' }
       : rateBars(regionField(lead), variableField(lead)),
   };
 }
@@ -1372,17 +1438,36 @@ function groupByDies(findings: StatsFinding[]): StatsFinding[][] {
  */
 function smallBand(left: StatsFinding[], summary: StatsSummary | LotStatsSummary, total: number): SynthesisItem[] {
   const strong = left.filter(f => f.severity !== 'info');
-  const items = groupByDies(strong).map(g => smallItem(g, total));
+  // A site's findings are one item, whatever dies they fail on: the site is the cause they share.
+  const bySite = new Map<string, StatsFinding[]>();
+  for (const f of strong) if (f.comparison.family === 'test-site') {
+    const key = `${f.level}|${f.comparison.left}|${siteIsWorse(f) ? 'worse' : 'better'}`;
+    (bySite.get(key) ?? bySite.set(key, []).get(key)!).push(f);
+  }
+  const waferDies = (i: number): number | undefined => summary.level === 'lot'
+    ? summary.perWafer.find(w => w.waferIndex === i)?.summary.stats.analyzedDies : undefined;
+  const items = [
+    ...groupByDies(strong.filter(f => f.comparison.family !== 'test-site')).map(g => smallItem(g, total, undefined, '', waferDies)),
+    ...[...bySite.values()].map(g => smallItem(g, total)),
+  ];
   if (summary.level === 'lot') {
     const lotDies = new Set<string>();
     for (const f of summary.findings ?? []) for (const k of dieKeySet(f)) lotDies.add(k);
     for (const w of summary.perWafer ?? []) {
-      const own = visibleFindings(w.summary?.findings ?? []).filter(f => f.severity === 'unusual' && f.level === 'wafer');
+      // A wafer's strong findings, and its shapes of medium strength too: a scratch or a cluster on one wafer (handling
+      // damage, a particle) is what a lot review must not miss, and the lot cannot report it, which needs two wafers.
+      const own = visibleFindings(w.summary?.findings ?? []).filter(f => f.level === 'wafer' &&
+        (f.severity === 'unusual' || (f.severity === 'notable' && f.comparison.family === 'spatial-pattern')));
       // A wafer finding the lot already stands on: the lot has a finding of the same kind on the same region or pattern that
       // names this wafer, or most of its dies, on this wafer, are in a lot finding.
       const onThisWafer = (summary.findings ?? []).filter(l => 'waferIndices' in l.highlight && l.highlight.waferIndices?.includes(w.waferIndex));
       const apart = own.filter(f => {
-        if (onThisWafer.some(l => l.variable.kind === f.variable.kind && l.comparison.family === f.comparison.family && l.comparison.left === f.comparison.left)) return false;
+        // Edge-ring and edge-local are one shape at lot level ("edge (edge-local on 2, edge-ring on 1)").
+        const shape = (left: string) => (/^edge/i.test(left) ? 'edge' : left);
+        if (onThisWafer.some(l => l.variable.kind === f.variable.kind && l.comparison.family === f.comparison.family && shape(l.comparison.left) === shape(f.comparison.left))) return false;
+        // A shape stands apart unless the lot reports that shape on this wafer (above): a lot region finding marks its whole
+        // region on every wafer, so a scratch crossing the edge would otherwise read as already said by the edge ring.
+        if (f.comparison.family === 'spatial-pattern') return true;
         const dies = dieKeySet(f);
         if (dies.size === 0) return false;
         let shared = 0;
@@ -1399,6 +1484,14 @@ function smallBand(left: StatsFinding[], summary: StatsSummary | LotStatsSummary
     }
   }
   return items.sort((a, b) => STRENGTH_RANK[a.strength ?? 'low'] - STRENGTH_RANK[b.strength ?? 'low'] || b.affected - a.affected);
+}
+
+/**
+ * A wafer shape (a scratch, a cluster, an edge ring, on one wafer or repeated) of medium or high strength: a defect
+ * signature the reader acts on whatever it costs, so Worth a look lists it beside the items it ranks by cost.
+ */
+export function isShapeItem(it: Pick<SynthesisItem, 'shape' | 'strength'>): boolean {
+  return !!it.shape && (it.strength === 'high' || it.strength === 'medium');
 }
 
 /** Every item is sorted by {@link synthesisCategoryOf} once it is built; this is what it holds until then. */
@@ -1490,7 +1583,7 @@ function computeSynthesis(input: StatsSummary | LotStatsSummary, ctx: SynthesisC
   const total = analysedDies(summary);
   const lossTests = new Set<number>();
   const losses = testLosses(summary, lossTests);
-  for (const t of losses) countItem(t.item);
+  for (const t of losses) { countItem(t.item); t.item.routine = true; }
   const regionItems = [...items];
   const standalone = foldTests(losses, regionItems, itemDies, total);
   if (summary.level === 'lot') items.push(...outlierItems(summary));
@@ -1504,7 +1597,7 @@ function computeSynthesis(input: StatsSummary | LotStatsSummary, ctx: SynthesisC
   items.push(
     ...shiftItems(findings, [...regionItems, ...standalone.map(t => t.item)], itemDies),
     ...driftItems(findings, total),
-    ...capabilityItems(summary, lossTests, total).map(countItem),
+    ...capabilityItems(summary, lossTests, total).map(it => { it.routine = true; return countItem(it); }),
     ...passingFailItems(losses.filter(t => t.passingDies > 0 && !alone.has(t.testNumber))),
   );
 

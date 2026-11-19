@@ -2,12 +2,12 @@
 // Internal module. Do not re-export from index.ts.
 
 import type { PlotMode } from '../renderer/buildView.js';
-import { getUniqueTestNumbers } from '../renderer/buildView.js';
+import { getUniqueTestNumbers, findTestDef, resolveTestNumber } from '../renderer/buildView.js';
 import type { Die } from '../core/dies.js';
 import { dieHasValues } from '../core/dieTable.js';
 import type { TestDef, MetadataFieldDef } from '../renderer/buildWaferMap.js';
 import { dieHasTestData } from '../renderer/buildWaferMap.js';
-import { testLabel, isDerivedTest, DERIVED_MARK, DERIVED_KEY } from '../renderer/testLabel.js';
+import { testLabel, markedTestLabel, isDerivedTest, DERIVED_MARK, DERIVED_KEY } from '../renderer/testLabel.js';
 import { prettyKey } from '../core/utils.js';
 import { diagnoseMpwLayout, formatMpwDiagnostics } from '../core/compact.js';
 import { listBinColorSchemes, listValueColorSchemes } from '../renderer/colorSchemes.js';
@@ -60,7 +60,7 @@ export const WMAP_TOKEN_NAMES = [
   'err-bg', 'err-border', 'err-text',
   'info-bg', 'info-text',
   'selected', 'finding-indicator',
-  'canvas-bg',
+  'canvas-bg', 'wafer-bg',
   'bar-fill',
 ] as const;
 
@@ -396,10 +396,11 @@ export const CLR = {
   canvasBg:    `var(--wmap-canvas-bg, ${t('surface', '#f5f5f5')})`,
   // Summary-panel surfaces + text.
   panelBg:     t('panel-bg',     '#fafbfc'),
-  // #647687 (not #66788a) — the smallest darkening that clears WCAG AA
-  // (4.5:1) against `panelBg` (#fafbfc), the lightest surface this muted-text
-  // token is used on.
-  label:       t('text-muted',   '#647687'),
+  // #5d6e7e clears WCAG AA (4.5:1) on every default ground this muted text
+  // lands on: `panelBg` (#fafbfc), `menuBg` (#fff), the canvas (#f5f5f5) and a
+  // hovered row (#edf0f8). canvasTheme.ts's light `textMuted` reads the same
+  // token and must keep the same default.
+  label:       t('text-muted',   '#5d6e7e'),
   // Distinct token from `text` below (`--wmap-text-strong`, not `--wmap-text`)
   // even though both are near-black — `value` is the deliberately-darker
   // emphasis shade used for headings/big stat numbers/metadata values, and a
@@ -635,18 +636,110 @@ export function openDetachWindow(label: string): Window | null {
 }
 
 export const MODE_LABELS: Record<PlotMode, string> = {
-  value:           'Test Value',
-  hardBin:         'Hard Bin',
-  softBin:         'Soft Bin',
-  stackedValues:   'Stacked Test Values',
-  stackedBins:     'Stacked Hard Bins',
-  stackedSoftBins: 'Stacked Soft Bins',
+  value:           'Test value',
+  hardBin:         'Hard bin',
+  softBin:         'Soft bin',
+  stackedValues:   'Stacked test values',
+  stackedBins:     'Stacked hard bins',
+  stackedSoftBins: 'Stacked soft bins',
   // Fallback only — real toolbar entries are labeled per metadata field (see
   // MetadataFieldDef.label), the same way 'value' entries are labeled per test.
   metadata:        'Metadata',
 };
 
 export const BIN_LEGEND_MODES = new Set<PlotMode>(['hardBin', 'softBin', 'metadata']);
+
+/**
+ * What the map is coloured by, in words, as the Plot mode button shows it: the test's name in value mode ("ioff_nA"),
+ * the field's name in metadata mode, else the mode's own name ("Hard bin", "Stacked test values").
+ */
+export function plotModeName(
+  opts: { plotMode?: PlotMode; activeTest?: number; activeMetadataKey?: string },
+  testDefs?: TestDef[],
+  metadataFields?: readonly MetadataFieldDef[],
+): string {
+  const mode = opts.plotMode ?? 'hardBin';
+  if (mode === 'value') {
+    const { testNumber } = resolveTestNumber(opts.activeTest ?? 0, testDefs);
+    return markedTestLabel(findTestDef(testDefs, testNumber), testNumber);
+  }
+  if (mode === 'metadata' && opts.activeMetadataKey) {
+    const field = metadataFields?.find(f => f.key === opts.activeMetadataKey);
+    return field?.label ?? prettyKey(opts.activeMetadataKey);
+  }
+  return MODE_LABELS[mode];
+}
+
+/** The widest the mode's name may run on the Plot mode button before it is cut short with "…". */
+const MODE_NAME_MAX = '150px';
+
+export interface ModeButtonName {
+  /** Show this name (the current mode's) on the button, if the row has room for it. */
+  update(name: string): void;
+  /** Re-judge the room, after a change the row's width does not show (controls shown or hidden). */
+  refit(): void;
+}
+
+/**
+ * The Plot mode button names what the map is coloured by — "Hard bin ▾", "ioff_nA ▾" — whenever the toolbar has room
+ * for it. The word is shown only while `bar` (the toolbar) stays on one row, `row` (the row it sits in) does not
+ * overflow, and `nameCut()` (where a wafer's name shares the row) is false; otherwise the button is the icon alone, as
+ * it is without this. So the word never costs the toolbar a second row or the wafer its name. The button's accessible
+ * name and tooltip are "Plot mode: <name>" either way: it still begins with the control's name, it contains the word
+ * shown, and the full name is always one hover away.
+ *
+ * Judged again whenever `row` changes width. `row` takes its width from its container, not from this button, so the
+ * observer does not feed itself.
+ */
+export function wireModeButtonName(
+  btn: HTMLButtonElement, bar: HTMLElement, row: HTMLElement, nameCut: () => boolean = () => false,
+): ModeButtonName {
+  const doc = btn.ownerDocument;
+  const nameEl = doc.createElement('span');
+  Object.assign(nameEl.style, {
+    display: 'none', minWidth: '0', maxWidth: MODE_NAME_MAX, overflow: 'hidden', textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap', fontSize: FONT.body, fontWeight: '600', color: CLR.value,
+  } as Partial<CSSStyleDeclaration>);
+  const caret = doc.createElement('span');
+  caret.textContent = '▾';
+  caret.setAttribute('aria-hidden', 'true');
+  Object.assign(caret.style, { display: 'none', fontSize: FONT.meta, color: CLR.label } as Partial<CSSStyleDeclaration>);
+  btn.append(nameEl, caret);
+  // Tools that find or list controls by name (screenshot captures, the UI-surface list) call it "Plot mode" whatever
+  // it shows, since its accessible name changes with the mode.
+  btn.dataset.wmapModeButton = '1';
+
+  const show = (on: boolean): void => {
+    nameEl.style.display = on ? 'inline' : 'none';
+    caret.style.display = on ? 'inline' : 'none';
+    btn.style.width = on ? 'auto' : '28px';
+    btn.style.padding = on ? `0 ${SPACE.sm}` : '0';
+    btn.style.gap = on ? SPACE.xs : '0';
+  };
+  const fits = (): boolean => {
+    const rowH = btn.offsetHeight + 8;
+    return bar.offsetHeight <= rowH && row.scrollWidth <= row.clientWidth + 1 && !nameCut();
+  };
+  const refit = (): void => {
+    if (!nameEl.textContent || !row.isConnected || row.clientWidth === 0) { show(false); return; }
+    show(true);
+    if (!fits()) show(false);
+  };
+  const View = doc.defaultView;
+  const obs = View && 'ResizeObserver' in View ? new View.ResizeObserver(() => refit()) : null;
+  obs?.observe(row);
+  return {
+    update(name: string) {
+      nameEl.textContent = name;
+      btn.ariaLabel = `Plot mode: ${name}`;
+      refit();
+      // A mode change also shows or hides its own controls (log scale, colour-bar range) after this call: judge the
+      // room again once they are in place.
+      View?.requestAnimationFrame(refit);
+    },
+    refit,
+  };
+}
 // 'metadata' deliberately excluded from stacking — a layout/classification field is a constant
 // of the design, not a per-lot measurement that varies wafer-to-wafer, so
 // "stacking" it across a lot has no meaningful aggregation (see plan §Gallery).
@@ -1479,9 +1572,9 @@ export function buildModeMenuEl(
     pointerEvents: 'auto',
   });
 
-  // ── Test Value section ──────────────────────────────────────────────────────
+  // ── Test value section ──────────────────────────────────────────────────────
   if (testEntries.length) {
-    menu.appendChild(makeMenuSection('Test Value'));
+    menu.appendChild(makeMenuSection('Test value'));
     if (testEntries.length <= INLINE_TEST_LIMIT) {
       for (const entry of testEntries) {
         menu.appendChild(makeMenuRow(entry.label, isCurrentEntry(entry), true, e => {
@@ -3584,4 +3677,34 @@ export function makeOrientationBtn(
       helpers.setActive(btn, !!(rotation || flipX || flipY));
     },
   );
+}
+
+/**
+ * A category's importance as the Summary panel and Insights show it: a dot and the level's word ("● High"), High in the
+ * warning colour and bold, Medium muted, Low (an item's impact) muted with a ring for the dot. The word is the meaning; the dot only lets the eye find it. Its accessible name
+ * is "Importance: High". The one copy, so the two surfaces cannot drift apart.
+ */
+export function importanceMark(doc: Document, level: 'high' | 'medium' | 'low', word: string, accessibleName: string): HTMLSpanElement {
+  const mark = doc.createElement('span');
+  Object.assign(mark.style, {
+    display: 'inline-flex', alignItems: 'center', gap: SPACE.xs, fontSize: FONT.meta, whiteSpace: 'nowrap', lineHeight: LEADING.base,
+    color: level === 'high' ? CLR.warnText : CLR.label, fontWeight: level === 'high' ? '600' : '400',
+  } as Partial<CSSStyleDeclaration>);
+  const dot = doc.createElement('span');
+  // Low is a ring, not a dot: present, and quieter than Medium.
+  Object.assign(dot.style, {
+    width: '7px', height: '7px', borderRadius: RADIUS.pill, flexShrink: '0', boxSizing: 'border-box',
+    ...(level === 'low' ? { border: '1.5px solid currentColor' } : { background: 'currentColor' }),
+  } as Partial<CSSStyleDeclaration>);
+  dot.setAttribute('aria-hidden', 'true');
+  const text = doc.createElement('span');
+  text.textContent = word;
+  mark.append(dot, text);
+  mark.setAttribute('aria-label', accessibleName);
+  return mark;
+}
+
+/** The stripe at a category's left edge, by its importance: the warning colour for High, a control edge for Medium. */
+export function importanceStripe(level: 'high' | 'medium' | undefined): string {
+  return level === 'high' ? CLR.warnText : level === 'medium' ? CLR.controlBorder : 'transparent';
 }

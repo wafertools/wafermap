@@ -184,21 +184,24 @@ test('grouped, the bin pareto opens on each group’s share of its own dies', ()
   tab.destroy();
 });
 
-test('grouped, Distributions puts the comparison cards first, under their own heading', () => {
+test('Distributions reads Test by test, then All tests, then, grouped, the comparison cards under their own heading', () => {
   const tab = mount('distributions');
   pickFrom(tab, 'Group by', 'Lot');
   const order = [...tab.el.querySelectorAll('[data-wmap-row-heading], [data-wmap-chart-card]')]
     .map(el => el.dataset.wmapRowHeading ? `# ${el.textContent}` : el.dataset.wmapChartTitle);
-  const tests = order.indexOf('# Test by test');
-  assert.equal(order[0], '# Comparing Lot', order.join(' | '));
-  assert.ok(tests > 1, 'the comparison cards sit between the two headings');
-  assert.ok(order.slice(1, tests).some(t => /^Comparison by/.test(t)), 'the comparison table among them');
-  assert.ok(order.slice(tests).includes('Process capability'), 'the per-test cards after');
+  const at = h => order.findIndex(t => t.startsWith(`# ${h}`));
+  assert.equal(order[0].replace(/Test\b.*$/, 'Test'), '# Test', order.join(' | '));
+  assert.ok(at('Test by test') === 0 && at('All tests') > 0 && at('Comparing Lot') > at('All tests'), order.join(' | '));
+  assert.ok(order.slice(1, at('All tests')).includes('Value histogram'), 'a test\'s own cards first');
+  assert.ok(order.slice(at('All tests'), at('Comparing Lot')).includes('Process capability'), 'capability under All tests');
+  assert.ok(order.slice(at('Comparing Lot')).some(t => /^Comparison by/.test(t)), 'the comparison table last');
   tab.destroy();
 });
 
-test('ungrouped, Distributions has no headings', () => {
+test('ungrouped, Distributions has two headings: Test by test and All tests', () => {
   const tab = mount('distributions');
-  assert.equal(tab.el.querySelectorAll('[data-wmap-row-heading]').length, 0);
+  const h = [...tab.el.querySelectorAll('[data-wmap-row-heading]')].map(e => e.textContent);
+  assert.ok(/^Test by test/.test(h[0]) && h[1] === 'All tests', h.join(' | '));
+  assert.equal(h.length, 2);
   tab.destroy();
 });

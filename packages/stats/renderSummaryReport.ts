@@ -13,7 +13,7 @@ import { openHtmlReport } from './renderFindingsReport.js';
 import { analyzeWaferLot } from './analyzeWaferLot.js';
 import { computeFunctionalYield, analyzeWaferMap } from './analyzeWaferMap.js';
 import { mergeTestDefs } from './mergeTestDefs.js';
-import { buildFacetTable, facetValueOf, FACET_NONE_VALUE, type FacetCuration } from './facets.js';
+import { attributeLabel, buildFacetTable, facetValueOf, FACET_NONE_VALUE, type FacetCuration, type FacetItem } from './facets.js';
 import { visibleFindings } from './filterFindings.js';
 import { buildYieldDataCombined } from './yield.js';
 import { describeWaferPopulation, populationLabel } from './population.js';
@@ -28,22 +28,9 @@ import { fmt } from '../renderer/fmt.js';
 import { isYieldEligibleDie, getDieKey, isPositionedDie, diePassStatus } from '../core/dies.js';
 import { excludedCounts, testValue } from '../core/dieTable.js';
 import { limitSetName } from '../renderer/valueFilter.js';
-import {
-  findingsTableHtml,
-  findingAnchor,
-  synthesisSectionHtml,
-  reportScripts,
-  barCell,
-  deltaCell,
-  withSectionNav,
-  type TableCell,
-  renderMetadataSection,
-  renderMetricGrid,
-  renderSection,
-  renderTable,
-  reportStyles,
-} from './reportHtml.js';
-import { escHtml, drain } from '../core/utils.js';
+import { findingAnchor, buildMetadataRows, renderReportHtml } from './reportHtml.js';
+import type { ReportBlock, ReportCell, ReportDocument, ReportMetric, ReportPart, ReportSection, ReportSectionId, ReportSwatch } from './reportBlocks.js';
+import { drain } from '../core/utils.js';
 
 export interface SummaryReportParams {
   wafer:        Wafer;
@@ -62,6 +49,12 @@ export interface SummaryReportParams {
   binColors?:   BinColors;
   /** @internal Shown inside the app: a click on a finding's row selects it on the map (see `LIVE_FINDINGS_SCRIPT`). */
   live?:        boolean;
+  /** @internal The built map these pieces came from, so a writer that shows pictures can draw it. */
+  source?:      WaferMapResult;
+  /** @internal The Insights charts to include, by card id, in this order. */
+  charts?:      readonly string[];
+  /** @internal The sections to include, in this order; all, in the report's order, when absent. */
+  sections?:    readonly ReportSectionId[];
 }
 
 function pct(n: number, d: number): string {
@@ -73,10 +66,22 @@ function titleFromMeta(meta?: Record<string, unknown>): string {
   const lot   = meta['lot']   ?? meta['lotId'];
   const wafer = meta['wafer'] ?? meta['waferId'];
   const parts = [lot, wafer].filter(Boolean).map(String);
-  return parts.length ? ` — ${parts.map(escHtml).join(' · ')}` : '';
+  return parts.length ? ` — ${parts.join(' · ')}` : '';
 }
 
-// ── Section renderers ─────────────────────────────────────────────────────────
+/** A section, or nothing when it has no blocks to show. */
+type MaybeSection = ReportSection | undefined;
+const present = (sections: Array<MaybeSection | MaybeSection[]>): ReportSection[] =>
+  sections.flat().filter((s): s is ReportSection => s !== undefined);
+
+/**
+ * The sections a report was asked for, in the order asked: all of them, in the report's own order, when it names none.
+ * A section that splits (hard and soft bins) keeps its parts together, in their own order.
+ */
+const chosen = (sections: ReportSection[], ids: readonly ReportSectionId[] | undefined): ReportSection[] =>
+  ids ? [...new Set(ids)].flatMap((id) => sections.filter((s) => s.id === id)) : sections;
+
+// ── Section builders ──────────────────────────────────────────────────────────
 
 
 /**
@@ -89,15 +94,15 @@ function binTable(
   mode: 'hard' | 'soft',
   passing: ReadonlySet<number>,
   colors: ReadonlyMap<number, string> | undefined,
-): string {
-  if (!counts.size) return '';
-  const rows = binBreakdownRows(counts, binDefs, passing).map((r): TableCell[] => {
+): MaybeSection {
+  if (!counts.size) return undefined;
+  const rows = binBreakdownRows(counts, binDefs, passing).map((r): ReportCell[] => {
     // Pass bins are written in grey so the fail bins, which are the point, carry the weight.
-    const quiet = r.passing ? 'muted-row' : '';
-    const cell = (text: string): TableCell => ({ html: escHtml(text), className: quiet });
-    return [cell(String(r.bin)), cell(r.name ?? '—'), cell(String(r.count)), barCell(r.percent, `${r.percent.toFixed(1)}%`, quiet, colors?.get(r.bin))];
+    const muted = r.passing;
+    const cell = (text: string): ReportCell => (muted ? { text, muted } : text);
+    return [cell(String(r.bin)), cell(r.name ?? '—'), cell(String(r.count)), { text: `${r.percent.toFixed(1)}%`, muted, bar: { percent: r.percent, color: colors?.get(r.bin) } }];
   });
-  return renderSection(binBreakdownTitle(mode, totalOf(counts)), renderTable(['Bin', 'Name', 'Dies', 'Share'], rows, { className: 'compact' }));
+  return { id: 'bins', title: binBreakdownTitle(mode, totalOf(counts)), blocks: [{ kind: 'table', headers: ['Bin', 'Name', 'Dies', 'Share'], rows }] };
 }
 
 /** Both bin types when the data has both, as the panel's Hard / Soft selector offers. */
@@ -109,12 +114,12 @@ function binSection(
   precomputed: { hard?: Record<number, number>; soft?: Record<number, number> },
   passBins: number[],
   colors: BinColors,
-): string {
+): MaybeSection[] {
   const passing = binPassSets(dies, passBins);
   return (['hard', 'soft'] as const).map((mode) => binTable(
     binCountsFrom(dies, mode, mode === 'hard' ? precomputed.hard : precomputed.soft),
     mode === 'hard' ? hbinDefs : sbinDefs, mode, passing[mode], colors[mode],
-  )).join('\n');
+  ));
 }
 
 function regionYieldSection(
@@ -122,11 +127,11 @@ function regionYieldSection(
   regions: Array<{ label: string; dieKeys: string[] }>,
   dies: Die[],
   passBins: readonly number[],
-): string {
+): MaybeSection {
   const passSet  = new Set(passBins);
   const dieByKey = new Map(dies.map(d => [getDieKey(d), d]));
   const hasBins  = dies.some(d => d.hbin != null || d.sbin != null);
-  if (!hasBins || !regions.length) return '';
+  if (!hasBins || !regions.length) return undefined;
 
   const tallies: Array<{ label: string; pass: number; total: number }> = [];
   for (const region of regions) {
@@ -142,16 +147,18 @@ function regionYieldSection(
     if (!total) continue;
     tallies.push({ label: region.label, pass, total });
   }
-  if (!tallies.length) return '';
+  if (!tallies.length) return undefined;
   // The regions partition the wafer, so each is read against the wafer's own yield.
   const { rows: read } = regionYieldRows(tallies.map((r) => ({
     key: r.label, label: r.label, n: r.total, passDies: r.pass, yieldPercent: (r.pass / r.total) * 100,
   })));
-  const rows: TableCell[][] = read.map((r) => [
-    escHtml(r.label), String(r.passDies), String(r.n), barCell(r.yieldPercent, pct(r.passDies, r.n)), deltaCell(r.delta),
+  const rows: ReportCell[][] = read.map((r) => [
+    r.label, String(r.passDies), String(r.n), { text: pct(r.passDies, r.n), bar: { percent: r.yieldPercent } }, { delta: r.delta },
   ]);
-  return renderSection(title, renderTable(['Region', 'Pass', 'Total', 'Yield', 'vs wafer'], rows, { className: 'compact' })
-    + `<p class="report-legend">${shortfallLegend('the wafer')}</p>`);
+  return { id: 'regions', title, blocks: [
+    { kind: 'table', headers: ['Region', 'Pass', 'Total', 'Yield', 'vs wafer'], rows },
+    { kind: 'text', style: 'legend', text: shortfallLegend('the wafer') },
+  ] };
 }
 
 /** What a Test Values row shows. The optional fields are absent where they cannot be had (a lot has no pooled quartiles). */
@@ -199,8 +206,8 @@ function testSection(
   note?: string,
   /** The section's `id`, for the synthesis to link a test to. */
   anchorId?: string,
-): string {
-  if (!testDefs.length) return '';
+): MaybeSection {
+  if (!testDefs.length) return undefined;
   const active = dies.filter(d => isYieldEligibleDie(d));
   const known = new Map((precomputed ?? []).map(s => [s.testNumber, s]));
   const yields = new Map((specYield ?? []).map(y => [y.testNumber, y.yieldPercent]));
@@ -211,7 +218,7 @@ function testSection(
     if (!stats) continue;
     rows.push({ name: def.name, unit: def.unit || undefined, stats, limitYield: yields.get(def.testNumber) });
   }
-  if (!rows.length) return '';
+  if (!rows.length) return undefined;
 
   const all = (field: keyof TestRowStats): boolean => rows.every(r => r.stats[field] !== undefined);
   const hasQuartiles = all('q1') && all('median') && all('q3');
@@ -223,14 +230,14 @@ function testSection(
   const excl = excludedCounts(active);
   const exclNote = excl
     ? `${[...excl.counts.values()].reduce((x, y) => x + y, 0).toLocaleString('en-GB')} values outside the ${limitSetName(excl.by)} are excluded (not in N): `
-      + [...excl.counts].map(([tn, c]) => `${escHtml(testDefs.find(d => d.testNumber === tn)?.name ?? `test ${tn}`)} ${c.toLocaleString('en-GB')}`).join(', ') + '. '
+      + [...excl.counts].map(([tn, c]) => `${testDefs.find(d => d.testNumber === tn)?.name ?? `test ${tn}`} ${c.toLocaleString('en-GB')}`).join(', ') + '. '
     : '';
 
   const headers = ['Test', 'N', 'Min', ...(hasQuartiles ? ['Q1', 'Median'] : []), 'Mean', ...(hasQuartiles ? ['Q3'] : []), 'Max',
     ...(hasSigma ? ['StdDev'] : []), ...(hasLimitYield ? ['Limit yield'] : [])];
-  const body: TableCell[][] = rows.map(({ name, unit, stats: s, limitYield }) => [
-    escHtml(name),
-    { html: String(s.count), className: 'numeric' },
+  const body: ReportCell[][] = rows.map(({ name, unit, stats: s, limitYield }) => [
+    name,
+    { text: String(s.count), numeric: true },
     value(s.min, unit),
     ...(hasQuartiles ? [value(s.q1, unit), value(s.median, unit)] : []),
     value(s.mean, unit),
@@ -239,8 +246,11 @@ function testSection(
     ...(hasSigma ? [value(s.stddev, unit)] : []),
     ...(hasLimitYield ? [limitYield === undefined || limitYield === null ? '—' : `${limitYield.toFixed(1)}%`] : []),
   ]);
-  return renderSection('Test Values', renderTable(headers, body, { className: 'compact' })
-    + `<p class="report-legend">${hasSigma ? 'StdDev is the sample standard deviation (n−1). ' : ''}${exclNote}${note ?? ''}</p>`, '', anchorId);
+  const legend = `${hasSigma ? 'StdDev is the sample standard deviation (n−1). ' : ''}${exclNote}${note ?? ''}`;
+  return { id: 'test-values', title: 'Test Values', anchor: anchorId, blocks: [
+    { kind: 'table', headers, rows: body },
+    ...(legend ? [{ kind: 'text', style: 'legend', text: legend } as const] : []),
+  ] };
 }
 
 /**
@@ -255,17 +265,17 @@ function functionalSection(
   precomputed?: NonNullable<StatsSummary['stats']['functionalYield']>,
   /** The section's `id`, for the synthesis to link a test to. */
   anchorId?: string,
-): string {
+): MaybeSection {
   const data = precomputed ?? computeFunctionalYield(dies, testDefs);
-  if (!data?.length) return '';
+  if (!data?.length) return undefined;
   const rows = data.map(r => [
-    escHtml(r.label),
+    r.label,
     String(r.totalDies),
     String(r.passDies),
     String(r.failDies),
     r.passRatePercent !== null ? `${r.passRatePercent.toFixed(1)}%` : '—',
   ]);
-  return renderSection('Functional Tests', renderTable(['Test', 'N', 'Pass', 'Fail', 'Pass Rate'], rows, { className: 'compact' }), '', anchorId);
+  return { id: 'functional-tests', title: 'Functional Tests', anchor: anchorId, blocks: [{ kind: 'table', headers: ['Test', 'N', 'Pass', 'Fail', 'Pass Rate'], rows }] };
 }
 
 /** Cp/Cpk/Pp/Ppk for every parametric test with recorded values — tests
@@ -273,32 +283,83 @@ function functionalSection(
  *  since `buildCapabilityData` no longer excludes them. Empty string
  *  (section omitted, matching every other section's convention) only when
  *  there are no parametric tests with data at all. */
-function capabilitySection(items: Array<{ dies?: Die[] }>, testDefs: TestDef[]): string {
+function capabilitySection(items: Array<{ dies?: Die[] }>, testDefs: TestDef[]): MaybeSection {
   const data = buildCapabilityData(items, testDefs);
-  if (!data.length) return '';
+  if (!data.length) return undefined;
   const fmtIndex = (v: number | null) => v === null ? '—' : v.toFixed(2);
   const rows = data.map(d => [
-    escHtml(d.label),
+    d.label,
     d.hasSpec
       ? (d.limitBasis === 'spec' ? `LSL ${fmt(d.lsl!, d.unit)} – USL ${fmt(d.usl!, d.unit)}` : `Lo limit ${fmt(d.lsl!, d.unit)} – Hi limit ${fmt(d.usl!, d.unit)}`)
       : '—',
     fmt(d.mean, d.unit),
     fmtIndex(d.cp), fmtIndex(d.cpk), fmtIndex(d.pp), fmtIndex(d.ppk),
   ]);
-  return renderSection('Process Capability', renderTable(
-    ['Test', 'Limits', 'Mean', 'Cp', 'Cpk', 'Pp', 'Ppk'], rows, { className: 'compact' },
-  ));
+  return { id: 'capability', title: 'Process Capability', blocks: [{ kind: 'table', headers: ['Test', 'Limits', 'Mean', 'Cp', 'Cpk', 'Pp', 'Ppk'], rows }] };
 }
 
-/** The findings table alone, for callers that supply their own heading — the
- *  per-wafer section renders one per wafer under a single section. */
-function findingsSection(allFindings: StatsFinding[], totalWafers?: number, scope = '', live = false): string {
+/** The summary's findings, in the one table whose rows the synthesis links to. */
+function findingsSection(allFindings: StatsFinding[], totalWafers?: number, scope = '', live = false): MaybeSection {
   // Absorbed restatements dropped, matching the Summary panel and the findings
   // report. Without this a wafer with 8 merged hard/soft twins printed 16 rows —
   // each merged row immediately followed by the bare row it had just absorbed.
   const findings = visibleFindings(allFindings);
-  if (!findings.length) return '';
-  return renderSection('Findings', findingsTableHtml(findings, totalWafers, scope, live));
+  if (!findings.length) return undefined;
+  return { id: 'findings', title: 'Findings', blocks: [{ kind: 'findings', findings, totalWafers, scope, live }] };
+}
+
+/** The bins a map is drawn by: hard bins when the dies carry them, else soft bins. */
+const mapMode = (dies: readonly Die[]): 'hardBin' | 'softBin' => (dies.some((d) => d.hbin != null) ? 'hardBin' : 'softBin');
+
+/** A bin map's legend: every bin it shows, in the bin table's order, in the map's colours. */
+function binLegend(
+  counts: ReadonlyMap<number, number>, binDefs: BinDef[] | undefined, passing: ReadonlySet<number>, colors: ReadonlyMap<number, string> | undefined,
+): ReportSwatch[] {
+  return binBreakdownRows(counts, binDefs, passing).flatMap((r) => {
+    const color = colors?.get(r.bin);
+    return color ? [{ color, label: `${r.bin}${r.name ? ` ${r.name}` : ''}${r.passing ? ' (pass)' : ''}` }] : [];
+  });
+}
+
+/** One wafer's bin map legend: its bins in its colours, judged by its own pass bins. */
+function waferMapLegend(
+  dies: Die[], mode: 'hardBin' | 'softBin', binDefs: BinDef[] | undefined, statsSummary: StatsSummary | undefined, passBins: number[], colors: BinColors,
+): ReportSwatch[] {
+  const key = mode === 'hardBin' ? 'hard' : 'soft';
+  const counts = binCountsFrom(dies, key, key === 'hard' ? statsSummary?.stats.hardBinCounts : statsSummary?.stats.softBinCounts);
+  return binLegend(counts, binDefs, binPassSets(dies, passBins)[key], colors[key]);
+}
+
+/** The chosen Insights charts, in the order chosen. */
+function chartsSection(ids: readonly string[] | undefined): MaybeSection {
+  return ids?.length ? { id: 'charts', title: 'Charts', blocks: [{ kind: 'charts', charts: ids.map((cardId) => ({ kind: 'chart', cardId })) }] } : undefined;
+}
+
+/** The fields a title page names, in this order, when the wafers record them. */
+const TITLE_FIELDS = ['lot', 'waferId', 'product', 'testProgram', 'temperature', 'testDate'] as const;
+
+/**
+ * What a report is about, for a title page: each title field the wafers record, with every value it takes
+ * when there are a few, and the wafer count of a lot instead of its wafer ids.
+ */
+function titleFacts(items: FacetItem[], attributes?: Record<string, FacetCuration>): ReportMetric[] {
+  const fields = new Map(buildFacetTable(items, { facetableOnly: false, ...(attributes ? { curation: attributes } : {}) }).map((f) => [f.key, f]));
+  const out: ReportMetric[] = [];
+  for (const key of TITLE_FIELDS) {
+    const field = fields.get(key);
+    if (!field?.values.length) continue;
+    if (key === 'waferId' && items.length > 1) continue;
+    const values = field.values.map((v) => v.value);
+    out.push({ label: attributeLabel(key, attributes), value: values.length <= 3 ? values.join(', ') : `${values.length} values` });
+  }
+  if (items.length > 1) out.push({ label: 'Wafers', value: String(items.length) });
+  return out;
+}
+
+/** The wafer fields of a wafer or a lot, as the Summary panel lists them. */
+function waferInfoSection(items: FacetItem[]): MaybeSection {
+  const entries = buildMetadataRows(items);
+  return entries.length ? { id: 'wafer-info', title: 'Wafer Info', blocks: [{ kind: 'definitions', entries }] } : undefined;
 }
 
 /** Section ids a test can be linked to, scoped like the finding anchors. */
@@ -315,12 +376,13 @@ function synthesisSection(
   testSections: ReadonlyMap<number, string>,
   /** The host's wafer attributes, so a field is named here as the panel names it. */
   attributes?: Record<string, FacetCuration>,
-): string {
+): ReportSection {
   const anchorIds = new Set(visibleFindings(summary.findings).map((f) => f.id));
   const anchorFor = (t: SynthesisTarget): string | undefined => t.kind === 'finding'
     ? (anchorIds.has(t.id) ? findingAnchor(t.id, scope) : undefined)
     : t.kind === 'test' ? testSections.get(t.testNumber) : undefined;
-  return synthesisSectionHtml(buildSynthesis(summary, { passBins: passBins ? [...passBins] : undefined, ...(attributes ? { attributes } : {}) }), anchorFor);
+  const synthesis = buildSynthesis(summary, { passBins: passBins ? [...passBins] : undefined, ...(attributes ? { attributes } : {}) });
+  return { id: 'highlights', title: 'Worth a look', className: 'synthesis', blocks: [{ kind: 'synthesis', synthesis, anchorFor }] };
 }
 
 /** Which section each test is in, given which of the two sections were rendered. */
@@ -339,6 +401,14 @@ export function renderSummaryReportHtml(
   params: SummaryReportParams,
   options: { title?: string } = {},
 ): string {
+  return renderReportHtml(buildWaferReport(params, options), new Date().toLocaleString());
+}
+
+/** The wafer summary report as a document of sections, for any writer. */
+export function buildWaferReport(
+  params: SummaryReportParams,
+  options: { title?: string } = {},
+): ReportDocument {
   const {
     wafer, dies, yieldSummary, dataCoverage,
     hbinDefs, sbinDefs, testDefs = [],
@@ -351,7 +421,6 @@ export function renderSummaryReportHtml(
   const meta   = wafer.metadata as Record<string, unknown> | undefined;
   const suffix = titleFromMeta(meta);
   const title  = options.title ?? `Wafer Summary${suffix}`;
-  const now    = new Date().toLocaleString();
 
   // physX/physY are always set alongside x/y by construction.
   const positionedDies = dies.filter(isPositionedDie);
@@ -372,7 +441,7 @@ export function renderSummaryReportHtml(
   // A value stack's dies carry one wafer's bins, not the stack's (stackBinsAreData): it has no yield,
   // pass/fail counts, bin breakdown or region yield, only its dies and their values.
   const binsAreData = stackBinsAreData(statsSummary?.stats.isLotStack, statsSummary?.stats.aggregationMethod);
-  const summaryMetrics = !binsAreData ? [
+  const summaryMetrics: ReportMetric[] = !binsAreData ? [
     { label: 'Dies', value: String(dies.length) },
     { label: 'Filled dies', value: String(dataCoverage.filledDies), hint: `${pct(dataCoverage.filledDies, dataCoverage.totalDies)} fill` },
   ] : [
@@ -385,44 +454,43 @@ export function renderSummaryReportHtml(
     ...(yieldSummary.edgeExcludedDies > 0 ? [{ label: 'Edge excluded (outer zone)', value: String(yieldSummary.edgeExcludedDies) }] : []),
   ];
 
-  const testsHtml = testSection(dies, testDefs, statsSummary?.stats.perTestStats, statsSummary?.stats.testSpecYield, undefined, testsAnchor(''));
-  const functionalHtml = functionalSection(dies, testDefs, statsSummary?.stats.functionalYield, functionalAnchor(''));
-  const sections = [
-    renderMetadataSection([{ metadata: wafer.metadata }]),
-    renderSection('Summary', [
-      renderMetricGrid(summaryMetrics),
-    ].filter(Boolean).join('\n')),
-    statsSummary ? synthesisSection(statsSummary, passBins, '', testSectionMap(testDefs, '', !!testsHtml, !!functionalHtml)) : '',
-    binsAreData ? binSection(dies, hbinDefs, sbinDefs, { hard: statsSummary?.stats.hardBinCounts, soft: statsSummary?.stats.softBinCounts }, passBins, binColorsFor) : '',
-    binsAreData ? regionYieldSection('Ring Yield', ringRegions, dies, passBins) : '',
-    binsAreData ? regionYieldSection('Quadrant Yield', quadrantRegions, dies, passBins) : '',
-    testsHtml,
-    functionalHtml,
+  const tests = testSection(dies, testDefs, statsSummary?.stats.perTestStats, statsSummary?.stats.testSpecYield, undefined, testsAnchor(''));
+  const functional = functionalSection(dies, testDefs, statsSummary?.stats.functionalYield, functionalAnchor(''));
+  // The panel's order for one wafer: the figures, what is worth a look, bins, tests, then where on the wafer; the
+  // wafer's details and every finding last.
+  const sections = present([
+    summaryMetrics.length ? { id: 'summary', title: 'Summary', blocks: [{ kind: 'metrics', items: summaryMetrics }] } : undefined,
+    statsSummary ? synthesisSection(statsSummary, passBins, '', testSectionMap(testDefs, '', !!tests, !!functional)) : undefined,
+    // The map after what stands out on it, so a reader looks for what was just named.
+    binsAreData && params.source && dies.some((d) => d.hbin != null || d.sbin != null) ? {
+      id: 'wafer-map', title: 'Wafer Map',
+      blocks: [{
+        kind: 'figure', alt: `Bin map of ${title.replace(/^Wafer Summary — /, '')}`,
+        figure: { kind: 'bin-map', map: params.source, mode: mapMode(dies), binColors: binColorsFor },
+        legend: waferMapLegend(dies, mapMode(dies), mapMode(dies) === 'hardBin' ? hbinDefs : sbinDefs, statsSummary, passBins, binColorsFor),
+      }],
+    } : undefined,
+    binsAreData ? binSection(dies, hbinDefs, sbinDefs, { hard: statsSummary?.stats.hardBinCounts, soft: statsSummary?.stats.softBinCounts }, passBins, binColorsFor) : undefined,
+    tests,
+    functional,
     capabilitySection([{ dies }], testDefs),
-    statsSummary ? findingsSection(statsSummary.findings, undefined, '', params.live) : '',
-  ].filter(Boolean).join('\n');
+    binsAreData ? regionYieldSection('Ring Yield', ringRegions, dies, passBins) : undefined,
+    binsAreData ? regionYieldSection('Quadrant Yield', quadrantRegions, dies, passBins) : undefined,
+    waferInfoSection([{ metadata: wafer.metadata }]),
+    chartsSection(params.charts),
+    statsSummary ? findingsSection(statsSummary.findings, undefined, '', params.live) : undefined,
+  ]);
 
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<title>${escHtml(title)}</title>
-<style>
-${reportStyles()}
-</style>
-</head>
-<body>
-<main class="report">
-  <header class="report-header">
-    <h1>${escHtml(title)}</h1>
-    <p class="report-subtitle">Generated ${escHtml(now)}</p>
-  </header>
-  ${withSectionNav(sections)}
-  <p class="footer">Generated ${escHtml(now)}</p>
-</main>
-${reportScripts(params.live)}
-</body>
-</html>`;
+  return {
+    title, live: !!params.live, parts: [{ title, scope: '', sections: chosen(sections, params.sections) }],
+    facts: titleFacts([{ metadata: wafer.metadata }]),
+    details: [
+      { label: 'Pass bins', value: passBinsLabel([passBins]) },
+      { label: 'Ring count', value: String(ringCount) },
+      { label: 'Dies', value: String(dies.length) },
+      ...(yieldSummary.edgeExcludedDies > 0 ? [{ label: 'Edge excluded (outer zone)', value: String(yieldSummary.edgeExcludedDies) }] : []),
+    ],
+  };
 }
 
 // ── Lot summary report ────────────────────────────────────────────────────────
@@ -466,21 +534,29 @@ export interface LotSummaryReportParams {
   live?: boolean;
   /** @internal The host's wafer attributes, so the report names a field as the panel does. */
   attributes?: Record<string, FacetCuration>;
+  /** @internal The Insights charts to include, by card id, in this order. */
+  charts?: readonly string[];
+  /** @internal The sections to include, in this order; all, in the report's order, when absent. */
+  sections?: readonly ReportSectionId[];
 }
 
-function lotWaferYieldTable(lotSummary: LotStatsSummary, items: LotSummaryReportParams['items']): string {
+function lotWaferYieldSection(lotSummary: LotStatsSummary, items: LotSummaryReportParams['items']): ReportSection {
   const yielded = lotSummary.perWafer.flatMap((pw) => {
     const y = pw.summary.stats.yieldPercent;
     return y === null ? [] : [{ waferIndex: pw.waferIndex, yieldPercent: y }];
   });
   const readBy = new Map(waferYieldRows(yielded).rows.map((r) => [r.waferIndex, r]));
-  const rows = lotSummary.perWafer.map((pw): TableCell[] => {
-    const label = escHtml(waferDisplayLabel(items[pw.waferIndex], pw.waferIndex));
+  const rows = lotSummary.perWafer.map((pw): ReportCell[] => {
+    const label = waferDisplayLabel(items[pw.waferIndex], pw.waferIndex);
     const r = readBy.get(pw.waferIndex);
-    return r ? [r.outlier ? `${label} · ${r.outlier} outlier` : label, barCell(r.yieldPercent, `${r.yieldPercent.toFixed(1)}%`), deltaCell(r.delta)] : [label, 'N/A', ''];
+    return r
+      ? [r.outlier ? `${label} · ${r.outlier} outlier` : label, { text: `${r.yieldPercent.toFixed(1)}%`, bar: { percent: r.yieldPercent } }, { delta: r.delta }]
+      : [label, 'N/A', ''];
   });
-  return renderTable(['Wafer', 'Yield', 'vs lot median'], rows, { className: 'compact' })
-    + `<p class="report-legend">${shortfallLegend('the lot median')}</p>`;
+  return { id: 'wafer-yield', title: 'Per-Wafer Yield', blocks: [
+    { kind: 'table', headers: ['Wafer', 'Yield', 'vs lot median'], rows },
+    { kind: 'text', style: 'legend', text: shortfallLegend('the lot median') },
+  ] };
 }
 
 /** One row per item with a `wafer.metadata.split` assigned; items with no split are omitted. */
@@ -494,22 +570,22 @@ function lotWaferYieldTable(lotSummary: LotStatsSummary, items: LotSummaryReport
  * separate "Findings report" button that existed on some panel paths and not
  * others. Folding it in here is what let that button go away.
  */
-function perWaferFindingsSection(lotSummary: LotStatsSummary): string {
-  const blocks: string[] = [];
+function perWaferFindingsSection(lotSummary: LotStatsSummary): MaybeSection {
+  const blocks: ReportBlock[] = [];
+  let withFindings = 0;
   for (const pw of lotSummary.perWafer) {
     const findings = visibleFindings(pw.summary.findings);
     if (!findings.length) continue;
+    withFindings++;
     const label = waferDisplayLabel({ wafer: { metadata: pw.summary.wafer as WaferMetadata | undefined } }, pw.waferIndex);
-    blocks.push(`<h3 class="report-subheading">${escHtml(label)}</h3>`
-      + findingsTableHtml(findings));
+    blocks.push({ kind: 'subheading', level: 3, text: label }, { kind: 'findings', findings });
   }
-  if (!blocks.length) return '';
+  if (!withFindings) return undefined;
   // State the denominator: this section lists only wafers that HAVE findings, and
   // without saying so the absent ones read as "not analysed" rather than "clean".
-  const withFindings = blocks.length;
   const total = lotSummary.perWafer.length;
-  const note = `<p class="report-note">${withFindings} of ${total} wafer${total === 1 ? '' : 's'} have per-wafer findings; the rest had none.</p>`;
-  return renderSection('Findings by Wafer', note + blocks.join('\n'));
+  const note = `${withFindings} of ${total} wafer${total === 1 ? '' : 's'} have per-wafer findings; the rest had none.`;
+  return { id: 'findings-by-wafer', title: 'Findings by Wafer', blocks: [{ kind: 'text', style: 'note', text: note }, ...blocks] };
 }
 
 /** How many groupable facets get their own comparison before the report stops.
@@ -534,13 +610,13 @@ function groupComparisonSection(
   passBins: readonly number[] | undefined,
   /** The host's wafer attributes, so a field is named here as the app names it. */
   attributes?: Record<string, FacetCuration>,
-): string {
+): MaybeSection {
   const facetItems = items.map(it => ({ metadata: it.wafer?.metadata }));
   const facets = buildFacetTable(facetItems, { facetableOnly: true, ...(attributes ? { curation: attributes } : {}) }).filter(f => f.splittable);
-  if (!facets.length) return '';
+  if (!facets.length) return undefined;
 
   const shown = facets.slice(0, MAX_SPLIT_FACETS);
-  const blocks: string[] = [];
+  const blocks: ReportBlock[] = [];
 
   for (const facet of shown) {
     const byValue = new Map<string, number[]>();
@@ -553,18 +629,17 @@ function groupComparisonSection(
 
     // Roster: which wafer sits in which arm. Kept from the old section — a
     // comparison of arms is unreadable without knowing what is in them.
-    const roster = groups.map(g =>
-      [escHtml(g.key), escHtml(g.items.map(it => it.label).join(', '))]);
+    const roster = groups.map(g => [g.key, g.items.map(it => it.label).join(', ')]);
 
     // Yield per arm, die-weighted within each arm (buildYieldDataCombined) — the
     // same computation the Insights yield chart uses when grouping is active.
     const yieldRows = buildYieldDataCombined(
       groups.map(g => ({ key: g.key, items: g.items.map(it => ({ label: it.label, dies: it.dies, passBins: itemPassBins(it, passBins) })) })),
-    ).map(d => [escHtml(d.label), String(d.itemCount), `${d.percent.toFixed(1)}%`]);
+    ).map(d => [d.label, String(d.itemCount), `${d.percent.toFixed(1)}%`]);
 
-    const tables = [
-      renderTable([facet.label, 'Wafers'], roster, { className: 'compact' }),
-      renderTable([facet.label, 'Wafers', 'Yield'], yieldRows, { className: 'compact' }),
+    const tables: ReportBlock[] = [
+      { kind: 'table', headers: [facet.label, 'Wafers'], rows: roster },
+      { kind: 'table', headers: [facet.label, 'Wafers', 'Yield'], rows: yieldRows },
     ];
 
     // Per-test pass rate per arm, one table per judgement the data supports. The
@@ -586,7 +661,7 @@ function groupComparisonSection(
       );
       if (!data.rows.length) continue;
       const rows = data.rows.map(r => [
-        escHtml(r.label),
+        r.label,
         ...r.byGroup.map(v => v.passRatePercent === null ? '—' : `${v.passRatePercent.toFixed(1)}%`),
         r.overall.passRatePercent === null ? '—' : `${r.overall.passRatePercent.toFixed(1)}%`,
       ]);
@@ -597,23 +672,18 @@ function groupComparisonSection(
       // either table, so it is emitted once below rather than repeated under both
       // parametric views.
       if (data.disagreementDies) disagreementDies = data.disagreementDies;
-      tables.push(`<h4 class="report-subheading">${escHtml(heading)}</h4>`
-        // `renderTable` escapes its own headers (reportHtml.ts), so escaping
-        // here too double-encodes: a split arm named "R&D" printed as "R&amp;D".
-        + renderTable([...['Test'], ...data.groups, 'All'], rows, { className: 'compact' }));
+      tables.push({ kind: 'subheading', level: 4, text: heading }, { kind: 'table', headers: ['Test', ...data.groups, 'All'], rows });
     }
     if (disagreementDies) {
-      tables.push(`<p class="report-note">${disagreementDies.toLocaleString()} dies judged differently by limits and tester flag.</p>`);
+      tables.push({ kind: 'text', style: 'note', text: `${disagreementDies.toLocaleString()} dies judged differently by limits and tester flag.` });
     }
 
-    blocks.push(`<h3 class="report-subheading">${escHtml(facet.label)}</h3>${tables.join('\n')}`);
+    blocks.push({ kind: 'subheading', level: 3, text: facet.label }, ...tables);
   }
 
-  if (!blocks.length) return '';
-  const omitted = facets.length > shown.length
-    ? `<p class="report-note">${facets.length - shown.length} further wafer field(s) not shown.</p>`
-    : '';
-  return renderSection('Group Comparison', blocks.join('\n') + omitted);
+  if (!blocks.length) return undefined;
+  if (facets.length > shown.length) blocks.push({ kind: 'text', style: 'note', text: `${facets.length - shown.length} further wafer field(s) not shown.` });
+  return { id: 'group-comparison', title: 'Group Comparison', blocks };
 }
 
 /**
@@ -629,12 +699,37 @@ function lotBinSections(
   /** Each wafer's dies with its own pass bins — a lot can mix programs. */
   passGroups: BinPassGroup[],
   colors: BinColors,
-): string {
+): MaybeSection[] {
   const passing = binPassSetsByWafer(passGroups);
   return (['hard', 'soft'] as const).map((mode) => binTable(
     pooledBinCounts(perWaferSummaries, allDies, mode),
     mode === 'hard' ? hbinDefs : sbinDefs, mode, passing[mode], colors[mode],
-  )).join('\n');
+  ));
+}
+
+/** Every wafer of the lot as a small bin map, labelled with its yield, under one legend in the lot's colours. */
+function lotMapsSection(
+  lotSummary: LotStatsSummary,
+  items: LotSummaryReportParams['items'],
+  allDies: Die[],
+  hbinDefs: BinDef[] | undefined,
+  sbinDefs: BinDef[] | undefined,
+  perWaferSummaries: StatsSummary[],
+  passGroups: BinPassGroup[],
+  colors: BinColors,
+): MaybeSection {
+  const mode = mapMode(allDies);
+  const key = mode === 'hardBin' ? 'hard' : 'soft';
+  const figures = lotSummary.perWafer.flatMap((pw) => {
+    const item = items[pw.waferIndex];
+    if (!item?.source) return [];
+    const y = pw.summary.stats.yieldPercent;
+    const label = `${waferDisplayLabel(item, pw.waferIndex)}${y === null ? '' : ` · ${y.toFixed(1)}%`}`;
+    return [{ label, figure: { kind: 'bin-map' as const, map: item.source, mode, binColors: colors } }];
+  });
+  if (!figures.length) return undefined;
+  const legend = binLegend(pooledBinCounts(perWaferSummaries, allDies, key), key === 'hard' ? hbinDefs : sbinDefs, binPassSetsByWafer(passGroups)[key], colors[key]);
+  return { id: 'gallery', title: 'Wafer Maps', blocks: [{ kind: 'figures', figures, legend }] };
 }
 
 function lotRegionYieldTable(
@@ -645,18 +740,20 @@ function lotRegionYieldTable(
   ringCount: number,
   /** Index-aligned with `allWafers`: each wafer's own pass bins. */
   passBinsByWafer: readonly (readonly number[])[],
-): string {
+): MaybeSection {
   // The shared computation (stats/regions.ts), not a copy of it: this table
   // used to re-implement the same per-region pass/total tally, with its own
   // `hbin ?? sbin` verdict and one lot-wide pass-bin list.
   const data = buildRegionYieldData(diesByWafer, allWafers, ringCount, (wi) => passBinsByWafer[wi], regionFn);
-  if (!data.length) return '';
+  if (!data.length) return undefined;
   // The regions partition the lot's wafers, so each is read against the lot's own yield.
-  const rows = regionYieldRows(data).rows.map((d): TableCell[] => [
-    escHtml(d.label), barCell(d.yieldPercent, `${d.yieldPercent.toFixed(1)}%`), deltaCell(d.delta),
+  const rows = regionYieldRows(data).rows.map((d): ReportCell[] => [
+    d.label, { text: `${d.yieldPercent.toFixed(1)}%`, bar: { percent: d.yieldPercent } }, { delta: d.delta },
   ]);
-  return renderSection(title, renderTable(['Region', 'Yield', 'vs lot'], rows, { className: 'compact' })
-    + `<p class="report-legend">${shortfallLegend('the lot')}</p>`);
+  return { id: 'regions', title, blocks: [
+    { kind: 'table', headers: ['Region', 'Yield', 'vs lot'], rows },
+    { kind: 'text', style: 'legend', text: shortfallLegend('the lot') },
+  ] };
 }
 
 /**
@@ -672,7 +769,7 @@ function lotTestTable(
   /** `LotStatsSummary.stats.testSpecYield`. */
   specYield?: readonly SpecYieldRow[],
   anchorId?: string,
-): string {
+): MaybeSection {
   let pooled: TestRowStats[] | undefined;
   if (perWaferSummaries?.length && perWaferSummaries.every(s => s.stats.perTestStats !== undefined)) {
     // Count, min, max and mean combine exactly across wafers, and so does the population variance
@@ -714,7 +811,7 @@ function lotTestTable(
  * per-wafer `StatsSummary.stats.functionalYield` when every wafer has one
  * (counts pool losslessly); otherwise recomputes from the pooled dies.
  */
-function lotFunctionalTable(allDies: Die[], testDefs: TestDef[], perWaferSummaries?: StatsSummary[], anchorId?: string): string {
+function lotFunctionalTable(allDies: Die[], testDefs: TestDef[], perWaferSummaries?: StatsSummary[], anchorId?: string): MaybeSection {
   const pooled = poolFunctionalYield(perWaferSummaries);
   return functionalSection(allDies, testDefs, pooled, anchorId);
 }
@@ -781,7 +878,9 @@ function renderLotGroupSections(
   scope = '',
   live = false,
   attributes?: Record<string, FacetCuration>,
-): { lotSummary: LotStatsSummary; sections: string } {
+  /** The Insights charts to include, by card id. */
+  charts?: readonly string[],
+): { lotSummary: LotStatsSummary; sections: ReportSection[] } {
   const lotSummary = analyzeWaferLot(items.map((it) => it.source ?? (it as unknown as WaferMapResult)), {
     // Index-aligned; analyzeWaferLot falls back to computing analyzeWaferMap
     // per-index when an entry is missing (its own `perWaferSummaries?.[i] ??
@@ -857,7 +956,7 @@ function renderLotGroupSections(
   const badDies = analyzedDies - goodDies;
   const totalYieldPercent = analyzedDies > 0 ? (goodDies / analyzedDies) * 100 : null;
 
-  const overviewMetrics = [
+  const overviewMetrics: ReportMetric[] = [
     { label: 'Wafers', value: String(lotSummary.stats.waferCount) },
     { label: 'Total dies', value: String(totalDies) },
     ...(hasBins ? [
@@ -871,55 +970,35 @@ function renderLotGroupSections(
   ];
 
   const population = describeWaferPopulation(lotSummary.perWafer.map((pw) => pw.summary.wafer));
-  const summarySection = renderSection(population.lotId !== undefined ? 'Lot Summary' : 'Summary', renderMetricGrid(overviewMetrics));
-  const metadataSection = renderMetadataSection(items.map((it) => ({ metadata: it.wafer?.metadata })));
-  const waferYieldSection = renderSection('Per-Wafer Yield', lotWaferYieldTable(lotSummary, items));
   // The lot-level ring tables use one ring count: the caller's own, else the first wafer's (mixed counts are named elsewhere).
   const lotRing = ringCount ?? itemRingCount(items[0]);
-  const groupComparisonHtml = groupComparisonSection(items, testDefs, passBins, attributes);
   const perWaferSummaries = lotSummary.perWafer.map((pw) => pw.summary);
-  const binSection = hasBins ? lotBinSections(allDies, hbinDefs, sbinDefs, perWaferSummaries, passGroups, binColorsFor) : '';
-  const ringSection = hasBins && allWafers.length
-    ? lotRegionYieldTable('Ring Yield (All Wafers)', buildRingRegions, diesByWafer, allWafers, lotRing, passBinsByWafer)
-    : '';
-  const quadSection = hasBins && allWafers.length
-    ? lotRegionYieldTable('Quadrant Yield (All Wafers)', buildQuadrantRegions, diesByWafer, allWafers, lotRing, passBinsByWafer)
-    : '';
-  const testSectionHtml = testDefs.length ? lotTestTable(items, allDies, testDefs, perWaferSummaries, lotSummary.stats.testSpecYield, testsAnchor(scope)) : '';
-  const functionalSectionHtml = testDefs.length ? lotFunctionalTable(allDies, testDefs, perWaferSummaries, functionalAnchor(scope)) : '';
-  const capabilitySectionHtml = testDefs.length ? capabilitySection(items, testDefs) : '';
-  const findingsSectionHtml = lotSummary.findings.length ? findingsSection(lotSummary.findings, lotSummary.stats.waferCount, scope, live) : '';
-  const perWaferFindingsHtml = perWaferFindingsSection(lotSummary);
+  const tests = testDefs.length ? lotTestTable(items, allDies, testDefs, perWaferSummaries, lotSummary.stats.testSpecYield, testsAnchor(scope)) : undefined;
+  const functional = testDefs.length ? lotFunctionalTable(allDies, testDefs, perWaferSummaries, functionalAnchor(scope)) : undefined;
+  const regions = hasBins && allWafers.length;
 
-  const sections = [
-    summarySection,
+  // The panel's and Insights' order: the figures, what is worth a look, then yield, bins, tests, where on the wafer, why
+  // (groups of wafers), and the lot's details and every finding last.
+  const sections = present([
+    { id: 'summary', title: population.lotId !== undefined ? 'Lot Summary' : 'Summary', blocks: [{ kind: 'metrics', items: overviewMetrics }] },
     synthesisSection(lotSummary, commonPassBins(passGroups.map((g) => g.passBins)), scope,
-      testSectionMap(testDefs, scope, !!testSectionHtml, !!functionalSectionHtml), attributes),
-    metadataSection,
-    waferYieldSection,
-    groupComparisonHtml,
-    binSection,
-    ringSection,
-    quadSection,
-    testSectionHtml,
-    functionalSectionHtml,
-    capabilitySectionHtml,
-    findingsSectionHtml,
-    perWaferFindingsHtml,
-  ].filter(Boolean).join('\n');
+      testSectionMap(testDefs, scope, !!tests, !!functional), attributes),
+    lotWaferYieldSection(lotSummary, items),
+    hasBins ? lotMapsSection(lotSummary, items, allDies, hbinDefs, sbinDefs, perWaferSummaries, passGroups, binColorsFor) : undefined,
+    hasBins ? lotBinSections(allDies, hbinDefs, sbinDefs, perWaferSummaries, passGroups, binColorsFor) : undefined,
+    tests,
+    functional,
+    testDefs.length ? capabilitySection(items, testDefs) : undefined,
+    regions ? lotRegionYieldTable('Ring Yield (All Wafers)', buildRingRegions, diesByWafer, allWafers, lotRing, passBinsByWafer) : undefined,
+    regions ? lotRegionYieldTable('Quadrant Yield (All Wafers)', buildQuadrantRegions, diesByWafer, allWafers, lotRing, passBinsByWafer) : undefined,
+    groupComparisonSection(items, testDefs, passBins, attributes),
+    waferInfoSection(items.map((it) => ({ metadata: it.wafer?.metadata }))),
+    chartsSection(charts),
+    lotSummary.findings.length ? findingsSection(lotSummary.findings, lotSummary.stats.waferCount, scope, live) : undefined,
+    perWaferFindingsSection(lotSummary),
+  ]);
 
   return { lotSummary, sections };
-}
-
-function reportMain(title: string, sections: string, now: string, scope = ''): string {
-  return `<main class="report">
-  <header class="report-header">
-    <h1>${escHtml(title)}</h1>
-    <p class="report-subtitle">Generated ${escHtml(now)}</p>
-  </header>
-  ${withSectionNav(sections, scope)}
-  <p class="footer">Generated ${escHtml(now)}</p>
-</main>`;
 }
 
 /**
@@ -935,6 +1014,14 @@ export function renderLotSummaryReportHtml(
   params: LotSummaryReportParams,
   options: { title?: string } = {},
 ): string {
+  return renderReportHtml(buildLotReport(params, options), new Date().toLocaleString());
+}
+
+/** The lot summary report as a document of sections, for any writer: one part per identity group. */
+export function buildLotReport(
+  params: LotSummaryReportParams,
+  options: { title?: string } = {},
+): ReportDocument {
   const {
     items,
     hbinDefs,
@@ -943,12 +1030,18 @@ export function renderLotSummaryReportHtml(
     passBins,
     ringCount,
     analyzeOptions } = params;
+  const live = !!params.live;
+  const facts = titleFacts(items.map((it) => ({ metadata: it.wafer?.metadata })), params.attributes);
+  const details: ReportMetric[] = [
+    { label: 'Pass bins', value: passBinsLabel(items.map((it) => itemPassBins(it, passBins))) },
+    { label: 'Ring count', value: String(ringCount ?? itemRingCount(items[0])) },
+    { label: 'Wafers', value: String(items.length) },
+  ];
 
-  const now = new Date().toLocaleString();
   const groups = groupByIdentity(items);
 
   if (groups.length === 1) {
-    const { lotSummary, sections } = renderLotGroupSections(groups[0].items, hbinDefs, sbinDefs, testDefs, passBins, ringCount, analyzeOptions, params.binColors, '', params.live, params.attributes);
+    const { lotSummary, sections } = renderLotGroupSections(groups[0].items, hbinDefs, sbinDefs, testDefs, passBins, ringCount, analyzeOptions, params.binColors, '', live, params.attributes, params.charts);
     // "Lot Summary — LOT123" only when every wafer records that lot; otherwise
     // the title names the wafers, so a pooled or unlabelled set never reads as
     // one lot. (`lotSummary.lot` is not enough: it keeps a key that the wafers
@@ -957,31 +1050,16 @@ export function renderLotSummaryReportHtml(
     const title = options.title ?? (population.lotId !== undefined
       ? `Lot Summary — ${population.lotId}`
       : `Summary — ${populationLabel(population)}`);
-    return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<title>${escHtml(title)}</title>
-<style>
-${reportStyles()}
-</style>
-</head>
-<body>
-${reportMain(title, sections, now)}
-${reportScripts(params.live)}
-</body>
-</html>`;
+    return { title, live, parts: [{ title, scope: '', sections: chosen(sections, params.sections) }], facts, details };
   }
 
-  // Each group's own title (`${title} — ${label}`) already distinguishes it
-  // via its own `.report-header` — no need for a second, redundant divider
-  // heading. Just space consecutive groups apart with a rule.
   // Several groups: the set as a whole is not one lot, so the base title does
   // not claim to be; each group's heading names its own lot where it has one.
   const baseTitle = options.title ?? 'Summary';
-  const mains = groups.map((g, gi) => {
+  const parts = groups.map((g, gi): ReportPart => {
     const scope = `g${gi + 1}-`;
-    const { lotSummary, sections } = renderLotGroupSections(g.items, hbinDefs, sbinDefs, testDefs, passBins, ringCount, analyzeOptions, params.binColors, scope, params.live, params.attributes);
+    // The charts are Insights', of the whole load: not repeated in each group, but a part of their own below.
+    const { lotSummary, sections } = renderLotGroupSections(g.items, hbinDefs, sbinDefs, testDefs, passBins, ringCount, analyzeOptions, params.binColors, scope, live, params.attributes);
     // `label` already names every field that varies BETWEEN groups (e.g.
     // "85" when only temperature splits them) — but if `lot` itself doesn't
     // vary, it's constant across every group and would otherwise never
@@ -990,33 +1068,17 @@ ${reportScripts(params.live)}
     // visible anywhere in that group's section.
     const lotTag = !g.varying.includes('lot') ? (lotSummary.lot?.['lot'] ?? lotSummary.lot?.['lotId']) : undefined;
     const heading = lotTag ? `${g.label} · Lot ${String(lotTag)}` : g.label;
-    return reportMain(`${baseTitle} — ${heading}`, sections, now, scope);
+    return { title: `${baseTitle} — ${heading}`, scope, sections: chosen(sections, params.sections) };
   });
-
-  const banner = `<p style="max-width:1080px;margin:0 auto 8px;padding:8px 12px;background:var(--report-surface);border:1px solid var(--report-line);border-radius:4px;font-size:12px;color:var(--report-muted);">This load spans ${groups.length} groups by identity — shown separately below so stats are never pooled across them.</p>`;
-
-  const sectionsHtml = mains.map((m, i) => {
-    const spacer = i === 0 ? '' : '<hr style="max-width:1080px;margin:32px auto 0;border:none;border-top:3px solid var(--report-line-strong);">';
-    return `${spacer}\n${m}`;
-  }).join('\n');
-
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<title>${escHtml(baseTitle)}</title>
-<style>
-${reportStyles()}
-</style>
-</head>
-<body>
-<div class="report" style="padding-top:24px;">
-${banner}
-</div>
-${sectionsHtml}
-${reportScripts(params.live)}
-</body>
-</html>`;
+  const charts = chosen(present([chartsSection(params.charts)]), params.sections);
+  if (charts.length) parts.push({ title: `${baseTitle} — all ${items.length} wafers`, scope: 'all-', sections: charts });
+  // The document's title names the lot when every wafer records the same one, as a single group's does.
+  const lots = new Set(items.map((it) => it.wafer?.metadata?.['lot'] ?? it.wafer?.metadata?.['lotId']));
+  const onlyLot = lots.size === 1 ? [...lots][0] : undefined;
+  return {
+    title: options.title ?? (onlyLot ? `Lot Summary — ${String(onlyLot)}` : baseTitle), live, parts, facts, details,
+    banner: `This load spans ${groups.length} groups by identity — shown separately below so stats are never pooled across them.`,
+  };
 }
 
 export { openHtmlReport };
@@ -1038,19 +1100,22 @@ export type ReportMap = Pick<WaferMapResult, 'wafer' | 'dies' | 'passBins' | 'ri
     statsSummary?: StatsSummary;
   };
 
-/**
- * The wafer summary report for one built map, as a standalone HTML document.
- * Analyses the map with `analyzeWaferMap` when `summary` is not given and the
- * map is a built `WaferMapResult`; a map assembled from pieces is not analysable
- * (the analysis would take it for a fresh input with no results), so its report
- * has no findings section rather than findings of an empty wafer.
- */
-export function renderWaferReportHtml(
+/** What the report builders take besides the maps: which sections and charts, in which order, and a title. */
+export interface ReportContentOptions {
+  title?: string;
+  /** The sections to include, in this order; all, in the report's order, when absent. */
+  sections?: readonly ReportSectionId[];
+  /** The Insights charts to include, by card id, in this order. */
+  charts?: readonly string[];
+}
+
+/** The wafer report of one built map, as a document of sections for any writer (`renderWaferReportHtml` writes it as HTML). */
+export function waferReportOf(
   map: ReportMap & { yield: YieldSummary; dataCoverage: SummaryReportParams['dataCoverage'] },
   summary?: StatsSummary,
-  options: { title?: string; /** @internal */ binColors?: BinColors; /** @internal */ live?: boolean } = {},
-): string {
-  return renderSummaryReportHtml({
+  options: ReportContentOptions & { /** @internal */ binColors?: BinColors; /** @internal */ live?: boolean } = {},
+): ReportDocument {
+  return buildWaferReport({
     wafer:        map.wafer,
     dies:         map.dies,
     yieldSummary: map.yield,
@@ -1063,23 +1128,37 @@ export function renderWaferReportHtml(
     ringCount:    map.ringCount,
     binColors:    options.binColors,
     live:         options.live,
+    source:       isBuiltMap(map) ? map : undefined,
+    sections:     options.sections,
+    charts:       options.charts,
   }, options);
 }
 
 /**
- * The lot summary report for several built maps, as a standalone HTML document.
- * Wafers are grouped by lot identity inside; bin and test definitions are merged
- * across the maps; each wafer is judged by its own pass bins. Lot-level ring
- * figures use the first map's ring count, as the gallery does.
+ * The wafer summary report for one built map, as a standalone HTML document.
+ * Analyses the map with `analyzeWaferMap` when `summary` is not given and the
+ * map is a built `WaferMapResult`; a map assembled from pieces is not analysable
+ * (the analysis would take it for a fresh input with no results), so its report
+ * has no findings section rather than findings of an empty wafer.
  */
-export function renderLotReportHtml(
-  maps: readonly ReportMap[],
-  options: { title?: string; analyzeOptions?: AnalyzeWaferMapOptions; /** @internal */ binColors?: BinColors; /** @internal */ live?: boolean; /** @internal */ attributes?: Record<string, FacetCuration> } = {},
+export function renderWaferReportHtml(
+  map: ReportMap & { yield: YieldSummary; dataCoverage: SummaryReportParams['dataCoverage'] },
+  summary?: StatsSummary,
+  options: { title?: string; /** @internal */ binColors?: BinColors; /** @internal */ live?: boolean } = {},
 ): string {
+  return renderReportHtml(waferReportOf(map, summary, options), new Date().toLocaleString());
+}
+
+
+/** The lot report of several built maps, as a document of sections for any writer (`renderLotReportHtml` writes it as HTML). */
+export function lotReportOf(
+  maps: readonly ReportMap[],
+  options: ReportContentOptions & { analyzeOptions?: AnalyzeWaferMapOptions; /** @internal */ binColors?: BinColors; /** @internal */ live?: boolean; /** @internal */ attributes?: Record<string, FacetCuration> } = {},
+): ReportDocument {
   const hbinDefs = mergeBinDefs(maps.map(m => m.hbinDefs));
   const sbinDefs = mergeBinDefs(maps.map(m => m.sbinDefs));
   const testDefs = maps.some(m => m.testDefs?.length) ? mergeTestDefs([...maps]).defs : undefined;
-  return renderLotSummaryReportHtml({
+  return buildLotReport({
     items: maps.map((m, i) => ({
       label:        waferDisplayLabel(m, i),
       wafer:        m.wafer,
@@ -1097,5 +1176,20 @@ export function renderLotReportHtml(
     binColors: options.binColors,
     live: options.live,
     attributes: options.attributes,
+    sections: options.sections,
+    charts: options.charts,
   }, { title: options.title });
+}
+
+/**
+ * The lot summary report for several built maps, as a standalone HTML document.
+ * Wafers are grouped by lot identity inside; bin and test definitions are merged
+ * across the maps; each wafer is judged by its own pass bins. Lot-level ring
+ * figures use the first map's ring count, as the gallery does.
+ */
+export function renderLotReportHtml(
+  maps: readonly ReportMap[],
+  options: { title?: string; analyzeOptions?: AnalyzeWaferMapOptions; /** @internal */ binColors?: BinColors; /** @internal */ live?: boolean; /** @internal */ attributes?: Record<string, FacetCuration> } = {},
+): string {
+  return renderReportHtml(lotReportOf(maps, options), new Date().toLocaleString());
 }

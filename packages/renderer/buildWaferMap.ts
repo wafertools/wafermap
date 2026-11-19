@@ -1907,6 +1907,14 @@ export function defaultBinMode(dieLists: ReadonlyArray<ReadonlyArray<{ hbin?: nu
   return any(d => d.hbin) ? 'hardBin' : any(d => d.sbin) ? 'softBin' : 'hardBin';
 }
 
+/**
+ * The bin field a bin chart, table or count reads: hard bins when any die has one, else soft bins. The one rule, from
+ * {@link defaultBinMode}, so a lot recorded with soft bins only is charted by them everywhere, never as no data.
+ */
+export function binFieldOf(dieLists: ReadonlyArray<ReadonlyArray<{ hbin?: number | null; sbin?: number | null }>>): 'hbin' | 'sbin' {
+  return defaultBinMode(dieLists) === 'softBin' ? 'sbin' : 'hbin';
+}
+
 // ── Main entry point ──────────────────────────────────────────────────────────
 
 /**

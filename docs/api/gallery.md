@@ -232,7 +232,7 @@ Per-card toolbars show only the map tools: download, zoom region, zoom +/−, re
 
 When `lotStatsSummary` is provided or any item carries `statsSummary`, a **Summary panel** toggle button appears in the control bar. Clicking it opens one panel (no tabs — see §5.5) alongside the grid. With `lotStatsSummary` it shows yield, bin breakdown and ring/quadrant yield across all the wafers, test value statistics, cross-wafer findings (repeated patterns, yield outliers), and a **Wafer Yield** list with each wafer badged by its own findings count; a "Summary report" button opens the full lot report (`renderLotReportHtml`, §7.6). Without `lotStatsSummary`, the panel lists the wafers that have findings of their own.
 
-The header names the population: `Summary — Lot LOT123 · 13 wafers` when every wafer records the same lot ID, otherwise `Summary — 26 wafers from 2 lots` (or just `13 wafers` when none records a lot). Statistics taken across the set follow the same rule — "lot median" only for one lot, "median of all wafers" otherwise — so a gallery pooling several lots never reads as one.
+The header names the population: `Lot LOT123 · 13 wafers` when every wafer records the same lot ID, otherwise `26 wafers from 2 lots` (or just `13 wafers` when none records a lot). Statistics taken across the set follow the same rule — "lot median" only for one lot, "median of all wafers" otherwise — so a gallery pooling several lots never reads as one.
 
 `analyzeWaferLot` runs per-wafer analysis internally, so passing `lotStatsSummary` alone populates the panel — no separate `analyzeWaferMap` per item is needed.
 
@@ -373,8 +373,8 @@ highlight, or item set changes.
 
 ### 6.8 Stacked modes
 
-The toolbar includes three lot-aggregation modes: **Stacked Hard Bins**,
-**Stacked Soft Bins**, and **Stacked Test Values**.  The gallery handles
+The toolbar includes three lot-aggregation modes: **Stacked hard bins**,
+**Stacked soft bins**, and **Stacked test values**.  The gallery handles
 aggregation internally. 
 
 Bin and test definitions are read from the gallery items automatically — no need to pass them in `viewOptions`. The gallery discovers unique values from the input dies to generate the cards and legend.

@@ -132,19 +132,19 @@ application has loaded.
 
 | Mode                    | Colour represents                                            | Typical use                                    |
 | ----------------------- | ------------------------------------------------------------ | ---------------------------------------------- |
-| **Hard Bin**            | Physical sort result (hard bin number)                       | Yield categorisation, pass/fail map            |
-| **Soft Bin**            | Test-program failure category (soft bin number)              | Failure mode breakdown                         |
-| **Test Value**          | A single numeric measurement                                 | Parametric heatmap — leakage, Idsat, Vth, etc. |
+| **Hard bin**            | Physical sort result (hard bin number)                       | Yield categorisation, pass/fail map            |
+| **Soft bin**            | Test-program failure category (soft bin number)              | Failure mode breakdown                         |
+| **Test value**          | A single numeric measurement                                 | Parametric heatmap — leakage, Idsat, Vth, etc. |
 | **PAT verdict**         | Part average testing verdict of the die (within, outlier, fails) | Where the PAT outliers are, wafer by wafer  |
-| **Stacked Hard Bins**   | Hard bin occurrence counts aggregated across multiple wafers | Lot-level yield patterns                       |
-| **Stacked Soft Bins**   | Soft bin occurrence counts aggregated across multiple wafers | Lot-level failure mode patterns                |
-| **Stacked Test Values** | Aggregated test values across multiple wafers                | Lot-level parametric trends                    |
+| **Stacked hard bins**   | Hard bin occurrence counts aggregated across multiple wafers | Lot-level yield patterns                       |
+| **Stacked soft bins**   | Soft bin occurrence counts aggregated across multiple wafers | Lot-level failure mode patterns                |
+| **Stacked test values** | Aggregated test values across multiple wafers                | Lot-level parametric trends                    |
 
 Stacked modes are only available on lot-stack maps (multiple wafers combined into
 one display). The panel identifies how many wafers were stacked and which
 aggregation method is active.
 
-### Test Value mode — colour bar range and test limits
+### Test value mode — colour bar range and test limits
 
 When test limits are defined for the active test, two additional display options
 become available:
@@ -183,7 +183,7 @@ is **missing** for that test on that die: grey on the map, and left out of the s
 scale or move the mean, σ and Cpk. Which limit set a value must lie inside is the host's choice. The usual one is the validity limits, which only
 affect tests that have them; a host can instead keep only values inside the specification limits or the test limits, or filter nothing.
 
-Nothing is hidden. Hover a grey die and the tooltip names the excluded value and the limit set. The Summary panel's Test Values table shows the
+Nothing is hidden. Hover a grey die and the tooltip names the excluded value and the limit set. The Summary panel's Test values table shows the
 total beside **N** and an **Excl.** column, and the same count appears in the histogram and box plot captions, the capability tooltip and caption,
 the My plots tab's footnote, the report and the CSV exports. The build also lists it among the data warnings. The bin map and each die's pass/fail are
 the tester's own and do not change, so yield is the same with the filter on or off.
@@ -223,11 +223,11 @@ shows die tooltips — a separate thing from the toolbar, which is always presen
 
 |                                                               | Control            | Description                                                                                                                                                                                                                                                                                            |
 | ------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| <img src="images/icons/mode.svg" width="20" height="20">      | Plot mode          | Switches the active plot mode (see [Plot modes](#2-plot-modes)). When multiple tests are available, a test selector appears alongside it.                                                                                                                                                               |
-| <img src="images/icons/overlays.svg" width="20" height="20">  | Overlays           | Check-menu of optional display layers: axis labels, XY axis indicator, ring boundaries, quadrant lines, die coordinate labels, reticle grid (when geometry is configured), Limit pass/fail (Test Value mode with limits), Test pass/fail (Test Value mode, active test is functional or has recorded verdicts), and **Mark failing dies** (bin modes only). **Compact layout** and **Layout diagnostics** sit at the top of the menu (see [Compact layout](#compact-layout)). **Clear overlays** at the foot turns off everything in the menu at once, and is greyed when nothing is on — so the menu also answers "is anything active?" without you auditing every row. |
-| <img src="images/icons/palette.svg" width="20" height="20">   | Colour scheme      | Picks the colours for the map on screen. In Hard Bin and Soft Bin modes it lists **bin colours** (Default, Colour-blind safe); in every other mode — including the stacked modes, which show values — it lists **value colours**. The two are separate choices, so changing one never resets the other. Value gradients run dark at the low end and bright at the high end, so on a stacked map the healthy wafer sits back and a defect ring or scratch stands out; **Reverse gradient** flips that when the low end is the one you care about. When bin definitions carry their own colours, **Use colours from bin definitions** turns them on or off. (**Mark failing dies** is in Overlays, beside the pass/fail display it belongs with.) |
-| <img src="images/icons/logScale.svg" width="20" height="20">  | Log scale          | Test Value and Stacked Test Values modes only. Applies a log₁₀ scale to the colour mapping. Only active when all displayed values are positive. Hidden whenever a pass/fail display is active or the active test is functional.                                                                       |
-| <img src="images/icons/specRange.svg" width="20" height="20"> | Colour bar range     | Test Value mode with test limits only. Toggles the colour bar between the **limit range** (default — the colours mean the same thing on every wafer, so maps are comparable) and the **data range** (stretches the scale to the values actually present, which shows more contrast but is not comparable between wafers). |
+| <img src="images/icons/mode.svg" width="20" height="20">      | Plot mode          | Switches the active plot mode (see [Plot modes](#2-plot-modes)). When the toolbar has room on one row, the button also names the current mode (**Hard bin ▾**, or the test's name); otherwise it is the icon alone, and its tooltip says **Plot mode:** and the mode. When multiple tests are available, a test selector appears alongside it.                                                                                                                                                               |
+| <img src="images/icons/overlays.svg" width="20" height="20">  | Overlays           | Check-menu of optional display layers: axis labels, XY axis indicator, ring boundaries, quadrant lines, die coordinate labels, reticle grid (when geometry is configured), Limit pass/fail (Test value mode with limits), Test pass/fail (Test value mode, active test is functional or has recorded verdicts), and **Mark failing dies** (bin modes only). **Compact layout** and **Layout diagnostics** sit at the top of the menu (see [Compact layout](#compact-layout)). **Clear overlays** at the foot turns off everything in the menu at once, and is greyed when nothing is on — so the menu also answers "is anything active?" without you auditing every row. |
+| <img src="images/icons/palette.svg" width="20" height="20">   | Colour scheme      | Picks the colours for the map on screen. In Hard bin and Soft bin modes it lists **bin colours** (Default, Colour-blind safe); in every other mode — including the stacked modes, which show values — it lists **value colours**. The two are separate choices, so changing one never resets the other. Value gradients run dark at the low end and bright at the high end, so on a stacked map the healthy wafer sits back and a defect ring or scratch stands out; **Reverse gradient** flips that when the low end is the one you care about. When bin definitions carry their own colours, **Use colours from bin definitions** turns them on or off. (**Mark failing dies** is in Overlays, beside the pass/fail display it belongs with.) |
+| <img src="images/icons/logScale.svg" width="20" height="20">  | Log scale          | Test value and Stacked test values modes only. Applies a log₁₀ scale to the colour mapping. Only active when all displayed values are positive. Hidden whenever a pass/fail display is active or the active test is functional.                                                                       |
+| <img src="images/icons/specRange.svg" width="20" height="20"> | Colour bar range     | Test value mode with test limits only. Toggles the colour bar between the **limit range** (default — the colours mean the same thing on every wafer, so maps are comparable) and the **data range** (stretches the scale to the values actually present, which shows more contrast but is not comparable between wafers). |
 | <img src="images/icons/legend.svg" width="20" height="20">    | Legend style       | Bin modes only. Controls where the bin legend is positioned relative to the map: Default (right), Compact, Left, Top, Bottom, or Floating.                                                                                                                                                             |
 | <img src="images/icons/orient.svg" width="20" height="20">   | Orientation        | Menu of display transforms: **Rotate 90° clockwise** (applies cumulatively), **Flip horizontal**, **Flip vertical**, and **Reset orientation**. The first rotate or flip also switches on the XY indicator (see Overlays), which stays on until you switch it off. These change only how the wafer is drawn — die coordinates in tooltips and labels are always the original values, whatever the orientation. Reset is worth knowing about: rotation and mirroring do not combine in the order you applied them, so undoing a few clicks by clicking again does not reliably get you back — Reset does, and is greyed when you are already there. |
 | <img src="images/icons/zoomMode.svg" width="20" height="20">  | Zoom mode          | Click and drag to draw a zoom region.                                                                                                                                                                                                                                                                  |
@@ -283,8 +283,8 @@ Use the **Overlays** menu to toggle optional display layers on and off:
 - **Quadrant lines** — divides the wafer into NE, NW, SE and SW quadrants
 - **Die coordinate labels** — draws the (x, y) grid position inside each die (useful at high zoom)
 - **Reticle grid** — stepper field grid (only shown when reticle geometry is configured)
-- **Limit pass/fail** — pass/fail colouring for Test Value mode, judged against the test limits, when the active test defines them
-- **Test pass/fail** — pass/fail colouring for Test Value mode, coloured by the tester's recorded verdict; always on for a functional (no measured value) active test
+- **Limit pass/fail** — pass/fail colouring for Test value mode, judged against the test limits, when the active test defines them
+- **Test pass/fail** — pass/fail colouring for Test value mode, coloured by the tester's recorded verdict; always on for a functional (no measured value) active test
 
 <div data-wmap-demo="overlays" class="wmap-demo"></div>
 
@@ -349,7 +349,7 @@ The gallery control bar applies to all cards simultaneously.
 
 |                                                              | Control       | Description                                                                                                                                                                        |
 | ------------------------------------------------------------ | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <img src="images/icons/mode.svg" width="20" height="20">     | Plot mode     | Switches the plot mode for all cards.                                                                                                                                              |
+| <img src="images/icons/mode.svg" width="20" height="20">     | Plot mode     | Switches the plot mode for all cards. Names the current mode beside the icon when the toolbar has room on one row.                                                                                                                                              |
 | <img src="images/icons/overlays.svg" width="20" height="20"> | Overlays      | Toggles display layers for all cards simultaneously.                                                                                                                               |
 | <img src="images/icons/palette.svg" width="20" height="20">  | Colour scheme | Picks bin colours (bin modes) or value colours (other modes) for all cards, including **Reverse gradient**.                                                                                                         |
 | <img src="images/icons/orient.svg" width="20" height="20">   | Orientation   | Opens the rotate/flip controls, applied to all cards.                                                                                                                              |
@@ -357,9 +357,9 @@ The gallery control bar applies to all cards simultaneously.
 | <img src="images/icons/boxSelect.svg" width="20" height="20"> | Select on every wafer | A toggle. Off (the default), each card selects on its own. A badge counts the selected die positions; clicking the button while something is selected clears it. On, a box, a click or a clear on any card applies to every card at the same die positions, so a region is read lot-wide; right-click then opens charts and tables of those dies across all the wafers (see [Box select](#43-box-select)). |
 | <img src="images/icons/downloadAll.svg" width="20" height="20"> | Save image    | Downloads the full gallery grid as a single PNG.                                                                                                                                   |
 | <img src="images/icons/aggr.svg" width="20" height="20"> | Aggregation method | Stacked modes only. Selects how values from multiple wafers are combined per die position: Mean, Median, Std Dev, Min, Max, or Count. |
-| <img src="images/icons/logScale.svg" width="20" height="20"> | Log scale     | Test Value and Stacked Test Values modes only. Applies a log₁₀ scale to the colour mapping for all cards. |
+| <img src="images/icons/logScale.svg" width="20" height="20"> | Log scale     | Test value and Stacked test values modes only. Applies a log₁₀ scale to the colour mapping for all cards. |
 | <img src="images/icons/legend.svg" width="20" height="20"> | Legend style  | **Legend on each map** adds a legend to every card as well as the shared one above the grid (off by default). While it is on, bin modes also let you choose where that legend sits on each card. |
-| <img src="images/icons/specRange.svg" width="20" height="20"> | Colour bar range | Test Value mode with test limits only. Toggles all cards between the limit range and the data range. Leave it on the test limits when comparing wafers — the data range rescales per view. |
+| <img src="images/icons/specRange.svg" width="20" height="20"> | Colour bar range | Test value mode with test limits only. Toggles all cards between the limit range and the data range. Leave it on the test limits when comparing wafers — the data range rescales per view. |
 | <img src="images/icons/warning.svg" width="20" height="20"> | Data warnings | Appears only when something is worth reporting about the wafers shown. Collected across every wafer and de-duplicated, so a problem affecting all of them is stated once rather than repeated per card. |
 | <img src="images/icons/help.svg" width="20" height="20"> | User guide    | Opens this guide. |
 
@@ -489,7 +489,7 @@ The rest depends on the active plot mode:
 
 - **Bin modes** — the die's bin verdict (number and name, if named), plus a
   note of how many test values are recorded for the die
-- **Test Value mode** — the active test's value in bold, flagged when it is
+- **Test value mode** — the active test's value in bold, flagged when it is
   outside the test limits, with the remaining tests summarised as "+N more tests"
 - **Stacked modes** — the single aggregated value or count at that position
 
@@ -569,7 +569,7 @@ What you right-click decides the population:
 - **A whole wafer** — right-click empty map space with nothing selected, a
   gallery card anywhere outside its map (its header, the space around the map),
   or one wafer's bar, box or point in an Insights chart (*Yield by wafer*,
-  *Test value distribution*, *Wafer-to-wafer trend* — their tooltips say
+  *Test value distribution*, *Test value by wafer order* — their tooltips say
   "right-click to chart this wafer").
 - **Dies dragged out of the Correlation scatter** — across any number of wafers.
   The menu then also offers a **Wafers** table, one row per wafer the dies fall on.
@@ -590,7 +590,7 @@ The menu offers:
 - **Plots** you have saved, sweeps included (see [Plots](#plots) and [Sweep cards](#sweep-cards)), and **New plot…** and **New sweep…**.
 - **Dies** and **Test statistics** — the same tables as Insights' Data tab (see
   [Data tables](#data-tables)), over just these dies: every die as a row, or the
-  Test Values and Functional Tests tables. Each has Export CSV and Copy, and a
+  Test values and Functional Tests tables. Each has Export CSV and Copy, and a
   saved file carries the population ("selected on W03") in its name and in a
   Wafer column, so it cannot be mistaken for the whole lot.
 
@@ -708,7 +708,7 @@ Sections, top to bottom:
   **Wafers** (a wafer well below the lot, a trend across the wafers, a defect on one wafer).
   A category is one row: its name, its leading item, and its **Importance**. Importance is High when the
   category holds an item of impact High, and Medium when it holds one of impact Medium or of strength
-  High. It is written as a word and shown by a stripe at the row's left, with a tint for High. Every
+  High. It is shown as a dot and a word at the row's right ("● High") and by a stripe at the row's left. Every
   category starts closed, so the categories and the tables under them fit on one screen; click a category
   to open or close it. The category that holds the row shown on the map stays open.
 
@@ -760,9 +760,9 @@ Sections, top to bottom:
   a finding under it, or a test to show it; click again to clear. In a gallery, when the row concerns
   some of the wafers their cards are outlined and the others dimmed; when it concerns every wafer no
   card is singled out. A test that differs between groups shows the test's values with that group's
-  wafers outlined. **Chart**, at the end of an item's second line, shows the item's chart in the
-  panel's place, beside the map; **Back to summary** returns to the list, and with Insights on,
-  **Open in Insights** goes to the same chart there.
+  wafers outlined. **Chart**, at the end of an item's line, opens the item in a window over the map: its sentence, what
+  it costs, its chart, **Show on map** and, with Insights on, **Open in Insights**, which goes to the same
+  chart there.
   A wafer or lot with nothing worth listing says so: "Nothing stands out".
   The reports list the same categories in the same words. **Summary report**, under the yield at the
   top of the panel, opens the report, whose Findings table lists every finding; in a report opened
@@ -858,13 +858,13 @@ Switching to a stacked mode changes what each die's colour represents:
 
 | Mode                    | What the colour shows                                                                             |
 | ----------------------- | ------------------------------------------------------------------------------------------------- |
-| **Stacked Hard Bins**   | For each die position, the count of wafers on which that bin appeared — one card per bin category |
-| **Stacked Soft Bins**   | Same as above, for soft bin categories                                                            |
-| **Stacked Test Values** | For each die position, an aggregate of the test measurement across all wafers                     |
+| **Stacked hard bins**   | For each die position, the count of wafers on which that bin appeared — one card per bin category |
+| **Stacked soft bins**   | Same as above, for soft bin categories                                                            |
+| **Stacked test values** | For each die position, an aggregate of the test measurement across all wafers                     |
 
 ### Aggregation method
 
-In **Stacked Test Values** mode, use the **Aggregation method** toolbar button (Σ)
+In **Stacked test values** mode, use the **Aggregation method** toolbar button (Σ)
 to choose how values from each wafer are combined at each die position:
 
 | Method      | Result                                                           |
@@ -884,7 +884,7 @@ across all wafers in the gallery.
 
 <div data-wmap-demo="lot-stack" class="wmap-demo"></div>
 
-*Stacked Hard Bins mode: each die position is coloured by how many wafers had
+*Stacked hard bins mode: each die position is coloured by how many wafers had
 bin 1 (Pass) or bin 2 (Fail) at that location.*
 
 ---
@@ -906,7 +906,7 @@ and the choice stays while you move between the tabs. A tab uses the smaller of 
 of two cards is two columns even with 4 chosen.
 
 Any chart mark that stands for one wafer — a bar in *Yield by wafer*, a box in
-*Test value distribution*, a point in *Wafer-to-wafer trend* — can be
+*Test value distribution*, a point in *Test value by wafer order* — can be
 right-clicked to chart that wafer on its own (see
 [Charting dies and wafers](#44-charting-dies-and-wafers)); its tooltip says so.
 
@@ -929,9 +929,11 @@ own charts and sweeps (see *Plots* and *Sweep cards* below):
   a line, as on the yield card), a fail bin as the bins' shares by it, a shifted
   test as a box of the test by it, a failing or too-wide test as its pass rate by wafer or its histogram, a
   trend as a control chart, an outlier wafer as yield by wafer, a group of wafers as yield by that field or
-  as a grid of its tests. Each card starts with its impact (and its strength, when that is Medium or Low)
-  and says why it is shown in one sentence (hover it for the whole sentence, with the bins and tests it
-  names), and **Show on map** goes back to the map showing it as its row does, with the Summary panel
+  as a grid of its tests. A card's title says what it shows, and what part of the lot when the chart keeps only
+  part (**Yield by Split · Ring 4**). It says why it is shown in one sentence (hover it for the whole sentence,
+  with the bins and tests it names), then its impact (and its strength, when that is Medium or Low) as two small
+  tags; what the chart counts and how many wafers and dies it covers is in its ⋯ menu, **About this chart**.
+  **Show on map** goes back to the map showing it as its row does, with the Summary panel
   open on that row. The rest of a category's items are one line each with **Show on map**; an item
   found on one wafer of a lot has an **Open wafer** button. The findings of low strength are listed
   beside the map only. Under a filter it shows the items What
@@ -940,7 +942,7 @@ own charts and sweeps (see *Plots* and *Sweep cards* below):
 - **Distributions** — how values spread: [Process capability](https://wafertools.github.io/wafermap/charts/#process-capability), the [test-value box plot](https://wafertools.github.io/wafermap/charts/#test-value-distribution)
   (one box per wafer, or with Group by on one per group: click a group's box to see its wafers, **Back** to return), the
   [value histogram](https://wafertools.github.io/wafermap/charts/#value-histogram) (all wafers, one wafer, or one series per group) and the
-  [wafer-to-wafer trend](https://wafertools.github.io/wafermap/charts/#wafer-to-wafer-trend). The trend is always in slot order, deliberately: drift across a cassette only reads
+  [trend by wafer order](https://wafertools.github.io/wafermap/charts/#test-value-by-wafer-order). The trend is always in slot order, deliberately: drift across a cassette only reads
   in the physical sequence, so there is no sort control to destroy it, and it needs at least two wafers; drag across it to pick a
   run of wafers. The box plot, histogram and trend are plots: each has the test picker and the axis settings (*Axis includes
   limits*, *Clip outliers*, and which limits to draw), and a change in one reaches the others. Clicking a capability box drives
@@ -982,7 +984,9 @@ own charts and sweeps (see *Plots* and *Sweep cards* below):
   every plotted value is positive) — the histogram and trend charts do not
   offer one.
 - **Correlation** — the [test correlation matrix](https://wafertools.github.io/wafermap/charts/#test-correlation-matrix) and a die-level [scatter](https://wafertools.github.io/wafermap/charts/#test-scatter), both
-  stating the sample size the coefficients are computed over. **Max tests** (5 to 100, 20 by default) sets how many tests the
+  stating the sample size the coefficients are computed over. On a lot the matrix reads **Within wafers** by default (each
+  wafer's mean taken off every test, so a difference between wafers or splits is not read as a relationship); **Between
+  wafers** (from five wafers) and **All dies pooled** are the other two choices. **Max tests** (5 to 100, 20 by default) sets how many tests the
   matrix shows, and **Correlation CSV** saves it as a table. Clicking a matrix cell drives the scatter onto that pair. Hover a
   point to see which wafer and die it is; **click** it to open that wafer on the X test. **Drag** a rectangle over the plot to
   select the dies inside it — across as many wafers as they fall on — and a menu opens with charts and tables of just those dies
@@ -1021,10 +1025,13 @@ open that wafer's map), hard/soft bin pareto, and ring and quadrant yield. The *
 
 ![Gallery Insights — Distributions sub-tab](images/guide-insights-distributions.png)
 
-*Distributions sub-tab: process capability (coloured by Ppk — green capable,
-orange marginal, red poor; tests without limits are muted and dashed), a
-per-wafer test-value box plot, and a value histogram. Clicking a capability
-box drives the box plot and histogram onto that test.*
+*Distributions sub-tab: **Test by test** first (the value histogram, the box
+plot by wafer, by site when there are several sites, the probability plot and
+the trend by wafer order, all on one test, which opens on the test the analysis
+points at), then **All tests**: process capability (coloured by Ppk — green
+capable, orange marginal, red poor; tests without limits are muted and dashed)
+and the tests by wafer. Clicking a capability box drives the charts above onto
+that test.*
 
 ![Gallery Insights — Correlation sub-tab](images/guide-insights-correlation.png)
 
@@ -1114,15 +1121,14 @@ copy of the chart. **Edit as plot**, in the ⋯ menu of an Insights chart, opens
 *A chart's buttons* below). The **My plots | Examples** switch above the list shows one or the other, never both: **Examples** shows plots to start from, or to see what each chart and
 setting is for, each marked as an example; none is saved until you add it. They are chosen from the lot in view: the *lead* test is the one that varies most from wafer to
 wafer (for a single wafer, the one that follows distance from the centre most), its partner the test that tracks it
-best, and the split is the lot field that best explains the lead test. Each other lot field that divides the wafers' yield (a probe card, a tester) gets a bar of yield by its groups too; fields that group the wafers identically, such as a tester and the handler docked to it, each get one, so you can follow either. The examples are a scatter of the lead
-test against its partner with a fitted line, a histogram with its
-normal curve, a box of the lead test by wafer, a bar of yield by the split, a line over wafer order with a ±1 SD band, and a probability plot. The examples also show one of each newer
-feature the lot can show: the most telling tests as one set rescaled to z-scores (a box per test, and a heatmap of
-tests by wafer), the lead test by split and by wafer nested in split, panels by ring, the lead test by ranges of its
-partner and of the distance from the centre, a pareto of the hard bins and each wafer's bin mix, the
-lead test by PAT verdict, an individuals control chart (five or more wafers), a capability goal plot and a
-pass-rate bar when tests have limits, and a sweep of the first
-tests in test order. Each example has **Add to my plots**, and **Add all** adds the ones you do not have yet and shows My plots, with an **Undo**; edit a plot to see how it is set. Every change you make there is drawn at once; there is no Apply
+best, and the split is the lot field that best explains the lead test. The examples are about a dozen starter plots,
+grouped by the question each answers: **Yield and bins** (bin share by the split, the hard bins largest first),
+**Limits and capability** (where each test sits in its limits by the split, what wider limits of the most-failing test
+would pass, and how close each test runs to its limits), **On the wafer** (the lead test from the centre to the edge, and
+in each ring), **Tester** (bin share and each test's pass rate by test site, when there are several sites),
+**Relationships** (the lead test against its partner, and across ranges of it) and **Sweep** (only when the program has
+a run of tests in one unit whose names differ only in the swept value). Each has a plain title and one line on what it is
+for, and none repeats a chart the Overview or Distributions already draws. Each example has **Add to my plots**, and **Add all** adds the ones you do not have yet and shows My plots, with an **Undo**; edit a plot to see how it is set. Every change you make there is drawn at once; there is no Apply
 button, and the plot is kept as you go.
 
 ![The My plots tab: example plots, one card each](images/guide-plot-tab.png)
@@ -1203,7 +1209,7 @@ In **Setup**, choose the **chart type**, then the field for each role:
   limit window (left and right) and its standard deviation (up), both as shares of the window, using spec limits
   where a test has both kinds. Every point on a triangle has the same Ppk: the dashed one is Ppk 1, the solid one
   1.33, so a test outside the solid triangle is short of 1.33, and whether it sits to the side (off centre) or high
-  (too wide) says what would fix it. Tests short of 1.33 are named. Colour by a split to see each test move between
+  (too wide) says what would fix it. Tests below Ppk 1 are named; hover a point for any other. Colour by a split to see each test move between
   splits; *Tests* narrows it to a set.
 - **Fit line** (scatter): one line per colour, *Least squares* (Y on X, the usual regression) or *Orthogonal* (the line
   closest to the points at right angles, for two measurements of the same quantity, such as one test on two testers,
@@ -1458,7 +1464,7 @@ are not measured, rather than presenting another quantity as the original curve.
 has the same effect. A sweep written by hand, or imported from a file without names, is not checked.
 
 **The x axis is the sweep, not the lot** — that is what distinguishes this card
-from the wafer-to-wafer trend, which walks one test across wafers. If the
+from the trend by wafer order, which walks one test across wafers. If the
 application supplied the real swept quantity, the axis is in those units (dBm,
 volts, °C) and the crossing is reported in them. If it did not, the axis is the
 position in the sequence, labelled by test, because test numbers are identifiers

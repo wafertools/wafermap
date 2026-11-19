@@ -14,6 +14,7 @@
 // `binColorScheme`/`valueColorScheme`, untouched.
 
 import type { WmapTokenName } from './toolbar.js';
+import { mixCssColors } from '../renderer/colorMap.js';
 
 /** Chrome colours drawn onto the canvas, resolved from `--wmap-*` per draw. */
 export interface CanvasTheme {
@@ -33,7 +34,16 @@ export interface CanvasTheme {
    *  SELECTED row — hover and selected must stay tellable apart (UI_STANDARDS).
    */
   hoverRow: string;
+  /** Ground of the wafer disc, under the dies and in the kerf between them. It sets the
+   *  wafer apart from the canvas, so a die whose colour is close to the canvas (a dark
+   *  bin colour on a dark theme, a pale one on a light theme) still reads as part of the
+   *  wafer instead of a gap in it. */
+  waferFill: string;
 }
+
+/** How far the wafer disc is moved from the canvas background toward the text colour
+ *  when `--wmap-wafer-bg` is not set: lighter on a dark canvas, darker on a light one. */
+const WAFER_FILL_STEP = 0.16;
 
 /** Light defaults — the values these colours had before theming. Used as the
  *  `var(--wmap-*, <default>)` fallback so unstyled hosts render identically. */
@@ -41,10 +51,13 @@ const LIGHT: CanvasTheme = {
   background: '#f5f5f5',
   surface:    '#fff',
   text:       '#333',
-  textMuted:  '#999',
+  // textMuted and accent read the same tokens as toolbar.ts's CLR.label and
+  // CLR.iconActive, so they share those defaults: one token, one fallback.
+  textMuted:  '#5d6e7e',
   axisLine:   '#bbb',
-  accent:     '#1a66cc',
+  accent:     '#1a65ca',
   hoverRow:   '#edf0f8',
+  waferFill:  mixCssColors('#f5f5f5', '#333', WAFER_FILL_STEP) ?? '#f5f5f5',
 };
 
 /**
@@ -68,10 +81,15 @@ export function resolveCanvasTheme(el: HTMLElement | null): CanvasTheme {
     const v = cs.getPropertyValue(`--wmap-${name}`).trim();
     return v || fallback;
   };
+  const background = read('canvas-bg', read('surface', LIGHT.background));
+  const text = read('text', LIGHT.text);
   return {
-    background: read('canvas-bg', read('surface', LIGHT.background)),
+    background,
     surface:    read('surface',    LIGHT.surface),
-    text:       read('text',       LIGHT.text),
+    text,
+    // Derived from the canvas and text colours, so it follows any theme without a value per
+    // theme; a host can set it outright. Unreadable colours leave the disc as the canvas.
+    waferFill:  read('wafer-bg', mixCssColors(background, text, WAFER_FILL_STEP) ?? background),
     textMuted:  read('text-muted', LIGHT.textMuted),
     axisLine:   read('border',     LIGHT.axisLine),
     accent:     read('icon-active', LIGHT.accent),

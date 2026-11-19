@@ -22,11 +22,12 @@ import type { WaferMetadata } from '../core/metadata.js';
 import { excludedBy, excludedValue, testValue, testsPresent } from '../core/dieTable.js';
 import { limitSetName } from '../renderer/valueFilter.js';
 import { NEGLIGIBLE_SPREAD, compareNatural, minOf, maxOf } from '../core/utils.js';
+import { waferColor } from '../renderer/waferColors.js';
 import { isParametricTest, getTestPassStatus, type TestDef } from '../renderer/buildWaferMap.js';
 import { attributeLabel, facetValueOf, buildFacetTable, mixedFieldLabels, mixedFieldsWarning, FACET_NONE_VALUE } from './facets.js';
 import type { FacetCuration } from './facets.js';
 import { yieldCounts } from './yield.js';
-import { sameTestName } from './sweep.js';
+import { sameTestName, sweepRuns, type SweepRun } from './sweep.js';
 import { nearest, sameField, plotIssue, plotConditions, isField, isTestSet, isBinned, isStatReference, isPassRateSet, xFieldsOf, PLOT_X_LEVELS, PLOT_FACET_LIMIT, PLOT_BINS_DEFAULT } from './plotSpec.js';
 import type { PlotSpec, PlotCondition, PlotField, PlotAxis, PlotValueReference, PlotAggregate, PlotBuiltin, PlotTestSet, PlotNormalize, PlotColor, PlotBinnedField, PlotJudge } from './plotSpec.js';
 import { fmtExact, fmt } from '../renderer/fmt.js';
@@ -208,6 +209,10 @@ export interface ResolvedAxis {
   references?: PlotValueReference[];
   /** The range a clipped axis (`PlotAxis.clip`) draws, over the whole plot's values, and how many lie outside it. */
   clip?: { lo: number; hi: number; outside: number };
+  /** An axis of wafer order: the wafer at each position, `names[k]` at value k + 1, so the ticks read wafer IDs. */
+  names?: string[];
+  /** With `names`: each wafer's identity colour (`waferColor`), for the marks at its position. */
+  nameColors?: string[];
 }
 
 export interface ResolvedPlot {
@@ -239,6 +244,10 @@ export interface ResolvedPlot {
   colorBins?: 'hard' | 'soft';
   /** Set when the colour is one of the X fields: the axis already names every colour, so no legend is needed. */
   colorRepeatsX?: true;
+  /** Set when the colour is one of the X fields, bins included: a table of the plot needs no column for it. */
+  colorIsX?: true;
+  /** Set when the colour is the wafer: each group's identity colour (`waferColor`), the same in every chart. */
+  groupColors?: string[];
   /** How values were combined, in words ("mean of Vth per wafer"), when they were. */
   aggregation?: string;
   /** How the values were rescaled, in words, when they were (`PlotSpec.normalize`). */
@@ -1333,6 +1342,13 @@ function resolveHeatmap(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCon
  * centre and ±3σ limits of `stats/control.ts` and the Western Electric rules. One series: a wafer field as the colour
  * (or Group by, followed) colours the points by it and leaves the line joined in order.
  */
+/** An axis of wafer order names its wafers, so a reader sees W07, not 7. */
+function withWaferNames(axis: ResolvedAxis, field: PlotField, items: readonly PlotItem[]): ResolvedAxis {
+  return 'builtin' in field && field.builtin === 'waferOrder'
+    ? { ...axis, label: axis.label === BUILTIN_LABEL.waferOrder ? 'Wafer' : axis.label, names: items.map(it => it.label), nameColors: items.map((it, i) => waferColor(it.waferIndex ?? i)) }
+    : axis;
+}
+
 function resolveControl(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotContext): ResolvedPlot {
   const fail = (...issues: string[]) => emptyResult(spec, items, issues, ctx);
   const enc = spec.fields ?? {};
@@ -1383,7 +1399,7 @@ function resolveControl(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCon
     spec, issues: [], notes, level: 'wafer',
     marks: { type: 'control', xs, values, items: order, limits, violations, ...(group ? { group } : {}) },
     autoTitle: `${label} control chart`,
-    x: axisFor('x', xCol.label, xCol.unit, spec, xs, notes),
+    x: withWaferNames(axisFor('x', xCol.label, xCol.unit, spec, xs, notes), xField, items),
     y: { ...axisFor('y', label, yCol.unit, spec, values, notes), limits: !yCol.perDie && yCol.level === 'die' && (how === 'mean' || how === 'median') ? yCol.limits : undefined },
     groups, colorLabel,
     aggregation: `individuals chart: centre the mean of ${limits.baseline === values.length ? 'all' : `the first ${limits.baseline}`} wafers, limits ±3σ with σ the average moving range / 1.128; ${ruled}`,
@@ -2098,10 +2114,13 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
     ...(fitNotes?.length ? { fitNotes } : {}),
     ...(whatIf ? { whatIf } : {}),
     ...(excludedSet ? { excluded: { limitSet: excludedSet, fields: excludedFields } } : {}),
-    autoTitle: title(), x: xAxis, y: yAxis, groups, colorScale, colorLabel, aggregation, ...(correlation ? { correlation } : {}),
+    autoTitle: title(), x: xAxis && xCol ? withWaferNames(xAxis, xCol.field, items) : xAxis, y: yAxis, groups, colorScale, colorLabel, aggregation, ...(correlation ? { correlation } : {}),
     ...(colorCol && !continuous && 'builtin' in colorCol.field && (colorCol.field.builtin === 'hbin' || colorCol.field.builtin === 'sbin')
       ? { colorBins: colorCol.field.builtin === 'hbin' ? 'hard' as const : 'soft' as const } : {}),
-    ...(colorCol && xFields.some(f => sameField(colorCol!.field, f)) ? { colorRepeatsX: true as const } : {}),
+    // A colour that repeats X needs no legend, except bins: a bin chart always keys its bins' map colours.
+    ...(colorCol && xFields.some(f => sameField(colorCol!.field, f)) ? { colorIsX: true as const } : {}),
+    ...(colorCol && xFields.some(f => sameField(colorCol!.field, f)) && !('builtin' in colorCol.field && (colorCol.field.builtin === 'hbin' || colorCol.field.builtin === 'sbin')) ? { colorRepeatsX: true as const } : {}),
+    ...(colorCol && 'builtin' in colorCol.field && colorCol.field.builtin === 'wafer' ? { groupColors: groups.map(g => { const i = items.findIndex(it => it.label === g); return waferColor(i < 0 ? 0 : items[i].waferIndex ?? i); }) } : {}),
     ...(spec.normalize && scales ? { normalization: normalizeNote(spec.normalize, bases) } : {}),
     population: { wafers: items.length, dies: origDies.length },
     ...(melt ? { setTests: { tests: melt.tests, labels: melt.labels } } : {}),
@@ -2396,35 +2415,6 @@ export function describeTitleDrift(d: TitleDrift): string | null {
 
 // ── example plots ──────────────────────────────────────────────────────────────────────────────────────────
 
-/**
- * One example of each chart type that this population can show, so a reader who has not built a plot before has
- * something to start from: a scatter of the first two tests, a histogram of the first, a box of the first by wafer, a
- * bar of yield by the first lot field that divides the wafers (by wafer when none does), and the first test over wafer
- * order as a line, the first test as a probability plot (a curve per wafer, or per Group by), and a sweep of the first
- * few tests in test order. A type is left out when the population cannot
- * support it (a line needs two wafers, a sweep two tests). Untitled, so each one is named by what it plots; the sweep,
- * which has no fields to name it by, is titled "Example sweep".
- */
-/** The ring whose dies yield least over the population, when it yields at least a point less than the wafers overall. */
-function lowestYieldRing(items: readonly PlotItem[], ctx: PlotContext = {}): string | undefined {
-  const rows = flatten(items);
-  const col = resolveField({ builtin: 'ring' }, { items, rows, ctx });
-  if (col.issue || !col.cat) return undefined;
-  const tally = new Map<string, { pass: number; total: number }>();
-  let pass = 0, total = 0;
-  for (let i = 0; i < rows.dies.length; i++) {
-    const ring = col.cat[i];
-    if (ring === undefined) continue;
-    const y = yieldCounts([rows.dies[i]], items[rows.item[i]].passBins);
-    const t = tally.get(ring) ?? { pass: 0, total: 0 };
-    t.pass += y.pass; t.total += y.total; pass += y.pass; total += y.total;
-    tally.set(ring, t);
-  }
-  let worst: string | undefined, low = total ? (pass / total) * 100 - 1 : -Infinity;
-  for (const [ring, t] of tally) if (t.total && (t.pass / t.total) * 100 < low) { low = (t.pass / t.total) * 100; worst = ring; }
-  return worst;
-}
-
 /** Of `limited`, the test whose dies fail its limits most; the first when there is no data to judge by. */
 function worstPassRate<T extends { f: PlotField; d: TestDef }>(limited: readonly T[], data?: { items: readonly PlotItem[]; ctx?: PlotContext }): T | undefined {
   if (!data || limited.length < 2) return limited[0];
@@ -2440,10 +2430,19 @@ function worstPassRate<T extends { f: PlotField; d: TestDef }>(limited: readonly
   return worst;
 }
 
-/** The most bars of yield by a lot field the examples offer beyond the one drawn by the split. */
-const MAX_YIELD_EXAMPLES = 4;
+/** One starter plot: the plot, and one line on what it is for. */
+export interface ExamplePlot { spec: PlotSpec; purpose: string }
 
-export function examplePlots(catalogue: readonly FieldOption[], waferCount: number, newId: () => string, data?: { items: readonly PlotItem[]; ctx?: PlotContext }): PlotSpec[] {
+/** The Examples' groups, each a question a test engineer or analyst asks, in the order they ask them. */
+export const EXAMPLE_GROUPS = ['Yield and bins', 'Limits and capability', 'On the wafer', 'Tester', 'Relationships', 'Sweep'] as const;
+export type ExampleGroup = typeof EXAMPLE_GROUPS[number];
+
+/**
+ * The starter plots, grouped by the question each answers and built on this lot's own tests and fields: the tests that
+ * have most to show (or fail their limits most) and the field that divides the wafers. About a dozen, none of them a
+ * chart the Overview or Distributions already draws. Each has a plain title and one line on what it is for.
+ */
+export function exampleGroups(catalogue: readonly FieldOption[], waferCount: number, newId: () => string, data?: { items: readonly PlotItem[]; ctx?: PlotContext }): Array<{ group: ExampleGroup; examples: ExamplePlot[] }> {
   const inOrder = catalogue.filter(f => f.group === 'Tests' && 'test' in f.field);
   // With the data to hand the tests are put in the order they have most to show, the second being the one that follows the first.
   const metaKeys = catalogue.flatMap(f => ('meta' in f.field ? [f.field.meta] : []));
@@ -2454,102 +2453,99 @@ export function examplePlots(catalogue: readonly FieldOption[], waferCount: numb
   ] : inOrder;
   if (picks?.partner !== undefined && testFields.length) testFields.splice(1, 0, byNumber.get(picks.partner)!);
   const tests = testFields.map(f => f.field);
-  const out: PlotSpec[] = [];
+  const nameOf = (i: number) => testFields[i]?.name ?? 'the test';
   const manyWafers = waferCount > 1;
   const has = (b: PlotBuiltin) => catalogue.some(f => 'builtin' in f.field && f.field.builtin === b);
-  const dividing = (picks?.splitKey ? catalogue.find(f => 'meta' in f.field && f.field.meta === picks.splitKey) : undefined)
-    ?? catalogue.find(f => 'meta' in f.field && f.distinct !== undefined && f.distinct >= 2 && f.distinct <= Math.max(2, Math.floor(waferCount / 2)));
-  const add = (spec: Omit<PlotSpec, 'id'>) => out.push({ id: newId(), ...spec });
-  // A few tests as one set, each named as it is here so the plot is read against the same tests elsewhere.
-  const set: PlotTestSet | undefined = testFields.length >= 2 ? {
-    tests: testFields.slice(0, 8).map(f => (f.field as { test: number }).test),
-    names: Object.fromEntries(testFields.slice(0, 8).map(f => [String((f.field as { test: number }).test), f.name])),
-  } : undefined;
-
-  // Colour carries the comparison: the split where the lot has one, else the ring; a plot whose X is that field colours
-  // each of its categories.
+  // The split: with the data to hand, the field that explains the lead test, or none (a test date that happens to group
+  // the wafers explains nothing); without it, the first field that divides the wafers into a few groups.
+  const dividing = picks
+    ? (picks.splitKey ? catalogue.find(f => 'meta' in f.field && f.field.meta === picks.splitKey) : undefined)
+    : catalogue.find(f => 'meta' in f.field && f.distinct !== undefined && f.distinct >= 2 && f.distinct <= Math.max(2, Math.floor(waferCount / 2)));
   const split: PlotField | undefined = dividing?.field;
-  const tint: PlotField | undefined = split ?? (has('ring') ? { builtin: 'ring' } : undefined);
-  const byTint: { color: PlotColor } = { color: tint ?? { none: true } };
-  const bySplit: { color: PlotColor } = { color: split ?? { none: true } };
+  const splitName = dividing?.name.toLowerCase() ?? 'group';
+  const groups = new Map<ExampleGroup, ExamplePlot[]>();
+  const add = (group: ExampleGroup, title: string, purpose: string, spec: Omit<PlotSpec, 'id' | 'title'>) => {
+    const list = groups.get(group) ?? groups.set(group, []).get(group)!;
+    list.push({ spec: { id: newId(), title, ...spec }, purpose });
+  };
 
-  if (tests.length >= 2) add({ chart: 'scatter', fields: { x: tests[0], y: tests[1], ...(split ? { color: split } : {}) }, fit: 'linear' });
-  // Each colour as a share of its own dies: a split's arms (or the rings) differ in size, and counts would draw that instead of the shapes.
-  if (tests.length >= 1) add({ chart: 'histogram', fields: { y: tests[0], ...byTint }, normalCurve: true, ...(tint ? { histNorm: 'percent' as const } : {}) });
-  // Each wafer's spread of the lead test against the median of every die plotted.
-  if (tests.length >= 1 && manyWafers) add({ chart: 'box', fields: { x: { builtin: 'wafer' }, y: tests[0], ...bySplit }, axes: { y: { references: [{ stat: 'median' }] } } });
-  // Each value at its bar's end and the median of the bars as a line, as the Overview's yield card draws it.
-  if (manyWafers) add({ chart: 'bar', fields: { x: split ?? { builtin: 'wafer' }, y: { builtin: 'yield' }, color: split ?? { none: true } }, valueLabels: true, axes: { y: { references: [{ stat: 'median' }] } } });
-  // Each other field that divides the wafers' yield, as a bar of yield by its groups. Fields that group the wafers identically
-  // (a tester and the handler docked to it) each get one, so neither is hidden and the reader can follow either.
-  if (manyWafers) for (const key of (picks?.yieldKeys ?? []).filter(k => !(split && 'meta' in split && split.meta === k)).slice(0, MAX_YIELD_EXAMPLES)) {
-    const field = catalogue.find(f => 'meta' in f.field && f.field.meta === key)?.field;
-    if (field) add({ chart: 'bar', fields: { x: field, y: { builtin: 'yield' }, color: field }, valueLabels: true, axes: { y: { references: [{ stat: 'median' }] } } });
-  }
-  // A filter: each wafer's yield on the ring that yields least, where a ring is worse than the rest (the edge, usually).
-  const worstRing = manyWafers && has('ring') && data ? lowestYieldRing(data.items, data.ctx) : undefined;
-  if (worstRing) add({ chart: 'bar', fields: { x: { builtin: 'wafer' }, y: { builtin: 'yield' }, color: { none: true } }, where: { conditions: [{ field: { builtin: 'ring' }, values: [worstRing] }] } });
-  // The spread of dies within each wafer in order; from five wafers the control chart below reads the same order, so only one of them is offered.
-  if (tests.length >= 1 && manyWafers && waferCount < 5) add({ chart: 'line', fields: { x: { builtin: 'waferOrder' }, y: tests[0], color: { none: true } }, aggregate: 'mean', spread: 'sd' });
-  // The first test as cumulative curves, one per wafer (or per Group by), where a shifted or wider wafer stands out.
-  if (tests.length >= 1) add({ chart: 'probability', fields: { y: tests[0], ...bySplit } });
-
-  // Several tests at once, each rescaled so they share an axis: a box per test, and a grid of tests by wafer.
-  // The tests that have both limits, as one set: each rescaled so its limits sit at 0 and 1, the capability card's view.
   const defs = data?.ctx?.testDefs ?? [];
   const limited = tests.flatMap(f => { const d = 'test' in f ? defs.find(x => x.testNumber === f.test) : undefined; return d && isParametricTest(d) ? [{ f, d }] : []; });
   const bounded = limited.filter(({ d }) => d.limitLow !== undefined && d.limitHigh !== undefined).slice(0, 8);
-  const limitSet: PlotTestSet | undefined = bounded.length >= 2 ? {
-    tests: bounded.map(({ f }) => (f as { test: number }).test),
-    names: Object.fromEntries(bounded.filter(({ d }) => d.name).map(({ f, d }) => [String((f as { test: number }).test), d.name!])),
-  } : undefined;
-  // Under a split, a box per test and split is dozens of boxes: the same numbers as a grid of tests by split read at a glance.
-  if (limitSet) add(split ? { chart: 'heatmap', fields: { x: split, y: limitSet }, aggregate: 'mean', normalize: 'limits' } : { chart: 'box', fields: { x: { builtin: 'test' }, y: limitSet }, normalize: 'limits' });
-  else if (set) add(split ? { chart: 'heatmap', fields: { x: split, y: set }, aggregate: 'mean', normalize: 'zscore' } : { chart: 'box', fields: { x: { builtin: 'test' }, y: set }, normalize: 'zscore' });
-  if (set && manyWafers) add({ chart: 'heatmap', fields: { x: { builtin: 'wafer' }, y: set }, aggregate: 'mean', normalize: 'zscore' });
-  // Split experiments: the groups compared with each wafer as one value, and wafers nested inside their split.
-  if (tests.length >= 1 && split) add({ chart: 'box', fields: { x: split, y: tests[0], color: split } });
-  if (tests.length >= 1 && split) add({ chart: 'box', fields: { x: [split, { builtin: 'wafer' }], y: tests[0], color: split } });
-  // Panels: the same plot once per ring, on shared axes, coloured by split.
-  if (tests.length >= 1 && has('ring')) add({ chart: 'histogram', fields: { y: tests[0], ...bySplit, facet: { builtin: 'ring' } } });
-  // A measured value in ranges as a category: the first test by the second, and by distance from the centre.
-  if (tests.length >= 2) add(split
-    ? { chart: 'line', fields: { x: { binned: tests[1], bins: 5 }, y: tests[0], color: split }, aggregate: 'median', spread: 'sd' }
-    : { chart: 'box', fields: { x: { binned: tests[1], bins: 5 }, y: tests[0], ...byTint } });
-  // Across the wafer under a split, a line per split (its median in each band of distance, with its spread) reads as a profile where boxes dodge into a crowd.
-  if (tests.length >= 1 && has('radius')) add(split
-    ? { chart: 'line', fields: { x: { binned: { builtin: 'radius' }, bins: 6, by: 'width' }, y: tests[0], color: split }, aggregate: 'median', spread: 'sd' }
-    : { chart: 'box', fields: { x: { binned: { builtin: 'radius' }, bins: 6, by: 'width' }, y: tests[0], ...bySplit } });
-  // Bins: a pareto of the hard bins, and each wafer's bin mix.
-  if (has('hbin')) add({ chart: 'bar', fields: { x: { builtin: 'hbin' }, color: { none: true } }, sort: 'value', cumulative: true });
-  if (has('hbin') && manyWafers) add({ chart: 'bar', fields: { x: { builtin: 'wafer' }, color: { builtin: 'hbin' } }, stack: 'percent' });
-  // Part-average testing: the first test by each die's verdict, so outliers inside the limits stand apart.
-  if (tests.length >= 1 && has('pat')) add({ chart: 'box', fields: { x: { builtin: 'pat' }, y: tests[0], color: { builtin: 'pat' } } });
-  // A pass/fail test as a category: does the lead test differ on the dies that fail it?
-  const verdict = catalogue.find(f => f.group === 'Verdicts');
-  if (tests.length >= 1 && verdict) add({ chart: 'box', fields: { x: verdict.field, y: tests[0], color: verdict.field } });
-  // Wafer by wafer on an individuals chart with control limits and rule breaks.
-  if (tests.length >= 1 && waferCount >= 5) add({ chart: 'control', fields: { x: { builtin: 'waferOrder' }, y: tests[0] } });
-  // Which tests meet their limits: every test with both limits on a goal plot (a split moves its points), and the lead
-  // test's pass rate by split. Only where the test definitions say which tests have limits.
-  if (limited.some(({ d }) => d.limitLow !== undefined && d.limitHigh !== undefined)) add({ chart: 'goal', fields: dividing ? { color: dividing.field } : {} });
-  // Which tests fail in which split (or wafer): the pass rates of the tests that have limits, as a grid.
-  const rateTests = limited.filter(({ d }) => d.limitLow !== undefined || d.limitHigh !== undefined).slice(0, 8);
-  if (rateTests.length >= 2 && manyWafers) {
-    add({ chart: 'heatmap', fields: { x: dividing ? dividing.field : { builtin: 'wafer' }, y: {
-      tests: rateTests.map(({ f }) => (f as { test: number }).test), passRate: true,
-      names: Object.fromEntries(rateTests.filter(({ d }) => d.name).map(({ f, d }) => [String((f as { test: number }).test), d.name!])),
-    } }, aggregate: 'mean' });
-  }
-  // The test that fails its limits most, among the leading ones: its pass rate by split, and what wider limits would pass.
   const rated = worstPassRate(limited.filter(({ d }) => d.limitLow !== undefined || d.limitHigh !== undefined).slice(0, 8), data);
-  if (rated && manyWafers) add({ chart: 'bar', fields: { x: dividing ? dividing.field : { builtin: 'wafer' }, y: { passRate: (rated.f as { test: number }).test, ...(rated.d.name ? { name: rated.d.name } : {}) }, color: { none: true } } });
+  // Hard bins, or soft bins when the dies carry no hard bin.
+  const bin: PlotBuiltin | undefined = has('hbin') ? 'hbin' : has('sbin') ? 'sbin' : undefined;
+  const binWord = bin === 'sbin' ? 'Soft bins' : 'Hard bins';
+  const sites = has('site') && data ? new Set(data.items.flatMap(it => it.dies.map(d => (d as Die).siteNum)).filter(n => n !== undefined)).size : 0;
+
+  // ── Yield and bins ──
+  if (bin && split && manyWafers) add('Yield and bins', `Bin share by ${splitName}`, `Use it to see whether a ${splitName} moves dies into one fail bin.`,
+    { chart: 'bar', fields: { x: split, color: { builtin: bin } }, stack: 'percent' });
+  if (bin) add('Yield and bins', `${binWord}, largest first`, 'Use it to see which few bins hold most of the lost dies, and their running share.',
+    { chart: 'bar', fields: { x: { builtin: bin }, color: { builtin: bin } }, sort: 'value', cumulative: true });
+
+  // ── Limits and capability ──
+  if (bounded.length >= 2) {
+    const limitSet: PlotTestSet = {
+      tests: bounded.map(({ f }) => (f as { test: number }).test),
+      names: Object.fromEntries(bounded.filter(({ d }) => d.name).map(({ f, d }) => [String((f as { test: number }).test), d.name!])),
+    };
+    add('Limits and capability', split ? `Where each test sits in its limits, by ${splitName}` : 'Where each test sits in its limits',
+      split ? `Use it to see whether a ${splitName} moves a test towards a limit.` : 'Use it to see which tests run close to a limit, and on which side.',
+      split ? { chart: 'heatmap', fields: { x: split, y: limitSet }, aggregate: 'mean', normalize: 'limits' } : { chart: 'box', fields: { x: { builtin: 'test' }, y: limitSet }, normalize: 'limits' });
+  }
   if (rated && rated.d.limitLow !== undefined && rated.d.limitHigh !== undefined) {
     const widen = (rated.d.limitHigh - rated.d.limitLow) * 0.1;
-    add({ chart: 'histogram', fields: { y: rated.f, color: { none: true } }, whatIf: { lo: rated.d.limitLow - widen, hi: rated.d.limitHigh + widen } });
+    add('Limits and capability', `What wider limits of ${rated.d.name ?? 'the test'} would pass`, 'Use it to see how many dies a change of limit would pass or fail before you propose one.',
+      { chart: 'histogram', fields: { y: rated.f, color: { none: true } }, whatIf: { lo: rated.d.limitLow - widen, hi: rated.d.limitHigh + widen } });
   }
-  if (tests.length >= 2) out.push({ ...startingSweep(inOrder.map(f => f.field).flatMap(f => ('test' in f ? [f] : [])), newId()), title: 'Example sweep' });
-  return out;
+  if (bounded.length >= 1) add('Limits and capability', split ? `How close each test runs to its limits, by ${splitName}` : 'How close each test runs to its limits',
+    'Use it to see which tests are off centre and which are too wide for their limits.',
+    { chart: 'goal', fields: dividing ? { color: dividing.field } : {} });
+
+  // ── On the wafer ──
+  if (tests.length >= 1 && has('radius')) add('On the wafer', `${nameOf(0)} from the centre to the edge${split ? `, by ${splitName}` : ''}`,
+    'Use it to see whether a test changes across the wafer, and whether every group changes the same way.',
+    split
+      ? { chart: 'line', fields: { x: { binned: { builtin: 'radius' }, bins: 6, by: 'width' }, y: tests[0], color: split }, aggregate: 'median', spread: 'sd' }
+      : { chart: 'box', fields: { x: { binned: { builtin: 'radius' }, bins: 6, by: 'width' }, y: tests[0], color: { none: true } } });
+  if (tests.length >= 1 && has('ring')) add('On the wafer', `${nameOf(0)} in each ring`, 'Use it to compare the distribution ring by ring on shared axes: an edge that runs wide or shifted stands out.',
+    { chart: 'histogram', fields: { y: tests[0], color: split ?? { none: true }, facet: { builtin: 'ring' } } });
+
+  // ── Tester ──
+  if (sites >= 2 && bin) add('Tester', 'Bin share by site', 'Use it to see whether one test site loses dies to a bin the others do not.',
+    { chart: 'bar', fields: { x: { builtin: 'site' }, color: { builtin: bin } }, stack: 'percent' });
+  // The functional tests (a site's contact or a stuck channel shows there first), then the parametric tests with limits.
+  const rateDefs = [
+    ...defs.filter(d => d.testNumber !== undefined && !isParametricTest(d)),
+    ...limited.filter(({ d }) => d.limitLow !== undefined || d.limitHigh !== undefined).map(({ d }) => d),
+  ].slice(0, 10);
+  if (sites >= 2 && rateDefs.length >= 2) add('Tester', 'Pass rate of each test, by site', 'Use it to see which tests one site fails more often than the others.',
+    { chart: 'heatmap', fields: { x: { builtin: 'site' }, y: {
+      tests: rateDefs.map(d => d.testNumber!), passRate: true,
+      names: Object.fromEntries(rateDefs.filter(d => d.name).map(d => [String(d.testNumber), d.name!])),
+    } }, aggregate: 'mean' });
+
+  // ── Relationships ──
+  if (tests.length >= 2) add('Relationships', `${nameOf(1)} against ${nameOf(0)}${split ? `, by ${splitName}` : ''}`,
+    split ? `Use it to see whether two tests move together, and whether the relationship is the same in each ${splitName}.` : 'Use it to see whether two tests move together die by die.',
+    { chart: 'scatter', fields: { x: tests[0], y: tests[1], ...(split ? { color: split } : {}) }, fit: 'linear' });
+  if (tests.length >= 2) add('Relationships', `${nameOf(0)} across ranges of ${nameOf(1)}`, 'Use it to see whether one test depends on another, without assuming a straight line.',
+    split
+      ? { chart: 'line', fields: { x: { binned: tests[1], bins: 5 }, y: tests[0], color: split }, aggregate: 'median', spread: 'sd' }
+      : { chart: 'box', fields: { x: { binned: tests[1], bins: 5 }, y: tests[0], color: { none: true } } });
+
+  // ── Sweep: only where the program has one, a run of tests in one unit whose names differ only in the swept value ──
+  for (const run of sweepRuns(defs).slice(0, 2)) {
+    const spec = startingSweep(run, defs, newId());
+    (groups.get('Sweep') ?? groups.set('Sweep', []).get('Sweep')!).push({ spec, purpose: 'Use it to see how a quantity follows the swept condition, and where groups part.' });
+  }
+  return EXAMPLE_GROUPS.filter(g => groups.has(g)).map(g => ({ group: g, examples: groups.get(g)! }));
+}
+
+/** Every starter plot, in group order (see {@link exampleGroups}). */
+export function examplePlots(catalogue: readonly FieldOption[], waferCount: number, newId: () => string, data?: { items: readonly PlotItem[]; ctx?: PlotContext }): PlotSpec[] {
+  return exampleGroups(catalogue, waferCount, newId, data).flatMap(g => g.examples.map(e => e.spec));
 }
 
 
@@ -2585,16 +2581,30 @@ export function plotTestNumber(spec: PlotSpec): number | undefined {
 }
 
 /**
- * A new sweep to start from: one series of the lot's first few parametric tests, in test order, on the ordinal axis
- * (no X scale is claimed). Never an empty editor; the reader edits the tests and adds the series they meant.
+ * A new sweep to start from: the program's longest sweep run (its tests in swept order, the x axis read from their
+ * names), else the first five parametric tests that share the first one's unit, in test order on the ordinal axis.
+ * Never tests of different units, and never an empty editor; the reader edits the tests and adds the series they meant.
  */
 export function defaultSweep(testDefs: readonly TestDef[], id: string): PlotSpec {
-  return startingSweep(testDefs.filter(isParametricTest).map(t => ({ test: t.testNumber, name: t.name })), id);
+  const run = sweepRuns(testDefs)[0];
+  if (run) return startingSweep(run, testDefs, id);
+  const params = testDefs.filter(isParametricTest);
+  const unit = params[0]?.unit?.trim();
+  const same = params.filter(t => (t.unit?.trim() || undefined) === (unit || undefined)).sort((a, b) => a.testNumber - b.testNumber).slice(0, 5);
+  return startingSweep({ pattern: '', tests: same.map(t => t.testNumber), ...(unit ? { unit } : {}) }, testDefs, id);
 }
 
-/** One series of the first five of `tests`, in test order, with the names they have now (the check against another program's numbers). */
-function startingSweep(tests: readonly { test: number; name?: string }[], id: string): PlotSpec {
-  const run = [...tests].sort((a, b) => a.test - b.test).slice(0, 5);
-  const names = Object.fromEntries(run.flatMap(t => (t.name ? [[String(t.test), t.name]] : [])));
-  return { id, chart: 'sweep', sweep: { series: [{ label: 'Series 1', tests: run.map(t => t.test), ...(Object.keys(names).length ? { testNames: names } : {}) }] } };
+/** One series of a run's tests, with the names they have now (the check against another program's numbers); the x axis
+ *  is read from the names when the run has a pattern. */
+function startingSweep(run: SweepRun, defs: readonly TestDef[], id: string): PlotSpec {
+  const names = Object.fromEntries(run.tests.flatMap(t => { const n = defs.find(d => d.testNumber === t)?.name; return n ? [[String(t), n]] : []; }));
+  const named = run.pattern !== '';
+  const title = named ? run.pattern.replace('{x}', '…').trim() : 'Sweep';
+  return {
+    id, chart: 'sweep', ...(named ? { title } : {}),
+    sweep: {
+      ...(run.xUnit ? { xUnit: run.xUnit } : {}),
+      series: [{ label: named ? title : 'Series 1', tests: run.tests, ...(named ? { xFromName: run.pattern } : {}), ...(Object.keys(names).length ? { testNames: names } : {}) }],
+    },
+  };
 }

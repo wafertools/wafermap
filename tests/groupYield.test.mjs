@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 import { analyzeWaferLot, buildWaferMap } from '../dist/index.js';
 import { buildSynthesis } from '../dist/packages/stats/synthesis.js';
 import { pickExamples } from '../dist/packages/stats/examplePicks.js';
-import { examplePlots, fieldCatalogue } from '../dist/packages/stats/plotData.js';
+import { fieldCatalogue } from '../dist/packages/stats/plotData.js';
 
 const DATA = join(dirname(fileURLToPath(import.meta.url)), '..', 'docs', 'examples', 'data');
 const cardAt = (name) => readFileSync(join(DATA, `${name}.csv`), 'utf8').split('\n')[0].split(',').indexOf('probe_card');
@@ -106,14 +106,6 @@ test('example plots: the fields that divide yield are offered, a tied handler be
   assert.deepEqual(picks('edge-ring').yieldKeys, ['probe_card', 'split']);
   assert.deepEqual(picks('cluster').yieldKeys.slice(0, 2).sort(), ['handler', 'tester']);
   assert.equal(picks('high-yield').yieldKeys, undefined, 'a lot whose fields do nothing offers none');
-});
-
-test('example plots: a bar of yield for each field offered, beyond the one the split draws', () => {
-  const items = plotItems('cluster');
-  const catalogue = fieldCatalogue(items, {});
-  const bars = examplePlots(catalogue, items.length, ((n) => () => `e${n++}`)(0), { items }).filter(p => p.chart === 'bar' && p.fields.y?.builtin === 'yield');
-  const xs = bars.map(p => p.fields.x.meta);
-  assert.ok(xs.includes('tester') && xs.includes('handler'), `bars by ${xs.join(', ')}`);
 });
 
 test('a field that nearly matches the probe card is named on its item, so the two are not taken for each other', () => {
