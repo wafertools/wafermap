@@ -9,7 +9,7 @@ import { SHADOW, LEADING, wireTooltip, wireControlHover, controlStyle, SPACE, RA
 import { ICONS } from '../icons.js';
 import type { CardAboutLine } from './cardAbout.js';
 import { openGuideAt } from '../guideWindow.js';
-import { catalogueCardId } from '../../stats/chartCatalogue.js';
+import { catalogueCardId } from '../../stats/reportSections.js';
 import type { GuideSection } from '../../stats/guideSections.js';
 import { minOf, maxOf } from '../../core/utils.js';
 import { robustFence } from '../../stats/math.js';

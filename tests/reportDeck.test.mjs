@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildLot } from './fixtures/synthLots.mjs';
 import { analyzeWaferMap } from '../dist/packages/stats/analyzeWaferMap.js';
-import { buildLotReport, buildWaferReport } from '../dist/packages/stats/renderSummaryReport.js';
+import { buildLotReport, buildWaferReport, lotReportOf } from '../dist/packages/stats/renderSummaryReport.js';
 import { renderReportDeckHtml } from '../dist/packages/stats/reportDeck.js';
 
 const OPTS = { now: '18 November 2026', libraryVersion: '9.9.9' };
@@ -17,7 +17,7 @@ function lotDoc(spec, metadata = {}) {
 }
 
 /** Each slide's HTML, in order. */
-const slidesOf = (html) => html.split('<section aria-roledescription="slide"').slice(1);
+const slidesOf = (html) => html.split(/<section id="slide-\d+" aria-roledescription="slide"/).slice(1);
 
 test('deck — a title slide first and the data details last, every slide numbered', () => {
   const html = renderReportDeckHtml(lotDoc({ name: 'deck:basic', wafers: 4, baseRate: 0.05, tests: 'parametric' }), { ...OPTS, producer: PRODUCER });
@@ -86,9 +86,11 @@ test('deck — short sections share a slide: narrow tables side by side, others 
   const slides = slidesOf(renderReportDeckHtml(doc, OPTS));
   // Fewer slides than sections: every section on a slide of its own would leave most of them empty.
   assert.ok(slides.length < doc.parts[0].sections.length + 2, `${slides.length} slides for ${doc.parts[0].sections.length} sections`);
-  const bins = slides.find((s) => s.includes('Hard Bin Breakdown'));
+  // The contents slide lists every heading: the slides that draw them come after it.
+  const drawn = slides.filter((s) => !s.includes('<h2>Contents</h2>'));
+  const bins = drawn.find((s) => s.includes('Hard Bin Breakdown'));
   assert.ok(bins.includes('Soft Bin Breakdown') && bins.includes('class="columns"'), 'the hard and soft bin tables side by side');
-  const rings = slides.find((s) => s.includes('>Ring Yield<'));
+  const rings = drawn.find((s) => s.includes('>Ring Yield<'));
   assert.ok(rings.includes('>Quadrant Yield<') && rings.includes('class="columns"'), 'ring and quadrant yield side by side');
 });
 
@@ -139,5 +141,82 @@ test('deck — charts go two to a slide in the order chosen; a wide one has a sl
   assert.match(chartSlides[1], /class="charts one"/, 'the wide chart has the slide\u2019s width');
   assert.ok(!html.includes('card-missing'));
   // The HTML report has no pictures, and no empty Charts section.
-  assert.ok(!doc.parts[0].sections.find((s) => s.id === 'charts').blocks.some((b) => b.kind !== 'charts'));
+  // Charts the catalogue does not place are the user's own, under My plots.
+  assert.ok(!doc.parts[0].sections.find((s) => s.id === 'my-plots').blocks.some((b) => b.kind !== 'charts'));
+});
+
+test('deck — a contents slide after the title page links each section to the slide it starts on', () => {
+  const html = renderReportDeckHtml(lotDoc({ name: 'deck:toc', wafers: 25, baseRate: 0.05, tests: 'parametric' }), OPTS);
+  const slides = slidesOf(html);
+  assert.match(slides[1], /<h2>Contents<\/h2>/);
+  const links = [...slides[1].matchAll(/<a href="#slide-(\d+)"><span>([^<]*)<\/span><span class="toc-n">(\d+)<\/span>/g)];
+  assert.ok(links.length >= 5);
+  for (const [, n, title, shown] of links) {
+    assert.equal(n, shown, 'the number shown is the slide linked');
+    const target = slides[Number(n) - 1];
+    assert.ok(html.includes(`<section id="slide-${n}" `), `slide ${n} exists`);
+    assert.ok(target.includes(`>${title}</h`), `slide ${n} starts "${title}"`);
+  }
+  assert.ok(!links.some(([, , title]) => title.endsWith('(continued)')), 'a further slide of a section is not listed');
+  assert.equal(links.at(-1)[2], 'Data details');
+});
+
+test('deck — a short report has no contents slide', () => {
+  const doc = lotDoc({ name: 'deck:short', wafers: 2, baseRate: 0.05 });
+  doc.parts[0].sections = doc.parts[0].sections.slice(0, 2);
+  assert.ok(!renderReportDeckHtml(doc, OPTS).includes('<h2>Contents</h2>'));
+});
+
+test('deck — a part with nothing drawn has no divider slide and no contents entry', () => {
+  const a = buildLot({ name: 'deck:partA', wafers: 2, baseRate: 0.05 });
+  const b = buildLot({ name: 'deck:partB', wafers: 2, baseRate: 0.05 });
+  const maps = [...a, ...b];
+  const doc = lotReportOf(maps, { charts: ['card-bin-pareto'] });
+  assert.match(doc.parts.at(-1).title, /all 4 wafers/);
+  // No picture for the chart: its part has nothing to show.
+  const html = renderReportDeckHtml(doc, OPTS);
+  assert.ok(!html.includes('all 4 wafers'), 'no divider and no contents entry for the empty part');
+  const drawn = renderReportDeckHtml(doc, { ...OPTS, figureSrc: () => 'data:image/png;base64,C' });
+  assert.ok(drawn.includes('all 4 wafers'));
+});
+
+test('slides as data — the same slides as the deck, with typed cells a host can write in its own format', async () => {
+  const { layoutReportSlides } = await import('../dist/packages/stats/reportDeck.js');
+  const doc = lotDoc({ name: 'deck:layout', wafers: 12, baseRate: 0.05, tests: 'parametric', signatures: [{ region: 'edge-ring', p: 0.6, bin: 5 }] });
+  const laid = layoutReportSlides(doc, { ...OPTS, producer: PRODUCER });
+  const html = renderReportDeckHtml(doc, { ...OPTS, producer: PRODUCER });
+  assert.equal(laid.slides.length, slidesOf(html).length, 'one slide of data per slide of the deck');
+  assert.equal(laid.slides[0].kind, 'title');
+  assert.equal(laid.slides.at(-1).kind, 'details');
+  assert.equal(laid.generator, 'tsmap 1.2.3 and wafermap 9.9.9');
+  // The contents slide gives each entry the slide it starts on, as the deck numbers them.
+  const contents = laid.slides.find((s) => s.kind === 'contents');
+  if (contents) for (const e of contents.entries) {
+    const at = laid.slides[e.slide - 1];
+    assert.ok(at.kind === 'divider' ? at.title === e.title : at.kind === 'details' ? e.title === 'Data details' : at.pages.some((p) => p.title === e.title), `${e.title} is on slide ${e.slide}`);
+  }
+  const items = laid.slides.flatMap((s) => (s.kind === 'sections' ? s.pages.flatMap((p) => p.items) : []));
+  const tables = items.filter((i) => i.kind === 'table');
+  assert.ok(tables.length > 0);
+  for (const t of tables) for (const r of t.rows) assert.equal(r.length, t.headers.length, 'every row has a cell per column');
+  // A strength is a word with a tone, never a colour a writer must know.
+  const strengths = tables.filter((t) => t.headers[0] === 'Strength').flatMap((t) => t.rows.map((r) => r[0]));
+  assert.ok(strengths.some((c) => c.tone === 'high' || c.tone === 'medium'));
+  assert.ok(strengths.every((c) => !c.tone || ['high', 'medium'].includes(c.tone)));
+});
+
+test('deck — a table too wide for a slide is shown in blocks of columns, each with its rows named', async () => {
+  const { layoutReportSlides } = await import('../dist/packages/stats/reportDeck.js');
+  // A grouping field with a value per wafer: a column per wafer.
+  const headers = ['Test', ...Array.from({ length: 25 }, (_, i) => `W${String(i + 1).padStart(2, '0')}`), 'All'];
+  const rows = ['t1', 't2', 't3'].map((t) => [t, ...headers.slice(1).map((_, i) => ({ text: `${90 + (i % 10)}.0%`, numeric: true }))]);
+  const doc = { title: 'Wide', live: false, parts: [{ title: 'Wide', sections: [{ id: 'group-comparison', title: 'Group Comparison', blocks: [{ kind: 'table', headers, rows }] }] }] };
+  const tables = layoutReportSlides(doc, OPTS).slides.flatMap((s) => (s.kind === 'sections' ? s.pages.flatMap((p) => p.items) : [])).filter((i) => i.kind === 'table');
+  assert.equal(tables.length, 4, '26 columns after the first, in 4 blocks of at most 8');
+  for (const t of tables) {
+    assert.ok(t.headers.length <= 9);
+    assert.equal(t.headers[0], 'Test');
+    assert.deepEqual(t.rows.map((r) => r[0].text), ['t1', 't2', 't3']);
+  }
+  assert.deepEqual(tables.flatMap((t) => t.headers.slice(1)), headers.slice(1), 'every column once, in order');
 });

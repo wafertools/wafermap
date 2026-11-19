@@ -62,7 +62,9 @@ const SNAPSHOTS = {
   './render': [
     'renderWaferMap', 'renderWaferGallery', 'setDetachWindowOpener',
     // A host's Report…: what a report of the loaded maps can hold, and the report as a slide deck (tsmap's Report dialog).
-    'reportContents', 'renderReportDeck',
+    'reportContents', 'renderReportDeck', 'renderReportSlides',
+    // Which report section a chart belongs to, for a host's Add to report.
+    'chartSection',
     // A host's own menus take wmap's menu keyboard behaviour (arrow keys, Home/End, Enter/Space, Escape/Tab).
     'wireMenuA11y',
     // Which build is actually running, for a host to show in its own About

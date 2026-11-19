@@ -47,7 +47,7 @@ test('a section this data has nothing for is marked unavailable, with the reason
   assert.equal(tests.available, false);
   assert.equal(tests.empty, 'no parametric test has values');
   assert.equal(sections.find((s) => s.id === 'bins').available, true);
-  assert.equal(sections.find((s) => s.id === 'charts').available, true, 'charts are the host’s choice, always offered');
+  assert.equal(sections.find((s) => s.id === 'correlation').available, true, 'a section of charts only is the host’s choice, always offered');
 });
 
 test('the charts a report can include are Insights’ charts, once each, in Insights’ order', () => {
@@ -96,9 +96,38 @@ test('a load in several identity groups has its charts once, in a part of their 
   const a = buildLot({ name: 'contents:lotA', wafers: 2, baseRate: 0.05 });
   const b = buildLot({ name: 'contents:lotB', wafers: 2, baseRate: 0.05 });
   const doc = lotReportOf([...a, ...b], { charts: ['card-yield'] });
-  const withCharts = doc.parts.filter((p) => p.sections.some((s) => s.id === 'charts'));
+  const withCharts = doc.parts.filter((p) => p.sections.some((s) => s.blocks.some((b) => b.kind === 'charts')));
   assert.equal(withCharts.length, 1, 'the charts appear once');
   assert.equal(withCharts[0], doc.parts.at(-1), 'after the groups');
   assert.match(withCharts[0].title, /all 4 wafers$/);
   assert.equal(lotReportOf([...a, ...b], { charts: ['card-yield'], sections: ['summary'] }).parts.length, 2, 'Charts not chosen, no such part');
+});
+
+test('a load split by an identity field names the field in each part\u2019s heading', () => {
+  // Tested at two temperatures: never pooled, so two parts, each saying which temperature, not a bare "85".
+  const maps = buildLot({ name: 'contents:temps', wafers: 4, baseRate: 0.05 })
+    .map((m, i) => ({ ...m, wafer: { ...m.wafer, metadata: { ...m.wafer.metadata, temperature: i < 2 ? 25 : 85 } } }));
+  const titles = lotReportOf(maps).parts.map((p) => p.title);
+  assert.deepEqual(titles, ['Summary — Temperature 25 · Lot contents:temps', 'Summary — Temperature 85 · Lot contents:temps']);
+});
+
+test('a chart follows the tables of the section it belongs to, and is in only when that section is', async () => {
+  const { chartSection, CHART_SECTION_IDS } = await import('../dist/packages/stats/reportSections.js');
+  const maps = buildLot({ name: 'contents:placed', wafers: 3, baseRate: 0.05, tests: 'parametric' });
+  const doc = lotReportOf(maps, { charts: ['card-scatter', 'card-bins-by-wafer', 'card-bin-pareto', 'card-ring-wafer'] });
+  const titles = doc.parts[0].sections.map((s) => s.title);
+  const at = (t) => titles.findIndex((x) => x.startsWith(t));
+  assert.equal(at('Bin breakdown: charts'), titles.findLastIndex((t) => /Bin Breakdown/.test(t)) + 1, 'right after the bin tables');
+  assert.equal(at('Ring and quadrant yield: charts'), at('Quadrant Yield') + 1, 'right after the region tables');
+  assert.ok(at('Test correlation') > at('Ring and quadrant yield: charts'), 'a section of charts only at its place');
+  const bins = doc.parts[0].sections[at('Bin breakdown: charts')];
+  assert.deepEqual(bins.blocks[0].charts.map((c) => c.cardId), ['card-bins-by-wafer', 'card-bin-pareto'], 'in the order chosen');
+  // Bin breakdown off: its charts go with it.
+  const off = lotReportOf(maps, { sections: ['summary', 'regions', 'correlation'], charts: ['card-bin-pareto', 'card-ring-wafer', 'card-scatter'] });
+  assert.deepEqual(off.parts[0].sections.flatMap((s) => s.blocks.filter((b) => b.kind === 'charts').flatMap((b) => b.charts.map((c) => c.cardId))), ['card-ring-wafer', 'card-scatter']);
+  // Every chart a report offers has a section; a wafer report's yield charts are its summary's.
+  for (const c of REPORT_CHARTS) assert.ok(CHART_SECTION_IDS.includes(c.id), `${c.id} is placed`);
+  assert.equal(chartSection('card-yield', 'wafer'), 'summary');
+  assert.equal(chartSection('card-pass-rate-spec', 'lot'), 'test-values');
+  assert.equal(chartSection('a-users-plot', 'lot'), 'my-plots');
 });

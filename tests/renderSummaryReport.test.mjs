@@ -94,8 +94,8 @@ test('renderLotSummaryReportHtml — heterogeneous lot ids produce N <main> bloc
   const html = renderLotSummaryReportHtml({ items, testDefs: [] }, { title: 'Lot Report' });
   assert.equal((html.match(/<main class="report">/g) ?? []).length, 2);
   assert.ok(html.includes('spans 2 groups'));
-  assert.ok(html.includes('Lot Report — LOT-A'));
-  assert.ok(html.includes('Lot Report — LOT-B'));
+  assert.ok(html.includes('Lot Report — Lot LOT-A'));
+  assert.ok(html.includes('Lot Report — Lot LOT-B'));
   // Only one shared <style> block, not duplicated per group.
   assert.equal((html.match(/<style>/g) ?? []).length, 1);
 });

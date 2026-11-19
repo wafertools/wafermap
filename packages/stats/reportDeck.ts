@@ -1,13 +1,15 @@
-// The report as a slide deck: one self-contained HTML page of 16:9 slides. Opened in a browser it is a
-// presentation (arrow keys, F for full screen); printed, each slide is one landscape page, so the browser's
-// Save as PDF makes the PDF. Written from the same report document as the HTML report (reportBlocks.ts),
-// so a section's content has one rule whatever it is written as.
+// The report as slides. `layoutReportSlides` decides the slides and what is on each, as plain data (pictures resolved);
+// `renderReportDeckHtml` draws that layout as one self-contained HTML page of 16:9 slides: opened in a browser it is a
+// presentation (arrow keys, F for full screen), and printed, each slide is one landscape page, so the browser's Save as
+// PDF makes the PDF. A host draws the same layout in another format (tsmap writes a .pptx from it), so the slides, their
+// order and where they break have one rule whatever the format.
 //
-// The deck is always light, whatever the app's theme: it is shown on projectors and printed on paper.
+// Written from the same report document as the HTML report (reportBlocks.ts). Always light, whatever the app's theme:
+// it is shown on projectors and printed on paper.
 
 import type { ReportBlock, ReportCell, ReportDocument, ReportFigure, ReportMetric, ReportSection, ReportSwatch } from './reportBlocks.js';
 import { findingRows, synthesisRows, synthesisLowStrengthLine } from './reportHtml.js';
-import { SEVERITY_MARK, barPercent, formatPoints, shortfallColor, shortfallStep } from './presentation.js';
+import { SEVERITY_MARK, SHORTFALL_ALPHA, SHORTFALL_RGB, barPercent, formatPoints, shortfallColor, shortfallStep } from './presentation.js';
 import { escHtml } from '../core/utils.js';
 
 /** The program that made the report, named on the title page and the data details slide. */
@@ -41,6 +43,92 @@ export interface ReportDeckOptions {
 /** A figure's picture: its URL, or its URL and a text alternative (a chart's title). */
 export type FigureSource = (figure: ReportFigure) => string | { src: string; alt?: string; width?: number; height?: number } | undefined;
 
+// ── The layout: plain data, for any writer ─────────────────────────────────────
+
+/** One cell of a slide's table, as text and how to show it. */
+export interface SlideCell {
+  text: string;
+  /** A figure: right-aligned. */
+  numeric?: boolean;
+  /** Written in grey (pass bins in a bin table, a cost). */
+  muted?: boolean;
+  /** Not wrapped. */
+  nowrap?: boolean;
+  /** Bold words before `text` ("Ring 4 (edge): pass rate" in What stands out). */
+  lead?: string;
+  /** A bar beside the figure, 0–100, in `color` when given (a writer that cannot draw one keeps the figure). */
+  bar?: { percent: number; color?: string };
+  /** A shortfall of 1, 2 or 4 and more points: the cell is tinted by step (`shortfallColor`). */
+  shortfall?: 1 | 2 | 3;
+  /** A level word in its colour: a finding's strength, an item's impact. */
+  tone?: 'high' | 'medium';
+  /** Set in under the row before it (a finding a pattern explains). */
+  indent?: boolean;
+}
+
+/** Something placed on a slide, in reading order. */
+export type SlideItem =
+  | { kind: 'table'; headers: string[]; numeric: boolean[]; rows: SlideCell[][] }
+  | { kind: 'metrics'; items: ReportMetric[] }
+  | { kind: 'definitions'; entries: ReportMetric[] }
+  | { kind: 'text'; text: string; style: 'legend' | 'note' | 'headline' }
+  | { kind: 'subheading'; text: string }
+  /** One map, large, with its legend beside it. */
+  | { kind: 'map'; src: string; alt: string; legend: ReportSwatch[] }
+  /** Many small maps in a grid of `columns`, each labelled, under one legend. */
+  | { kind: 'grid'; columns: number; maps: Array<{ src: string; label: string }>; legend: ReportSwatch[] }
+  /** One or two charts side by side (one with the slide's width when it is wide); each picture has its title in it. */
+  | { kind: 'charts'; charts: Array<{ src: string; alt: string; width?: number; height?: number }> };
+
+/** A section's part of a slide: its heading and what is under it. */
+export interface SlidePage { title: string; items: SlideItem[] }
+
+export type ReportSlide =
+  | { kind: 'title'; title: string; subtitle?: string; facts: ReportMetric[]; madeWith: string; url?: string; icon?: string }
+  /** Each entry with the number of the slide it starts on (1-based); a part of a load split in several is `part`. */
+  | { kind: 'contents'; entries: Array<{ title: string; slide: number; part?: boolean }> }
+  | { kind: 'divider'; title: string }
+  /** One section's page, several under one another, or (`columns`) the first two side by side and any others under them. */
+  | { kind: 'sections'; pages: SlidePage[]; columns: boolean }
+  | { kind: 'details'; entries: ReportMetric[] };
+
+/** The deck's colours, as `#rrggbb`: always light, for projectors and paper. */
+export interface SlideColours {
+  /** Text. */
+  ink: string;
+  /** Secondary text: table headers, notes, labels. */
+  muted: string;
+  /** Rules under table rows. */
+  line: string;
+  /** The ground of a metric tile and a bar's track. */
+  surface: string;
+  /** A bar's fill. */
+  bar: string;
+  /** A High and a Medium level word. */
+  high: string;
+  medium: string;
+  /** A shortfall's tint on white, steps 1 to 3 (`SlideCell.shortfall`). */
+  shortfall: readonly [string, string, string];
+}
+
+/** A shortfall's translucent tint as the colour it makes on white. */
+const onWhite = (alpha: number): string => '#' + SHORTFALL_RGB.split(',')
+  .map((c) => Math.round(255 - alpha * (255 - Number(c))).toString(16).padStart(2, '0')).join('');
+
+export const SLIDE_COLOURS: SlideColours = {
+  ink: '#1f2328', muted: '#5c6570', line: '#d8dee6', surface: '#f7f8fa', bar: '#9db8d3', high: '#b4372f', medium: '#a8741a',
+  shortfall: [onWhite(SHORTFALL_ALPHA[1]), onWhite(SHORTFALL_ALPHA[2]), onWhite(SHORTFALL_ALPHA[3])],
+};
+
+/** The report as slides. */
+export interface ReportSlides {
+  title: string;
+  colours: SlideColours;
+  /** The program and library that made it ("tsmap 1.6.0 and wafermap 0.41.0"). */
+  generator: string;
+  slides: ReportSlide[];
+}
+
 /** A chart wider than this (width over height) has a slide's width to itself rather than half of it. */
 const WIDE_CHART = 1.9;
 
@@ -52,6 +140,10 @@ const GRID_ROWS = 3;
 /** Slide size in CSS pixels: 13.333 × 7.5 in at 96 px per inch, PowerPoint's wide slide. */
 const W = 1280;
 const H = 720;
+/** Marks the title of a section's further slides. */
+const CONTINUED = ' (continued)';
+/** A contents slide is added when a report has more than this many sections: fewer need no map. */
+const CONTENTS_FROM = 4;
 /**
  * How much one slide holds, in units of one table row (32 px at the deck's type size): its body is 574 px, about 18 rows;
  * the rest is spare, so an estimate that runs short never pushes a table off the foot of a slide.
@@ -60,22 +152,21 @@ const BUDGET = 16.5;
 /** The spare space at a slide's foot that a note under a table may use. */
 const TAIL_ROOM = 2.5;
 
-const esc = escHtml;
-
 /** A line of small grey text under a table (15 px type, about 140 characters to a line), in row units. */
 const textCost = (text: string): number => 0.35 + Math.ceil(text.length / 140) * 0.6;
 
-function cellHtml(cell: ReportCell): string {
-  if (typeof cell === 'string') return `<td>${esc(cell)}</td>`;
+function slideCell(cell: ReportCell): SlideCell {
+  if (typeof cell === 'string') return { text: cell };
   if ('delta' in cell) {
     const step = shortfallStep(cell.delta);
-    return `<td class="num${step ? ` low-${step}` : ''}">${esc(formatPoints(cell.delta))}</td>`;
+    return { text: formatPoints(cell.delta), numeric: true, ...(step ? { shortfall: step as 1 | 2 | 3 } : {}) };
   }
-  const cls = [cell.numeric || cell.bar ? 'num' : '', cell.muted ? 'muted' : ''].filter(Boolean).join(' ');
-  const bar = cell.bar
-    ? `<span class="bar" aria-hidden="true"><i style="width:${barPercent(cell.bar.percent).toFixed(1)}%${cell.bar.color ? `;background:${esc(cell.bar.color)}` : ''}"></i></span>`
-    : '';
-  return `<td${cls ? ` class="${cls}"` : ''}>${cell.bar ? `<span class="barcell">${esc(cell.text)}${bar}</span>` : esc(cell.text)}</td>`;
+  return {
+    text: cell.text,
+    ...(cell.numeric || cell.bar ? { numeric: true } : {}),
+    ...(cell.muted ? { muted: true } : {}),
+    ...(cell.bar ? { bar: cell.bar } : {}),
+  };
 }
 
 /** A right-aligned column: every cell in it is a figure. */
@@ -86,24 +177,51 @@ function numericColumns(rows: ReportCell[][], width: number): boolean[] {
   }));
 }
 
-/**
- * One piece of a slide: its height in row units and its HTML. A table is cut into pieces of rows, each
- * repeating the table's header, so a long table runs over several slides and every slide can be read alone.
- */
-interface Piece { cost: number; html: string; keepWithNext?: boolean; table?: { head: string; className: string };
-  /** A note under what came before it: it may use the slide's spare space at the foot rather than start a slide alone. */
-  tail?: boolean }
+/** A table's header, shared by the pieces of its rows: the rows that share it are joined into one table on each slide. */
+interface TableHead { headers: string[]; numeric: boolean[] }
 
-function tablePieces(headers: string[], rows: string[], numeric: boolean[], rowCost: number, className = ''): Piece[] {
-  // One object per table: the rows that share it are joined into one <table> on each slide.
-  const table = { head: `<thead><tr>${headers.map((h, i) => `<th${numeric[i] ? ' class="num"' : ''}>${esc(h)}</th>`).join('')}</tr></thead>`, className };
-  return rows.map((html, i) => ({ cost: rowCost + (i === 0 ? 1.1 : 0), html, table }));
+/**
+ * One piece of a slide: its height in row units and what it is. A table is cut into pieces of rows, each slide's run of
+ * them repeating the table's header, so a long table runs over several slides and every slide can be read alone.
+ */
+interface Piece {
+  cost: number;
+  item?: SlideItem;
+  row?: { table: TableHead; cells: SlideCell[] };
+  keepWithNext?: boolean;
+  /** A note under what came before it: it may use the slide's spare space at the foot rather than start a slide alone. */
+  tail?: boolean;
 }
 
-function swatchesHtml(legend: readonly ReportSwatch[], column = false): string {
-  return legend.length
-    ? `<ul class="swatches${column ? ' column' : ''}">${legend.map((l) => `<li><i style="background:${esc(l.color)}"></i>${esc(l.label)}</li>`).join('')}</ul>`
-    : '';
+/**
+ * How many lines a table's header takes: a header longer than an even share of the slide's width (18 px type, about 10 px
+ * a character, 20 px of margins) wraps. A table of many columns (a column per wafer) has a header of two lines or more.
+ */
+function headerLines(headers: readonly string[]): number {
+  const chars = Math.max(4, Math.floor(((W - 128) / headers.length - 20) / 10));
+  return Math.max(1, ...headers.map((h) => Math.ceil(h.length / chars)));
+}
+
+function tablePieces(headers: string[], numeric: boolean[], rows: SlideCell[][], rowCost: number): Piece[] {
+  const table: TableHead = { headers, numeric };
+  const head = 1.1 + (headerLines(headers) - 1) * 0.75;
+  return rows.map((cells, i) => ({ cost: rowCost + (i === 0 ? head : 0), row: { table, cells } }));
+}
+
+/** A table of more columns than this is cut into blocks of columns: at slide width, each column must still hold a figure. */
+const MAX_COLUMNS = 10;
+/** The columns of one block, after the first. */
+const BLOCK_COLUMNS = 8;
+
+/**
+ * A table's columns, in blocks that fit a slide: all of them, or the first (each row's name) with the others shared out
+ * evenly, at most `BLOCK_COLUMNS` to a block (a grouping field with a value per wafer gives a column per wafer).
+ */
+function columnBlocks(n: number): number[][] {
+  if (n <= MAX_COLUMNS) return [Array.from({ length: n }, (_, i) => i)];
+  const blocks = Math.ceil((n - 1) / BLOCK_COLUMNS);
+  const per = Math.ceil((n - 1) / blocks);
+  return Array.from({ length: blocks }, (_, b) => [0, ...Array.from({ length: Math.min(per, n - 1 - b * per) }, (_, i) => 1 + b * per + i)]);
 }
 
 function blockPieces(block: ReportBlock, source: FigureSource): Piece[] {
@@ -111,105 +229,115 @@ function blockPieces(block: ReportBlock, source: FigureSource): Piece[] {
   switch (block.kind) {
     case 'figure': {
       const url = src(block.figure);
-      return url ? [{ cost: BUDGET, html: `<div class="figure"><figure class="map"><img src="${esc(url)}" alt="${esc(block.alt)}"></figure>${swatchesHtml(block.legend, true)}</div>` }] : [];
+      return url ? [{ cost: BUDGET, item: { kind: 'map', src: url, alt: block.alt, legend: block.legend } }] : [];
     }
     case 'charts': {
       const shown = block.charts.flatMap((c) => {
         const r = source(c);
         const url = typeof r === 'string' ? r : r?.src;
         if (!url) return [];
-        const alt = (typeof r === 'object' ? r.alt : undefined) ?? 'Chart';
-        const wide = typeof r === 'object' && !!r.width && !!r.height && r.width / r.height > WIDE_CHART;
-        return [{ wide, html: `<figure class="chart"><img src="${esc(url)}" alt="${esc(alt)}"></figure>` }];
+        const o = typeof r === 'object' ? r : undefined;
+        return [{ src: url, alt: o?.alt ?? 'Chart', width: o?.width, height: o?.height, wide: !!o?.width && !!o?.height && o.width / o.height > WIDE_CHART }];
       });
       // Two to a slide, side by side, in the order chosen; a wide chart (a heatmap of every wafer) has a slide's width.
-      // Each picture carries its own title, caption and key.
       const pieces: Piece[] = [];
       for (let i = 0; i < shown.length;) {
         const pair = !shown[i].wide && shown[i + 1] && !shown[i + 1].wide;
         const take = shown.slice(i, i + (pair ? 2 : 1));
-        pieces.push({ cost: BUDGET, html: `<div class="charts${take.length === 1 ? ' one' : ''}">${take.map((t) => t.html).join('')}</div>` });
+        pieces.push({ cost: BUDGET, item: { kind: 'charts', charts: take.map(({ wide: _w, ...c }) => c) } });
         i += take.length;
       }
       return pieces;
     }
     case 'figures': {
-      const cells = block.figures.flatMap((f) => {
-        const url = src(f.figure);
-        return url ? [`<figure><img src="${esc(url)}" alt="${esc(f.label)}"><figcaption>${esc(f.label)}</figcaption></figure>`] : [];
-      });
+      const maps = block.figures.flatMap((f) => { const url = src(f.figure); return url ? [{ src: url, label: f.label }] : []; });
       // As few slides as hold every map at a readable size (at most GRID_ROWS rows of at most GRID_MAX_COLUMNS), the maps
       // spread evenly over them so no slide is left nearly empty, each with the legend so it can be read alone.
-      const slidesNeeded = Math.ceil(cells.length / (GRID_ROWS * GRID_MAX_COLUMNS));
-      const per = Math.ceil(cells.length / Math.max(1, slidesNeeded));
+      const slidesNeeded = Math.ceil(maps.length / (GRID_ROWS * GRID_MAX_COLUMNS));
+      const per = Math.ceil(maps.length / Math.max(1, slidesNeeded));
       const columns = Math.max(GRID_COLUMNS, Math.ceil(per / GRID_ROWS));
       const pieces: Piece[] = [];
-      for (let i = 0; i < cells.length; i += per) {
-        const chunk = cells.slice(i, i + per);
-        pieces.push({ cost: BUDGET, html: `<div class="grid" style="grid-template-columns:repeat(${columns},1fr)">${chunk.join('')}</div>${swatchesHtml(block.legend)}` });
-      }
+      for (let i = 0; i < maps.length; i += per) pieces.push({ cost: BUDGET, item: { kind: 'grid', columns, maps: maps.slice(i, i + per), legend: block.legend } });
       return pieces;
     }
     case 'metrics':
-      return [{ cost: Math.ceil(block.items.length / 4) * 3, html: `<dl class="metrics">${block.items.map((m) =>
-        `<div><dd>${esc(m.value)}</dd><dt>${esc(m.label)}</dt>${m.hint ? `<span>${esc(m.hint)}</span>` : ''}</div>`).join('')}</dl>` }];
+      return [{ cost: Math.ceil(block.items.length / 4) * 3, item: { kind: 'metrics', items: block.items } }];
     case 'definitions':
-      return [{ cost: Math.ceil(block.entries.length / 2) * 1.1, html: `<dl class="defs">${block.entries.map((e) =>
-        `<div><dt>${esc(e.label)}</dt><dd>${esc(e.value)}</dd></div>`).join('')}</dl>` }];
+      return [{ cost: Math.ceil(block.entries.length / 2) * 1.1, item: { kind: 'definitions', entries: block.entries } }];
     case 'text':
-      return block.text ? [{ cost: textCost(block.text), html: `<p class="${block.style}">${esc(block.text)}</p>`, tail: block.style === 'legend' }] : [];
+      return block.text ? [{ cost: textCost(block.text), item: { kind: 'text', text: block.text, style: block.style }, tail: block.style === 'legend' }] : [];
     case 'subheading':
-      return [{ cost: 1.6, html: `<h3>${esc(block.text)}</h3>`, keepWithNext: true }];
+      return [{ cost: 1.6, item: { kind: 'subheading', text: block.text }, keepWithNext: true }];
     case 'table': {
-      if (!block.rows.length) return [{ cost: 1, html: `<p class="note">${esc(block.emptyMessage ?? 'No data')}</p>` }];
+      if (!block.rows.length) return [{ cost: 1, item: { kind: 'text', text: block.emptyMessage ?? 'No data', style: 'note' } }];
       const numeric = numericColumns(block.rows, block.headers.length);
-      return tablePieces(block.headers, block.rows.map((r) => `<tr>${r.map(cellHtml).join('')}</tr>`), numeric, 1);
+      const cells = block.rows.map((r) => r.map(slideCell));
+      // A table too wide for a slide is shown as several, each with the first column (the row's name).
+      return columnBlocks(block.headers.length).flatMap((cols) =>
+        tablePieces(cols.map((c) => block.headers[c]), cols.map((c) => numeric[c]), cells.map((r) => cols.map((c) => r[c])), 1));
     }
     case 'findings': {
       const { rows, coverageHeader, notes } = findingRows(block.findings, block.totalWafers);
-      if (!rows.length) return [{ cost: 1, html: '<p class="note">No significant findings</p>' }];
-      const html = rows.map((r) => `<tr class="tier-${SEVERITY_MARK[r.finding.severity].tier}${r.nested ? ' nested' : ''}">`
-        + `<td class="nowrap">${esc(SEVERITY_MARK[r.finding.severity].level)}</td><td>${esc(r.region)}</td><td>${esc(r.metric)}</td>`
-        + `<td class="num">${esc(r.delta)}</td><td class="num">${esc(r.coverage)}</td></tr>`);
+      if (!rows.length) return [{ cost: 1, item: { kind: 'text', text: 'No significant findings', style: 'note' } }];
+      const cells = rows.map((r): SlideCell[] => {
+        const tier = SEVERITY_MARK[r.finding.severity].tier;
+        return [
+          { text: SEVERITY_MARK[r.finding.severity].level, nowrap: true, ...(tier === 'high' || tier === 'medium' ? { tone: tier } : {}) },
+          { text: r.region, ...(r.nested ? { indent: true } : {}) },
+          { text: r.metric },
+          { text: r.delta, numeric: true },
+          { text: r.coverage, numeric: true },
+        ];
+      });
       return [
-        ...tablePieces(['Strength', 'Region', 'Metric', 'Delta', coverageHeader], html, [false, false, false, true, true], 1, 'findings'),
-        ...notes.map((n) => ({ cost: textCost(n), html: `<p class="note">${esc(n)}</p>`, tail: true })),
+        ...tablePieces(['Strength', 'Region', 'Metric', 'Delta', coverageHeader], [false, false, false, true, true], cells, 1),
+        ...notes.map((n): Piece => ({ cost: textCost(n), item: { kind: 'text', text: n, style: 'note' }, tail: true })),
       ];
     }
     case 'synthesis': {
       const s = block.synthesis;
       const read = synthesisRows(s);
-      const rows = read.map((r) => `<tr><td class="nowrap impact-${r.item.impact}">${esc(r.impact)}</td>`
-        + `<td><strong>${esc(r.brief)}</strong> ${esc(r.text)}</td><td class="num muted">${esc(r.cost)}</td></tr>`);
+      const cells = read.map((r): SlideCell[] => [
+        { text: r.impact, nowrap: true, ...(r.item.impact === 'high' || r.item.impact === 'medium' ? { tone: r.item.impact } : {}) },
+        { lead: r.brief, text: r.text },
+        { text: r.cost, numeric: true, muted: true },
+      ]);
       const low = synthesisLowStrengthLine(s);
+      const checked = `${s.checked} Every finding is in the Findings table.`;
       return [
-        { cost: 1.2, html: `<p class="headline">${esc(s.headline)}</p>` },
-        ...(s.nothing ? [{ cost: 1, html: `<p class="note">${esc(s.nothing)}</p>` }] : []),
+        { cost: 1.2, item: { kind: 'text', text: s.headline, style: 'headline' } },
+        ...(s.nothing ? [{ cost: 1, item: { kind: 'text', text: s.nothing, style: 'note' } } as Piece] : []),
         // A row is as tall as its text, which wraps at about 85 characters (24 px a line).
-        ...tablePieces(['Impact', 'What stands out', 'Cost'], rows, [false, false, true], 1, 'synthesis')
+        ...tablePieces(['Impact', 'What stands out', 'Cost'], [false, false, true], cells, 1)
           .map((p, i) => ({ ...p, cost: p.cost - 1 + 0.3 + Math.ceil((read[i].brief.length + read[i].text.length + 1) / 85) * 0.75 })),
-        ...(low ? [{ cost: textCost(low), html: `<p class="note">${esc(low)}</p>` }] : []),
-        { cost: textCost(`${s.checked} Every finding is in the Findings table.`), html: `<p class="note">${esc(s.checked)} Every finding is in the Findings table.</p>` },
+        ...(low ? [{ cost: textCost(low), item: { kind: 'text', text: low, style: 'note' } } as Piece] : []),
+        { cost: textCost(checked), item: { kind: 'text', text: checked, style: 'note' } },
       ];
     }
   }
 }
 
-/** Joins a slide's pieces, wrapping each run of table rows in one table with its header. */
-function piecesHtml(pieces: Piece[]): string {
-  let out = '';
-  let open: { head: string; className: string } | undefined;
+/** A page's items: each run of table rows joined into one table with its header. */
+function pieceItems(pieces: Piece[]): SlideItem[] {
+  const out: SlideItem[] = [];
+  let open: { head: TableHead; item: Extract<SlideItem, { kind: 'table' }> } | undefined;
   for (const p of pieces) {
-    if (open && p.table !== open) { out += '</tbody></table>'; open = undefined; }
-    if (p.table && !open) { open = p.table; out += `<table${p.table.className ? ` class="${p.table.className}"` : ''}>${p.table.head}<tbody>`; }
-    out += p.html;
+    if (p.row) {
+      if (!open || open.head !== p.row.table) {
+        open = { head: p.row.table, item: { kind: 'table', headers: p.row.table.headers, numeric: p.row.table.numeric, rows: [] } };
+        out.push(open.item);
+      }
+      open.item.rows.push(p.row.cells);
+    } else if (p.item) {
+      open = undefined;
+      out.push(p.item);
+    }
   }
-  if (open) out += '</tbody></table>';
   return out;
 }
 
-/** One slide's worth of a section: its heading, its body and how much of a slide the body takes. */
-interface SectionPage { title: string; body: string; cost: number;
+/** One slide's worth of a section: its page and how much of a slide its body takes. */
+interface SectionPage extends SlidePage { cost: number;
   /** Only tables of a few columns and short notes: it can share a slide side by side with another narrow page. */
   narrow: boolean }
 
@@ -228,8 +356,8 @@ function sectionPages(section: ReportSection, src: FigureSource): SectionPage[] 
     into.cost += p.cost;
   });
   return pages.filter((pg) => pg.pieces.length).map((pg, i) => ({
-    title: i === 0 ? section.title : `${section.title} (continued)`,
-    body: piecesHtml(pg.pieces),
+    title: i === 0 ? section.title : `${section.title}${CONTINUED}`,
+    items: pieceItems(pg.pieces),
     cost: pg.cost,
     narrow,
   }));
@@ -241,7 +369,7 @@ const SHARED_HEADING = 2.6;
 /** A table of at most this many columns fits half a slide's width. */
 const NARROW_COLUMNS = 5;
 
-/** A slide: one page, pages one under another, or two narrow pages side by side. */
+/** A slide of sections: one page, pages one under another, or two narrow pages side by side. */
 interface SlideLayout { pages: SectionPage[]; columns: boolean;
   /** It holds one section, all of it: the only kind a narrow section may stand beside. */
   whole?: boolean }
@@ -285,58 +413,144 @@ function madeWith(options: ReportDeckOptions): string {
     : `Made with wafermap ${options.libraryVersion}`;
 }
 
-/** The report document as a self-contained HTML slide deck. */
-export function renderReportDeckHtml(doc: ReportDocument, options: ReportDeckOptions): string {
-  const slides: string[] = [];
+/** The report document as slides: what each slide holds, in order, for any writer. */
+export function layoutReportSlides(doc: ReportDocument, options: ReportDeckOptions): ReportSlides {
   const producer = options.producer;
+  const slides: ReportSlide[] = [{
+    kind: 'title', title: doc.title, ...(options.subtitle ? { subtitle: options.subtitle } : {}),
+    facts: [...(doc.facts ?? []), { label: 'Prepared', value: options.now }],
+    madeWith: madeWith(options),
+    ...(producer?.url ? { url: producer.url.replace(/^https?:\/\//, '') } : {}),
+    ...(producer?.icon ? { icon: producer.icon } : {}),
+  }];
 
-  // Title slide: the program's mark is the only colour on it.
-  slides.push(`<section class="slide title-slide">
-  ${producer?.icon ? `<img class="mark" src="${esc(producer.icon)}" alt="" width="96" height="96">` : ''}
-  <h1>${esc(doc.title)}</h1>
-  ${options.subtitle ? `<p class="subtitle">${esc(options.subtitle)}</p>` : ''}
-  <dl class="facts">${[...(doc.facts ?? []), { label: 'Prepared', value: options.now }].map((f) => `<div><dt>${esc(f.label)}</dt><dd>${esc(f.value)}</dd></div>`).join('')}</dl>
-  <p class="made-with">${esc(madeWith(options))}${producer?.url ? `<br>${esc(producer.url.replace(/^https?:\/\//, ''))}` : ''}</p>
-</section>`);
-
+  // What the contents slide lists: each part (in a deck of several) and each section, at the slide it starts on.
+  const contents: Array<{ title: string; at: number; part?: boolean }> = [];
   for (const part of doc.parts) {
-    if (doc.parts.length > 1) slides.push(`<section class="slide divider-slide"><h1>${esc(part.title)}</h1></section>`);
-    for (const { pages, columns } of packSlides(part.sections, options.figureSrc ?? (() => undefined))) {
-      // Two narrow sections side by side come first; any section after them is under both.
-      const side = columns ? pages.slice(0, 2) : [];
-      const under = columns ? pages.slice(2) : pages;
-      const body = (side.length ? `<div class="columns">${side.map((pg) => `<div><h2>${esc(pg.title)}</h2><div class="body">${pg.body}</div></div>`).join('')}</div>` : '')
-        + under.map((pg, i) => `<h2${i || side.length ? ' class="next"' : ''}>${esc(pg.title)}</h2><div class="body">${pg.body}</div>`).join('');
-      slides.push(`<section class="slide${pages.length > 1 ? ' shared' : ''}">${body}</section>`);
+    const laid = packSlides(part.sections, options.figureSrc ?? (() => undefined));
+    // A part left with nothing to show (its charts not drawn) has no slides, and no divider or contents entry either.
+    if (!laid.length) continue;
+    if (doc.parts.length > 1) {
+      contents.push({ title: part.title, at: slides.length, part: true });
+      slides.push({ kind: 'divider', title: part.title });
+    }
+    for (const { pages, columns } of laid) {
+      for (const pg of pages) if (!pg.title.endsWith(CONTINUED)) contents.push({ title: pg.title, at: slides.length });
+      slides.push({ kind: 'sections', columns, pages: pages.map(({ title, items }) => ({ title, items })) });
     }
   }
 
   // Data details, always last: what a reader needs to trace a figure back to its data and settings.
-  const details: ReportMetric[] = [
+  slides.push({ kind: 'details', entries: [
     ...(doc.details ?? []),
     ...(options.details ?? []),
     { label: 'Made with', value: madeWith(options).replace(/^Made with /, '') },
     { label: 'Prepared', value: options.now },
-  ];
-  slides.push(`<section class="slide"><h2>Data details</h2><div class="body"><dl class="defs single">${details.map((d) =>
-    `<div><dt>${esc(d.label)}</dt><dd>${esc(d.value)}</dd></div>`).join('')}</dl></div></section>`);
+  ] });
+  contents.push({ title: 'Data details', at: slides.length - 1 });
 
-  const total = slides.length;
-  const numbered = slides.map((s, i) => s.replace('<section class="slide', `<section aria-roledescription="slide" aria-label="${i + 1} of ${total}" data-n="${i + 1} / ${total}" class="slide`));
+  // Contents, after the title page, every entry with its slide's number.
+  if (contents.filter((c) => !c.part).length > CONTENTS_FROM) {
+    // 1-based, and one further on for the contents slide itself.
+    slides.splice(1, 0, { kind: 'contents', entries: contents.map((c) => ({ title: c.title, slide: c.at + 2, ...(c.part ? { part: true } : {}) })) });
+  }
+  return { title: doc.title, colours: SLIDE_COLOURS, generator: madeWith(options).replace(/^Made with /, ''), slides };
+}
 
+// ── The HTML writer ────────────────────────────────────────────────────────────
+
+const esc = escHtml;
+
+function cellHtml(cell: SlideCell): string {
+  const cls = [cell.numeric ? 'num' : '', cell.muted ? 'muted' : '', cell.nowrap ? 'nowrap' : '', cell.shortfall ? `low-${cell.shortfall}` : '',
+    cell.tone ? `tone-${cell.tone}` : '', cell.indent ? 'indent' : ''].filter(Boolean).join(' ');
+  const text = cell.lead ? `<strong>${esc(cell.lead)}</strong> ${esc(cell.text)}` : esc(cell.text);
+  const bar = cell.bar
+    ? `<span class="bar" aria-hidden="true"><i style="width:${barPercent(cell.bar.percent).toFixed(1)}%${cell.bar.color ? `;background:${esc(cell.bar.color)}` : ''}"></i></span>`
+    : '';
+  return `<td${cls ? ` class="${cls}"` : ''}>${cell.bar ? `<span class="barcell">${text}${bar}</span>` : text}</td>`;
+}
+
+function swatchesHtml(legend: readonly ReportSwatch[], column = false): string {
+  return legend.length
+    ? `<ul class="swatches${column ? ' column' : ''}">${legend.map((l) => `<li><i style="background:${esc(l.color)}"></i>${esc(l.label)}</li>`).join('')}</ul>`
+    : '';
+}
+
+function itemHtml(item: SlideItem): string {
+  switch (item.kind) {
+    case 'table':
+      return `<table><thead><tr>${item.headers.map((h, i) => `<th${item.numeric[i] ? ' class="num"' : ''}>${esc(h)}</th>`).join('')}</tr></thead>`
+        + `<tbody>${item.rows.map((r) => `<tr>${r.map(cellHtml).join('')}</tr>`).join('')}</tbody></table>`;
+    case 'metrics':
+      return `<dl class="metrics">${item.items.map((m) => `<div><dd>${esc(m.value)}</dd><dt>${esc(m.label)}</dt>${m.hint ? `<span>${esc(m.hint)}</span>` : ''}</div>`).join('')}</dl>`;
+    case 'definitions':
+      return `<dl class="defs">${item.entries.map((e) => `<div><dt>${esc(e.label)}</dt><dd>${esc(e.value)}</dd></div>`).join('')}</dl>`;
+    case 'text':
+      return `<p class="${item.style}">${esc(item.text)}</p>`;
+    case 'subheading':
+      return `<h3>${esc(item.text)}</h3>`;
+    case 'map':
+      return `<div class="figure"><figure class="map"><img src="${esc(item.src)}" alt="${esc(item.alt)}"></figure>${swatchesHtml(item.legend, true)}</div>`;
+    case 'grid':
+      return `<div class="grid" style="grid-template-columns:repeat(${item.columns},1fr)">${item.maps.map((m) =>
+        `<figure><img src="${esc(m.src)}" alt="${esc(m.label)}"><figcaption>${esc(m.label)}</figcaption></figure>`).join('')}</div>${swatchesHtml(item.legend)}`;
+    case 'charts':
+      return `<div class="charts${item.charts.length === 1 ? ' one' : ''}">${item.charts.map((c) =>
+        `<figure class="chart"><img src="${esc(c.src)}" alt="${esc(c.alt)}"></figure>`).join('')}</div>`;
+  }
+}
+
+function slideHtml(slide: ReportSlide): string {
+  switch (slide.kind) {
+    case 'title':
+      // The program's mark is the only colour on the title page.
+      return `<section class="slide title-slide">
+  ${slide.icon ? `<img class="mark" src="${esc(slide.icon)}" alt="" width="96" height="96">` : ''}
+  <h1>${esc(slide.title)}</h1>
+  ${slide.subtitle ? `<p class="subtitle">${esc(slide.subtitle)}</p>` : ''}
+  <dl class="facts">${slide.facts.map((f) => `<div><dt>${esc(f.label)}</dt><dd>${esc(f.value)}</dd></div>`).join('')}</dl>
+  <p class="made-with">${esc(slide.madeWith)}${slide.url ? `<br>${esc(slide.url)}` : ''}</p>
+</section>`;
+    case 'contents': {
+      // Every entry a link to its slide, which a printed PDF keeps as a link too.
+      const items = slide.entries.map((c) => `<li class="${c.part ? 'toc-part' : ''}"><a href="#slide-${c.slide}"><span>${esc(c.title)}</span><span class="toc-n">${c.slide}</span></a></li>`);
+      return `<section class="slide"><h2>Contents</h2><div class="body"><ol class="toc${items.length > 22 ? ' many' : ''}">${items.join('')}</ol></div></section>`;
+    }
+    case 'divider':
+      return `<section class="slide divider-slide"><h1>${esc(slide.title)}</h1></section>`;
+    case 'sections': {
+      const page = (pg: SlidePage): string => `<div class="body">${pg.items.map(itemHtml).join('')}</div>`;
+      // Two narrow sections side by side come first; any section after them is under both.
+      const side = slide.columns ? slide.pages.slice(0, 2) : [];
+      const under = slide.columns ? slide.pages.slice(2) : slide.pages;
+      const body = (side.length ? `<div class="columns">${side.map((pg) => `<div><h2>${esc(pg.title)}</h2>${page(pg)}</div>`).join('')}</div>` : '')
+        + under.map((pg, i) => `<h2${i || side.length ? ' class="next"' : ''}>${esc(pg.title)}</h2>${page(pg)}`).join('');
+      return `<section class="slide${slide.pages.length > 1 ? ' shared' : ''}">${body}</section>`;
+    }
+    case 'details':
+      return `<section class="slide"><h2>Data details</h2><div class="body"><dl class="defs single">${slide.entries.map((d) =>
+        `<div><dt>${esc(d.label)}</dt><dd>${esc(d.value)}</dd></div>`).join('')}</dl></div></section>`;
+  }
+}
+
+/** Slides as a self-contained HTML deck. */
+export function slidesHtml(deck: ReportSlides): string {
+  const total = deck.slides.length;
+  const numbered = deck.slides.map((s, i) => slideHtml(s).replace('<section class="slide', `<section id="slide-${i + 1}" aria-roledescription="slide" aria-label="${i + 1} of ${total}" data-n="${i + 1} / ${total}" class="slide`));
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="generator" content="${esc(madeWith(options).replace(/^Made with /, ''))}">
-<title>${esc(doc.title)}</title>
+<meta name="generator" content="${esc(deck.generator)}">
+<title>${esc(deck.title)}</title>
 <style>
 ${deckStyles()}
 </style>
 </head>
 <body>
-<main class="deck" aria-label="${esc(doc.title)}">
+<main class="deck" aria-label="${esc(deck.title)}">
 ${numbered.join('\n')}
 </main>
 <p class="hint" role="note">Use the arrow keys to move between slides and F for full screen. To make a PDF, use Print and choose Save as PDF, Landscape.</p>
@@ -345,6 +559,11 @@ ${DECK_SCRIPT}
 </script>
 </body>
 </html>`;
+}
+
+/** The report document as a self-contained HTML slide deck. */
+export function renderReportDeckHtml(doc: ReportDocument, options: ReportDeckOptions): string {
+  return slidesHtml(layoutReportSlides(doc, options));
 }
 
 /** One slide at a time, scaled to the window. Without the script every slide shows, one under the other. */
@@ -379,17 +598,20 @@ const DECK_SCRIPT = `(function () {
     show(e.clientX < window.innerWidth / 3 ? i - 1 : i + 1);
   });
   window.addEventListener('resize', fit);
-  window.addEventListener('hashchange', function () { var n = parseInt(location.hash.slice(1), 10); if (!isNaN(n) && n - 1 !== i) show(n - 1); });
-  var start = parseInt(location.hash.slice(1), 10);
+  // A slide's address is #N or #slide-N (the contents slide links to the second, which a printed PDF keeps).
+  function hashSlide() { var m = /(\\d+)$/.exec(location.hash); return m ? parseInt(m[1], 10) : NaN; }
+  window.addEventListener('hashchange', function () { var n = hashSlide(); if (!isNaN(n) && n - 1 !== i) show(n - 1); });
+  var start = hashSlide();
   fit();
   show(isNaN(start) ? 0 : start - 1);
 })();`;
 
 function deckStyles(): string {
+  const C = SLIDE_COLOURS;
   return `
   :root {
-    --ink: #1f2328; --muted: #5c6570; --line: #d8dee6; --surface: #f7f8fa;
-    --bar: #9db8d3; --high: #b4372f; --high-bg: #fbe4e2; --medium: #a8741a; --medium-bg: #fdf0d5;
+    --ink: ${C.ink}; --muted: ${C.muted}; --line: ${C.line}; --surface: ${C.surface};
+    --bar: ${C.bar}; --high: ${C.high}; --medium: ${C.medium};
     --low-1: ${shortfallColor(1)}; --low-2: ${shortfallColor(2)}; --low-3: ${shortfallColor(3)};
     --scale: 1;
     color-scheme: light;
@@ -433,9 +655,9 @@ function deckStyles(): string {
   .bar i { display: block; height: 100%; background: var(--bar); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .low-1 { background: var(--low-1); } .low-2 { background: var(--low-2); } .low-3 { background: var(--low-3); }
   td.low-1, td.low-2, td.low-3 { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .findings tr.nested td:nth-child(2) { padding-left: 28px; }
-  .findings tr.tier-high td:first-child, .impact-high { color: var(--high); font-weight: 600; }
-  .findings tr.tier-medium td:first-child, .impact-medium { color: var(--medium); font-weight: 600; }
+  td.indent { padding-left: 28px; }
+  .tone-high { color: var(--high); font-weight: 600; }
+  .tone-medium { color: var(--medium); font-weight: 600; }
   .headline { font-size: 21px; margin: 0 0 12px; }
   p.note, p.legend { color: var(--muted); font-size: 15px; margin: 10px 0 0; }
   .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin: 0; }
@@ -464,6 +686,14 @@ function deckStyles(): string {
   .swatches { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0 0; padding: 0; font-size: 14px; color: var(--muted); }
   .swatches i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; border: 1px solid rgba(0,0,0,.25);
     -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .toc { list-style: none; margin: 0; padding: 0; columns: 2; column-gap: 48px; font-size: 18px; }
+  .toc.many { columns: 3; font-size: 15px; }
+  .toc li { break-inside: avoid; }
+  .toc a { display: flex; gap: 12px; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+  .toc a:hover { color: #0b5cad; }
+  .toc .toc-n { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .toc li.toc-part a { font-weight: 700; border-bottom-color: var(--ink); margin-top: 6px; }
+  .toc li.toc-part { break-after: avoid; }
   .hint { position: fixed; left: 50%; bottom: 8px; transform: translateX(-50%); margin: 0; padding: 6px 12px; font-size: 13px;
     color: var(--muted); background: rgba(255,255,255,.9); border: 1px solid var(--line); border-radius: 4px; }
   body:not(.presenting) .hint { display: none; }

@@ -38,11 +38,14 @@ export { collectWarnings, severityOf } from './warnings.js';
 export type { WarningsOptions } from './warnings.js';
 export type { InsightsOptions, InsightsView } from './insightsTab.js';
 export type { CardReportHook } from './charts/chartShell.js';
-// A host's Report…: what a report of the loaded maps can hold (for its choice of contents), and the report as a slide
-// deck. Both load the report code on first use.
-export { reportContents, renderReportDeck } from './reportExport.js';
+// A host's Report…: what a report of the loaded maps can hold (for its choice of contents), the report as an HTML slide
+// deck, and its slides as data (tsmap writes them as a PowerPoint file). All load the report code on first use.
+export { reportContents, renderReportDeck, renderReportSlides } from './reportExport.js';
+// Which report section a chart belongs to: a host's Add to report turns that section on with the chart.
+export { chartSection } from '../stats/reportSections.js';
 export type {
   ReportContents, ReportDeckRequest, ReportChartInfo, ReportScope, ReportSectionInfo, ReportSectionId, ReportProducer, ReportMetric,
+  ReportSlides, ReportSlide, SlidePage, SlideItem, SlideCell, SlideColours,
 } from './reportExport.js';
 
 // setDetachWindowOpener is one of two toolbar.ts exports exposed publicly —

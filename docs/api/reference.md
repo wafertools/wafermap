@@ -73,13 +73,15 @@ The report HTML is a complete standalone document (own `<style>`, own `<!DOCTYPE
 
 `opts.anchor`, when given, resolves the modal into the correct document/stacking root the same way every other overlay in this library does (e.g. a summary panel rendered inside a gallery card detached into its own window) — pass the triggering element (a button, the panel container) when in doubt.
 
-### 9.2.1 Report slide deck — `reportContents`, `renderReportDeck`
+### 9.2.1 Report slide deck — `reportContents`, `renderReportDeck`, `renderReportSlides`
 
 ```ts
-import { reportContents, renderReportDeck } from '@wafertools/wafermap/render';
+import { reportContents, renderReportDeck, renderReportSlides, chartSection } from '@wafertools/wafermap/render';
 
 reportContents(maps: WaferMapResult[], scope: 'wafer' | 'lot', plots?: PlotSpec[]): Promise<ReportContents>
 renderReportDeck(maps: WaferMapResult[], request: ReportDeckRequest): Promise<string>
+renderReportSlides(maps: WaferMapResult[], request: ReportDeckRequest): Promise<ReportSlides>
+chartSection(cardId: string, scope: 'wafer' | 'lot'): ReportSectionId
 ```
 
 A report of the maps as a self-contained HTML slide deck, for a host's own "Report…" command. Present it in a browser
@@ -92,9 +94,17 @@ A report of the maps as a self-contained HTML slide deck, for a host's own "Repo
   `sections` and `charts` pick and order the contents (all sections when absent); `title`, `subtitle` and `producer`
   (the program's name, version, URL and mark) go on the title page; `details` adds lines to the data details slide;
   `gallery` passes the host's gallery options so the charts are coloured, named and plotted as in the app;
-  `onProgress` reports each step in words; `signal` stops it (the promise rejects with an `AbortError`).
+  `onProgress` reports each step in words; `signal` stops it (the promise rejects with an `AbortError`). Each chart
+  follows the tables of the section it belongs to, and a table too wide for a slide is shown in blocks of columns.
+- **`renderReportSlides`** takes the same request and gives the same slides as data (`ReportSlides`), for a host that
+  writes the report in a format of its own (tsmap writes a PowerPoint file from it): each slide's kind and contents in
+  the deck's order and with its breaks — tables as headers and `SlideCell`s (text, alignment, a muted or tinted cell, a
+  level word's tone, an indent), metrics, text, maps, map grids and charts as `data:` URLs with their text alternatives —
+  and `colours`, the deck's colours, so another format looks the same.
+- **`chartSection`** names the report section a chart belongs to (by its card id), so a host's **Add to report** can
+  turn that section on with the chart.
 
-Both load the report builders on first use, so a host that never makes a report never downloads them.
+All three load the report builders on first use, so a host that never makes a report never downloads them.
 `InsightsOptions.report` adds **Add to report** / **Remove from report** to each Insights chart's ⋯ menu.
 
 ### 9.3 `openWaferMapGuide`

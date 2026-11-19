@@ -25,7 +25,8 @@ export type ReportSectionId =
   | 'capability'
   | 'regions'
   | 'group-comparison'
-  | 'charts'
+  | 'correlation'
+  | 'my-plots'
   | 'wafer-info'
   | 'findings'
   | 'findings-by-wafer';

@@ -30,6 +30,7 @@ import { excludedCounts, testValue } from '../core/dieTable.js';
 import { limitSetName } from '../renderer/valueFilter.js';
 import { findingAnchor, buildMetadataRows, renderReportHtml } from './reportHtml.js';
 import type { ReportBlock, ReportCell, ReportDocument, ReportMetric, ReportPart, ReportSection, ReportSectionId, ReportSwatch } from './reportBlocks.js';
+import { REPORT_SECTIONS, chartSection, sectionLabel, type ReportScope } from './reportSections.js';
 import { drain } from '../core/utils.js';
 
 export interface SummaryReportParams {
@@ -330,9 +331,34 @@ function waferMapLegend(
   return binLegend(counts, binDefs, binPassSets(dies, passBins)[key], colors[key]);
 }
 
-/** The chosen Insights charts, in the order chosen. */
-function chartsSection(ids: readonly string[] | undefined): MaybeSection {
-  return ids?.length ? { id: 'charts', title: 'Charts', blocks: [{ kind: 'charts', charts: ids.map((cardId) => ({ kind: 'chart', cardId })) }] } : undefined;
+/**
+ * The chosen Insights charts, each under the section it belongs to (`chartSection`): after that section's tables, as a part
+ * of the section with its id (so it is in when the section is, and moves with it), or as a section of its own where the
+ * section has no tables (Test correlation, My plots), at its place in the report's order. Charts keep the order chosen.
+ */
+function withCharts(sections: ReportSection[], ids: readonly string[] | undefined, scope: ReportScope): ReportSection[] {
+  if (!ids?.length) return sections;
+  const order = REPORT_SECTIONS[scope].map((x) => x.id);
+  const groups = new Map<ReportSectionId, string[]>();
+  for (const id of new Set(ids)) {
+    const section = chartSection(id, scope);
+    (groups.get(section) ?? groups.set(section, []).get(section)!).push(id);
+  }
+  const out = [...sections];
+  for (const id of order) {
+    const charts = groups.get(id);
+    if (!charts) continue;
+    const own = out.some((x) => x.id === id);
+    const section: ReportSection = {
+      id, title: own ? `${sectionLabel(id, scope)}: charts` : sectionLabel(id, scope),
+      blocks: [{ kind: 'charts', charts: charts.map((cardId) => ({ kind: 'chart', cardId })) }],
+    };
+    // After the section's own parts; else after the last section the report's order puts before it.
+    let at = -1;
+    out.forEach((x, i) => { if (own ? x.id === id : order.indexOf(x.id) < order.indexOf(id)) at = i; });
+    out.splice(at + 1, 0, section);
+  }
+  return out;
 }
 
 /** The fields a title page names, in this order, when the wafers record them. */
@@ -477,12 +503,11 @@ export function buildWaferReport(
     binsAreData ? regionYieldSection('Ring Yield', ringRegions, dies, passBins) : undefined,
     binsAreData ? regionYieldSection('Quadrant Yield', quadrantRegions, dies, passBins) : undefined,
     waferInfoSection([{ metadata: wafer.metadata }]),
-    chartsSection(params.charts),
     statsSummary ? findingsSection(statsSummary.findings, undefined, '', params.live) : undefined,
   ]);
 
   return {
-    title, live: !!params.live, parts: [{ title, scope: '', sections: chosen(sections, params.sections) }],
+    title, live: !!params.live, parts: [{ title, scope: '', sections: chosen(withCharts(sections, params.charts, 'wafer'), params.sections) }],
     facts: titleFacts([{ metadata: wafer.metadata }]),
     details: [
       { label: 'Pass bins', value: passBinsLabel([passBins]) },
@@ -852,7 +877,8 @@ function groupByIdentity(
   const map = new Map<string, LotSummaryReportParams['items']>();
   const order: string[] = [];
   for (const item of items) {
-    const key = varying.map((f) => String(item.wafer?.metadata?.[f] ?? '(none)')).join(' · ');
+    // Each value named by its field ("Temperature 85", "Lot L2"): a bare value says nothing about what divides the groups.
+    const key = varying.map((f) => `${attributeLabel(f)} ${String(item.wafer?.metadata?.[f] ?? '(none)')}`).join(' · ');
     if (!map.has(key)) { map.set(key, []); order.push(key); }
     map.get(key)!.push(item);
   }
@@ -993,12 +1019,11 @@ function renderLotGroupSections(
     regions ? lotRegionYieldTable('Quadrant Yield (All Wafers)', buildQuadrantRegions, diesByWafer, allWafers, lotRing, passBinsByWafer) : undefined,
     groupComparisonSection(items, testDefs, passBins, attributes),
     waferInfoSection(items.map((it) => ({ metadata: it.wafer?.metadata }))),
-    chartsSection(charts),
     lotSummary.findings.length ? findingsSection(lotSummary.findings, lotSummary.stats.waferCount, scope, live) : undefined,
     perWaferFindingsSection(lotSummary),
   ]);
 
-  return { lotSummary, sections };
+  return { lotSummary, sections: withCharts(sections, charts, 'lot') };
 }
 
 /**
@@ -1070,7 +1095,7 @@ export function buildLotReport(
     const heading = lotTag ? `${g.label} · Lot ${String(lotTag)}` : g.label;
     return { title: `${baseTitle} — ${heading}`, scope, sections: chosen(sections, params.sections) };
   });
-  const charts = chosen(present([chartsSection(params.charts)]), params.sections);
+  const charts = chosen(withCharts([], params.charts, 'lot'), params.sections);
   if (charts.length) parts.push({ title: `${baseTitle} — all ${items.length} wafers`, scope: 'all-', sections: charts });
   // The document's title names the lot when every wafer records the same one, as a single group's does.
   const lots = new Set(items.map((it) => it.wafer?.metadata?.['lot'] ?? it.wafer?.metadata?.['lotId']));

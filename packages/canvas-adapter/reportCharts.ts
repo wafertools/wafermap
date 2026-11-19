@@ -7,7 +7,7 @@
 
 import { renderWaferGallery, type GalleryOptions } from './renderWaferGallery.js';
 import { cardPicture, chartCanvasOf } from './charts/chartShell.js';
-import { catalogueCardId } from '../stats/chartCatalogue.js';
+import { catalogueCardId } from '../stats/reportSections.js';
 import type { InsightsView } from './insightsTab.js';
 import type { WaferMapResult } from '../renderer/buildWaferMap.js';
 

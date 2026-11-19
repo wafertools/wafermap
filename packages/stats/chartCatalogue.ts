@@ -24,11 +24,7 @@ export type CardKind =
 /** The stable id of a built-in card that is not a plot (a plot card's id is its plot's). Never renamed once released. */
 export const cardKindId = (kind: CardKind): string => `card-${kind}`;
 
-/**
- * The catalogue's id for a card on screen: its own, except the pass-rate cards, one per judgement (`card-pass-rate-spec`,
- * `-testFlag`, `-functional`), which the catalogue lists once as `card-pass-rate`.
- */
-export const catalogueCardId = (cardId: string): string => (cardId.startsWith('card-pass-rate-') ? 'card-pass-rate' : cardId);
+export { catalogueCardId } from './reportSections.js';
 
 /** Where a chart or table is found in Insights; `drilldown` is the menu opened on picked dies. */
 export type CatalogueTab = 'overview' | 'distributions' | 'correlation' | 'data' | 'plots' | 'drilldown';
