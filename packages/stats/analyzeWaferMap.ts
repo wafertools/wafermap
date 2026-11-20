@@ -9,7 +9,7 @@ import type { Wafer } from '../core/wafer.js';
 import { dieHasValues, testsPresent, testValue } from '../core/dieTable.js';
 import { stackBinsAreData } from '../core/aggregates.js';
 import { getTestPassStatus, isParametricTest } from '../renderer/buildWaferMap.js';
-import type { BinDef, TestDef, WaferWarning, WaferMapResult } from '../renderer/buildWaferMap.js';
+import type { BinDef, TestDef, WaferWarning, WaferMapResult, YieldSummary } from '../renderer/buildWaferMap.js';
 import { markedTestLabel, derivedFields } from '../renderer/testLabel.js';
 import type {
   AnalyzeWaferMapInput,
@@ -319,7 +319,7 @@ function locatedBy(dies: Set<string>, within: Set<string>): boolean {
 }
 
 function collectStats(
-  dies: Die[], analyzedDies: number, yieldPercent: number | null,
+  dies: Die[], analyzedDies: number, yieldSummary: Pick<YieldSummary, 'yieldPercent' | 'passDies' | 'totalDies'>,
   /** False on a value stack, whose dies carry one wafer's bins (`stackBinsAreData`): no bins are counted. */
   binsAreData: boolean,
 ): StatsSummary['stats'] {
@@ -345,7 +345,9 @@ function collectStats(
     totalDies: dies.length,
     analyzedDies,
     excludedDies: dies.length - analyzedDies,
-    yieldPercent,
+    yieldPercent: yieldSummary.yieldPercent,
+    yieldPassDies: yieldSummary.passDies,
+    yieldTestedDies: yieldSummary.totalDies,
     testsConsidered: [...testSet].sort((left, right) => left - right),
     hardBinsConsidered: [...hardBinSet].sort((left, right) => left - right),
     softBinsConsidered: [...softBinSet].sort((left, right) => left - right),
@@ -2571,7 +2573,7 @@ function analyzeWaferMapUncollected(
           ...(patternFound.pValue !== undefined ? { pValue: patternFound.pValue } : {}),
           sampleSizeLeft:  failingDies.length,
           sampleSizeRight: eligibleDies.length },
-        summary: `Spatial pattern: ${label.toLowerCase()} (${patternFound.confidence} confidence) — ${detail}${patternFound.note ? ` [${patternFound.note}]` : ''}`,
+        summary: `Spatial pattern: ${label.toLowerCase()} (${patternFound.confidence} confidence), ${detail}${patternFound.note ? ` [${patternFound.note}]` : ''}`,
         highlight: { kind: 'dies', dieKeys: failingDies.map(d => getDieKey(d)) },
         relatedIds: relatedIds.length > 0 ? relatedIds : undefined });
     }
@@ -2584,7 +2586,7 @@ function analyzeWaferMapUncollected(
     return Math.abs((right.effect.absoluteDelta ?? 0)) - Math.abs((left.effect.absoluteDelta ?? 0));
   });
 
-  const stats = collectStats(result.dies, eligibleDies.length, result.yield.yieldPercent, binsAreData);
+  const stats = collectStats(result.dies, eligibleDies.length, result.yield, binsAreData);
   if (isLotStack) {
     stats.isLotStack = true;
     if (stackMethod) stats.aggregationMethod = stackMethod;

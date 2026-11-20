@@ -134,7 +134,7 @@ test("a lot's Overview states its population, not just charts", () => {
   // The name itself now carries that ("per-wafer"); the die-weighted figure is
   // shown beside it only when the two actually differ, so this even lot shows
   // just the one number.
-  assert.match(body, /Mean per-wafer yield/);
+  assert.match(body, /\d+\.\d%Yield · pass: /);
   tab.destroy();
 });
 
@@ -143,7 +143,7 @@ test('a single wafer keeps its own tiles rather than gaining lot ones', () => {
   const tab = mountInsights(items, lot, 'overview');
   const body = text(tab);
   assert.match(body, /Total dies/);
-  assert.doesNotMatch(body, /Mean per-wafer yield/, 'one wafer has no across-wafer mean to report');
+  assert.doesNotMatch(body, /Mean per-wafer yield|pooled/i, 'no average of wafer yields and no statistics jargon');
   tab.destroy();
 });
 

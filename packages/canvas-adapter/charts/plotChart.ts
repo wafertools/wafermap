@@ -17,7 +17,7 @@ import { fmt } from '../../renderer/fmt.js';
 import { fitTicks } from '../../renderer/axisTicks.js';
 import { binOfLabel, plotFootnote, plotGuideSections, plotOpensBins, plotTestNumber, plotTitle, probabilityPosition, type PassFailCells, type PlotPoint, type ResolvedAxis, type ResolvedPlot } from '../../stats/plotData.js';
 import type { PlotSpec } from '../../stats/plotSpec.js';
-import { SPACE, RADIUS, fontPx, FONT, CLR, markNoPrint, type SaveTextHandler } from '../toolbar.js';
+import { SPACE, LEADING, RADIUS, fontPx, FONT, CLR, markNoPrint, type SaveTextHandler } from '../toolbar.js';
 import { exportCsv } from '../tableExport.js';
 import { tableToTsv } from '../../core/tableCsv.js';
 import { plotTable } from '../../stats/plotTable.js';
@@ -28,10 +28,11 @@ import {
   WAFER_MENU_HINT, type CardMenuRow, type LimitLine, type SaveImageHandler, type SeriesLegendItem, type WaferContextMenuHandler,
 } from './chartShell.js';
 import { guideCitesText } from '../../stats/guideSections.js';
-import { categorical } from './palette.js';
+import { categorical, QUANTITY, QUANTITY_MIX } from './palette.js';
+import { mixCssColors } from '../../renderer/colorMap.js';
 import { NO_DATA_FILL } from '../../renderer/colorMap.js';
 import type { BinColors } from '../../renderer/binColors.js';
-import { darkTextOnColor, plotGradient } from './divergingScale.js';
+import { darkTextOnColor, plotGradient, type QuietColors } from './divergingScale.js';
 import { wirePointInteractions, type DrawnPoint } from './pointInteractions.js';
 import { plotAbout } from './cardAbout.js';
 
@@ -48,6 +49,8 @@ const BOTTOM = 52;
  * stretch every card beside it. Expanded, the rows take the window's height and scroll beyond that.
  */
 const ACROSS_SLOT_PER_MARK = 16;
+/** The tallest a picture of a chart's rows is drawn (CSS pixels): every row, unless there are more than a canvas can hold. */
+const PICTURE_ROWS_MAX = 8000;
 /** The tallest a plot's colour legend is in the grid, about three lines of chips; more scroll. */
 const LEGEND_GRID_MAX = 92;
 const HISTOGRAM_BINS = 16;
@@ -173,11 +176,19 @@ function cellText(v: number, unit: string | undefined, integer: boolean | undefi
   return fmt(v, unit);
 }
 
+/** The card and text colours the theme draws a chart with, for the pale end of a yield scale. */
+function quietOf(el: HTMLElement): QuietColors {
+  const t = resolveChartCanvasColors(el);
+  return { card: t.bg, text: t.text };
+}
+
 /**
  * The two ends of a colour key, as the card and its saved image print them. A heatmap's ends read as its cells do. A
  * rating's key is clamped at its floor, so its low end reads "≤ 50%": every cell at or below it has the worst colour.
  */
-function colorKeyEnds(scale: NonNullable<ResolvedPlot['colorScale']>, heatmap: boolean): { lo: string; hi: string } {
+function colorKeyEnds(scale: NonNullable<ResolvedPlot['colorScale']>, heatmap: boolean): { lo: string; hi: string; mid?: string } {
+  // A position in the limits is named by what its ends mean, not by their numbers.
+  if (scale.limits) return { lo: 'Low limit', mid: 'Centre', hi: 'High limit' };
   const text = (v: number) => (heatmap ? cellText(v, scale.unit, scale.integer) : fmt(v, scale.unit));
   return { lo: `${scale.rating ? '≤ ' : ''}${text(scale.lo)}`, hi: text(scale.hi) };
 }
@@ -335,6 +346,8 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
   let hoveredCell: { g: number; c: number } | null = null;
   /** How far a horizontal plot's rows are scrolled, and the scrollbar that moves them (`ACROSS_ROWS_MAX`). */
   let rowScroll = 0;
+  /** Drawing the picture of a chart whose rows scroll: every row, the canvas as tall as they are (`pictureCanvas`). */
+  let pictureAllRows = false;
   let rowBar: HTMLDivElement | undefined;
   /** The colour legend's chips, capped at `LEGEND_GRID_MAX` in the grid. */
   let chipLegend: HTMLElement | undefined;
@@ -358,8 +371,12 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
       const bin = binOfLabel(label);
       return bin === undefined ? NO_DATA_FILL : (resolved.colorBins === 'hard' ? options.binColors.hard : options.binColors.soft).get(bin) ?? NO_DATA_FILL;
     }
-    if (resolved?.groupColors?.[g]) return resolved.groupColors[g];
-    return VERDICT_COLOUR[label] ?? categorical(g);
+    // Wafers named on the axis need no colour of their own: the bars take the pale quantity colour, as the tables' bars do.
+    const byWafer = resolved?.colorRepeatsX && !!resolved.spec.fields?.color && 'builtin' in resolved.spec.fields.color && resolved.spec.fields.color.builtin === 'wafer';
+    // Likewise one series with no colour: an amount, not an identity.
+    const single = resolved && resolved.groups.length <= 1 && !resolved.colorLabel && !resolved.colorBins;
+    if (byWafer || single) return mixCssColors(resolveChartCanvasColors(card).bg, QUANTITY, QUANTITY_MIX / 100) ?? QUANTITY;
+    return VERDICT_COLOUR[label] ?? resolved?.groupColorOwn?.[g] ?? categorical(resolved?.groupColorIndex?.[g] ?? g);
   };
   const groupLabel = (g: number): string => resolved?.groups[g] || '';
 
@@ -710,7 +727,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     const all = resolved.marks.points;
     const visible = active.size === 0 ? all : all.filter(p => active.has(p.group));
     const scale = resolved.colorScale;
-    const gradient = plotGradient(resolved.spec.colorGradient, resolved.spec.colorReverse, scale?.diverging, scale?.rating);
+    const gradient = plotGradient(resolved.spec.colorGradient, resolved.spec.colorReverse, scale?.diverging, scale?.rating, { card: theme.bg, text: theme.text }, scale?.counts);
     const xLines = linesOf(resolved.x), yLines = linesOf(resolved.y);
     const x = makeScale(withLimits(spanOf(all.map(p => p.x), resolved.x), xLines, resolved.x), resolved.x);
     const y = makeScale(withLimits(spanOf(all.map(p => p.y), resolved.y), yLines, resolved.y), resolved.y);
@@ -963,7 +980,15 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     const labelW = wantLabels ? maxOf(m.values.flat().filter(Number.isFinite).map(v => measure(valueText(v))).concat(0)) + 8 : 0;
     // A pareto line has its own axis, 0 to 100%: on the right (room comes off the plot), or across the top.
     const rightPad = across ? labelW : m.cumulative ? 40 : 0;
-    const { w, h, plotW: fullW, plotH } = dims();
+    const size = dims();
+    const { w, plotW: fullW } = size;
+    let { h, plotH } = size;
+    // The picture (Save as PNG, a presentation) holds every row, not the ones in view: as tall as they are, up to a size
+    // a canvas can hold (beyond that, the rows in view, as on screen).
+    if (pictureAllRows && across && n * slotPx > plotH && n * slotPx <= PICTURE_ROWS_MAX) {
+      plotH = n * slotPx;
+      h = plotH + TOP + bottomMargin;
+    }
     const plotW = Math.max(10, fullW - rightPad);
     const prep = prepareCanvas(canvas, card, w, h);
     if (!prep) return;
@@ -1065,8 +1090,6 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
           ctx.globalAlpha = 0.9;
           ctx.fillRect(...box(a0 + 1, a0 + gw - 1, base, p));
           ctx.globalAlpha = 1;
-          // A wafer's light identity colour keeps an outline, so a pale bar reads on a light ground.
-          if (resolved.groupColors) { ctx.strokeStyle = theme.textMuted; ctx.lineWidth = 1; ctx.strokeRect(...box(a0 + 1.5, a0 + gw - 1.5, base, p)); }
           if (labelBars) {
             ctx.fillStyle = theme.text;
             ctx.font = `${fontPx(-1)}px system-ui, sans-serif`;
@@ -1079,9 +1102,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
           if (cell.length === 0) continue;
           const mid = a0 + gw / 2, bw = Math.max(3, Math.min(gw * 0.7, 46));
           const q = fiveNumberSummary(Float64Array.from(cell));
-          // A wafer's light identity colour fills the box fully and the lines are the text's muted colour, so it reads.
-          const wafers = !!resolved.groupColors;
-          ctx.strokeStyle = wafers ? theme.textMuted : color; ctx.fillStyle = color; ctx.lineWidth = 1.5;
+          ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = 1.5;
           if (cell.length === 1) {
             ctx.beginPath();
             if (across) ctx.arc(vp(q.median), ap(mid), 3, 0, Math.PI * 2); else ctx.arc(ap(mid), vp(q.median), 3, 0, Math.PI * 2);
@@ -1090,7 +1111,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
           }
           seg(mid, vp(q.min), mid, vp(q.max));
           for (const v of [q.min, q.max]) seg(mid - bw / 4, vp(v), mid + bw / 4, vp(v));
-          ctx.globalAlpha = wafers ? 0.9 : 0.35;
+          ctx.globalAlpha = 0.35;
           ctx.fillRect(...box(mid - bw / 2, mid + bw / 2, vp(q.q1), vp(q.q3)));
           ctx.globalAlpha = 1;
           ctx.strokeRect(...box(mid - bw / 2, mid + bw / 2, vp(q.q1), vp(q.q3)));
@@ -1256,14 +1277,10 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
         pen = true;
       });
       ctx.stroke();
-      // One line along wafer order: each point in its wafer's colour, outlined so a light colour reads on the ground.
-      const waferFill = m.values.length === 1 ? resolved!.x!.nameColors : undefined;
       series.forEach((v, i) => {
         if (!Number.isFinite(v)) return;
-        const own = waferFill?.[Math.round(m.xs[i]) - 1];
-        ctx.beginPath(); ctx.arc(lineX[i], TOP + (1 - y.frac(v)) * plotH, (hoveredLine === i ? 4.5 : 3) + (own ? 1 : 0), 0, Math.PI * 2);
-        if (own) { ctx.fillStyle = own; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = theme.text; ctx.stroke(); ctx.fillStyle = colorOf(g); ctx.strokeStyle = colorOf(g); ctx.lineWidth = 2; }
-        else ctx.fill();
+        ctx.beginPath(); ctx.arc(lineX[i], TOP + (1 - y.frac(v)) * plotH, hoveredLine === i ? 4.5 : 3, 0, Math.PI * 2);
+        ctx.fill();
       });
     });
     if (hoveredLine >= 0) {
@@ -1426,7 +1443,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     const cw = plotW / m.cols.length, ch = plotH / m.rows.length;
     heat = { left, cw, ch, rows: m.rows.length, cols: m.cols.length };
     const scale = resolved.colorScale;
-    const gradient = plotGradient(resolved.spec.colorGradient, resolved.spec.colorReverse, scale?.diverging, scale?.rating);
+    const gradient = plotGradient(resolved.spec.colorGradient, resolved.spec.colorReverse, scale?.diverging, scale?.rating, { card: theme.bg, text: theme.text }, scale?.counts);
     const span = scale ? scale.hi - scale.lo || 1 : 1;
     ctx.font = `${fontPx(-1)}px system-ui, sans-serif`;
     for (let r = 0; r < m.rows.length; r++) {
@@ -1563,11 +1580,9 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
       const chosen = filtered && active.has(g);
       const dim = filtered && !chosen;
       ctx.globalAlpha = dim ? 0.2 : 1;
-      // Ungrouped along wafer order, each point in its wafer's colour, outlined; a rule break stays the alert colour.
-      const own = resolved!.groups.length <= 1 ? resolved!.x?.nameColors?.[Math.round(m.xs[k]) - 1] : undefined;
-      ctx.beginPath(); ctx.arc(px(k), py(v), (rules ? 4.5 : 3) + (chosen ? 1.5 : 0) + (own && !rules ? 1 : 0), 0, Math.PI * 2);
-      ctx.fillStyle = rules ? theme.alert : own ?? colorOf(g); ctx.fill();
-      if (own && !rules && !chosen) { ctx.lineWidth = 1; ctx.strokeStyle = theme.text; ctx.stroke(); }
+      // A rule break stays the alert colour.
+      ctx.beginPath(); ctx.arc(px(k), py(v), (rules ? 4.5 : 3) + (chosen ? 1.5 : 0), 0, Math.PI * 2);
+      ctx.fillStyle = rules ? theme.alert : colorOf(g); ctx.fill();
       if (chosen) { ctx.lineWidth = 1.5; ctx.strokeStyle = theme.text; ctx.stroke(); }
       if (rules) { ctx.fillStyle = theme.alert; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText(rules.join(','), px(k), py(v) - (chosen ? 8 : 6)); }
       ctx.globalAlpha = 1;
@@ -1674,6 +1689,30 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     if (Math.abs(rowBar.scrollTop - offset) >= 1) rowBar.scrollTop = offset;
   }
 
+  /**
+   * The canvas Save as PNG (and a presentation) takes: the chart as drawn, or, when its rows scroll, a copy drawn with every
+   * row, after which the chart is drawn again as it was, at the same place in its rows.
+   */
+  function pictureCanvas(): HTMLCanvasElement | null {
+    const live = chartCanvasOf(card);
+    if (!live || !rowBar || rowBar.style.display === 'none') return live;
+    const keep = rowScroll;
+    pictureAllRows = true;
+    try {
+      draw();
+      const copy = live.ownerDocument.createElement('canvas');
+      copy.width = live.width;
+      copy.height = live.height;
+      copy.dataset.wmapPixelRatio = String(live.width / (live.clientWidth || live.width));
+      copy.getContext('2d')?.drawImage(live, 0, 0);
+      return copy;
+    } finally {
+      pictureAllRows = false;
+      rowScroll = keep;
+      draw();
+    }
+  }
+
   function draw(): void {
     if (rowBar) rowBar.style.display = 'none';
     // A legend of many colours (a wafer each, a test each) scrolls after a few lines in the grid rather than making the
@@ -1737,13 +1776,24 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     strip.width = 200; strip.height = 10;
     Object.assign(strip.style, { width: '200px', height: '10px', borderRadius: RADIUS.control, flex: '0 0 auto' } as Partial<CSSStyleDeclaration>);
     const g = strip.getContext('2d');
-    const gradient = plotGradient(resolved?.spec.colorGradient, resolved?.spec.colorReverse, scale.diverging, scale.rating);
+    const gradient = plotGradient(resolved?.spec.colorGradient, resolved?.spec.colorReverse, scale.diverging, scale.rating, quietOf(card), scale.counts);
     if (g) for (let i = 0; i < 200; i++) { g.fillStyle = gradient(i / 199); g.fillRect(i, 0, 1, 10); }
     const ends = colorKeyEnds(scale, resolved?.marks?.type === 'heatmap');
     const lo = doc.createElement('span'); lo.textContent = ends.lo;
     const hi = doc.createElement('span'); hi.textContent = ends.hi;
     const name = doc.createElement('span'); name.textContent = scale.label;
     name.style.color = CLR.text;
+    if (ends.mid) {
+      // The centre is named under the middle of the strip.
+      const wrap = doc.createElement('span');
+      Object.assign(wrap.style, { position: 'relative', display: 'inline-block', lineHeight: LEADING.none } as Partial<CSSStyleDeclaration>);
+      const mid = doc.createElement('span'); mid.textContent = ends.mid;
+      Object.assign(mid.style, { position: 'absolute', left: '50%', top: '100%', transform: 'translateX(-50%)', fontSize: FONT.body, lineHeight: LEADING.tight, whiteSpace: 'nowrap' } as Partial<CSSStyleDeclaration>);
+      wrap.append(strip, mid);
+      row.style.marginBottom = SPACE.xxl;
+      row.append(name, lo, wrap, hi);
+      return row;
+    }
     row.append(name, lo, strip, hi);
     return row;
   }
@@ -1765,7 +1815,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     // appears and goes with a sub-pixel overflow resizes the canvas every frame at a fractional device pixel ratio.
     body.style.overflowY = 'hidden';
     delete card.dataset.wmapPlotPanelsOwner; delete card.dataset.wmapPanelsHover;
-    setPngCanvas(() => chartCanvasOf(card));
+    setPngCanvas(pictureCanvas);
     const r = resolved;
     // A plot of panels is as tall as its grid: the card is not a flex item filled by one canvas (with no canvas to size
     // it, a zero basis collapses it to its heading), and in a grid of cards it takes the whole row, where a column
@@ -1808,7 +1858,13 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
       above.appendChild(hint);
     }
     // Each fitted line in words: its equation, R² and n.
-    for (const line of r.fitNotes ?? []) {
+    // With a chip per colour, each line is that colour's chip tooltip instead: a lot of wafers would otherwise take a line
+    // each and leave the plot no room.
+    const chipFitNotes = new Map<number, string>();
+    const fitList = r.marks?.type === 'scatter' ? r.marks.fits ?? [] : [];
+    const chipsShown = r.groups.length > 1 && !r.colorRepeatsX && !r.colorScale && fitList.length === (r.fitNotes?.length ?? 0);
+    if (chipsShown) fitList.forEach((f, i) => chipFitNotes.set(f.group, r.fitNotes![i]));
+    for (const line of chipsShown ? [] : r.fitNotes ?? []) {
       const n = doc.createElement('div');
       n.dataset.wmapPlotFit = '1';
       n.textContent = line;
@@ -1836,7 +1892,9 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
       if (r.facets) Object.assign(legend.style, { position: 'sticky', top: '0', zIndex: '2', background: CLR.menuBg, paddingBottom: SPACE.sm, marginBottom: SPACE.md } as Partial<CSSStyleDeclaration>);
       r.groups.forEach((g, i) => {
         const chip = makeSeriesLegendItem(g || '(none)', colorOf(i), doc);
-        attachChartTip(chip.el, card, tooltip, `${g || '(none)'} — click to filter`);
+        const fitNote = chipFitNotes.get(i);
+        attachChartTip(chip.el, card, tooltip, fitNote ? `${fitNote} — click to filter` : `${g || '(none)'} — click to filter`);
+        if (fitNote) chip.el.setAttribute('aria-description', fitNote);
         chip.el.addEventListener('click', () => {
           if (active.has(i)) active.delete(i); else active.add(i);
           chips.forEach((c, k) => c.setState({ selected: active.has(k), dimmed: active.size > 0 && !active.has(k) }));
@@ -2188,7 +2246,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
   setPngDecor(() => {
     const r = resolved;
     if (!r || !r.marks) return undefined;
-    const gradient = plotGradient(r.spec.colorGradient, r.spec.colorReverse, r.colorScale?.diverging, r.colorScale?.rating);
+    const gradient = plotGradient(r.spec.colorGradient, r.spec.colorReverse, r.colorScale?.diverging, r.colorScale?.rating, quietOf(card), r.colorScale?.counts);
     return {
       caption: [plotFootnote(r), ...(r.fitNotes ?? []), ...r.notes, ...guideCitesText(plotGuideSections(r))],
       legend: r.groups.length > 1 && !r.colorRepeatsX ? r.groups.map((g, i) => ({ label: g || '(none)', color: colorOf(i) })) : undefined,

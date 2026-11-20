@@ -43,7 +43,7 @@ test('a clean lot says nothing stands out, and still gives the yield and what wa
   const s = buildSynthesis(lot([1, 2, 3, 4, 5].map(tag => wafer({ tag }))), { passBins: [1] });
   assert.equal(s.items.length, 0, synthesisText(s));
   assert.match(s.nothing, /Nothing stands out/);
-  assert.match(synthesisText(s), /^Yield \d+\.\d% \(mean of 5 wafers, [\d,]+ dies; pass bin 1\)/);
+  assert.match(synthesisText(s), /^Yield \d+\.\d% \(5 wafers, [\d,]+ dies; pass bin 1\)/);
   assert.match(s.checked, /^Compared: .*regions/);
 });
 
@@ -57,7 +57,7 @@ test('a quadrant signature is one item, naming the bin that accounts for it', ()
   assert.ok(!/HBin|same dies/.test(line), 'no internal bin term');
   assert.ok(!/accounts for ([\d.]+) of those points/.test(line) ||
     Number(/accounts for ([\d.]+)/.exec(line)[1]) <= Number(/rate ([\d.]+) points/.exec(line)[1]), 'a bin never accounts for more than the whole');
-  assert.match(line, /about [\d,]+ dies lost/);
+  assert.match(line, /About [\d,]+ dies lost/);
 });
 
 test('findings standing on the same dies are one item, not one each', () => {
@@ -126,8 +126,8 @@ test('a lot of one wafer is described from that wafer, not as clean', () => {
 test('the lot report opens with the synthesis, and each link lands on a finding row', () => {
   const html = renderLotReportHtml([1, 2, 3, 4, 5].map(tag => wafer({ region: 'quadrant', tag })));
   assert.match(html, /<section class="report-section synthesis" id="sec-\d+">\s*<h2>Worth a look<\/h2>/);
-  assert.ok(html.indexOf('Worth a look') < html.indexOf('Per-Wafer Yield'), 'it comes before the detail');
-  const order = ['Worth a look', 'Per-Wafer Yield', 'Ring Yield', 'Findings'].map(h => html.indexOf(`<h2>${h}`));
+  assert.ok(html.indexOf('Worth a look') < html.indexOf('Per-wafer yield'), 'it comes before the detail');
+  const order = ['Worth a look', 'Per-wafer yield', 'Ring yield', 'Findings'].map(h => html.indexOf(`<h2>${h}`));
   assert.deepEqual([...order].sort((a, b) => a - b), order, 'the panel\'s order: what is worth a look, yield, where, every finding');
   const links = [...html.matchAll(/href="#(finding-[^"]+)"/g)].map(m => m[1]);
   assert.ok(links.length > 0, 'the synthesis links to findings');
@@ -199,7 +199,7 @@ test('a small edge arc on a ring\'s dies does not stand in for the ring\'s loss'
   assert.equal(s.items.length, 1, synthesisText(s));
   assert.equal(s.items[0].target.id, 'hardBin:5:ring:4');
   assert.match(s.items[0].text, /^Ring 4 \(edge\): hard bin 5 \(Leakage\) 25\.0 points higher/);
-  assert.match(s.items[0].text, /about 250 dies lost/);
+  assert.match(s.items[0].text, /About 250 dies lost/);
 });
 
 test('items over the cap go on one "also" line, so nothing material is dropped', () => {
@@ -476,7 +476,7 @@ test('in the report a test\'s dies outside its limits are in its test section, n
     testDefs: [{ testNumber: 5, name: 'GAIN', limitLow: 1 }] });
   const html = renderWaferReportHtml(m, analyzeWaferMap(m));
   assert.doesNotMatch(html.slice(html.indexOf('<h2>Worth a look'), html.indexOf('<h2>', html.indexOf('<h2>Worth a look') + 4)), /GAIN: \d+ dies outside limits/, 'a routine count is not an item');
-  assert.match(html, /<section class="report-section" id="report-tests-">\s*<h2>Test Values<\/h2>/);
+  assert.match(html, /<section class="report-section" id="report-tests-">\s*<h2>Test values<\/h2>/);
 });
 
 // ── Soft bins only, and several pass bins ────────────────────────────────────

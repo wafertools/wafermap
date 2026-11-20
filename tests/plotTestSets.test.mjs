@@ -210,7 +210,7 @@ test('nested X: one box per test and ring, tests the outer groups in the set’s
   assert.equal(r.x.label, 'Test › Ring');
   const total = r.marks.cells[0].reduce((n, c) => n + c.length, 0);
   assert.equal(total, 80, 'every die once per test');
-  assert.equal(plotTitle(r), 'Vth2 and Vth by Ring');
+  assert.equal(plotTitle(r), 'Vth2 and Vth by ring');
 });
 
 test('the order of the levels is the nesting: rings outside, tests inside', () => {
@@ -226,7 +226,7 @@ test('nested wafer fields: a bar of mean Vth per split and wafer, wafers in popu
   assert.deepEqual(r.marks.nest.parts, [['FF', 'W2'], ['TT', 'W1'], ['TT', 'W3']]);
   assert.equal(r.marks.categoryItems, undefined, 'a wafer inside a split is not opened by a click on the group');
   assert.match(r.aggregation, /per split and wafer/);
-  assert.equal(plotTitle(r), 'Vth by Split and Wafer');
+  assert.equal(plotTitle(r), 'Vth by split and wafer');
 });
 
 test('a unit missing a level’s value is counted against that level', () => {
@@ -263,4 +263,16 @@ test('a wafer opened from a plot of yield or bins opens on its bins; one from a 
   assert.equal(plotTestNumber(testBox), 1050);
   assert.equal(plotOpensBins(testBox), false, 'a test wins');
   assert.equal(plotOpensBins(spec('bar', { x: { builtin: 'wafer' }, y: { builtin: 'reprobed' } })), false, 'neither: the map stays as it is');
+});
+
+test('a heatmap rescaled to limits: the signed scale on 0 to 1, widened evenly, never clipped', () => {
+  const r = resolvePlot(spec('heatmap', { x: { builtin: 'wafer' }, y: set(1050, 1055) }, { normalize: 'limits' }), lot(), ctx);
+  assert.deepEqual(r.issues, []);
+  const cs = r.colorScale;
+  assert.equal(cs.limits, true);
+  assert.equal(cs.diverging, true);
+  assert.ok(cs.lo <= 0 && cs.hi >= 1);
+  assert.ok(Math.abs((cs.lo + cs.hi) / 2 - 0.5) < 1e-9, 'the centre of the limits is the middle of the key');
+  const all = r.marks.values.flat().filter(Number.isFinite);
+  assert.ok(Math.min(...all) >= cs.lo && Math.max(...all) <= cs.hi, 'no value is clipped');
 });

@@ -31,9 +31,8 @@ import { computeFunctionalYield } from '../stats/analyzeWaferMap.js';
 import type { ReportMap } from '../stats/renderSummaryReport.js';
 import { buildSynthesis, groupedByField, isShapeItem, synthesisKey, synthesisSource, type Synthesis, type SynthesisItem, type SynthesisTarget } from '../stats/synthesis.js';
 import { ICONS } from './icons.js';
-import { MEAN_WAFER_YIELD_LABEL, SEVERITY_MARK, meterGlyphs, formatPoints, shortfallColor, LEVEL_WORD, itemCostText, worthOrder, shortfallStep } from '../stats/presentation.js';
+import { SEVERITY_MARK, meterGlyphs, formatPoints, shortfallColor, LEVEL_WORD, itemCostText, shortfallStep } from '../stats/presentation.js';
 import { buildPanelTable, QUANTITY_BAR, type PanelTableSort } from './panelTable.js';
-import { waferColor } from '../renderer/waferColors.js';
 import { regionYieldRows } from '../stats/yieldRows.js';
 import { formatFindingTooltip } from '../stats/findingText.js';
 import { buildFacetTable, attributeLabel, type FacetCuration, type FacetItem } from '../stats/facets.js';
@@ -50,6 +49,7 @@ import type { PlotMode } from '../renderer/buildView.js';
 import { getUniqueTestNumbers } from '../renderer/buildView.js';
 import { describeValues } from '../stats/math.js';
 import { pooledTestStatsSteps, type CapabilityItem } from '../stats/capability.js';
+import { worthItems } from '../stats/worthItems.js';
 import { binBreakdownRows, binBreakdownTitle, binCountsFrom, totalOf } from '../stats/binRows.js';
 import { poolFunctionalYield } from '../stats/testPassRate.js';
 import { makeSegmented, chartSwatchCss } from './charts/chartShell.js';
@@ -323,7 +323,7 @@ function collapsibleSection(
 function progressRow(
   label: string,
   value: number,
-  color = CLR.barFill,
+  color = QUANTITY_BAR,
   fillPct?: number,
   medianLinePct?: number,
   /**
@@ -788,7 +788,7 @@ export function buildMetadataInfoSection(
   const row = buildMetadataStripRow(items, stacked, { facetableOnly: items.length > 1 });
   if (!row) return null;
   const wrap = el('div');
-  wrap.appendChild(sectionTitle('Wafer Info'));
+  wrap.appendChild(sectionTitle('Wafer information'));
   wrap.appendChild(row);
   return wrap;
 }
@@ -1016,7 +1016,7 @@ export function buildRegionYieldPanelSection(params: {
       control: panel
         ? () => makeSegmented(
             [['ring', 'Ring', 'Concentric bands from the centre to the edge'], ['quadrant', 'Quadrant', 'The four quarters of the wafer'],
-             ...(hasReticle ? [['reticleCell', 'Reticle cell', 'Each position within the stepper field, pooled over every field']] as Array<[string, string, string]> : [])],
+             ...(hasReticle ? [['reticleCell', 'Reticle cell', 'Each position within the stepper field, counting every field']] as Array<[string, string, string]> : [])],
             family,
             v => {
               ui.regionMode = v as 'ring' | 'quadrant' | 'reticleCell';
@@ -1033,9 +1033,7 @@ export function buildRegionYieldPanelSection(params: {
   return outer;
 }
 
-/** Lot overview — wafer count and mean (unweighted arithmetic mean of each
- *  wafer's own yield%, not a die-weighted lot yield — see CLAUDE.md on
- *  correctly labelling aggregation methods) wafer yield. Metadata is a
+/** Lot overview — wafer count and the lot's yield (`stats.yield`). Metadata is a
  *  separate section (`buildMetadataInfoSection`) built from the lot's own
  *  items, not from `lotSummary.lot` — see that function's doc comment. */
 export function buildLotOverviewSection(
@@ -1045,35 +1043,15 @@ export function buildLotOverviewSection(
 ): HTMLDivElement {
   const wrap = el('div');
   const population = describeWaferPopulation(lotSummary.perWafer.map(pw => pw.summary.wafer));
-  wrap.appendChild(sectionTitle(population.lotId !== undefined ? 'Lot Summary' : 'Summary'));
+  wrap.appendChild(sectionTitle(population.lotId !== undefined ? 'Lot summary' : 'Summary'));
 
   const cards = statCardRow();
   cards.appendChild(statCard(String(lotSummary.stats.waferCount), 'Wafers'));
 
-  const waferYields = lotSummary.perWafer
-    .map(pw => pw.summary.stats.yieldPercent)
-    .filter((y): y is number => y !== null);
-
-  if (waferYields.length) {
-    const mean = waferYields.reduce((a, b) => a + b, 0) / waferYields.length;
-    // Two different yield statistics live in this panel: this one weights every
-    // WAFER equally; the bin breakdown below weights every DIE equally and says
-    // so in its own title ("% of dies (N=…)"). They agree only when die counts
-    // are even across the lot.
-    //
-    // The label carries the distinction rather than a sublabel: "unweighted,
-    // per wafer" was a qualifier with nothing beside it to contrast against, so
-    // on a normal lot it read as noise. "Mean per-wafer yield" says the same
-    // thing in the name itself, and the die-weighted figure is already on
-    // screen further down.
-    //
-    // NOT computed here: a die-weighted figure would need `yieldEligibleDieCount`
-    // as its weight (see buildYieldDataCombined) — weighting by raw totalDies
-    // lets a wafer's excluded dies skew it. This function only receives
-    // StatsSummary, not dies, so it cannot do that correctly. The Insights
-    // population line, which does have the dies, shows it there.
-    cards.appendChild(statCard(`${mean.toFixed(1)}%`, MEAN_WAFER_YIELD_LABEL));
-  }
+  // The lot's yield: passing dies over tested dies, summed over the wafers (`stats.yield`). The one lot
+  // yield every surface shows, so the panel, Insights, the reports and the findings headline agree.
+  const lotYield = lotSummary.stats.yield;
+  if (lotYield) cards.appendChild(statCard(`${lotYield.yieldPercent.toFixed(1)}%`, 'Yield'));
   cards.finish();
   wrap.appendChild(cards);
 
@@ -1128,7 +1106,7 @@ export interface CsvExportContext {
    * "Lot" column.
    */
   perWaferMetadata?: WaferMetadata[];
-  /** Plain-language population size, e.g. "12 wafers pooled". Appended to the
+  /** Plain-language population size, e.g. "all dies of 12 wafers". Appended to the
    *  section title and emitted as a `Population` CSV column. */
   populationLabel?: string;
 }
@@ -1646,8 +1624,8 @@ export function buildFunctionalTestSection(
 
   const headerRow = el('div', { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: SPACE.sm });
   const titleText = csv?.populationLabel
-    ? `Functional Tests  (${rows.length}) — ${csv.populationLabel}${fnNote}`
-    : `Functional Tests  (${rows.length})${fnNote}`;
+    ? `Functional tests  (${rows.length}) — ${csv.populationLabel}${fnNote}`
+    : `Functional tests  (${rows.length})${fnNote}`;
   const title = sectionTitle(titleText);
   title.style.marginBottom = '0';
   headerRow.appendChild(title);
@@ -1762,7 +1740,7 @@ export function buildLotFunctionalSection(
 ): HTMLDivElement | null {
   const csv: CsvExportContext | undefined = perWaferSummaries?.length ? {
     perWaferMetadata: perWaferSummaries.map(s => s.wafer ?? {}),
-    populationLabel: `${perWaferSummaries.length} wafer${perWaferSummaries.length === 1 ? '' : 's'} pooled`,
+    populationLabel: `all dies of ${perWaferSummaries.length} wafer${perWaferSummaries.length === 1 ? '' : 's'}`,
   } : undefined;
   const pooled = poolFunctionalYield(perWaferSummaries);
   if (pooled) {
@@ -2185,9 +2163,8 @@ export function buildSynthesisSection(
   }
 
   // ── Worth a look: comparisons and patterns, every High and Medium by what it costs, every wafer shape; the rest folded ─
-  const all = [...synthesis.items, ...(synthesis.also?.items ?? []), ...(synthesis.small ?? [])].filter(it => !it.routine);
+  const all = worthItems(synthesis);
   const shown = all.filter(it => it.impact !== 'low' || isShapeItem(it));
-  shown.sort(worthOrder);
   const folded = all.filter(it => !shown.includes(it));
   const possible = synthesis.possible ?? [];
 
@@ -2465,7 +2442,7 @@ export function* buildLotTestSectionSteps(
 ): Chunked<HTMLDivElement | null> {
   const csv: CsvExportContext | undefined = perWaferSummaries?.length ? {
     perWaferMetadata: perWaferSummaries.map(s => s.wafer ?? {}),
-    populationLabel: `${perWaferSummaries.length} wafer${perWaferSummaries.length === 1 ? '' : 's'} pooled`,
+    populationLabel: `all dies of ${perWaferSummaries.length} wafer${perWaferSummaries.length === 1 ? '' : 's'}`,
   } : undefined;
 
   let pooled: {
@@ -2939,7 +2916,7 @@ function referenceViews(o: {
     if (rings.length || quads.length) views.push({
       id: 'ref:regions', title: 'Regions',
       headline: lowest ? `Lowest: ${lowest.label}, ${pct(lowest.yieldPercent)}` : '',
-      note: o.lot ? `Every wafer’s dies pooled. Click a region to show its dies on the map.` : 'Click a region to show its dies on the map.',
+      note: o.lot ? `All wafers’ dies together. Click a region to show its dies on the map.` : 'Click a region to show its dies on the map.',
       build: (content, rerender) => {
         if (rings.length) content.appendChild(regionTable('rings', 'Ring', rings, buildRingRegions, rerender, content.ownerDocument));
         if (quads.length) { const q = regionTable('quads', 'Quadrant', quads, buildQuadrantRegions, rerender, content.ownerDocument); q.style.marginTop = SPACE.md; content.appendChild(q); }
@@ -3150,8 +3127,7 @@ function glanceSections(o: GlanceInput, openView: (id: string) => void, synthesi
       r.setAttribute('y', String(BARS - h));
       r.setAttribute('width', String(bw));
       r.setAttribute('height', String(h));
-      // Each wafer in its own colour, the same as in every chart and on its card.
-      r.setAttribute('fill', waferColor(w.index));
+      r.setAttribute('fill', QUANTITY_BAR);
       if (short.includes(w)) {
         const tick = doc.createElementNS(NS, 'rect');
         for (const [k, v] of [['x', String(i * (bw + gap))], ['y', String(BARS + 2)], ['width', String(bw)], ['height', '3'], ['fill', CLR.warnText]]) tick.setAttribute(k, v);
@@ -3390,7 +3366,7 @@ export function* renderWaferSummaryContentSteps(
     /** The host's wafer attributes (`attributes` on the render options): what the Data tables call each field. */
     attributes?: Record<string, FacetCuration>;
     /**
-     * Suppress the "Wafer Info" metadata section because the caller already
+     * Suppress the "Wafer information" metadata section because the caller already
      * renders this metadata elsewhere — `renderWaferMap` passes true whenever its
      * identity header is mounted (`showIdentity`, the default), since that
      * header's expandable panel is built from the very same

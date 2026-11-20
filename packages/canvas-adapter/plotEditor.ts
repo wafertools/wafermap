@@ -83,7 +83,7 @@ const NORMALIZE_OPTIONS: Array<[string, string, string]> = [
   ['robust', 'Robust z', 'Like a z-score, from the median and the median absolute deviation, so a few outliers do not set the scale'],
 ];
 
-const AGGREGATE_LABEL: Record<string, string> = { mean: 'Mean', median: 'Median', min: 'Minimum', max: 'Maximum', sum: 'Sum', count: 'Count', yield: 'Pooled yield (passing over judged dies)' };
+const AGGREGATE_LABEL: Record<string, string> = { mean: 'Mean', median: 'Median', min: 'Minimum', max: 'Maximum', sum: 'Sum', count: 'Count', yield: 'Yield (passing dies ÷ tested dies)' };
 
 /** A labelled control with an optional hint beneath it: the one layout every editor field uses. */
 export function fieldRow(doc: Document, label: string, control: HTMLElement, hint?: string): HTMLElement {
@@ -466,14 +466,15 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
     const sel = makeListSelect(options, plot.colorGradient ?? AUTO, key => edit(d => { if (key === AUTO) delete d.colorGradient; else d.colorGradient = key; }),
       { maxWidth: '100%', ownerDocument: doc, ariaLabel: 'Colours', hook: 'plot-colours' });
     sel.style.width = '100%';
-    wrap.appendChild(row('Colours', sel, 'Automatic is blue to orange around zero for values rescaled around zero, orange-red to blue for a yield or pass rate, and the map’s gradient for any other. Cividis is the map gradient that is safe for colour-blind readers.'));
+    wrap.appendChild(row('Colours', sel, 'Automatic is blue to orange around zero for values rescaled around zero, vermillion to pale green for a yield or pass rate, pale to dark red for counts, and the map’s gradient for any other. Cividis is the map gradient that is safe for colour-blind readers.'));
     wrap.appendChild(makeToggle('Reverse colours', !!plot.colorReverse, v => edit(d => { if (v) d.colorReverse = true; else delete d.colorReverse; }), doc));
     return wrap;
   }
 
   function aggregateSelect(): HTMLElement {
     const yIsYield = !!plot.fields!.y && 'builtin' in plot.fields!.y && plot.fields!.y.builtin === 'yield';
-    const options: ListSelectOption[] = [{ value: AUTO, label: 'Automatic' }, ...(['mean', 'median', 'min', 'max', 'sum', 'count'] as const).map(k => ({ value: k, label: AGGREGATE_LABEL[k] }))];
+    // On the Yield field the mean is an average of the wafers' yields, each wafer once: named so beside the yield itself.
+    const options: ListSelectOption[] = [{ value: AUTO, label: 'Automatic' }, ...(['mean', 'median', 'min', 'max', 'sum', 'count'] as const).map(k => ({ value: k, label: yIsYield && k === 'mean' ? 'Average of wafer yields' : AGGREGATE_LABEL[k] }))];
     if (yIsYield) options.push({ value: 'yield', label: AGGREGATE_LABEL.yield });
     const sel = makeListSelect(options, plot.aggregate ?? AUTO, key => edit(d => {
       if (key === AUTO) delete d.aggregate; else d.aggregate = key as PlotSpec['aggregate'];

@@ -100,8 +100,8 @@ async function openSavedPlot(title) {
 function barYield(card) {
   const t = hoverAnywhere(card);
   assert.ok(t, `hovering the bar shows a tooltip; the card says: ${card.textContent.slice(0, 300)}`);
-  const m = /Pooled yield: ([\d.]+)/.exec(t.textContent);
-  assert.ok(m, `the tooltip states a pooled yield: ${t.textContent}`);
+  const m = /Yield: ([\d.]+)/.exec(t.textContent);
+  assert.ok(m, `the tooltip states a yield: ${t.textContent}`);
   return m[1];
 }
 
@@ -130,7 +130,7 @@ test('a single map: a yield split by hard bin (the per-die path) judges each bin
   for (let y = 10; y < 400; y += 6) for (let x = 40; x < 140; x += 2) {
     hover(card, x, y);
     const t = tip(card);
-    const m = t && /^(Bin \d+)[\s\S]*Pooled yield: ([\d.]+)/.exec(t.textContent);
+    const m = t && /^(Bin \d+)[\s\S]*Yield: ([\d.]+)/.exec(t.textContent);
     if (m) seen.set(m[1], Number(m[2]));
   }
   assert.ok(seen.size > 0, `at least one bin's bar can be read; card: ${card.textContent.slice(0, 200)}`);

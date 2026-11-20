@@ -139,7 +139,7 @@ test('buildFunctionalTestSection — pass-rate rows from recorded verdicts and l
   ];
   const section = buildFunctionalTestSection(dies, defs);
   assert.ok(section, 'section renders when functional defs exist');
-  assert.match(section.textContent, /Functional Tests/);
+  assert.match(section.textContent, /Functional tests/);
   assert.match(section.textContent, /scan_chain/);
   assert.match(section.textContent, /bist/);
   // scan_chain: 3 verdicts, 2 pass → 66.7%; bist (legacy 0/1): 2 of 2 → 50.0%.
@@ -227,7 +227,7 @@ test('buildLotTestSection — pooled CSV gains the wafer identity that was previ
   assert.ok(!headerLine.includes('Wafer'), `pooled CSV must not claim a single wafer identity: ${headerLine}`);
 
   // Population is named on screen — an aggregated population must be identified.
-  assert.match(section.textContent, /2 wafers pooled/);
+  assert.match(section.textContent, /all dies of 2 wafers/);
 });
 
 test('buildLotTestSection — a mixed lot (no common metadata) emits no false identity column at all', () => {
@@ -253,7 +253,7 @@ test('buildLotTestSection — a mixed lot (no common metadata) emits no false id
   // it is still a pool, and a file whose N is the sum of several wafers has to say
   // so or it reads as one wafer's data.
   assert.ok(headerLine.startsWith('Population,Test,'), `expected a Population column: ${headerLine}`);
-  assert.ok(saved.text.split('\n')[1].startsWith('2 wafers pooled,'));
+  assert.ok(saved.text.split('\n')[1].startsWith('all dies of 2 wafers,'));
 });
 
 test('buildTestSection / buildFunctionalTestSection CSVs never contain a die-level metadata key', async () => {
@@ -483,7 +483,7 @@ test('per-test CSV carries the identity fields and drops the geometry blob', () 
   assert.ok(header.indexOf('Test,') < 40, `statistics must not be pushed right: ${header}`);
 });
 
-test('a pooled per-test CSV says it is pooled', () => {
+test('a lot per-test CSV says which wafers it covers', () => {
   const testDefs = [{ testNumber: 1050, name: 'vth' }];
   const mkSummary = () => ({
     wafer: { lot: 'L1' },
@@ -501,7 +501,7 @@ test('a pooled per-test CSV says it is pooled', () => {
   // never did — so a file whose N is the sum of several wafers read as one
   // wafer's data.
   assert.ok(header.includes('Population'), header);
-  assert.ok(first.includes('3 wafers pooled'), first);
+  assert.ok(first.includes('all dies of 3 wafers'), first);
 });
 
 test('Spec Yield N is emitted only when it can differ from the row N', () => {

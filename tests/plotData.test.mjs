@@ -77,7 +77,7 @@ test('colour follows the wafer when there is more than one and no tab grouping',
   const r = resolvePlot(spec('scatter', { x: T(1050), y: T(1060) }), lot(), ctx);
   assert.deepEqual(r.groups, ['W1', 'W2', 'W3']);
   assert.equal(r.colorLabel, 'Wafer');
-  assert.equal(r.autoTitle, 'Idsat vs Vth · by Wafer');
+  assert.equal(r.autoTitle, 'Idsat vs Vth · by wafer');
   const one = resolvePlot(spec('scatter', { x: T(1050), y: T(1060) }), [lot()[0]], ctx);
   assert.deepEqual(one.groups, ['']);
 });
@@ -116,14 +116,14 @@ test('histogram: values by colour group, from Y or from X', () => {
   const a = resolvePlot(spec('histogram', { y: T(1050) }), lot(), { ...ctx, groupBy: 'split' });
   assert.equal(a.marks.type, 'histogram');
   assert.deepEqual(a.marks.values.map(v => v.length), [20, 20]);
-  assert.equal(a.autoTitle, 'Vth · by Split');
+  assert.equal(a.autoTitle, 'Vth · by split');
   const b = resolvePlot(spec('histogram', { x: T(1050), color: { none: true } }), lot(), ctx);
   assert.equal(b.marks.values[0].length, 40);
   assert.equal(b.x.label, 'Vth');
   assert.equal(b.x.unit, 'V');
 });
 
-test('bar: yield by temperature is POOLED, not an average of wafer yields', () => {
+test('bar: yield by temperature is passing dies over tested dies, not an average of wafer yields', () => {
   const r = resolvePlot(spec('bar', { x: { meta: 'temperature' }, y: { builtin: 'yield' }, color: { none: true } }), lot(), ctx);
   assert.deepEqual(r.issues, []);
   assert.equal(r.level, 'wafer');
@@ -131,12 +131,12 @@ test('bar: yield by temperature is POOLED, not an average of wafer yields', () =
   // 25 C: W1 9/10 and W2 10/20 -> 19/30
   assert.ok(Math.abs(r.marks.values[0][0] - (19 / 30) * 100) < 1e-9);
   assert.ok(Math.abs(r.marks.values[0][1] - 50) < 1e-9);
-  assert.equal(r.y.label, 'Pooled yield');
+  assert.equal(r.y.label, 'Yield');
   assert.equal(r.y.unit, '%');
-  assert.match(r.aggregation, /passing dies over judged dies/);
+  assert.match(r.aggregation, /passing dies ÷ tested dies/);
   const mean = resolvePlot(spec('bar', { x: { meta: 'temperature' }, y: { builtin: 'yield' }, color: { none: true } }, { aggregate: 'mean' }), lot(), ctx);
   assert.ok(Math.abs(mean.marks.values[0][0] - 70) < 1e-9);
-  assert.equal(mean.y.label, 'Mean Yield');
+  assert.equal(mean.y.label, 'Average of wafer yields');
 });
 
 test('bar: a test aggregate by split, coloured by temperature, is a clustered bar', () => {
@@ -156,14 +156,14 @@ test('bar with no Y counts what it stands for', () => {
   assert.equal(r.level, 'wafer');
   assert.deepEqual(r.marks.values, [[1, 2]]);
   assert.equal(r.y.label, 'Count of wafers');
-  assert.equal(r.autoTitle, 'Dies by Split');
+  assert.equal(r.autoTitle, 'Dies by split');
 });
 
 test('bar and box default to wafer on X', () => {
   const r = resolvePlot(spec('box', { y: T(1050), color: { none: true } }), lot(), ctx);
   assert.deepEqual(r.marks.categories, ['W1', 'W2', 'W3']);
   assert.deepEqual(r.marks.cells[0].map(c => c.length), [10, 20, 10]);
-  assert.equal(r.autoTitle, 'Vth by Wafer');
+  assert.equal(r.autoTitle, 'Vth by wafer');
   assert.equal(r.x.label, 'Wafer');
 });
 
@@ -174,9 +174,9 @@ test('box: a numeric lot field is one category per value, in numeric order', () 
   assert.deepEqual(r.marks.cells[0].map(c => c.length), [10, 20]);
 });
 
-test('box needs a measured field, and pooled yield needs the yield field', () => {
+test('box needs a measured field, and yield as a combination needs the yield field', () => {
   assert.match(resolvePlot(spec('box', { x: { meta: 'split' } }), lot(), ctx).issues[0], /Choose a field for Y/);
-  assert.match(resolvePlot(spec('bar', { x: { meta: 'split' }, y: T(1050) }, { aggregate: 'yield' }), lot(), ctx).issues[0], /Pooled yield needs Yield/);
+  assert.match(resolvePlot(spec('bar', { x: { meta: 'split' }, y: T(1050) }, { aggregate: 'yield' }), lot(), ctx).issues[0], /Yield as a combination needs Yield/);
   assert.match(resolvePlot(spec('box', { x: { meta: 'split' }, y: T(1050) }, { aggregate: 'count' }), lot(), ctx).issues[0], /measured field/);
 });
 
@@ -185,7 +185,7 @@ test('line: a mean per distinct X, by colour group, in X order', () => {
   assert.deepEqual(r.marks.xs, [1, 2, 3]);
   assert.deepEqual(r.marks.values, [[90, 50, 50]]);
   assert.equal(r.level, 'wafer');
-  assert.equal(r.autoTitle, 'Yield over Wafer order');
+  assert.equal(r.autoTitle, 'Yield over wafer order');
   const byTemp = resolvePlot(spec('line', { x: { meta: 'temperature' }, y: T(1050), color: { meta: 'split' } }, { aggregate: 'min' }), lot(), ctx);
   assert.deepEqual(byTemp.marks.xs, [25, 85]);
   assert.deepEqual(byTemp.groups, ['FF', 'TT']);
@@ -201,7 +201,7 @@ test('a wafer-level field cannot be split by a die-level one, except a yield in 
   assert.match(wc.issues[0], /bar chart of yield/);
 });
 
-test('yield is taken per ring, quadrant, bin or die position in a bar, pooled over judged dies', () => {
+test('yield is taken per ring, quadrant, bin or die position in a bar, passing dies over tested dies', () => {
   const items = lot();
   const overall = items.reduce((a, it) => { const c = yieldCounts(it.dies, [1]); return { pass: a.pass + c.pass, total: a.total + c.total }; }, { pass: 0, total: 0 });
   for (const x of [{ builtin: 'quadrant' }, { builtin: 'hbin' }, { builtin: 'x' }, { builtin: 'y' }]) {
@@ -214,7 +214,7 @@ test('yield is taken per ring, quadrant, bin or die position in a bar, pooled ov
     const pass = cells.reduce((a, c) => a + c.filter(v => v === 100).length, 0);
     assert.deepEqual({ pass, total }, overall, JSON.stringify(x));
     r.marks.values[0].forEach((v, i) => { const want = cells[i].length ? (cells[i].filter(q => q === 100).length / cells[i].length) * 100 : NaN; assert.ok(Number.isNaN(want) ? Number.isNaN(v) : Math.abs(v - want) < 1e-9, `${v} vs ${want}`); });
-    assert.match(r.aggregation, /passing dies over judged dies, pooled per/);
+    assert.match(r.aggregation, /passing dies ÷ tested dies, per/);
   }
 });
 
@@ -400,7 +400,7 @@ test('a scatter can be coloured on a gradient by a measured value, and says what
   assert.equal(r.colorScale.hi, Math.max(...vs));
   assert.equal(r.autoTitle, 'Idsat vs Vth', 'colouring by the X field adds nothing to say');
   const other = resolvePlot(spec('scatter', { x: T(1050), y: T(1060), color: { builtin: 'yield' } }), lot(), ctx);
-  assert.equal(other.autoTitle, 'Idsat vs Vth · by Yield');
+  assert.equal(other.autoTitle, 'Idsat vs Vth · by yield');
 });
 
 test('a die without the colour value is left out and counted, not drawn grey', () => {
@@ -457,6 +457,30 @@ test('free text that names none of the fields is left alone, and so is a title t
   const cat = fieldCatalogue(lot(), ctx);
   assert.equal(describeTitleDrift(titleDrift(spec('scatter', { x: T(1050), y: T(1060) }, { title: 'Process check' }), cat)), null);
   assert.equal(describeTitleDrift(titleDrift(spec('scatter', { x: T(1050), y: T(1060) }, { title: 'Idsat against Vth, lot 5' }), cat)), null);
+});
+
+test('a test cut into ranges is still that test to its title', () => {
+  const cat = fieldCatalogue(lot(), ctx);
+  const ranged = spec('box', { x: { binned: T(1050), bins: 5 }, y: T(1060) }, { title: 'Idsat across ranges of Vth' });
+  assert.equal(describeTitleDrift(titleDrift(ranged, cat)), null);
+  // Naming a test it does not use is still reported.
+  assert.deepEqual(titleDrift({ ...ranged, title: 'Idsat across ranges of Ioff' }, cat).names.length > 0 || titleDrift({ ...ranged, title: 'Idsat across ranges of Ioff' }, cat).omits.includes('Vth'), true);
+});
+
+test('a short test name the plot shows is found in its title; one it does not show is not looked for', () => {
+  const defs = [{ testNumber: 1, name: 'VT' }, { testNumber: 2, name: 'IDSAT' }, { testNumber: 3, name: 'ID' }];
+  const items = [wafer('a')].map(w => ({ ...w, dies: w.dies.map(d => ({ ...d, testValues: { 1: 1, 2: 2, 3: 3 } })) }));
+  const cat = fieldCatalogue(items, { testDefs: defs });
+  assert.deepEqual(titleDrift(spec('scatter', { x: { test: 1 }, y: { test: 2 } }, { title: 'IDSAT against VT' }), cat), { names: [], omits: [] });
+  assert.deepEqual(titleDrift(spec('scatter', { x: { test: 1 }, y: { test: 2 } }, { title: 'IDSAT against VT, ID' }), cat).names, [], 'ID is too short to be taken for a test it names');
+});
+
+test('no example plot is warned of its own title', () => {
+  for (const split of [false, true]) {
+    const items = Array.from({ length: 6 }, (_, i) => wafer(`W${i + 1}`, { vth0: 0.4 + i * 0.01, ...(split ? { meta: { split: i % 2 ? 'FF' : 'TT' } } : {}) }));
+    const cat = fieldCatalogue(items, ctx);
+    for (const p of examplePlots(cat, items.length, () => 'x')) assert.equal(describeTitleDrift(titleDrift(p, cat)), null, p.title);
+  }
 });
 
 test('a name must match as a word: Vth does not match vth_n_mV, case does not matter', () => {
@@ -768,19 +792,14 @@ test('a heatmap of wafers under Group by sits the wafers with their group', () =
   assert.deepEqual(heat({ ...ctx, groupBy: 'split' }).marks.cols, ['W2', 'W4', 'W1', 'W3'], 'group A, then group B');
 });
 
-test('a wafer keeps one identity colour in every plot, by its position in the set loaded', async () => {
-  const { WAFER_COLORS, waferColor } = await import('../dist/packages/renderer/waferColors.js');
-  assert.ok(WAFER_COLORS.length >= 25 && new Set(WAFER_COLORS).size === WAFER_COLORS.length, 'at least 25 distinct colours');
-  assert.equal(waferColor(WAFER_COLORS.length), WAFER_COLORS[0], 'then it wraps');
+test('wafers carry no colour of their own: the axis names them, and Group by wafer takes the Group by palette', () => {
   const items = lot().map((it, i) => ({ ...it, waferIndex: i + 4 }));
   const bar = resolvePlot(spec('bar', { x: { builtin: 'wafer' }, y: { builtin: 'yield' }, color: { builtin: 'wafer' } }), items, ctx);
-  assert.deepEqual(bar.groupColors, bar.groups.map(g => waferColor(items.find(it => it.label === g).waferIndex)));
+  assert.equal(bar.groupColors, undefined, 'no identity colours');
   assert.equal(bar.colorRepeatsX, true, 'the axis names the wafers: no legend');
-  // The same wafer in a narrower plot keeps its colour.
-  const one = resolvePlot(spec('bar', { x: { builtin: 'wafer' }, y: { builtin: 'yield' }, color: { builtin: 'wafer' } }), items.slice(1), ctx);
-  assert.equal(one.groupColors[0], waferColor(items[1].waferIndex));
   const trend = resolvePlot(spec('line', { x: { builtin: 'waferOrder' }, y: T(1050, 'Vth'), color: { none: true } }, { aggregate: 'mean' }), items, ctx);
-  assert.deepEqual(trend.x.nameColors, items.map(it => waferColor(it.waferIndex)), 'wafer order carries each wafer\'s colour');
+  assert.equal(trend.x.nameColors, undefined, 'wafer order carries names only');
+  assert.deepEqual(trend.x.names, items.map(it => it.label));
 });
 
 test('a bin chart keys its bins even when the bins are its X; a table of it has no repeated column', () => {
@@ -788,4 +807,17 @@ test('a bin chart keys its bins even when the bins are its X; a table of it has 
   assert.equal(r.colorRepeatsX, undefined, 'a legend of the bins\' map colours');
   assert.equal(r.colorIsX, true);
   assert.equal(r.colorBins, 'hard');
+});
+
+test('a split keeps its place in the palette when a chart lacks one of the others, and a defined colour wins', () => {
+  const wafers = [wafer('W1', { vth0: 0.4, meta: { split: 'FF' } }), wafer('W2', { vth0: 0.5, meta: { split: 'SS' } }), wafer('W3', { vth0: 0.6, meta: { split: 'TT' } })];
+  const lotValues = (key) => (key === 'split' ? ['FF', 'SS', 'TT'] : undefined);
+  const plot = spec('bar', { x: { builtin: 'wafer' }, y: { builtin: 'yield' }, color: { meta: 'split' } });
+  const all = resolvePlot(plot, wafers, { ...ctx, lotValues });
+  assert.deepEqual(all.groupColorIndex, [0, 1, 2]);
+  const some = resolvePlot(plot, [wafers[0], wafers[2]], { ...ctx, lotValues });
+  assert.deepEqual(some.groups, ['FF', 'TT']);
+  assert.deepEqual(some.groupColorIndex, [0, 2], 'TT keeps the third colour though the chart has two groups');
+  const own = resolvePlot(plot, wafers, { ...ctx, lotValues, valueColor: (k, v) => (v === 'SS' ? '#123456' : undefined) });
+  assert.deepEqual(own.groupColorOwn, [undefined, '#123456', undefined]);
 });

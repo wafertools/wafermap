@@ -46,8 +46,8 @@ Menu — Plot mode:
     · Idsat (A)  [unchecked]
     · Vth (V)  [unchecked]
     · Ioff (A)  [unchecked]
-    · Hard Bin  [checked]
-    · Soft Bin  [unchecked]
+    · Hard bin  [checked]
+    · Soft bin  [unchecked]
     · PAT verdict  [unchecked]
 
 Menu — Colour scheme:
@@ -135,12 +135,13 @@ Menu — Plot mode:
     · Vth (V)  [unchecked]
     · Ioff (A)  [unchecked]
     · Continuity  [unchecked]
-    · Hard Bin  [checked]
-    · Soft Bin  [unchecked]
+    · Hard bin  [checked]
+    · Soft bin  [unchecked]
     · PAT verdict  [unchecked]
-    · Stacked Test Values  [unchecked]
-    · Stacked Hard Bins  [unchecked]
-    · Stacked Soft Bins  [unchecked]
+    · Stacked test values  [unchecked]
+    · Stacked fails  [unchecked]
+    · Stacked hard bins  [unchecked]
+    · Stacked soft bins  [unchecked]
 
 Menu — Colour scheme:
     · ✓Default  [checked]
@@ -200,51 +201,7 @@ Menu — Charts and tables for this wafer (or right-click):
 
 ## Lot gallery › Summary panel, categories open
 
-Controls:
-  · Single wafer
-  · Lot gallery
-  · Lot stack
-  · Open
-  · Closed
-  · Plot mode  [opens menu]
-  · Colour scheme  [opens menu]
-  · Overlays  [opens menu]
-  · Legend style  [opens menu]
-  · Orientation  [opens menu]
-  · Columns  [opens menu]
-  · 0  [aria="Select the same dies on every wafer: off (click to turn on)"]
-  · Download gallery PNG
-  · User guide
-  · Summary
-  · Maps
-      hint: The wafer maps
-  · Insights
-      hint: Charts and statistics for this lot
-  · Filter…
-      hint: Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab
-  · 1 · Pass3,39485.6%
-      hint: Right-click: charts and tables for these dies
-  · 2 · Contact Open2606.6%
-      hint: Right-click: charts and tables for these dies
-  · 3 · Vth - Hi1584.0%
-      hint: Right-click: charts and tables for these dies
-  · 4 · Leakage1543.9%
-      hint: Right-click: charts and tables for these dies
-  · W01 · 85.0%▾  [aria="Wafer info for W01 · 85.0%. Click to expand."]
-  · Open full view   (×6)
-  · Download PNG   (×6)
-  · Zoom (drag to zoom region)   (×6)
-  · Zoom in   (×6)
-  · Zoom out   (×6)
-  · Reset zoom (double-click)   (×6)
-  · Pan (drag to move)   (×6)
-  · Select (drag to select dies)   (×6)
-  · Charts and tables for this wafer (or right-click)  [opens menu]   (×6)
-  · W02 · 93.2%▾  [aria="Wafer info for W02 · 93.2%. Click to expand."]
-  · W03 · 86.2%▾  [aria="Wafer info for W03 · 86.2%. Click to expand."]
-  · W04 · 86.7%▾  [aria="Wafer info for W04 · 86.7%. Click to expand."]
-  · W05 · 81.8%▾  [aria="Wafer info for W05 · 81.8%. Click to expand."]
-  · W06 · 80.5%▾  [aria="Wafer info for W06 · 80.5%. Click to expand."]
+    (view not reachable: no Summary panel category)
 
 ## Insights tab
 
@@ -268,11 +225,28 @@ Controls:
       hint: Plots you have built and saved
   · None▾  [aria="Group by", opens menu]
   · Auto▾  [aria="Columns", opens menu]
-  · Expand   (×13)
-  · Chart actions  [opens menu]   (×13)
-  · Show on map
-      hint: Leave Insights and show this on the map, as its row in the Summary panel does   (×6)
-  · Heatmaps and the difference map   (×3)
+  · Yield
+  · Bins
+  · Tests
+  · Where
+  · Why
+  · Expand   (×6)
+  · Chart actions  [opens menu]   (×6)
+  · Sort: yield  [radio, unchecked]
+  · Sort: wafer  [radio, checked]
+  · Bin 1   (×2)
+  · Bin 2   (×2)
+  · Bin 3   (×2)
+  · Bin 4   (×2)
+  · Hard bins  [radio, checked]
+  · Soft bins  [radio, unchecked]
+  · Test limits  [radio, checked]
+  · Tester flag  [radio, unchecked]
+  · Functional  [radio, unchecked]
+  · Heatmap  [radio, checked]
+  · Diagram  [radio, unchecked]
+  · Heatmaps and the difference map
+  · ▸ More charts (2)
   · What divides yield
   · +1 other measure differs
   · Group by
@@ -282,18 +256,7 @@ Controls:
       hint: Group Insights by Process Split, so every chart compares its groups
   · Group by
       hint: Group Insights by Tester, so every chart compares its groups
-  · Sort: yield  [radio, unchecked]
-  · Sort: wafer  [radio, checked]
-  · Hard bins  [radio, checked]
-  · Soft bins  [radio, unchecked]
-  · Test limits  [radio, checked]
-  · Tester flag  [radio, unchecked]
-  · Functional  [radio, unchecked]
-  · Heatmap  [radio, checked]   (×2)
-  · Diagram  [radio, unchecked]   (×2)
-  · Part average testing (PAT)
-  · Map the verdicts
-      hint: Show the maps with their dies coloured by PAT verdict: within the limits, outlier, fails anyway
+  · ▸ Part average testing
   · Data tab
 
 Menu — Group by:
@@ -339,24 +302,23 @@ Controls:
       hint: Plots you have built and saved
   · None▾  [aria="Group by", opens menu]
   · Auto▾  [aria="Columns", opens menu]
-  · Expand   (×5)
-  · Chart actions  [opens menu]   (×5)
-  · Heatmaps and the difference map
-  · Rescaling values
-  · Idsat▾  [aria="Test", opens menu]
-  · Capability, Ppk and the goal plot
-  · Axis includes limits  [checkbox, checked]   (×2)
-  · Clip outliers  [checkbox, unchecked]   (×3)
-  · Log scale  [checkbox, unchecked]   (×3)
+  · Ioff▾  [aria="Test", opens menu]
+  · Expand   (×6)
+  · Chart actions  [opens menu]   (×6)
+  · Axis includes limits  [checkbox, checked]   (×3)
+  · Clip outliers  [checkbox, unchecked]   (×4)
+  · Log scale  [checkbox, unchecked]   (×4)
+  · All wafers▾  [aria="Wafer", opens menu]
   · By wafer  [radio, checked]
   · By radius  [radio, unchecked]
-  · All wafers▾  [aria="Wafer", opens menu]
-  · Histogram  [radio, checked]
-  · Cumulative  [radio, unchecked]
+  · The cumulative probability plot
   · Axis includes limits  [checkbox, unchecked]
   · Trend  [radio, checked]
   · Control chart  [radio, unchecked]
   · Bands on a line
+  · Capability, Ppk and the goal plot
+  · Heatmaps and the difference map
+  · Rescaling values
 
 Menu — Test:
     · Idsat
@@ -408,10 +370,13 @@ Controls:
   · All wafers▾  [aria="Wafer", opens menu]   (×2)
   · Values  [radio, checked]
   · Fails together  [radio, unchecked]
+  · Within wafers  [radio, checked]
+  · Between wafers  [radio, unchecked]
+  · All dies together  [radio, unchecked]
   · Correlation CSV
       hint: Save the correlation coefficients as a CSV file, one row per pair of tests
   · Idsat▾  [aria="Test", opens menu]
-  · Vth▾  [aria="Test", opens menu]
+  · Ioff▾  [aria="Test", opens menu]
   · Axis includes limits  [checkbox, checked]
   · Clip outliers  [checkbox, unchecked]
   · Log X  [checkbox, unchecked]
@@ -453,10 +418,18 @@ Controls:
       hint: One row per wafer: its attributes, die counts, yield and test means
   · Dies  [unchecked]
       hint: One row per die, with its position, bins and every test
+  · Lot▾  [aria="By", opens menu]
   · Test values CSV
       hint: Save the test-values table as a CSV file
   · Functional CSV
       hint: Save the functional-tests table as a CSV file
+
+Menu — By:
+    · Lot
+    · Wafer
+    · Tester
+    · Probe Card
+    · Process Split
 
 ## Insights tab › Plot
 
@@ -547,25 +520,71 @@ Controls:
   · W03▾  [aria="Wafer info for W03. Click to expand."]
   · W04▾  [aria="Wafer info for W04. Click to expand."]
   · ▸  [aria="Close the Summary panel"]
+  · W02 79.7%  [aria="Outline W02 on the map"]
+  · All wafers ▸
   · Summary report
   · Data tables
-  · ▸Tests outside limitsVth: outside limits, 214 dies lost; 7 moreImportance: High
-  · ▸Patterns on the waferRing 4 (edge): pass rate, 216 dies; 1 moreImportance: High
-  · ›Wafer yieldLowest: W02 79.7%, W04 80.8%
-  · ›BinsBin 2: 7.7%, Bin 3: 5.7%
-  · ›RegionsLowest: Ring 4 (edge), 68.1%
-  · ›Parametric tests22 tests; lowest Vth 79.5%
-  · ›Functional tests4 tests; lowest Continuity 92.3%
-  · ›Lot detailsLot LOT-DEMO · 4 wafers
+  · Where the dies go ▸  [aria="Where the dies go: the full table"]
+  · Bin 2 Contact Open2037.7%
+      hint: Bin 2 · Contact Open Click to show it on the map
+  · Bin 3 Vth - Hi1525.7%
+      hint: Bin 3 · Vth - Hi Click to show it on the map
+  · Bin 4 Leakage1335.0%
+      hint: Bin 4 · Leakage Click to show it on the map
+  · Failing tests ▸  [aria="Failing tests: the full table"]
+  · Vth54120.5%
+      hint: Click to show this test on the map, with the dies it fails
+  · Ioff2278.6%
+      hint: Click to show this test on the map, with the dies it fails
+  · Continuity2037.7%
+      hint: Click to show it on the map
+  · † All Steps Pass2037.7%
+      hint: Click to show it on the map
+  · Idsat983.7%
+      hint: Click to show this test on the map, with the dies it fails
+  · 3 more tests ▸
+  · all in Insights ▸
+  · HighRing 4 (edge): pass rate, 216 dies
+      hint: Ring 4 (edge) has HBin 1 (Pass) and SBin 10 (Pass) (same dies) occurrence 21.6 percentage points lower than the rest of the map, all wafers' data combined; lower on 4/4 wafers Click to show it on the map
+  · Chart  [aria="Chart: Ring 4 (edge): pass rate, 216 dies"]
+      hint: Open this item’s chart in a window over the map
+  · ▸ 70 findings
+  · MediumRings 1–2: † Vth/Idsat Ratio lower 1.7σ shift on ≈ 533 dies
+      hint: Rings 1–2 mean † Vth/Idsat Ratio is 18.3% lower than the rest of the map, all wafers' data combined; lower on 4/4 wafers † Derived, not measured: t[1060] / t[1050] Click to show it on the map
+  · Chart  [aria="Chart: Rings 1–2: † Vth/Idsat Ratio lower"]
+      hint: Open this item’s chart in a window over the map
+  · ▸ 17 findings
+  · MediumIdsat: 65 dies out of limits, binned passing 2.5% on ≈ 65 dies
+      hint: Click to show this test on the map, with the dies it fails
+  · Chart  [aria="Chart: Idsat: 65 dies out of limits, binned passing"]
+      hint: Open this item’s chart in a window over the map
+  · MediumIoff: 62 dies out of limits, binned passing 2.3% on ≈ 62 dies
+      hint: Click to show this test on the map, with the dies it fails
+  · Chart  [aria="Chart: Ioff: 62 dies out of limits, binned passing"]
+      hint: Open this item’s chart in a window over the map
+  · Medium† Switching Window: 43 dies out of limits, binned passing 1.6% on ≈ 43 dies
+      hint: Click to show this test on the map, with the dies it fails
+  · Chart  [aria="Chart: † Switching Window: 43 dies out of limits, binned passing"]
+      hint: Open this item’s chart in a window over the map
+  · Medium† Window OK: 43 dies out of limits, binned passing 1.6% on ≈ 43 dies
+      hint: Click to show this test on the map, with the dies it fails
+  · Chart  [aria="Chart: † Window OK: 43 dies out of limits, binned passing"]
+      hint: Open this item’s chart in a window over the map
+  · Medium† Bin 1 Window OK: 43 dies out of limits, binned passing 1.6% on ≈ 43 dies
+      hint: Click to show this test on the map, with the dies it fails
+  · Chart  [aria="Chart: † Bin 1 Window OK: 43 dies out of limits, binned passing"]
+      hint: Open this item’s chart in a window over the map
+  · ▸Lot detailsLot LOT-DEMO · 4 wafers
 
 Menu — Plot mode:
-    · Test Value ▶  [checked, opens menu]
-    · Hard Bin  [unchecked]
-    · Soft Bin  [unchecked]
+    · Test value ▶  [checked, opens menu]
+    · Hard bin  [unchecked]
+    · Soft bin  [unchecked]
     · PAT verdict  [unchecked]
-    · Stacked Test Values  [unchecked]
-    · Stacked Hard Bins  [unchecked]
-    · Stacked Soft Bins  [unchecked]
+    · Stacked test values  [unchecked]
+    · Stacked fails  [unchecked]
+    · Stacked hard bins  [unchecked]
+    · Stacked soft bins  [unchecked]
 
 ## Multi-project wafer (compact layout offered)
 
@@ -615,7 +634,7 @@ Menu — Overlays:
 Controls:
   · On
   · Off
-  · Mode Hard Bin Value — Idsat  [select]
+  · Mode Hard bin Value — Idsat  [select]
   · LOT-DEMO · W01▾Product: DEMO-DEVICE  [aria="Wafer info: LOT-DEMO · W01. Click to expand."]
   · Summary
   · Map
@@ -642,12 +661,37 @@ Controls:
   · ▸  [aria="Close the Summary panel"]
   · Summary report
   · Data tables
-  · ▸Tests outside limitsIoff: outside limits, 29 dies lost; 2 moreImportance: High
-  · ▸Patterns on the waferReticle cell (0, 1): pass rate, 39 diesImportance: High
-  · ›BinsBin 2: 5.4%, Bin 4: 4.2%
-  · ›RegionsLowest: Ring 4 (edge), 85.6%
-  · ›Parametric tests3 tests; lowest Ioff 91.4%
-  · ›Wafer details661 dies
+  · Where the dies go ▸  [aria="Where the dies go: the full table"]
+  · Bin 2 Contact Open365.4%
+      hint: Bin 2 · Contact Open Click to show it on the map
+  · Bin 4 Leakage284.2%
+      hint: Bin 4 · Leakage Click to show it on the map
+  · Bin 3 Vth - Hi243.6%
+      hint: Bin 3 · Vth - Hi Click to show it on the map
+  · Failing tests ▸  [aria="Failing tests: the full table"]
+  · Ioff578.6%
+      hint: Click to show this test on the map, with the dies it fails
+  · Vth172.6%
+      hint: Click to show this test on the map, with the dies it fails
+  · Idsat111.7%
+      hint: Click to show this test on the map, with the dies it fails
+  · On the wafer ▸  [aria="On the wafer: the full table"]
+  · Ring 1 (core)91.5%
+      hint: Click to show it on the map
+  · Ring 288.6%
+      hint: Click to show it on the map
+  · Ring 385.7%
+      hint: Click to show it on the map
+  · Ring 4 (edge)85.6%
+      hint: Click to show it on the map
+  · all in Insights ▸
+  · HighReticle cell (0, 1): pass rate, 39 dies
+      hint: Reticle cell (0, 1) yield is 69.3 percentage points lower than other reticle positions Click to show it on the map
+  · Chart  [aria="Chart: Reticle cell (0, 1): pass rate, 39 dies"]
+      hint: Open this item’s chart in a window over the map
+  · ▸ 5 findings
+  · ▸ 1 more, all Low
+  · ▸Wafer details661 dies
 
 Menu — Overlays:
     · ✓Compact layout  [unchecked, disabled]
@@ -689,19 +733,33 @@ Controls:
   · ▸  [aria="Close the Summary panel"]
   · Summary report
   · Data tables
-  · ▸Patterns on the waferNear-full patternImportance: High
-  · ›Hard binsBin 2: 66.7%
-  · ›RegionsLowest: Ring 1 (core), 0.0%
-  · ›Wafer details73 dies
+  · Where the dies go ▸  [aria="Where the dies go: the full table"]
+  · Bin 21666.7%
+      hint: Bin 2 Click to show it on the map
+  · On the wafer ▸  [aria="On the wafer: the full table"]
+  · Ring 1 (core)0.0%
+      hint: Click to show it on the map
+  · Ring 242.9%
+      hint: Click to show it on the map
+  · Ring 327.3%
+      hint: Click to show it on the map
+  · Ring 4 (edge)40.0%
+      hint: Click to show it on the map
+  · all in Insights ▸
+  · HighNear-full pattern ≈ 16 dies
+      hint: Spatial pattern: near-full (medium confidence), 67% of dies failing Click to show it on the map
+  · Chart  [aria="Chart: Near-full pattern"]
+      hint: Open this item’s chart in a window over the map
+  · ▸Wafer details73 dies
 
 Menu — Plot mode:
-    · Hard Bin  [unchecked]
+    · Hard bin  [unchecked]
     · Project  [checked]
 
 ## Multi-site parallel testing
 
 Controls:
-  · Hard Bin
+  · Hard bin
   · Test Site
   · Site 3 fail
   · None
@@ -731,12 +789,48 @@ Controls:
   · ▸  [aria="Close the Summary panel"]
   · Summary report
   · Data tables
-  · ▸Tests outside limitsIoff: outside limits, 22 dies lost; 1 moreImportance: Medium
-  · ▸Test sitesSite 3: pass rate, 33 diesImportance: High
-  · ›BinsBin 2: 6.2%, Bin 3: 3.2%
-  · ›RegionsLowest: Ring 4 (edge), 85.2%
-  · ›Parametric tests3 tests; lowest Ioff 94.6%
-  · ›Wafer details661 dies
+  · Where the dies go ▸  [aria="Where the dies go: the full table"]
+  · Bin 2 Contact Open416.2%
+      hint: Bin 2 · Contact Open Click to show it on the map
+  · Bin 3 Vth - Hi213.2%
+      hint: Bin 3 · Vth - Hi Click to show it on the map
+  · Bin 4 Leakage213.2%
+      hint: Bin 4 · Leakage Click to show it on the map
+  · Failing tests ▸  [aria="Failing tests: the full table"]
+  · Ioff365.4%
+      hint: Click to show this test on the map, with the dies it fails
+  · Vth172.6%
+      hint: Click to show this test on the map, with the dies it fails
+  · Idsat142.1%
+      hint: Click to show this test on the map, with the dies it fails
+  · On the wafer ▸  [aria="On the wafer: the full table"]
+  · Ring 1 (core)93.6%
+      hint: Click to show it on the map
+  · Ring 288.6%
+      hint: Click to show it on the map
+  · Ring 387.9%
+      hint: Click to show it on the map
+  · Ring 4 (edge)85.2%
+      hint: Click to show it on the map
+  · Site 195.6%
+      hint: Click to show it on the map
+  · Site 290.4%
+      hint: Click to show it on the map
+  · Site 372.6%
+      hint: Click to show it on the map
+  · Site 491.7%
+      hint: Click to show it on the map
+  · all in Insights ▸
+  · HighSite 3: pass rate, 33 dies
+      hint: Site 3 yield is 19.9 percentage points lower than other test sites Click to show it on the map
+  · Chart  [aria="Chart: Site 3: pass rate, 33 dies"]
+      hint: Open this item’s chart in a window over the map
+  · ▸ 6 findings
+  · MediumIdsat: 14 dies out of limits, binned passing 2.1% on ≈ 14 dies
+      hint: Click to show this test on the map, with the dies it fails
+  · Chart  [aria="Chart: Idsat: 14 dies out of limits, binned passing"]
+      hint: Open this item’s chart in a window over the map
+  · ▸Wafer details661 dies
 
 ## Retests
 

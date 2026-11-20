@@ -23,6 +23,7 @@ import { buildDriftFindings } from './lotDrift.js';
 import { claimForPattern, confirmRegionalFindings, weakestMultiplier, type RegionRetest } from './analyzeWaferMap.js';
 import { PATTERN_LABELS } from './patternClassification.js';
 import { describeWaferPopulation, populationStat, type WaferPopulation } from './population.js';
+import { lotYieldFromSummaries } from './yield.js';
 import type {
   AnalyzeWaferLotInput,
   AnalyzeWaferMapOptions,
@@ -219,6 +220,14 @@ function passesCombinedGate(c: RegionCandidate, adjustedP: number, combined: Com
 }
 
 /** " (wafers with positions)" when some wafers of the lot have no positioned die, so the denominator is not read as the whole lot. */
+/**
+ * A lot finding's sentence: what the wafers' data combined shows, then on how many wafers the region was that way
+ * ("…, all wafers' data combined; lower on 19/19 wafers").
+ */
+function lotRegionalSummary(described: string, direction: string, shown: number, of: number, scope: string): string {
+  return `${described}, all wafers' data combined; ${direction} on ${shown}/${of} wafers${scope}`;
+}
+
 function waferScope(total: number, positioned: number): string {
   return positioned < total ? ` with positions, ${total - positioned} without` : '';
 }
@@ -319,7 +328,7 @@ function buildPooledRegionFindings(
       ...a.finding,
       severity,
       stats: { ...a.finding.stats, sampleSizeLeft: shown.length, sampleSizeRight: m - shown.length },
-      summary: `${describeRegional(t, a.combined.delta, a.combined.relativeDelta)} — ${a.finding.effect.direction} on ${shown.length}/${m} wafers${waferScope(wafers.length, m)}, all wafers' data combined`,
+      summary: lotRegionalSummary(describeRegional(t, a.combined.delta, a.combined.relativeDelta), a.finding.effect.direction, shown.length, m, waferScope(wafers.length, m)),
       highlight: { kind: 'wafer', waferIndices: shown.map(e => e.waferIndex), dieKeysByWafer } };
     out.push(finding);
     reported.set(finding, a);
@@ -459,7 +468,7 @@ function mergeRun(
       relativeDelta: combined.relativeDelta,
       effectSize: first.rate ? combined.delta : combined.size },
     stats: { method: 'stouffer-z', pValue: rawP, adjustedPValue: adjusted, sampleSizeLeft: shown.length, sampleSizeRight: waferCount - shown.length },
-    summary: `${describeRegional(described, combined.delta, combined.relativeDelta)} — ${direction} on ${shown.length}/${waferCount} wafers${waferScope(totalWafers, waferCount)}, all wafers' data combined`,
+    summary: lotRegionalSummary(describeRegional(described, combined.delta, combined.relativeDelta), direction, shown.length, waferCount, waferScope(totalWafers, waferCount)),
     highlight: { kind: 'wafer', waferIndices: shown.map(u => u.waferIndex), dieKeysByWafer },
     relatedIds: run.map(r => r.finding.id) };
 }
@@ -565,7 +574,7 @@ function buildRepeatedPatternFindings(perWafer: LotStatsSummary['perWafer'], lot
         sampleSizeLeft: bucket.waferIndices.length,
         sampleSizeRight: perWafer.length - bucket.waferIndices.length,
       },
-      summary: `${repeatedPatternSubject(finding, bucket.labels)} — seen on ${bucket.waferIndices.length}/${perWafer.length} wafers (${Math.round(coverage * 100)}%)`,
+      summary: `${repeatedPatternSubject(finding, bucket.labels)}, seen on ${bucket.waferIndices.length}/${perWafer.length} wafers (${Math.round(coverage * 100)}%)`,
       highlight: {
         kind: 'wafer',
         waferIndices: bucket.waferIndices,
@@ -615,7 +624,7 @@ function buildLotPatternFinding(lotPattern: LotPattern, waferCount: number, tota
       sampleSizeLeft: carriers.size,
       sampleSizeRight: waferCount - carriers.size,
     },
-    summary: `Spatial pattern: ${label.toLowerCase()} — seen on ${carriers.size}/${waferCount} wafers${waferScope(totalWafers, waferCount)} (${Math.round(coverage * 100)}%)`,
+    summary: `Spatial pattern: ${label.toLowerCase()}, seen on ${carriers.size}/${waferCount} wafers${waferScope(totalWafers, waferCount)} (${Math.round(coverage * 100)}%)`,
     highlight: { kind: 'wafer', waferIndices: [...carriers.keys()].sort((a, b) => a - b), dieKeysByWafer },
   };
 }
@@ -826,6 +835,8 @@ export function analyzeWaferLot(
  */
 function lotFigures(results: WaferMapResult[], summaries: StatsSummary[]): Partial<LotStatsSummary['stats']> {
   const out: Partial<LotStatsSummary['stats']> = { ...poolPassRates(summaries) };
+  const lotYield = lotYieldFromSummaries(summaries);
+  if (lotYield) out.yield = lotYield;
   const capability = poolCapability(summaries, mergeTestDefs(results).defs);
   if (capability) out.capability = capability;
   const regionYield = poolRegionYield(summaries, results.map(r => r.ringCount));

@@ -6,7 +6,7 @@
 
 import type { WaferMetadata } from '../core/metadata.js';
 import { metadataDisplayValue } from '../core/metadata.js';
-import { compareNatural, prettyKey } from '../core/utils.js';
+import { compareNatural, listInWords, prettyKey } from '../core/utils.js';
 
 /** Bucket label for wafers with no value for the active facet field — kept
  *  visible (not dropped) so grouped output stays honest about what it's missing. */
@@ -97,7 +97,9 @@ export function facetValueOf(
 ): string | undefined {
   const str = metadataDisplayValue(metadata?.[key]);
   if (str === undefined) return undefined;
-  return curation[key]?.date ? dateOnly(str) : str;
+  // A host's entry for the field, else the default's: the merge `buildFacetTable` makes, so a value is grouped as the
+  // field list groups it (a test date by its day) whichever curation a caller passes.
+  return (curation[key] ?? DEFAULT_FACET_CURATION[key])?.date ? dateOnly(str) : str;
 }
 
 export interface FacetItem {
@@ -135,7 +137,7 @@ export function mixedFieldLabels(items: FacetItem[], options: { curation?: Recor
 
 /** The warning's first sentence for `mixedFieldLabels`, worded once for every chart that gives it. */
 export function mixedFieldsWarning(labels: readonly string[], measure: 'trend' | 'correlation'): string {
-  const list = labels.length < 2 ? labels.join('') : `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
+  const list = listInWords(labels);
   return `Mixed ${list} across these wafers: a ${measure} here may come from the groups' offset rather than the relationship (Simpson's paradox).`;
 }
 

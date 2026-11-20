@@ -79,6 +79,6 @@ export function binBreakdownRows(
 
 /** The title carries the population, so the percentages below are never a bare number: they are % of dies, not a mean of wafers. */
 export const binBreakdownTitle = (mode: BinMode, total: number): string =>
-  `${mode === 'hard' ? 'Hard' : 'Soft'} Bin Breakdown — % of dies (N=${total.toLocaleString('en-GB')})`;
+  `${mode === 'hard' ? 'Hard' : 'Soft'} bin breakdown — share of ${total.toLocaleString('en-GB')} dies`;
 
 export const totalOf = (counts: ReadonlyMap<number, number>): number => [...counts.values()].reduce((a, b) => a + b, 0);

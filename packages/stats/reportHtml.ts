@@ -132,7 +132,7 @@ function cellHtml(cell: ReportCell): TableCell {
   if ('delta' in cell) return deltaCell(cell.delta);
   const muted = cell.muted ? 'muted-row' : '';
   if (cell.bar) return barCell(cell.bar.percent, cell.text, muted, cell.bar.color);
-  const className = [cell.numeric ? 'numeric' : '', muted].filter(Boolean).join(' ');
+  const className = [cell.numeric ? 'numeric' : '', muted, cell.flag ? 'flagged' : ''].filter(Boolean).join(' ');
   return className ? { html: escHtml(cell.text), className } : escHtml(cell.text);
 }
 
@@ -144,16 +144,23 @@ function blockHtml(block: ReportBlock): string {
     case 'text':        return `<p class="report-${block.style}">${escHtml(block.text)}</p>`;
     case 'subheading':  return `<h${block.level} class="report-subheading">${escHtml(block.text)}</h${block.level}>`;
     case 'findings':    return findingsTableHtml(block.findings, block.totalWafers, block.scope, block.live);
-    case 'synthesis':   return synthesisBodyHtml(block.synthesis, block.anchorFor);
+    case 'synthesis':   return synthesisBodyHtml(block.synthesis, block.anchorFor, block.headline !== false, block.checked !== false);
     // The HTML report has no pictures: its figures are left out.
     case 'figure':
     case 'figures':
-    case 'charts':      return '';
+    case 'charts':
+    case 'evidence':
+    case 'plots':       return '';
+    case 'badges':      return `<p class="report-note">${escHtml(block.badges.map((b) => b.text).join(' · '))}</p>`;
   }
 }
 
-/** A section the HTML report shows: one with more than pictures. */
-const hasText = (s: ReportSection): boolean => s.blocks.some((b) => b.kind !== 'figure' && b.kind !== 'figures' && b.kind !== 'charts');
+/** A block that only shows or describes pictures: a picture, or the legend under one. */
+const pictureOnly = (b: ReportBlock): boolean =>
+  b.kind === 'figure' || b.kind === 'figures' || b.kind === 'charts' || b.kind === 'evidence' || b.kind === 'plots' || (b.kind === 'text' && b.style === 'legend');
+
+/** A section the HTML report shows: one with more than pictures and their legends. */
+const hasText = (s: ReportSection): boolean => s.blocks.some((b) => !pictureOnly(b));
 
 /**
  * A part's sections, with a contents line when there are four or more. The ids carry the part's `scope`
@@ -376,7 +383,7 @@ export function synthesisLowStrengthLine(synthesis: Synthesis): string | undefin
   return n ? `Low strength: ${n} finding${n === 1 ? '' : 's'}, in the Findings table below.` : undefined;
 }
 
-function synthesisBodyHtml(synthesis: Synthesis, anchorFor: (target: SynthesisTarget) => string | undefined): string {
+function synthesisBodyHtml(synthesis: Synthesis, anchorFor: (target: SynthesisTarget) => string | undefined, headline = true, checked = true): string {
   const link = (text: string, target: SynthesisTarget): string => {
     const anchor = anchorFor(target);
     return anchor ? `<a href="#${escHtml(anchor)}">${escHtml(text)}</a>` : escHtml(text);
@@ -391,11 +398,11 @@ ${rows.join('\n')}
   const none = synthesis.nothing ? `<p class="synthesis-none">${escHtml(synthesis.nothing)}</p>` : '';
   const lowLine = synthesisLowStrengthLine(synthesis);
   const low = lowLine ? `<p class="synthesis-checked">${escHtml(lowLine)}</p>` : '';
-  return `<p class="synthesis-headline">${escHtml(synthesis.headline)}</p>
+  return `${headline ? `<p class="synthesis-headline">${escHtml(synthesis.headline)}</p>` : ''}
   ${none}
   ${table}
   ${low}
-  <p class="synthesis-checked">${escHtml(synthesis.checked)} Every finding is in the Findings table below.</p>`;
+  ${checked ? `<p class="synthesis-checked">${escHtml(synthesis.checked)} Every finding is in the Findings table below.</p>` : ''}`;
 }
 
 
@@ -810,6 +817,8 @@ export function reportStyles(): string {
   table.report-table td.low-3 { background: var(--report-low-3); }
   table.report-table td.muted-row, table.report-table td.muted-row .cellbar { color: var(--report-muted); }
   .report-legend { margin: 6px 0 0; color: var(--report-muted); font-size: 11px; }
+  .report-headline { margin: 0 0 8px; font-size: 13px; }
+  table.report-table td.flagged { color: var(--report-tier-high-edge); font-weight: 600; }
 
   .meter {
     display: inline-flex;

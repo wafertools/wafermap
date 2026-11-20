@@ -642,6 +642,7 @@ export const MODE_LABELS: Record<PlotMode, string> = {
   stackedValues:   'Stacked test values',
   stackedBins:     'Stacked hard bins',
   stackedSoftBins: 'Stacked soft bins',
+  stackedFails:    'Stacked fails',
   // Fallback only — real toolbar entries are labeled per metadata field (see
   // MetadataFieldDef.label), the same way 'value' entries are labeled per test.
   metadata:        'Metadata',
@@ -743,7 +744,7 @@ export function wireModeButtonName(
 // 'metadata' deliberately excluded from stacking — a layout/classification field is a constant
 // of the design, not a per-lot measurement that varies wafer-to-wafer, so
 // "stacking" it across a lot has no meaningful aggregation (see plan §Gallery).
-export const STACKED_MODES    = new Set<PlotMode>(['stackedValues', 'stackedBins', 'stackedSoftBins']);
+export const STACKED_MODES    = new Set<PlotMode>(['stackedValues', 'stackedBins', 'stackedSoftBins', 'stackedFails']);
 
 // ── Image save ───────────────────────────────────────────────────────────────
 
@@ -1414,7 +1415,7 @@ export type ModeEntry = { plotMode: PlotMode; activeTest?: number; activeMetadat
 export function buildDataModeEntries(
   dies: Die[],
   testDefs: TestDef[] | undefined,
-  options: { includeStacked: boolean },
+  options: { includeStacked: boolean; /** Offer Stacked fails: the stack is built from the wafers themselves (a gallery). */ includeFails?: boolean },
 ): { testEntries: ModeEntry[]; binEntries: ModeEntry[]; stackedEntries: ModeEntry[] } {
   // Value modes need a numeric measurement or a recorded verdict (functional
   // tests); stacked values need numeric values specifically.
@@ -1452,6 +1453,8 @@ export function buildDataModeEntries(
 
   const stackedEntries: ModeEntry[] = options.includeStacked ? [
     ...(hasValues ? [{ plotMode: 'stackedValues'   as PlotMode, label: MODE_LABELS.stackedValues }]   : []),
+    // Fails need each wafer's own dies and pass bins: only a stack built from the wafers (a gallery) has them.
+    ...(options.includeFails && (hasHbin || hasSbin) ? [{ plotMode: 'stackedFails' as PlotMode, label: MODE_LABELS.stackedFails }] : []),
     ...(hasHbin   ? [{ plotMode: 'stackedBins'     as PlotMode, label: MODE_LABELS.stackedBins }]     : []),
     ...(hasSbin   ? [{ plotMode: 'stackedSoftBins' as PlotMode, label: MODE_LABELS.stackedSoftBins }] : []),
   ] : [];
@@ -3332,7 +3335,7 @@ export function makePaletteBtn(
             onClick: () => apply({ useDefinedBinColors: !useDefined }) });
         }
       } else {
-        const current = state.valueColorScheme ?? 'default';
+        const current = state.valueColorScheme ?? (state.plotMode === 'stackedBins' || state.plotMode === 'stackedSoftBins' || state.plotMode === 'stackedFails' ? 'counts' : 'default');
         rows.push({ section: 'Value colours' });
         for (const s of listValueColorSchemes()) {
           rows.push({ label: s.label, active: current === s.name, onClick: () => apply({ valueColorScheme: s.name }) });

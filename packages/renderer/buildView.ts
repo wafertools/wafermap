@@ -81,7 +81,7 @@ export function getUniqueTestNumbers(dies: Die[]): number[] {
   return testsPresent(dies, 'values');
 }
 
-export type PlotMode = 'value' | 'hardBin' | 'softBin' | 'stackedValues' | 'stackedBins' | 'stackedSoftBins' | 'metadata';
+export type PlotMode = 'value' | 'hardBin' | 'softBin' | 'stackedValues' | 'stackedBins' | 'stackedSoftBins' | 'stackedFails' | 'metadata';
 
 interface Point {
   x: number;
@@ -189,6 +189,8 @@ export interface View {
   binColorScheme: string;
   /** Value gradient used for value and stacked modes, as registered with `registerValueColorScheme`. */
   valueColorScheme: string;
+  /** Whether the dark form of that gradient was used (see `BuildViewOptions.darkTheme`). */
+  darkTheme: boolean;
   /**
    * Whether that gradient was flipped (high value takes the gradient's low-end
    * colour). Any surface colouring by value must pass this to
@@ -334,8 +336,14 @@ export interface ViewOptions {
   showXYIndicator?: boolean;
   /** Bin palette for `hardBin`/`softBin` — any name registered via `registerBinColorScheme()`. Default `'default'`. */
   binColorScheme?: string;
-  /** Value gradient for `value` and the stacked modes — any name registered via `registerValueColorScheme()`. Default `'default'`. */
+  /**
+   * Value gradient for `value` and the stacked modes — any name registered via `registerValueColorScheme()`. Default
+   * `'default'`, except in the stacked count modes (`stackedBins`, `stackedSoftBins`, `stackedFails`), where it is
+   * `'counts'`: none is the quiet colour and the colour grows with the count. A gradient named here always wins.
+   */
   valueColorScheme?: string;
+  /** The map is drawn on a dark theme: a gradient that has a dark form (`counts`) uses it. Default false. */
+  darkTheme?: boolean;
   /**
    * Flip the value gradient so the high end takes its low-end colour. Default
    * false: every built-in reads low = dark, high = light. Set this for a
@@ -746,6 +754,13 @@ export function buildHoverText(
       const note = derivedTestNote(def);
       if (note) lines.push(`<i>${escHtml(note)}</i>`);
     }
+  } else if (plotMode === 'stackedFails') {
+    // The count of wafers on which this die fails, whatever its fail bin.
+    const value = getDieTestValue(die, 0);
+    if (value !== undefined) {
+      const of = lotSize ? ` of ${lotSize} wafers (${((value / lotSize) * 100).toFixed(0)}%)` : ' wafers';
+      lines.push(escHtml(`Fails on ${value}${of}`));
+    }
   } else if (plotMode === 'stackedBins' || plotMode === 'stackedSoftBins') {
     const value = getDieTestValue(die, 0);
     const bin   = plotMode === 'stackedSoftBins' ? die.sbin : die.hbin;
@@ -886,6 +901,7 @@ export interface MapTitleParts {
  * - hardBin/softBin  → "Hard bin" / "Soft bin"      / —
  * - stackedBins      → "Hard bin {bin}" (or "Hard bin") / "stacked ({n} wafers)"
  * - stackedSoftBins  → "Soft bin {bin}" (or "Soft bin") / "stacked ({n} wafers)"
+ * - stackedFails     → "Wafers failing"             / "stacked ({n} wafers)"
  *
  * @param fallbackFormat unitless value formatting — matches the colorbar tick formatting.
  * @param binDefs the active bin defs (hbinDefs for hard modes, sbinDefs for soft) — used to name
@@ -934,6 +950,8 @@ export function buildMapTitle(
       return { primary: stackedBinPrimary('Hard'), secondary: stackedContext };
     case 'stackedSoftBins':
       return { primary: stackedBinPrimary('Soft'), secondary: stackedContext };
+    case 'stackedFails':
+      return { primary: 'Wafers failing', secondary: stackedContext };
     case 'metadata': {
       const def = view.metadataFields?.find(f => f.key === view.activeMetadataKey);
       const fallback = view.activeMetadataKey ? prettyKey(view.activeMetadataKey) : 'Metadata';
@@ -1400,7 +1418,8 @@ export function buildView(
     showQuadrantBoundaries = false,
     showXYIndicator = false,
     binColorScheme = 'default',
-    valueColorScheme = 'default',
+    valueColorScheme: valueSchemeOpt,
+    darkTheme = false,
     reverseValueScheme = false,
     useDefinedBinColors = true,
     binColors: binColorsOpt,
@@ -1424,6 +1443,8 @@ export function buildView(
   } = options;
 
   const requestedPassFail: 'off' | 'spec' | 'test' = passFailDisplayOpt ?? 'off';
+  // A count of none is the normal state of a stacked count map, so its default gradient keeps none quiet.
+  const valueColorScheme = valueSchemeOpt ?? (plotMode === 'stackedBins' || plotMode === 'stackedSoftBins' || plotMode === 'stackedFails' ? 'counts' : 'default');
 
   const hbinDefs = binDefs?.hbinDefs;
   const sbinDefs = binDefs?.sbinDefs;
@@ -1453,7 +1474,7 @@ export function buildView(
   const activeBinColors = plotMode === 'softBin' ? binColors.soft : binColors.hard;
 
   const colorFns: ColorFns = {
-    forValue: buildColorLut(resolveValueColorFn(valueColorScheme, reverseValueScheme)),
+    forValue: buildColorLut(resolveValueColorFn(valueColorScheme, reverseValueScheme, darkTheme)),
     // Every bin on these dies has an entry (resolved from them, or checked by
     // binColorsCover), so the fallback is unreachable for a real bin.
     forBin:   (bin) => activeBinColors.get(bin) ?? NO_DATA_FILL,
@@ -1481,6 +1502,12 @@ export function buildView(
   } else if (valueRangeOpt) {
     const { testNumber: rangeTestNumber } = resolveTestNumber(valueRangeOpt.test, testDefs);
     explicitRange = rangeTestNumber === activeTestNumber ? valueRangeOpt.range : undefined;
+  }
+
+  // Stacked count maps run from none to every wafer, so two lots (or two bins) are read against the same key. A range
+  // the caller gives still wins.
+  if (!explicitRange && lotSize && (plotMode === 'stackedBins' || plotMode === 'stackedSoftBins' || plotMode === 'stackedFails')) {
+    explicitRange = [0, lotSize];
   }
 
   // Resolve active test def now — needed for limit-based range defaulting below.
@@ -1519,7 +1546,7 @@ export function buildView(
 
   // Compute value range for normalization.
   // For stackedValues/stackedBins the aggregated scalar sits at testNumber=0.
-  const isStacked = plotMode === 'stackedValues' || plotMode === 'stackedBins' || plotMode === 'stackedSoftBins';
+  const isStacked = plotMode === 'stackedValues' || plotMode === 'stackedBins' || plotMode === 'stackedSoftBins' || plotMode === 'stackedFails';
   let vMin: number;
   let vMax: number;
   let allIntegerValues = false;
@@ -1757,6 +1784,7 @@ export function buildView(
     plotMode,
     binColorScheme,
     valueColorScheme,
+    darkTheme,
     reverseValueScheme,
     binColors,
     metadata: wafer.metadata ?? null,

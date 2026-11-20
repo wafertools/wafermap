@@ -17,7 +17,7 @@ const { buildWaferMap } = await import('../dist/index.js');
 const { resolvePlot } = await import('../dist/packages/stats/plotData.js');
 const { renderPlotChart } = await import('../dist/packages/canvas-adapter/charts/plotChart.js');
 const { renderCapabilityPanel } = await import('../dist/packages/canvas-adapter/charts/capability.js');
-const { firstRowsToggle } = await import('../dist/packages/canvas-adapter/charts/chartShell.js');
+const { firstRowsToggle, cardPicture } = await import('../dist/packages/canvas-adapter/charts/chartShell.js');
 
 const TESTS = 300;
 const DEFS = Array.from({ length: TESTS }, (_, i) => ({ testNumber: 1000 + i, name: `t${String(i).padStart(3, '0')}`, unit: 'V', limitLow: 0.2, limitHigh: 0.8 }));
@@ -54,6 +54,22 @@ test('a horizontal plot of hundreds of tests asks for a card of the usual size, 
   texts.length = 0;
   bar.dispatchEvent(new window.Event('scroll'));
   assert.ok(texts.includes(`t${TESTS - 1}`) && !texts.includes('t000'), 'scrolled, the last rows are drawn');
+  chart.destroy();
+});
+
+test('the picture of a plot whose rows scroll (Save as PNG, a presentation) holds every row, and the chart stays as it was', () => {
+  const r = resolvePlot({ id: 'p', chart: 'bar', orientation: 'horizontal', fields: { x: { builtin: 'test' }, y: { tests: DEFS.map(d => d.testNumber), passRate: true }, color: { none: true } } }, [wafer(0)], { testDefs: DEFS });
+  const chart = renderPlotChart({ ownerDocument: document, waferLabel: () => 'W1' });
+  root().replaceChildren(chart.card);
+  chart.setPlot(r);
+  const live = chart.card.querySelector('canvas');
+  const height = live.style.height;
+  texts.length = 0;
+  const picture = cardPicture(chart.card);
+  assert.ok(picture, 'a picture');
+  assert.ok(texts.includes('t000') && texts.includes(`t${TESTS - 1}`), 'every row is labelled in the picture');
+  assert.equal(live.style.height, height, 'the chart on screen is drawn again at its own size');
+  assert.equal(chart.card.querySelector('[data-wmap-row-scroll]').style.display, 'block', 'and still scrolls');
   chart.destroy();
 });
 

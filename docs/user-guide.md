@@ -61,6 +61,10 @@ A no-data die is not a fail; it simply has no result recorded. Edge-excluded die
 not counted in yield calculations. Dies the filter drops are drawn faded and are counted nowhere: not in the legend, the
 yield, the Summary panel or the findings.
 
+The wafer disc has a ground of its own, a shade between the page and the text, under the dies and in the gaps
+between them. A die whose colour is close to the page (a dark bin colour on a dark theme, a pale one on a light
+theme) still reads as part of the wafer.
+
 ### 1.4 Legend and colour bar
 
 **Bin modes** show a discrete colour legend: one swatch per bin, with bin number
@@ -616,9 +620,9 @@ A map with only bin data has no charts to draw, but its menu still opens with
 
 When spatial analysis has been run, the analysis finds patterns on the wafer: a region whose yield or
 values differ, a cluster of failing dies, a shape such as an edge ring. Each of these is a **finding**.
-The findings are listed in **What stands out**, at the top of the Summary panel (open it with the
-toolbar's **Summary** button): each under the item it belongs to, in that item's category. The full
-report lists every finding in one table.
+The findings are listed under the items of **Worth a look**, in the Summary panel (open it with the
+toolbar's **Summary** button): each under the item it belongs to, in the "▸ N findings" line under that
+item. The full report lists every finding in one table.
 
 Each finding shows:
 
@@ -643,7 +647,7 @@ every wafer. Findings about tests failing their limits are included either way.
 
 <div data-wmap-demo="findings" class="wmap-demo"></div>
 
-*An edge-ring pattern in What stands out. Click any row to highlight the affected dies on the map.*
+*An edge-ring pattern in Worth a look. Click any row to highlight the affected dies on the map.*
 
 ![Cluster finding highlighted on map](images/guide-findings-cluster-highlight.png)
 
@@ -669,7 +673,7 @@ Which finding types are active depends on the application's analysis
 configuration.
 
 When a spatial pattern is found together with regional findings on the same dies (ring,
-quadrant, sector), they are one item in What stands out, led by the pattern: the pattern names the
+quadrant, sector), they are one item in Worth a look, led by the pattern: the pattern names the
 shape, and the regional findings are listed under it. A cluster of one bin does the same for that
 bin: the rise in the bin in the quadrant, sector or ring around it is listed under the cluster,
 which says where the failures are.
@@ -691,123 +695,120 @@ keeps, analysed again over them, not the whole lot (see [Filtering wafers and di
 *The Summary panel open alongside a single wafer. Click any finding to
 highlight the affected dies.*
 
-Sections, top to bottom:
+The panel reads in the order you would check a lot, top to bottom:
 
-- **Summary** — die and wafer counts, yield, and the population the rest of the
-  panel is computed over. For several wafers the heading names them: **Lot
-  LOT123 · 13 wafers** when every wafer comes from that one lot, otherwise
-  **26 wafers from 2 lots** (or just **13 wafers** when the data records no lot).
-  The panel only says "lot" when it really is one lot. "Mean per-wafer yield" is an
-  *unweighted* mean of each wafer's own yield; it is deliberately not the same
-  statistic as the bin breakdown's pass-bin share, which weights every die
-  equally. The two agree only when die counts are even across the wafers.
-- **What stands out** — the one list of what was found. The panel opens with the yield (for a lot, its
-  spread across the wafers), then the categories that hold something, always in this order:
-  **Groups of wafers** (a split, a tool or another wafer field whose groups differ), **Tests outside
-  limits**, **Patterns on the wafer** (a shape, a cluster, a ring or quadrant), **Test sites** and
-  **Wafers** (a wafer well below the lot, a trend across the wafers, a defect on one wafer).
-  A category is one row: its name, its leading item, and its **Importance**. Importance is High when the
-  category holds an item of impact High, and Medium when it holds one of impact Medium or of strength
-  High. It is shown as a dot and a word at the row's right ("● High") and by a stripe at the row's left. Every
-  category starts closed, so the categories and the tables under them fit on one screen; click a category
-  to open or close it. The category that holds the row shown on the map stays open.
+- **The title and the yield.** The title names the population: **Lot LOT123 · 13 wafers** when every
+  wafer comes from that one lot, otherwise **26 wafers from 2 lots** (or just **13 wafers** when the data
+  records no lot). The panel only says "lot" when it really is one lot. Under it is the yield and one line
+  on how it was counted ("25 wafers, 5,525 dies; pass bin 1; wafers 23.5–91.4%"). For several wafers the
+  yield is the passing dies over the tested dies of every wafer together, the same figure the Insights
+  Overview, the reports and **Bin definitions…** give; the line ends with the lowest and highest wafer's
+  own yield.
+- **The wafers at a glance** (several wafers only). A strip with a bar for each wafer's yield, in the
+  wafer's own colour (the same colour it has in every chart). A wafer a point or more under the mean is
+  marked under its bar, and the three lowest are named under the strip ("Below the mean: W04 66.4%, …");
+  when every wafer is within a point of the mean, the line says so. **All wafers ▸** opens the table of
+  every wafer's yield.
+- **Summary report** and **Data tables**, two buttons under the yield (see below).
+- **Where the dies go** — the bins, each with its dies and its share of the lot, pass bins first and then
+  the failing bins largest first, so the main failure is near the top. The five largest are shown; **N
+  more bins ▸** opens the rest.
+- **Failing tests** — the five tests with the most failing dies, parametric and functional together,
+  with their failing dies and their share of the lot. Click a test to show it on the map with the dies it
+  fails.
+- **On the wafer** (a single wafer) — the yield of each ring, from the core to the edge.
+- **Test sites** — each test site's yield, when there are several sites with at least 150 dies each. A
+  site that a finding names is marked, with one sentence on what it does ("Site 2 fails cont_open_short
+  more often than the other sites").
 
-  Inside a category each item is its few words, then one line with its size (a share of the dies, a
-  difference in points, a shift in standard deviations, a count of wafers, or a Ppk) and its levels.
-  **Impact** is how much of the lot the item affects; **Strength** is how clear and how large the
-  difference is. Both are High, Medium or Low. Items are listed by impact, High first. Strength is
-  written only when it is Medium or Low, where it is a caution worth reading. An item that counts dies
-  outside a test's limits, or a Ppk, rests on no test of a difference and has no strength.
-  Tests outside limits lists its first three tests, then **N more tests**, which opens the rest.
-  In a lot, a finding of strength High on one wafer that the lot has no finding for is an item in
-  Wafers ("W03: Cluster at (-1, 1)"); click it to open that wafer.
+A heading with **▸** opens its full table in the panel's place, with **Back to summary** to return. Click
+a column heading to sort by it, and again to reverse the order. A bar beside a figure is scaled to the
+largest value in its column; a bin's bar is in the bin's colour. Click a row (a wafer, a bin, a test, a
+ring or quadrant, a site) to show it on the map. The tables are:
 
-  An item that rests on findings has a line under it, "▸ 3 findings", that opens the findings it
-  holds: the ones it was built from, the others on the same dies (the same bin seen by a ring and by
-  a quadrant, or a soft bin under its hard bin), and the opposite side of the same difference (where
-  a bin rises in one ring it reads lower in the others). An item about tests that differ between
-  groups has "▸ 6 tests", one row a test. So every finding of strength High or Medium is in the list,
-  as an item or under one. Findings of low strength that no item holds are counted in a last row,
-  **Low strength**, closed until you open it.
+- **All wafers** — each wafer's own yield, lowest first, with a field that tells the wafers apart (a
+  split, a tester) and **Open**, which opens the wafer.
+- **Where the dies go** — each bin's dies and share of all the dies. Hard bins and soft bins are each a
+  table when the data carries both.
+- **Failing tests** — per test: the dies outside its limits (or failing, for a functional test) and its
+  yield against its limits. The full statistics (min, quartiles, median, max, σ, both limits) and Ppk
+  are in **Data tables**.
+- **On the wafer** — the yield of each ring and each quadrant (and of each **reticle cell**, the position
+  in the stepper field, when a reticle is set).
 
-  An item is a loss or a signal. A **loss** costs dies: a region's shortfall with the failing bins
-  that make it up, a wafer well below the lot, or a test outside its limits (or a functional test
-  failing). A **signal** costs no dies of its own but moves the values, which is often all a
-  characterisation lot has to show: a test whose mean shifts in a region by at least half a standard
-  deviation, a trend across the wafers *in the order given* (said as "input order": the order is only a
-  physical one if you know it is), a test whose Ppk against its limits is under 1.0, a test outside
-  its limits on dies binned as passing, or, in a lot, a test that differs between the values of a wafer
-  field Group by offers (a process split, a lot, a test program). A group is judged with each wafer as
-  one value, the way Insights compares groups, adjusted over every field and test compared, and its size
-  is the shift in the test's within-wafer standard deviations, the scale a region's shift is measured on.
-  A field is one item however many tests it moves ("34 tests differ by Split. Largest: …; next: …"), with the tests
-  that moved listed under it, so a corner lot does not fill the list with one split. The same comparison is made on the wafers' yield and on the pass rate of the lot's weakest ring ("Yield is 4.7 points lower on probe card PC-B than on PC-A"); each set of groups is read after allowing for the strongest other one, and says so, and fields that group the wafers identically are one item that names them together. Groups that differ on two or more measures with no overlap but that the sample is too small to confirm are listed last in Groups of wafers, marked **Confidence: Low**. Its chart is a grid of the field's values by those tests, in z-scores (and a card that shows a bar per wafer draws the wafers under their group, in the group's colour, when Group by is on): blue where a group sits below the lot's average on a test, red where it sits above, so a process corner reads as a pattern of cells. Both are ranked on one scale, the share of the dies an item
-  affects: a loss by the dies it cost; a shift by its dies, counted in full from two standard deviations
-  and by the square of its size below that (a one-sigma shift counts a quarter of its dies); a trend by
-  how far it moved; a group's shift by the dies of the wafers that moved, weighted as a shift is; a Ppk under 1.0 by
-  the share of dies its spread would put outside its limits.
-  **Impact** follows that share: for an item that costs dies, the higher of its share of all the dies
-  (2% Medium, 4% High) and, for a loss, its share of the dies that fail (15% Medium, 40% High), so a
-  small area that is most of a good lot's loss still reads as High; for an item that moves values (a
-  shift, a test's trend, a test that differs between groups of wafers), its share of the dies it moves,
-  weighted as above (10% Medium, 25% High), so a half-sigma shift across half the lot reads as Low. A
-  line at the end says what was compared, and how many findings of low strength are not listed.
-  A test is costed by the dies it fails that also fail yield: dies outside its limits but binned
-  as passing cost nothing. A test whose failures lie mostly in a region, or whose values shift on a
-  region's dies, is said as part of that region's item rather than listed again beside it, and one test
-  is one item.
-  **Every row shows its dies or wafers on the map** — a wafer icon at its end marks it. Click an item,
-  a finding under it, or a test to show it; click again to clear. In a gallery, when the row concerns
-  some of the wafers their cards are outlined and the others dimmed; when it concerns every wafer no
-  card is singled out. A test that differs between groups shows the test's values with that group's
-  wafers outlined. **Chart**, at the end of an item's line, opens the item in a window over the map: its sentence, what
-  it costs, its chart, **Show on map** and, with Insights on, **Open in Insights**, which goes to the same
-  chart there.
-  A wafer or lot with nothing worth listing says so: "Nothing stands out".
-  The reports list the same categories in the same words. **Summary report**, under the yield at the
-  top of the panel, opens the report, whose Findings table lists every finding; in a report opened
-  from the panel, clicking a finding's row shows it on the map. **Data tables** is beside it.
-- **Reference rows** — under the categories, one row each for **Wafer yield** (a lot), **Bins**,
-  **Regions**, **Parametric tests**, **Functional tests** and **Lot details** (or **Wafer details**). A
-  row shows the figure worth seeing without opening it (the two lowest wafers, the lowest ring, the
-  largest fail bins) and opens its table in the panel's place, with **Back to summary**. Click a
-  column heading to sort by it, and again to reverse. A bar beside a figure is scaled to the largest
-  value in its column; a bin's bar is in the bin's colour, and a test's bar is its failing dies. Click
-  a wafer, a ring or quadrant, a bin or a test to show it on the map. **Full table**, under the two
-  test tables, opens **Data tables**, which holds each test's statistics. The sections below describe
-  what each table counts.
-- **Bins** — each bin's dies and share of all the dies, pass bins first and then failing
-  bins by descending count, so the dominant failure mode is at the top. Hard bins and soft bins are
-  each a table when the data carries both.
-- **Regions** — the yield of each ring and of each quadrant (and of each **reticle cell**, the
-  position within the stepper field, when a reticle is set). Edge roll-off is the pattern that
-  dominates real wafer maps, so the row's headline names the lowest ring; a genuinely asymmetric
-  quadrant is reported as an item above, with a significance test behind it.
-- **Wafer yield** (several wafers only) — each wafer's own yield, lowest first, with a field that
-  tells the wafers apart (a split, a tester) and **Open**, which opens the wafer.
-- **Parametric tests** — per test: the dies outside its limits and its yield against them. The full
-  descriptive statistics (min, quartiles, median, max, σ, both test limits) and Ppk are in **Data
-  tables**; the wafer summary report shows N, min, quartiles, median, mean, max, σ and limit yield (a
-  lot's report has N, min, mean, max, σ and limit yield: quartiles cannot be combined from each
-  wafer's own). Both reports also carry the full Cp, Cpk, Pp and Ppk table.
-- **Functional tests** — failing dies and pass rate per functional test.
-- **Lot details** (or **Wafer details**) — the wafer and die counts, the mean per-wafer yield, and
-  the fields every wafer shares (part type, program, tester).
+**Worth a look** comes next: what the analysis found that costs dies or forms a shape on the wafer, the
+costliest first. Each row is one item:
 
-The panel remembers which categories are open, and each table's sort, as it re-renders.
+- its **importance**, as a dot and a word: **High**, **Medium** or **Low**;
+- its few words ("Ring 4 (edge): hard bin 3 (Leakage), 229 dies");
+- what it costs: about how many dies ("≈ 120 dies"), or for a shape on the wafer, the shape ("a line
+  26 dies long and about 1 wide");
+- **Chart**, which opens the item in a window over the map: its sentence, what it costs and how strong
+  it is, its chart, **Show on map**, **Open in Insights** (with Insights on) and the findings it rests on.
 
-A **Summary report** button (when present) opens a printable full-detail
-report — yield, bin breakdown, ring and quadrant statistics, the full per-test
-table with Cp/Cpk/Pp/Ppk, and the findings list — and can be saved as a PDF
-from your browser's print dialog. It opens with **What stands out**: the yield, then the
-panel's categories in the same order and words, each a table of its items with their impact
-(and strength, when it is Medium or Low), and a line saying what was compared. An item that costs
-or moves under one per cent of the dies is listed only when its strength is High or Medium; a lot
-with nothing to list says so. Each item links to its
-evidence: a finding to its row in the Findings table below, a test to the Test Values
-or Functional Tests section. In the Findings table strength is drawn as three dots and a word, so it reads in a
-black-and-white print; yields carry a bar, and a wafer or region is tinted only when it is
-at least a point below the rest.
+Rows of Low importance fold under **N more, all Low**; click it to open them. **all in Insights ▸**
+opens the Insights Overview, where each section starts with the item that matters most for it.
+
+An item's **importance** is its impact: how much of the lot it affects. An item that costs dies is
+**Medium** from 1.5% of all the dies and **High** from 4%, or from 15% and 40% of the dies that fail,
+so a small area that is most of a good lot's loss still reads as High. An item that moves values
+instead of costing dies (a test that differs between groups of wafers, a shift in a region, a test's
+trend) is Medium from 10% of the dies it moves and High from 25%, weighted by the size of the shift,
+so a half-sigma shift across half the lot reads as Low. **Strength** is how clear and how large the
+difference is, also High, Medium or Low; the **Chart** window gives it.
+
+What an item costs, and so where it is listed:
+
+- **A region** (a ring, a quadrant, an area) costs the dies of its shortfall, with the failing bins
+  that make it up.
+- **A low wafer** costs its shortfall from the lot's yield times its dies.
+- **A test site** is one item per site, costed by the dies it fails beyond the other sites' rate
+  ("Site 3 fails io_loopback and bist_mem more often"); only a site that does worse is listed.
+- **A shape on the wafer** (a cluster, a scratch, an edge arc, a pattern) of strength Medium or High is
+  listed whatever it costs; its cost line is the shape. A lot-wide shape is listed when the lot shows the
+  same shape.
+- **A test that differs between groups of wafers** (a process split, a tool, a test program) is judged
+  with each wafer as one value, as Insights compares groups, and adjusted for every field and test
+  compared. A field is one item however many tests it moves ("20 tests differ by Split; largest …"),
+  with the tests listed under it, and ends with what its q means ("more than wafer-to-wafer variation
+  explains (q 0.002)"). The same comparison is made on the wafers' yield and on the pass rate of the
+  lot's weakest ring, each read after allowing for the strongest other field. Fields that group the
+  wafers identically are one item that names them together.
+- **A defect on one wafer** of strength High that the lot has no finding for is listed by its wafer
+  ("W03: Cluster at (−1, 1)"); its row opens that wafer.
+
+Counts of dies outside a test's limits, and Ppk values, are routine: they are in the test tables and the
+report, not in Worth a look. A test whose failures lie mostly in a region, or whose values shift on a
+region's dies, is part of that region's item rather than listed again beside it.
+
+An item that rests on findings has a line under it, "▸ 3 findings", that opens the findings it holds:
+the ones it was built from, the others on the same dies (the same bin seen by a ring and by a quadrant,
+or a soft bin under its hard bin) and the other side of the same difference (where a bin rises in one
+ring it reads lower in the others). An item about tests that differ between groups has "▸ 6 tests",
+one row a test.
+
+**Every row shows its dies or wafers on the map.** Click an item, a finding under it or a test to show
+it; click again to clear. In a gallery, when the row concerns some of the wafers their cards are
+outlined and the others dimmed; when it concerns every wafer, no card is singled out. A test that
+differs between groups shows the test's values with that group's wafers outlined. A wafer or lot with
+nothing worth listing says so.
+
+**Lot details** (or **Wafer details**) ends the panel: the wafer and die counts, the fields every wafer
+shares (part type, program, tester) and, under **What was compared**, every comparison the analysis
+made, including those that found nothing. A note from the host program, and the offer of a test-value
+analysis that was skipped, appear under the report buttons.
+
+The panel remembers which table is open, and each table's sort, as it re-renders.
+
+**Summary report** opens a printable full-detail report, which you can save as a PDF from your browser's
+print dialog. It follows the panel: the summary, **Worth a look** (one table: importance, item and what
+it costs), the wafer yield, the bins, the parametric and functional tests, capability (Cp, Cpk, Pp and
+Ppk), the rings and quadrants, the group comparison and the details, then the findings. A wafer report is
+in the same order. Each item links to its evidence: a finding to its row in the Findings table, a test
+to its row in the test tables. In the Findings table strength is drawn as three dots and a word, so it
+reads in a black-and-white print; yields carry a bar, and a wafer or region is tinted only when it is at
+least a point below the rest. In a report opened from the panel, clicking a finding's row shows it on
+the map.
 
 ![Wafer summary report](images/report-wafer-summary.png)
 
@@ -858,6 +859,7 @@ Switching to a stacked mode changes what each die's colour represents:
 
 | Mode                    | What the colour shows                                                                             |
 | ----------------------- | ------------------------------------------------------------------------------------------------- |
+| **Stacked fails**       | For each die position, the count of wafers on which the die fails, whatever its fail bin — one map. Each wafer is judged by its own pass bins, as yield is; a die with no bin, or outside the yield area, is not counted. It is every fail bin's stacked count added together, so it shows where the lot loses dies before you look at which bin |
 | **Stacked hard bins**   | For each die position, the count of wafers on which that bin appeared — one card per bin category |
 | **Stacked soft bins**   | Same as above, for soft bin categories                                                            |
 | **Stacked test values** | For each die position, an aggregate of the test measurement across all wafers                     |
@@ -880,7 +882,9 @@ to choose how values from each wafer are combined at each die position:
 
 In a gallery, stacked modes are always available in the control bar. Switching to
 a stacked mode shows one card per bin category or per test parameter, aggregated
-across all wafers in the gallery.
+across all wafers in the gallery; **Stacked fails** shows one card for all the fail bins
+together. Stacked fails is offered only in a gallery, where each wafer's own dies and pass
+bins are at hand.
 
 <div data-wmap-demo="lot-stack" class="wmap-demo"></div>
 
@@ -914,47 +918,63 @@ Insights is organised into three chart sub-tabs, a **Data** sub-tab holding the
 same numbers as tables (see *Data tables* below), and a **My plots** sub-tab for your
 own charts and sweeps (see *Plots* and *Sweep cards* below):
 
-- **Overview** — how the lot yielded: headline tiles stating the population, [Yield by wafer](https://wafertools.github.io/wafermap/charts/#yield-by-wafer), [Bin pareto](https://wafertools.github.io/wafermap/charts/#bin-pareto),
-  [Pass rate by test](https://wafertools.github.io/wafermap/charts/#pass-rate-by-test), [Ring yield](https://wafertools.github.io/wafermap/charts/#ring-yield) and [Quadrant yield](https://wafertools.github.io/wafermap/charts/#quadrant-yield), and with a reticle set
-  [Reticle cell yield](https://wafertools.github.io/wafermap/charts/#reticle-cell-yield). With four or more wafers and wafer fields to compare, [What divides yield](https://wafertools.github.io/wafermap/charts/#what-divides-yield)
-  ranks the fields by how clearly their groups differ; **Group by** on its row groups the whole tab by that field. With
-  Group by on, the yield bar and the pareto draw a bar per group (click a group's bar to see its wafers, **Back** to return). The
-  pass-rate card offers up to three ways of judging, whichever the data supports: **Test limits**, **Tester flag** and
-  **Functional**; when the first two disagree it says how many dies they judged differently. The card is the size of the
-  others whatever the number of tests: more than fit scroll. With nothing to judge it is left out.
-- **What stands out**, at the top of the Overview — the same list as
-  **What stands out** beside the map, in the same categories, order and words. Each category is a heading
-  with its importance; its first three items of 1% of the dies or more are drawn as the chart that shows
-  each: a region's loss as yield by that kind of region (each bar with its value, and the median of the bars as
-  a line, as on the yield card), a fail bin as the bins' shares by it, a shifted
-  test as a box of the test by it, a failing or too-wide test as its pass rate by wafer or its histogram, a
-  trend as a control chart, an outlier wafer as yield by wafer, a group of wafers as yield by that field or
-  as a grid of its tests. A card's title says what it shows, and what part of the lot when the chart keeps only
-  part (**Yield by Split · Ring 4**). It says why it is shown in one sentence (hover it for the whole sentence,
-  with the bins and tests it names), then its impact (and its strength, when that is Medium or Low) as two small
-  tags; what the chart counts and how many wafers and dies it covers is in its ⋯ menu, **About this chart**.
-  **Show on map** goes back to the map showing it as its row does, with the Summary panel
-  open on that row. The rest of a category's items are one line each with **Show on map**; an item
-  found on one wafer of a lot has an **Open wafer** button. The findings of low strength are listed
-  beside the map only. Under a filter it shows the items What
-  stands out lists for what the filter keeps; while **Show** narrows to one group it says so instead of drawing
-  cards.
-- **Distributions** — how values spread: [Process capability](https://wafertools.github.io/wafermap/charts/#process-capability), the [test-value box plot](https://wafertools.github.io/wafermap/charts/#test-value-distribution)
-  (one box per wafer, or with Group by on one per group: click a group's box to see its wafers, **Back** to return), the
-  [value histogram](https://wafertools.github.io/wafermap/charts/#value-histogram) (all wafers, one wafer, or one series per group) and the
-  [trend by wafer order](https://wafertools.github.io/wafermap/charts/#test-value-by-wafer-order). The trend is always in slot order, deliberately: drift across a cassette only reads
-  in the physical sequence, so there is no sort control to destroy it, and it needs at least two wafers; drag across it to pick a
-  run of wafers. The box plot, histogram and trend are plots: each has the test picker and the axis settings (*Axis includes
-  limits*, *Clip outliers*, and which limits to draw), and a change in one reaches the others. Clicking a capability box drives
-  them onto that same test. In a lot with hundreds of tests, click the ☆ at the end of a row in any test picker (or press **P** on
-  the focused row) to **pin** that test: pinned tests are listed first, under a "Pinned" heading, in every picker.
+- **Overview** — how the lot yielded and why. Headline tiles state the population (wafers, mean per-wafer
+  yield, dies analysed); under them, **Sections:** links to the tab's five sections, **Yield**, **Bins**,
+  **Tests**, **Where** and **Why**. Each section opens with one sentence: the largest item
+  [Worth a look](#6-summary-panel) holds for it, with its importance as a tag (High, Medium or Low), or the
+  plain figures when it holds none ("Hard bin 4 holds 59.9% of the 1,824 failing dies"). Its charts follow:
+    - **Yield** — [Yield by wafer](https://wafertools.github.io/wafermap/charts/#yield-by-wafer) and [Bins by wafer](https://wafertools.github.io/wafermap/charts/#bins-by-wafer), each
+      wafer's dies by bin as a share of its dies.
+    - **Bins** — the [Bin pareto](https://wafertools.github.io/wafermap/charts/#bin-pareto) and **Tests behind each bin**, a table of the dies in each
+      fail bin that fail each test (a die that fails several tests counts under each).
+    - **Tests** — **Parametric tests outside limits** (the dies below the low limit and above the high limit,
+      and each test's Ppk against the same limits) and [Pass rate by test](https://wafertools.github.io/wafermap/charts/#pass-rate-by-test).
+    - **Where** — on the tester and on the wafer: **Test fail rate by site**, for a lot tested on several
+      sites (the share of each site's dies that fail each test, a cell shaded where a site fails a test at
+      more than 2.5 times the other sites' rate), and the yield by ring ([Ring yield by wafer](https://wafertools.github.io/wafermap/charts/#ring-yield-by-wafer),
+      a heatmap or a [diagram](https://wafertools.github.io/wafermap/charts/#ring-yield) of the rings; on a single wafer, the diagram). The other
+      region charts are folded under **More charts**: [Quadrant yield by wafer](https://wafertools.github.io/wafermap/charts/#quadrant-yield-by-wafer),
+      [Reticle cell yield](https://wafertools.github.io/wafermap/charts/#reticle-cell-yield) with a reticle set, [Yield by site](https://wafertools.github.io/wafermap/charts/#yield-by-site) and
+      [Re-probed dies](https://wafertools.github.io/wafermap/charts/#re-probed-dies) when there are retests.
+    - **Why** — [What divides yield](https://wafertools.github.io/wafermap/charts/#what-divides-yield), with four or more wafers and wafer fields to
+      compare: it ranks the fields by how clearly their groups differ, and **Group by** on its row groups the
+      whole tab by that field.
 
-  With **Group by** on (a split, a lot), the cards that compare the groups come first, under **Comparing …**: the
-  [Comparison by](https://wafertools.github.io/wafermap/charts/#comparison-by-group) table and the [difference map](https://wafertools.github.io/wafermap/charts/#difference-map) (pick the two groups and a test or *Yield*; it follows
-  the test the other panels show until you pick one), then the cards for each test under **Test by test**. In the table,
-  choose a **Control** and each other group's cell adds its difference from it; click a test to show it in the panels below;
-  **Comparison CSV** saves the table. Narrowing **Show** to one group leaves nothing to compare, so the table is not shown.
-  [Comparing groups of wafers](#102-comparing-groups-of-wafers) explains each figure.
+  [Part average testing](https://wafertools.github.io/wafermap/charts/#part-average-testing-pat), at the foot of the tab, is one line that opens its card.
+
+  With Group by on, the yield bar and the pareto draw a bar per group (click a group's bar to see its wafers,
+  **Back** to return). The pass-rate card offers up to three ways of judging, whichever the data supports:
+  **Test limits**, **Tester flag** and **Functional**; when the first two disagree it says how many dies they
+  judged differently. More tests than fit the card scroll; with nothing to judge it is left out. The
+  Summary panel's **Chart** link and **all in Insights ▸** open the section that holds the item. Under a
+  filter the sections describe what the filter keeps.
+- **Distributions** — how values spread, in two parts. **Test by test** comes first and shows one test,
+  the one the analysis points at when the tab opens (the test of the costliest item Worth a look lists,
+  else the test with the lowest Ppk): the [value histogram](https://wafertools.github.io/wafermap/charts/#value-histogram) (all wafers, one wafer, or
+  one series per group), the [box plot by wafer](https://wafertools.github.io/wafermap/charts/#test-value-distribution) (one box per wafer, or with
+  Group by on one per group: click a group's box to see its wafers, **Back** to return),
+  [Test value by site](https://wafertools.github.io/wafermap/charts/#test-value-by-site) (a box per test site, when there are two sites or more),
+  [Probability plot of a test](https://wafertools.github.io/wafermap/charts/#probability-plot-of-a-test) (a line per group, or per site) and
+  [Test value by wafer order](https://wafertools.github.io/wafermap/charts/#test-value-by-wafer-order), whose axis names the wafers and whose points are
+  coloured by Group by, or by the field that divides yield most clearly. **All tests** follows:
+  [Process capability](https://wafertools.github.io/wafermap/charts/#process-capability), with the dies below and above each test's limits under its box
+  (▽ and △, as the map marks them), and [Tests by wafer](https://wafertools.github.io/wafermap/charts/#tests-by-wafer), a column per wafer with the
+  wafers of a group side by side.
+
+  Test value by wafer order is always in wafer order, deliberately: drift across a cassette only reads in the
+  physical sequence, so there is no sort control to destroy it, and it needs at least two wafers; drag across it
+  to pick a run of wafers. The histogram, the box plot and the wafer-order chart are plots: each has the test
+  picker and the axis settings (*Axis includes limits*, *Clip outliers*, and which limits to draw), and a change
+  in one reaches the others. Clicking a capability box drives them onto that same test. In a lot with hundreds
+  of tests, click the ☆ at the end of a row in any test picker (or press **P** on the focused row) to **pin**
+  that test: pinned tests are listed first, under a "Pinned" heading, in every picker.
+
+  With **Group by** on (a split, a lot), the cards that compare the groups follow under a heading of their own:
+  the [Comparison by](https://wafertools.github.io/wafermap/charts/#comparison-by-group) table and the [difference map](https://wafertools.github.io/wafermap/charts/#difference-map) (pick the two
+  groups and a test or *Yield*; it follows the test the other charts show until you pick one). In the table,
+  choose a **Control** and each other group's cell adds its difference from it; click a test to show it in the
+  charts above; **Comparison CSV** saves the table. Narrowing **Show** to one group leaves nothing to compare,
+  so the table is not shown. [Comparing groups of wafers](#102-comparing-groups-of-wafers) explains each figure.
 
   The box plot, histogram, trend and the Correlation tab's scatter draw the
   test's limits as dashed lines. A test can have two kinds: **test limits**
@@ -967,7 +987,7 @@ own charts and sweeps (see *Plots* and *Sweep cards* below):
   never looks as if it had no limits; a limit that falls outside the plotted
   range is marked at the edge of the chart with an arrow.
 
-  The box plot, histogram and trend share one row of axis controls, kept in
+  The box plot, histogram and wafer-order chart share one row of axis controls, kept in
   sync across all three so switching between them never re-reads the same
   data on a different scale: **Axis includes limits** widens the axis to cover
   every limit shown even where the data sits well clear of them (on by default only when
@@ -981,17 +1001,26 @@ own charts and sweeps (see *Plots* and *Sweep cards* below):
   excluded from the numbers, and the panel states how many points sit outside
   the visible range when some do. The box plot additionally has its own
   **Log scale** toggle, independent of the shared pair above (available once
-  every plotted value is positive) — the histogram and trend charts do not
+  every plotted value is positive) — the histogram and the wafer-order chart do not
   offer one.
 - **Correlation** — the [test correlation matrix](https://wafertools.github.io/wafermap/charts/#test-correlation-matrix) and a die-level [scatter](https://wafertools.github.io/wafermap/charts/#test-scatter), both
   stating the sample size the coefficients are computed over. On a lot the matrix reads **Within wafers** by default (each
   wafer's mean taken off every test, so a difference between wafers or splits is not read as a relationship); **Between
-  wafers** (from five wafers) and **All dies pooled** are the other two choices. **Max tests** (5 to 100, 20 by default) sets how many tests the
+  wafers** (from five wafers) and **All dies together** are the other two choices. **Max tests** (5 to 100, 20 by default) sets how many tests the
   matrix shows, and **Correlation CSV** saves it as a table. Clicking a matrix cell drives the scatter onto that pair. Hover a
   point to see which wafer and die it is; **click** it to open that wafer on the X test. **Drag** a rectangle over the plot to
   select the dies inside it — across as many wafers as they fall on — and a menu opens with charts and tables of just those dies
   (see [Charting dies and wafers](#44-charting-dies-and-wafers)). The selection stays ringed until you change the X or Y test or
   click empty space.
+
+**A wafer is coloured only where colour is the only way to tell wafers apart.** With **Group by** set to Wafer, or in a
+chart that draws one line or histogram per wafer, each wafer takes a colour from one palette, by its place in the wafers
+loaded, so you can follow it from chart to chart. Bars and boxes that already name the wafer on the axis, and the Summary
+panel's strip of wafers, use the plain quantity colour. A split keeps the same colour in every chart and on the map.
+
+A heatmap's cells and tooltip carry the unit of their value ("71.4%"), as its colour key does. A yield or
+pass-rate heatmap's scale runs from 50% to 100%: every cell at or below 50% has the worst colour, and the
+key reads "≤ 50%" at its low end.
 
 In a gallery with more than one wafer, a **Group by** control appears whenever
 a *wafer attribute* (lot, product, test program, temperature, split, or a custom
@@ -1006,28 +1035,29 @@ with what it keeps (*2 of 3 wafers · 48 of 72 dies*), **Edit…** and **Remove*
 filter kept.
 
 Histogram, correlation, and scatter also offer a **Wafer** picker to narrow
-from "all wafers pooled" down to one wafer at a time. Clicking a yield bar or
+from "all wafers together" down to one wafer at a time. Clicking a yield bar or
 box-plot row for one wafer opens that wafer's own map — a box-plot click opens
 directly on the test you were looking at.
 
 <div data-wmap-demo="analysis" class="wmap-demo"></div>
 
-*Insights tab open on a single wafer, Overview sub-tab: yield and bin pareto and
-ring/quadrant yield — all computed from this wafer's own dies. The Distributions sub-tab has process capability, a test-value box
+*Insights tab open on a single wafer, Overview sub-tab: its sections of yield, bins,
+tests and regions — all computed from this wafer's own dies. The Distributions sub-tab has process capability, a test-value box
 plot and histogram; Correlation has a correlation matrix with scatter plot.
 In a gallery, Overview also gains a "Group by" control and per-wafer
 yield/box-plot rows.*
 
 ![Gallery Insights — Overview sub-tab](images/guide-insights-overview.png)
 
-*Gallery Insights, Overview sub-tab: lot-wide yield by wafer (click a bar to
-open that wafer's map), hard/soft bin pareto, and ring and quadrant yield. The **Maps | Insights** switch at the top left (it does not move between the two views) returns to the card grid.*
+*Gallery Insights, Overview sub-tab: the section links under the headline tiles, then
+Yield (yield by wafer, click a bar to open that wafer's map, and bins by wafer) and
+Bins. The **Maps | Insights** switch at the top left (it does not move between the two views) returns to the card grid.*
 
 ![Gallery Insights — Distributions sub-tab](images/guide-insights-distributions.png)
 
 *Distributions sub-tab: **Test by test** first (the value histogram, the box
 plot by wafer, by site when there are several sites, the probability plot and
-the trend by wafer order, all on one test, which opens on the test the analysis
+Test value by wafer order, all on one test, which opens on the test the analysis
 points at), then **All tests**: process capability (coloured by Ppk — green
 capable, orange marginal, red poor; tests without limits are muted and dashed)
 and the tests by wafer. Clicking a capability box drives the charts above onto
@@ -1049,15 +1079,15 @@ are in.
 
 | Click | Opens |
 | --- | --- |
-| A wafer's bar, box or point (Yield by wafer, the box plot, the trend, the scatter, a My plots chart) | that wafer's map, on the test the chart is about (the bins, for Yield by wafer) |
+| A wafer's bar, box or point (Yield by wafer, the box plot, Test value by wafer order, the scatter, a My plots chart) | that wafer's map, on the test the chart is about (the bins, for Yield by wafer) |
 | A **bin** in the bin pareto (with Group by on, one group's bar in it) | the right-click menu on the dies in that bin |
 | A **test** in a pass-rate chart | the menu on the dies that fail that test, judged as the card is |
 | A bar of the **value histogram** (with Group by on, a column of it) | the menu on the dies whose values fall in that bar, across the groups, or in the one group **Show** has narrowed to (or the one a legend click has left showing) |
 | A level of a **sweep** curve | the menu on the dies measured at that level |
-| A **drag** across the wafer-to-wafer **trend** | the menu on the dies of the wafers whose points the drag crossed (a click on a point still opens that wafer) |
+| A **drag** across **Test value by wafer order** | the menu on the dies of the wafers whose points the drag crossed (a click on a point still opens that wafer) |
 | A **ring** or **quadrant** of the yield diagrams | the menu on the dies it counts |
 | A cell of a **heatmap** (yield by ring or quadrant and wafer, re-probed dies, tests by wafer), or a bar of **Yield by site** | the menu on the dies the cell or bar counts (on every die of the wafer, for a cell of tests by wafer) |
-| The chart on a **What stands out** card | as the same chart anywhere else in Insights |
+| A chart in an Overview section | as the same chart anywhere else in Insights |
 | A cell of the correlation matrix | that pair in the scatter |
 | A test in the process-capability chart | that test in the other distribution charts |
 | A row of the **Wafers** table | that wafer's map, on the test whose mean column you clicked, or on its bins from its yield |
@@ -1077,24 +1107,30 @@ The **Data** sub-tab shows the wafers Insights is scoped to as tables, one at a
 time, chosen with the **Statistics | Wafers | Dies** control. It follows the
 same "Group by" and "Show" scope as the charts.
 
-- **Statistics** — the **Test Values** table (count, min, quartiles, mean, σ,
-  Ppk, limits and the limit yield for each test, with its N stated) and the
-  **Functional Tests** pass-rate table. With "Group by" active there is one set
-  per group, below one table that compares every test across the groups (a
-  test's groups side by side, with its own CSV).
+- **Statistics** — the **Test Values** table (count, min, quartiles, mean, std dev,
+  Ppk, limits, the limit yield, and **Below lo** and **Above hi**, the dies outside
+  each limit, for each test, with its N stated) and the **Functional Tests**
+  pass-rate table. A test's figures share one unit, the one the map's colour bar
+  gives it ("1760 MHz" beside "127 MHz"). **By** compares the statistics across
+  groups: the lot (or Group by's groups), each wafer, each test site, or any wafer
+  field, as one table with a row per test and group.
 - **Dies** — one row per die: wafer, X, Y, ring, quadrant (and reticle cell and shot when a reticle is set), site, bins, a column
   for each test, and the wafer's metadata. Only the rows in view are drawn, so a
   lot of hundreds of thousands of dies scrolls smoothly. Click a column heading
   to sort by it (again to reverse; a die with no value sorts last).
 - **Wafers** — one row per wafer: the wafer, the field Group by divides it by, the die
-  counts, the yield (the same figure as the yield chart), the mean of each test (the first
-  50), then the other attributes that differ between wafers. Attributes the same on every
-  wafer (lot, part type, tester…) are named in a line above the table and kept in the export.
+  counts, the yield (the same figure as the yield chart), a column for each hard bin (the
+  wafer's dies in it and their share of its tested dies, pass bins first; the eight largest
+  are shown, and every bin is in the export), the mean of each test (the first 50), then the
+  other attributes that differ between wafers. **Yield-eligible dies** is shown only when it
+  differs from **Dies**. Attributes the same on every wafer (lot, part type, tester…), and a
+  field that repeats the wafer's label, are named in a line above the table and kept in the
+  export.
 
 **Shading.** Where a table compares values, a pale colour sits behind the number and the number is always
 printed: a group's or wafer's mean is blue below the average of its peers and warm above (the same two hues as the
 correlation matrix), a yield (or a share inside limits) is tinted red only when it falls a point or more short of its reference, as in the
-summary report: a wafer short of the lot's mean per-wafer yield, a group short of the best group's share inside limits, and
+summary report: a wafer short of the lot's median wafer yield, a group short of the best group's share inside limits, and
 nothing at all on a lot with nothing wrong. A Ppk is capable, marginal or poor, and in the Dies table a reading outside its
 test's limits is tinted warm. The **Comparison by**
 table in Distributions shades each group's mean among the groups the same way.
@@ -1195,7 +1231,7 @@ In **Setup**, choose the **chart type**, then the field for each role:
   the value combined over its dies (with no values, a count of them): hard bins by wafer, rings by split, and with
   several tests as the values Test as the rows, so tests by wafer, rescaled to compare. The colour bar above it spans
   the cells; a cell shows its value when it has room, and a click charts or tabulates its dies. It is a bar chart of
-  the two fields nested, laid out as a grid, so the same rules apply: pooled yield, pass rates, *Filter*.
+  the two fields nested, laid out as a grid, so the same rules apply: yield, pass rates, *Filter*.
 - **Control** charts each wafer's value (a test's wafer mean, or as *Combine values by* says; a yield or a pass rate as
   the wafer's own) in wafer order, or along another wafer field with a number per wafer such as slot or date. It is an
   individuals chart: the centre is the mean, the control limits ±3σ with σ taken from the average moving range (÷ 1.128),
@@ -1224,7 +1260,7 @@ In **Setup**, choose the **chart type**, then the field for each role:
   It is the test's pass rate, not the yield: a die's bin depends on every test.
 - **Pass rates**, listed under *Pass rates* in the values list: a test's pass rate, each die 100 when it passes and 0
   when it fails, judged as the Overview's test pass-rate card judges (a parametric test by its test limits, a
-  functional one by its recorded outcome). A bar or line of it is the share of judged dies that pass, pooled over the
+  functional one by its recorded outcome). A bar or line of it is the share of tested dies that pass, over the
   dies in each bar; with one mark per wafer it is each wafer's own rate, which a box or scatter can then show. A
   single die's 0 or 100 drawn as a point says nothing, so a box, scatter or histogram of it per die is refused.
 - **In ranges**: on the categories of a box or bar, the colour, a heatmap's rows and the panels, a measured test,
@@ -1307,14 +1343,14 @@ In **Setup**, choose the **chart type**, then the field for each role:
   absolute deviation, so a few outliers do not set the scale. A test that cannot be rescaled (no limits, or every value
   the same) is left out and named under the plot. The footnote says how the values were rescaled.
 - **Combine values by** (bar and line, and any plot with one mark per wafer): mean,
-  median, minimum, maximum, sum or count. **Pooled yield** is offered for Yield: it is
-  the passing dies over the judged dies of all the wafers in a bar, not an average of
+  median, minimum, maximum, sum or count. **Yield (passing dies ÷ tested dies)** is offered for Yield: it is
+  the passing dies over the tested dies of all the wafers in a bar, not an average of
   their percentages (the plain mean of Yield is the mean of per-wafer yields, and is
   labelled so).
 - **One mark per**: Automatic uses the finest level the fields allow. **Wafer** makes
   every mark a wafer, combining its dies' values as chosen above, which is how "mean
   Idsat per wafer against slot" is drawn. Yield can be split by a per-die field
-  (ring, quadrant, bin, die position) in a **bar** (pooled yield per ring) or a **line**, which take the pass verdict of each die; a box,
+  (ring, quadrant, bin, die position) in a **bar** (yield per ring) or a **line**, which take the pass verdict of each die; a box,
   scatter or histogram of yield cannot, and says why.
 
 When fields do not go together, the list says so before you choose: a field that would leave a plot that cannot be
@@ -1326,7 +1362,7 @@ paste in than to rebuild with the controls. Edit the text and choose **Apply**; 
 beforehand if a setting would be left out or the text is not a plot. Suggestions appear as you type inside a key or a string and after a comma, brace, colon or bracket, or on demand from the **Suggest** button or **Ctrl/Cmd+Space**: the plot's settings, the words a setting can take, your lot's test numbers and wafer fields. Use **Up** and **Down**, then **Tab** or **Enter** to accept, or **Esc** to close the list. A list that opened by itself leaves **Enter** as a new line until you type a letter or use the arrow keys; **Tab** always accepts. **Discard edits** drops text not yet applied;
 **Ctrl/Cmd+Z** (and **Shift+Ctrl/Cmd+Z**) step back and forward through the text you have typed, accepted or discarded and then through what you have applied, and the window's **Reset** and **Cancel** go back to the plot as it was when the window opened. **Copy** puts the text on the clipboard. The id is not part of the text, and a plots file can be pasted too, and when it holds several plots the tab lists them to choose one.
 
-A heatmap, or a scatter coloured by a number, also has **Colours** in Customise: blue to orange around zero (the automatic choice for values rescaled to a z-score), orange-red to blue for a yield or pass rate (bad to good), or any of the map's gradients (Viridis, Cividis, Plasma, Traffic and the rest), with **Reverse colours** to flip the direction. Blue to orange, orange-red to blue and Cividis stay distinguishable for the common kinds of colour blindness; Traffic and Jet do not, so they are offered by choice and never the automatic one. A gradient is stretched over the plot's own lowest and highest values, so it says "relative to this plot", not "above a target".
+A heatmap, or a scatter coloured by a number, also has **Colours** in Customise: blue to orange around zero (the automatic choice for values rescaled to a z-score), vermillion to pale green for a yield or pass rate (bad to good), warm for counts, or any of the map's gradients (Viridis, Cividis, Plasma, Traffic and the rest), with **Reverse colours** to flip the direction. Blue to orange, vermillion to pale green and Cividis stay distinguishable for the common kinds of colour blindness; Traffic and Jet do not, so they are offered by choice and never the automatic one. A gradient is stretched over the plot's own lowest and highest values, so it says "relative to this plot", not "above a target".
 
 In **Customise**, the **title** and each **axis title** are written for you until
 you type your own (the box shows what it would say, and clearing it brings that
@@ -1464,7 +1500,7 @@ are not measured, rather than presenting another quantity as the original curve.
 has the same effect. A sweep written by hand, or imported from a file without names, is not checked.
 
 **The x axis is the sweep, not the lot** — that is what distinguishes this card
-from the trend by wafer order, which walks one test across wafers. If the
+from Test value by wafer order, which walks one test across wafers. If the
 application supplied the real swept quantity, the axis is in those units (dBm,
 volts, °C) and the crossing is reported in them. If it did not, the axis is the
 position in the sequence, labelled by test, because test numbers are identifiers
@@ -1501,6 +1537,8 @@ button opens a menu of what else the card offers about itself:
   nothing to draw yet (no test chosen).
 - **About this chart** (**About this table** on a table) shows one line under the title saying what it shows and how
   to read it; choose it again to hide the line.
+- **Add to report** appears when the program showing the maps makes reports of its own (tsmap's **Report…**): it
+  adds the chart to that report, and **Remove from report** takes it out again.
 
 Use the arrow keys to move through the menu, **Enter** to choose, **Esc** to close it.
 
@@ -1596,14 +1634,14 @@ the evidence, not a fault; more wafers are what settle it.
 ### 10.3 What divides yield
 
 The **What divides yield** card makes the comparison [Comparing groups of wafers](#102-comparing-groups-of-wafers) describes for every wafer field at once, for yield and for each of the five most
-common fail bins (a bin's value is its share of a wafer's judged dies). It has one row per field, showing its yield,
+common fail bins (a bin's value is its share of a wafer's tested dies). It has one row per field, showing its yield,
 or a fail bin when that differs more clearly. The **Effect** column draws the worst and the best group as two bars on a
 scale of 0 to 100%, each with its mean, with a sentence giving the gap in percentage points; hover a bar for the group's median,
 spread and wafer count. **Confidence** is **High** (q under 0.05),
 **Medium** (under 0.2) or **Low**, so the fields at the top separate the wafers more clearly than wafer-to-wafer
 noise would; hover it for q, Welch's p and the rank p. A button on a field opens its other measures. The **Group by**
 button regroups every chart by that field. Each field is read after allowing for the strongest other field that explains the same measure (and does not contain it): a probe card on wafers that also differ by recipe is ranked by what the recipe leaves, and its row says "allowing for" that field, with the degrees of freedom the removed means used charged to the p. A field is compared when at least two of its groups have two wafers or more and it has no more groups than half the
-wafers (two, with fewer than six); What stands out and the example plots compare the same fields. Two limits are stated on the card itself: a field that gives every wafer its own value cannot be tested, and
+wafers (two, with fewer than six); Worth a look and the example plots compare the same fields. Two limits are stated on the card itself: a field that gives every wafer its own value cannot be tested, and
 fields that change together (a lot and its start date, or a tester and the handler docked to it) cannot be told apart by the wafers; the card names each set of them, and names fields that nearly match (most wafers in matching groups) with how many wafers agree. A low q points to where
 to look; it is not a cause. Tool, chamber and probe-card fields appear only when the host supplies them as wafer
 attributes.
@@ -1654,7 +1692,7 @@ judges the later ones against it. It needs at least three points.
 **Ppk** compares a test's spread with its limit window, penalising an off-centre mean: with mean μ, standard deviation
 σ and limits LSL and USL, Ppk = min(USL − μ, μ − LSL) / 3σ. A Ppk of 1 means the nearest limit is three σ from the
 mean; 1.33 is a common target, though yours may differ. The σ here is the plain standard deviation over every die
-(Cp and Cpk, in the tables, use the pooled within-wafer σ). The **goal plot** puts each test at (offset of its mean from
+(Cp and Cpk, in the tables, use the within-wafer σ from all wafers). The **goal plot** puts each test at (offset of its mean from
 the centre of the window, σ), both as shares of the window, so points on one triangle share one Ppk. A test short of
 the target is either to one side (off centre: shift the process) or high (too wide: reduce the variation). Spec limits are
 used where a test has both kinds, otherwise the test limits, and the chart says which. Below 30 dies a Ppk is a rough

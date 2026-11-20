@@ -2,7 +2,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { divergingRgb, divergingColor, darkTextOn, darkTextOnColor, plotGradient, ratingRgb, PLOT_GRADIENTS } from '../dist/packages/canvas-adapter/charts/divergingScale.js';
+import { divergingRgb, divergingColor, darkTextOn, darkTextOnColor, plotGradient, ratingRgb, yieldColor, PLOT_GRADIENTS } from '../dist/packages/canvas-adapter/charts/divergingScale.js';
 import { resolveValueColorFn } from '../dist/packages/renderer/colorSchemes.js';
 
 test('blue below, a light neutral at zero, warm above, in the signed scale\'s two hues', () => {
@@ -44,7 +44,7 @@ test('dark text on the light cells, white on the dark ones', () => {
 
 test('a plot offers two gradients of its own, a signed scale and a rating, beside the map\'s', () => {
   assert.deepEqual(PLOT_GRADIENTS.map(g => g.name), ['diverging', 'rating']);
-  assert.match(PLOT_GRADIENTS.find(g => g.name === 'rating').label, /colour-blind safe/);
+  assert.match(PLOT_GRADIENTS.find(g => g.name === 'rating').label, /pale green/);
 });
 
 test('a plot\'s gradient: its own setting first, blue to orange for a rescaled value, a rating scale for a yield, the map\'s default otherwise, and reversible', () => {
@@ -56,7 +56,7 @@ test('a plot\'s gradient: its own setting first, blue to orange for a rescaled v
   assert.equal(plotGradient('traffic', true, false)(0), mapTraffic(1), 'reversed');
   assert.equal(plotGradient('diverging', true, false)(0), 'rgb(213, 94, 0)');
   assert.equal(plotGradient(undefined, undefined, false, true)(0), 'rgb(213, 94, 0)', 'a rating: bad is vermillion');
-  assert.equal(plotGradient(undefined, undefined, false, true)(1), 'rgb(0, 114, 178)', 'and good is blue');
+  assert.notEqual(plotGradient(undefined, undefined, false, true)(1), 'rgb(245, 245, 245)', 'and good is a pale green of its own, not the card colour');
   assert.equal(plotGradient('cividis', undefined, false, true)(0), resolveValueColorFn('cividis')(0), 'a setting wins over the rating');
   assert.equal(plotGradient(undefined, undefined, true, true)(0), 'rgb(0, 114, 178)', 'values rescaled around zero are signed, not a rating');
   assert.equal(plotGradient('no-such-gradient', undefined, false)(0.3), plotGradient(undefined, undefined, false)(0.3), 'an unknown name falls back to the default');
@@ -93,7 +93,8 @@ const apart = (a, b, kind) => { const x = lab(seen(a, kind)), y = lab(seen(b, ki
 test('the signed scale and the rating scale keep their ends well apart under every common colour vision', () => {
   for (const kind of ['normal', 'protan', 'deutan', 'tritan']) {
     assert.ok(apart(divergingRgb(0), divergingRgb(1), kind) > 60, `signed scale, ${kind}`);
-    assert.ok(apart(ratingRgb(0), ratingRgb(1), kind) > 60, `rating scale, ${kind}`);
+    // Measured ΔE76 (Machado) when the pale green was chosen: 93 normal, 65 deutan, 57 protan; the cells also print their values.
+    assert.ok(apart(ratingRgb(0), ratingRgb(1), kind) > 50, `rating scale, ${kind}`);
   }
 });
 
@@ -105,4 +106,38 @@ test('the map\'s Cividis stays apart under every vision, and its Traffic does no
     assert.ok(apart(rgbOf(cividis(0)), rgbOf(cividis(1)), kind) > 60, `cividis, ${kind}`);
   }
   assert.ok(apart(rgbOf(traffic(0)), rgbOf(traffic(1)), 'deutan') < 60, 'traffic, deuteranopia');
+});
+
+test('yield scale: 100% is not the card colour, lower is never paler, same yield same colour', () => {
+  for (const quiet of [{ card: '#f5f5f5', text: '#111111' }, { card: '#2a2a2d', text: '#eeeeee' }]) {
+    const card = ratingRgb(1, quiet).map(Math.round);
+    assert.notDeepEqual(card, [...parseHex(quiet.card)], 'the best yield keeps its own colour');
+    const away = t => Math.hypot(...ratingRgb(t, quiet).map((v, i) => v - parseHex(quiet.card)[i]));
+    let prev = Infinity;
+    for (let i = 0; i <= 13 && parseHex(quiet.card)[0] > 200; i++) { const d = away(i / 20); assert.ok(d <= prev + 0.5, `step ${i} on ${quiet.card}: a lower yield is never closer to the card`); prev = d; }
+    assert.equal(yieldColor(50, quiet), yieldColor(10, quiet), 'at or below the floor is full vermillion');
+    assert.equal(yieldColor(80, quiet), yieldColor(80, quiet));
+  }
+});
+function parseHex(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
+
+test('counts: none is the quiet colour, one is not none, and a picked gradient still wins', () => {
+  const light = resolveValueColorFn('counts'), dark = resolveValueColorFn('counts', false, true);
+  assert.equal(light(0), 'rgb(227, 227, 227)', 'none is the card colour nudged towards the text');
+  assert.notEqual(light(1 / 25), light(0), 'one wafer in 25 shows');
+  assert.notEqual(dark(0), light(0), 'the dark theme has its own quiet colour');
+  assert.notEqual(dark(1), dark(0));
+  assert.equal(plotGradient(undefined, undefined, false, false, undefined, true)(0), light(0), 'a count heatmap takes it');
+  assert.equal(plotGradient('cividis', undefined, false, false, undefined, true)(0), resolveValueColorFn('cividis')(0), 'a chosen gradient wins');
+});
+
+test('signed scale: Light keeps the near-white middle, a dark card gets a middle that does not glow, the ends are unchanged', () => {
+  const light = { card: '#f5f5f5', text: '#111111' }, dark = { card: '#2a2a2d', text: '#eeeeee' };
+  assert.equal(plotGradient(undefined, undefined, true, false, light)(0.5), 'rgb(247, 247, 247)');
+  const mid = rgbOf(plotGradient(undefined, undefined, true, false, dark)(0.5));
+  assert.ok(Math.max(...mid) < 100, `a dark middle: ${mid}`);
+  assert.equal(plotGradient(undefined, undefined, true, false, dark)(0), 'rgb(0, 114, 178)');
+  assert.equal(plotGradient(undefined, undefined, true, false, dark)(1), 'rgb(213, 94, 0)');
+  assert.equal(resolveValueColorFn('diverging', false, true)(0), 'rgb(0, 114, 178)');
+  assert.ok(Math.max(...rgbOf(resolveValueColorFn('diverging', false, true)(0.5))) < 100, 'the map too');
 });

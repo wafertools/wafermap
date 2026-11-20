@@ -41,7 +41,7 @@ test('panels by a wafer field: whole wafers per panel, units naming the populati
   assert.ok(items[1].dies.includes(ff.marks.unit(u).die));
   assert.deepEqual(ff.y.extent, tt.y.extent, 'one value range for every panel');
   assert.equal(ff.population.wafers, 1);
-  assert.equal(plotTitle(r), 'Vth by Wafer · panels by Split');
+  assert.equal(plotTitle(r), 'Vth by wafer · panels by split');
   assert.match(plotFootnote(r), /3 wafers · 108 dies.*2 panels by split, on shared axes/);
 });
 

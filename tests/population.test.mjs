@@ -60,7 +60,7 @@ test('yield outlier finding says "lot median" only for a single lot', () => {
 });
 
 test('lot report title names a lot only when there is one', () => {
-  assert.match(renderLotReportHtml(maps(['L1', 'L1', 'L1', 'L1', 'L1'])), /<title>Lot Summary — L1<\/title>/);
+  assert.match(renderLotReportHtml(maps(['L1', 'L1', 'L1', 'L1', 'L1'])), /<title>Lot summary — L1<\/title>/);
   // Two lots are reported lot by lot, under a title that names neither.
   assert.match(renderLotReportHtml(maps(['L1', 'L2', 'L1', 'L2', 'L1'])), /<title>Summary<\/title>/);
 });

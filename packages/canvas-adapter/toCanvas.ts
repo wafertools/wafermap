@@ -106,6 +106,8 @@ export interface ToCanvasOptions {
  * or mode-switch state to pass, so these are not on `ToCanvasOptions`.
  */
 export interface MapCanvasOptions extends ToCanvasOptions {
+  /** The chrome palette, already resolved (`sharedCanvasTheme`): a gallery resolves it once for all its cards. */
+  theme?: CanvasTheme;
   /** Currently highlighted bins (or metadata values) — drawn with an active indicator in the bin legend. */
   activeBin?: number | string | readonly (number | string)[];
   /** Bin legend row under the pointer — drawn with a background fill, which is
@@ -159,7 +161,7 @@ export interface ToCanvasResult {
   legendBox?:     { x: number; y: number; w: number; h: number };
 }
 
-const COLORBAR_MODES   = new Set(['value', 'stackedValues', 'stackedBins', 'stackedSoftBins']);
+const COLORBAR_MODES   = new Set(['value', 'stackedValues', 'stackedBins', 'stackedSoftBins', 'stackedFails']);
 const BIN_LEGEND_MODES = new Set(['hardBin', 'softBin', 'metadata']);
 // Resolved per draw, not module-level constants: they follow the host's
 // `--wmap-font-size` (see FONT/fontPx in toolbar.ts). Canvas text cannot read
@@ -224,9 +226,10 @@ export function drawMapCanvas(
   view: View,
   options: MapCanvasOptions = {},
 ): ToCanvasResult {
-  // Resolve the canvas chrome palette ONCE per draw from the container's
-  // --wmap-* variables (see canvasTheme.ts). ~µs cost; never read per-primitive.
-  const theme = resolveCanvasTheme(canvas.parentElement ?? canvas);
+  // The canvas chrome palette, resolved ONCE per draw from the container's
+  // --wmap-* variables (see canvasTheme.ts), or once per redraw for a gallery's
+  // cards (`options.theme`). Never read per-primitive.
+  const theme = options.theme ?? resolveCanvasTheme(canvas.parentElement ?? canvas);
 
   const {
     padding       = 16,
@@ -360,7 +363,7 @@ export function drawMapCanvas(
   // can exceed both is a range spanning zero, where an intermediate tick may
   // carry a minus sign the endpoints' widest value does not. Measuring the
   // negated larger magnitude covers that.
-  const cbIsCountMode = view.plotMode === 'stackedBins' || view.plotMode === 'stackedSoftBins';
+  const cbIsCountMode = view.plotMode === 'stackedBins' || view.plotMode === 'stackedSoftBins' || view.plotMode === 'stackedFails';
   const cbTestDef = findTestDef(view.testDefs, view.activeTest!);
   const cbName = cbIsCountMode
     ? 'Count'
@@ -837,7 +840,7 @@ export function drawMapCanvas(
 
   // ── Draw colorbar ──────────────────────────────────────────────────────────
   if (drawColorbar) {
-    const forValue  = resolveValueColorFn(view.valueColorScheme, view.reverseValueScheme);
+    const forValue  = resolveValueColorFn(view.valueColorScheme, view.reverseValueScheme, view.darkTheme);
     const labelGap  = colorbarLabelGap;
     // Bar occupies ~75% of the usable height, centred in that area.
     const cbUsableH = drawH;

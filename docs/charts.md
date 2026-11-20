@@ -191,20 +191,20 @@ The test numbers and wafer attributes in the examples (`1060`, `processSplit`) a
 
 ![Yield by wafer: a bar per wafer with the median as a line](examples/thumbs/yield-by-wafer.webp)
 
-*Yield of each wafer or group: passing dies as a share of judged dies, with partial and edge-excluded dies left out. The line is the median bar.*
+*Yield of each wafer or group: passing dies as a share of tested dies, with partial and edge-excluded dies left out. The line is the median bar.*
 
 **Why it is useful.** It answers "which wafers are different?" before any other question: the wafer that fell away, the pair that sit apart, the drift down the cassette. It is also where a split experiment first shows: with **Group by** on, one bar per group says whether the groups differ in yield at all.
 
-**How to read it.** Each bar is one wafer's yield, passing dies over judged dies. The pass bins are named in the card's title, so the yield says what it counts. The value is written at the end of the bar and the line is the median of the bars, so a bar far from the line is the wafer to open. Sort by yield to rank them or by wafer ID to see the cassette order. Click a bar to open that wafer's map; right-click it to chart that wafer alone. With Group by on, each bar is a group, pooled as passing dies over judged dies; click a group's bar to see its wafers and **Back** to return, or choose **Group, then wafer** to see every group's wafers inside it at once. Each bar is in its wafer's own colour, the same in every chart and on the wafer's card; with Group by on, a bar is a group, in the group's colour.
+**How to read it.** Each bar is one wafer's yield, passing dies over tested dies. The pass bins are named in the card's title, so the yield says what it counts. The value is written at the end of the bar and the line is the median of the bars, so a bar far from the line is the wafer to open. Sort by yield to rank them or by wafer ID to see the cassette order. Click a bar to open that wafer's map; right-click it to chart that wafer alone. With Group by on, each bar is a group, counted as passing dies over tested dies; click a group's bar to see its wafers and **Back** to return, or choose **Group, then wafer** to see every group's wafers inside it at once. Each bar is in its wafer's own colour, the same in every chart and on the wafer's card; with Group by on, a bar is a group, in the group's colour.
 
 **Notes.**
 
-- **A group's yield is pooled, not an average of its wafers.** A big wafer weighs more in a group than a small one. The **Mean per-wafer yield** tile above the charts is the other way: an unweighted mean of each wafer's own yield. The two differ when wafers have different numbers of dies, and the card and the tile say which they are.
-- **Judged dies, not all dies.** Partial dies, edge-excluded dies and dies a filter drops are left out of both the passing and the judged count. A wafer with no bin data has no yield to draw.
+- **A group's yield counts its dies, not an average of its wafers.** A big wafer weighs more in a group than a small one. The **Mean per-wafer yield** tile above the charts is the other way: an unweighted mean of each wafer's own yield. The two differ when wafers have different numbers of dies, and the card and the tile say which they are.
+- **Tested dies, not all dies.** Partial dies, edge-excluded dies and dies a filter drops are left out of both the passing and the judged count. A wafer with no bin data has no yield to draw.
 - **Each wafer is judged by its own pass bins.** Wafers from different programs can have different ones; the title names them when they agree.
 - **Yield says how much was lost, not where.** Follow a low bar to its map, the ring and quadrant yield charts, or the bin pareto.
 
-**Where to find it.** **Insights ▸ Overview**, first card. To build it yourself, choose **+ New plot** on **My plots** and set **Chart type** to Bar, **Categories (X axis)** to Wafer and **Values (Y axis)** to Yield. Put a wafer attribute (a split, a lot) on the categories instead of the wafer to compare groups.
+**Where to find it.** **Insights ▸ Overview**, first card of the Yield section. To build it yourself, choose **+ New plot** on **My plots** and set **Chart type** to Bar, **Categories (X axis)** to Wafer and **Values (Y axis)** to Yield. Put a wafer attribute (a split, a lot) on the categories instead of the wafer to compare groups.
 
 <details markdown="1">
 <summary>The plot as JSON</summary>
@@ -227,7 +227,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 **Why it is useful.** The yield chart says how much each wafer lost; this says to what. A wafer that drops for the same reason as the rest is a taller band of the same colour, and one that fails another way is a band of a colour the others do not have.
 
-**How to read it.** One bar per wafer, from 0 to 100% of its judged dies, split into its hard bins in the colours the map draws them in: the passing bin at the bottom, the failing bins above it. With **Group by** on, each group's wafers sit together under it. Click a bar to open that wafer.
+**How to read it.** One bar per wafer, from 0 to 100% of its tested dies, split into its hard bins in the colours the map draws them in: the passing bin at the bottom, the failing bins above it. With **Group by** on, each group's wafers sit together under it. Click a bar to open that wafer.
 
 **Notes.**
 
@@ -251,18 +251,18 @@ See [Using a plot's JSON](#using-a-plots-json).
 **Notes.**
 
 - **The passing bin is in the chart.** The cumulative line is a share of all dies, so it starts high; read the losses from the second bar.
-- **Counts are pooled over the wafers shown.** Compare wafers or groups of different sizes by share.
+- **Counts are counted over the wafers shown.** Compare wafers or groups of different sizes by share.
 - **Hard and soft bins are different charts** and rarely the same dies.
 
-**Where to find it.** **Insights ▸ Overview**. To build your own, see [Pareto](#pareto).
+**Where to find it.** **Insights ▸ Overview**, in the Bins section. To build your own, see [Pareto](#pareto).
 
 **See also.** [Bin map](#bin-map), [Pareto](#pareto).
 
 ### Pass rate by test
 
-![Pass rate by test: each test with the share of judged dies that pass it, lowest first](examples/thumbs/pass-rate-by-test.webp)
+![Pass rate by test: each test with the share of tested dies that pass it, lowest first](examples/thumbs/pass-rate-by-test.webp)
 
-*The share of judged dies that pass each test, lowest first, so the tests that fail the most dies lead.*
+*The share of tested dies that pass each test, lowest first, so the tests that fail the most dies lead.*
 
 **Why it is useful.** A die can fail for many reasons; this ranks the tests by how many dies each fails, so the test that costs the most is at the top. With **Group by** on, it also shows whether a test fails more in one split than another.
 
@@ -275,7 +275,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **A test judges only the dies it has a result for**, so two tests can be judging different numbers of dies.
 - **With nothing to judge** (no limits and no recorded verdicts) the card is left out.
 
-**Where to find it.** **Insights ▸ Overview**. As a plot: a [bar chart](#bar-chart) with **Read as** set to Pass rates.
+**Where to find it.** **Insights ▸ Overview**, in the Tests section. As a plot: a [bar chart](#bar-chart) with **Read as** set to Pass rates.
 
 **See also.** [Process capability](#process-capability), [Bin pareto](#bin-pareto).
 
@@ -292,10 +292,10 @@ See [Using a plot's JSON](#using-a-plots-json).
 **Notes.**
 
 - **Rings are the same everywhere.** The rings here are the ones the **Ring boundaries** overlay draws and the findings use, so a finding about "Ring 4" is this ring.
-- **Judged dies only.** Partial dies, edge-excluded dies and dies a filter drops are not in a ring's yield.
+- **Tested dies only.** Partial dies, edge-excluded dies and dies a filter drops are not in a ring's yield.
 - **Wafers built with different ring counts are named by a warning**, and the lot's ring figures follow the first wafer's rings.
 
-**Where to find it.** **Insights ▸ Overview**. As a plot, put **Ring** on the categories of a [bar chart](#bar-chart) of yield.
+**Where to find it.** **Insights ▸ Overview**, in the Where section: on a single wafer it is the ring card, and on a lot it is the **Diagram** view of [Ring yield by wafer](#ring-yield-by-wafer). As a plot, put **Ring** on the categories of a [bar chart](#bar-chart) of yield.
 
 **See also.** [Ring yield by wafer](#ring-yield-by-wafer), [Quadrant yield](#quadrant-yield), [Bin map](#bin-map).
 
@@ -307,14 +307,14 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 **Why it is useful.** The [ring yield](#ring-yield) diagram pools every wafer, so an edge loss on one wafer and a mild edge loss on all of them look alike. Laid out wafer by wafer, a dark cell in one column is a wafer problem and a dark row across every column is a process one.
 
-**How to read it.** Each row is a ring (Ring 1 the centre) and each column a wafer, or a group when **Group by** is on. A cell's colour is the yield of that ring on that wafer, pooled over its judged dies. Hover a cell for its figure and its dies.
+**How to read it.** Each row is a ring (Ring 1 the centre) and each column a wafer, or a group when **Group by** is on. A cell's colour is the yield of that ring on that wafer, counting all its tested dies. Hover a cell for its figure and its dies.
 
 **Notes.**
 
-- **Judged dies only**, as in every yield here, each wafer judged by its own pass bins.
+- **Tested dies only**, as in every yield here, each wafer judged by its own pass bins.
 - **Only for two wafers or more**; one wafer has the ring diagram alone.
 
-**Where to find it.** **Insights ▸ Overview**, beside the ring yield. To build your own, choose **+ New plot** on **My plots**, set **Chart type** to Heatmap, **Columns (X axis)** to Wafer, **Rows** to Ring and **Values (Y axis)** to Yield.
+**Where to find it.** **Insights ▸ Overview**, in the Where section, with several wafers; **Diagram** shows the rings instead. To build your own, choose **+ New plot** on **My plots**, set **Chart type** to Heatmap, **Columns (X axis)** to Wafer, **Rows** to Ring and **Values (Y axis)** to Yield.
 
 **See also.** [Ring yield](#ring-yield), [Heatmap](#heatmap).
 
@@ -332,9 +332,9 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 - **A radial pattern shows in all four quarters.** Read it together with the [ring yield](#ring-yield); a loss can be radial and one-sided at once.
 - **Four quarters are coarse.** A diagonal or narrow sector shows better in the findings, which also scan compass sectors (8 by default).
-- **Judged dies only**, as in every yield here.
+- **Tested dies only**, as in every yield here.
 
-**Where to find it.** **Insights ▸ Overview**. As a plot, put **Quadrant** on the categories of a [bar chart](#bar-chart) of yield.
+**Where to find it.** **Insights ▸ Overview**, in the Where section under **More charts**: on a lot it is the **Diagram** view of [Quadrant yield by wafer](#quadrant-yield-by-wafer). As a plot, put **Quadrant** on the categories of a [bar chart](#bar-chart) of yield.
 
 **See also.** [Quadrant yield by wafer](#quadrant-yield-by-wafer), [Ring yield](#ring-yield), [Bin map](#bin-map).
 
@@ -346,14 +346,14 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 **Why it is useful.** The [quadrant yield](#quadrant-yield) diagram pools every wafer, so a quarter that is low on all of them (a tilted probe card, a gradient in the process) looks like one that is very low on a single wafer. Laid out wafer by wafer, a dark row across every column is the first and a dark cell in one column the second.
 
-**How to read it.** Each row is a quarter (NE, NW, SE, SW) and each column a wafer, or a group when **Group by** is on. A cell's colour is the yield of that quarter on that wafer, pooled over its judged dies. Hover a cell for its figure and its dies.
+**How to read it.** Each row is a quarter (NE, NW, SE, SW) and each column a wafer, or a group when **Group by** is on. A cell's colour is the yield of that quarter on that wafer, counting all its tested dies. Hover a cell for its figure and its dies.
 
 **Notes.**
 
-- **Judged dies only**, each wafer judged by its own pass bins.
+- **Tested dies only**, each wafer judged by its own pass bins.
 - **Only for two wafers or more**; one wafer has the quadrant diagram alone.
 
-**Where to find it.** **Insights ▸ Overview**, beside the quadrant yield. To build your own, choose **+ New plot** on **My plots**, set **Chart type** to Heatmap, **Columns (X axis)** to Wafer, **Rows** to Quadrant and **Values (Y axis)** to Yield.
+**Where to find it.** **Insights ▸ Overview**, in the Where section under **More charts**. To build your own, choose **+ New plot** on **My plots**, set **Chart type** to Heatmap, **Columns (X axis)** to Wafer, **Rows** to Quadrant and **Values (Y axis)** to Yield.
 
 **See also.** [Quadrant yield](#quadrant-yield), [Ring yield by wafer](#ring-yield-by-wafer), [Heatmap](#heatmap).
 
@@ -361,19 +361,19 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 ![Reticle cell yield: the stepper field drawn as its cells, each labelled with its yield](examples/thumbs/reticle-cell-yield.webp)
 
-*Yield of each position in the reticle, pooled over every shot on every wafer. A cell low everywhere points at the mask rather than the wafer.*
+*Yield of each position in the reticle, counting every shot on every wafer. A cell low everywhere points at the mask rather than the wafer.*
 
 **Why it is useful.** A defect in the mask repeats in every field, at the same position, on every wafer. Yield by position in the field shows it where a wafer map, with its thousands of dies, does not.
 
-**How to read it.** The stepper field is drawn as its cells, with row 0 at the bottom, each filled by the yield of that position pooled over every field on every wafer and labelled with it. Hover a cell for its dies and click it to chart or tabulate them. A cell that is low in all of them points at the mask rather than the wafer.
+**How to read it.** The stepper field is drawn as its cells, with row 0 at the bottom, each filled by the yield of that position counting every field on every wafer and labelled with it. Hover a cell for its dies and click it to chart or tabulate them. A cell that is low in all of them points at the mask rather than the wafer.
 
 **Notes.**
 
 - **It needs the reticle.** The card appears only when the data states the field size (a reticle configuration); without one there are no cells to draw.
 - **It pools the lot.** One cell is every die at that position across the wafers shown, so a single bad wafer moves it only a little.
-- **Judged dies only.**
+- **Tested dies only.**
 
-**Where to find it.** **Insights ▸ Overview**. As a plot, put **Reticle cell** on the categories of a [bar chart](#bar-chart) of yield.
+**Where to find it.** **Insights ▸ Overview**, in the Where section under **More charts**, when a reticle is set. As a plot, put **Reticle cell** on the categories of a [bar chart](#bar-chart) of yield.
 
 **See also.** [Stacked map](#stacked-map), [Ring yield](#ring-yield).
 
@@ -395,13 +395,13 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **Only with re-probed dies.** A lot probed once has no such dies, and the card is not drawn.
 - **The final yield, not the first-pass yield.** The library keeps the die's last result under the retest policy, so the yield elsewhere includes the recovered dies. How many re-probes recovered a die is not shown here.
 
-**Where to find it.** The Overview tab, after Yield by site. **Edit as plot** opens it as a heatmap of the Re-probed field by ring.
+**Where to find it.** **Insights ▸ Overview**, in the Where section under **More charts**, when some dies were probed more than once. **Edit as plot** opens it as a heatmap of the Re-probed field by ring.
 
 **See also.** [Yield by site](#yield-by-site), [Ring yield by wafer](#ring-yield-by-wafer), [Heatmap](#heatmap).
 
 ### Yield by site
 
-*Yield of each test site (probe position): passing dies as a share of judged dies, over every wafer. Shown when the dies come from two sites or more.*
+*Yield of each test site (probe position): passing dies as a share of tested dies, over every wafer. Shown when the dies come from two sites or more.*
 
 **Why it is useful.** A probe card tests several dies at once, and each position is a site. A bad contact, a worn probe or a site that was never calibrated costs yield on every wafer it touches, in a pattern the wafer map does not show, because the dies it tested are spread across the wafer. A site that is low on every wafer points at the probe card, not at the wafers.
 
@@ -410,10 +410,10 @@ See [Using a plot's JSON](#using-a-plots-json).
 **Notes.**
 
 - **Only with two sites or more.** A single-site test has nothing to compare, and the card is not drawn.
-- **Pooled over the wafers in view**, with the same judged dies and pass bins as the yield cards. Group by does not split it: the question is about the probe, not the wafer.
+- **Counted over the wafers in view**, with the same tested dies and pass bins as the yield cards. Group by does not split it: the question is about the probe, not the wafer.
 - **A low site is a lead, not a cause.** Check that the site is low on several wafers, and that it does not simply test the edge, before blaming the card.
 
-**Where to find it.** The Overview tab, after the ring and quadrant cards, on a lot whose dies come from two test sites or more. **Edit as plot** opens it as a bar of yield by the Site field.
+**Where to find it.** **Insights ▸ Overview**, in the Where section under **More charts**, on a lot whose dies come from two test sites or more. **Edit as plot** opens it as a bar of yield by the Site field.
 
 **See also.** [Yield by wafer](#yield-by-wafer), [Reticle cell yield](#reticle-cell-yield).
 
@@ -430,7 +430,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **Up to twelve tests**, ranked by the share of each test's variance that lies between wafers. A test that is the same on every wafer is not shown however many there are.
 - **A z-score is relative to the wafers in view**, so it changes when you narrow them. A z-score always rescales a test's own spread, so a test that barely varies can still show strong colours: check the test's own chart before reading a difference as meaningful.
 
-**Where to find it.** The Distributions tab, first, under its own heading; with several wafers or groups and two tests that vary. **Edit as plot** opens it as a heatmap of the tests by the Group by field (or by wafer).
+**Where to find it.** **Insights ▸ Distributions**, under **All tests**, after process capability; with several wafers or groups and two tests that vary. **Edit as plot** opens it as a heatmap of the tests by the Group by field (or by wafer).
 
 **See also.** [Heatmap](#heatmap), [Test value distribution](#test-value-distribution), [Comparison by group](#comparison-by-group).
 
@@ -450,7 +450,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **By radius.** The card's view choice also offers a box for each ring, from the centre to the edge, over every die in view: a test that drifts across the wafer shows as a trend of boxes.
 - **It is a plot.** **Edit as plot** in the card's ⋯ menu opens it as one of your own.
 
-**Where to find it.** **Insights ▸ Distributions**.
+**Where to find it.** **Insights ▸ Distributions**, under **Test by test**.
 
 **See also.** [Box plot](#box-plot), [Value histogram](#value-histogram).
 
@@ -469,7 +469,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **Shown when there are two sites or more.** A single-site program has no card.
 - **It is a plot.** **Edit as plot** in the card's ⋯ menu opens it as one of your own.
 
-**Where to find it.** **Insights ▸ Distributions**.
+**Where to find it.** **Insights ▸ Distributions**, under **Test by test**, when the dies come from two test sites or more.
 
 **See also.** [Test value distribution](#test-value-distribution), [Yield by site](#yield-by-site).
 
@@ -485,10 +485,10 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 **Notes.**
 
-- **Pooled dies can bend the line.** Two splits on one line make an S shape; colour by the split to see two straight lines.
+- **Dies from several groups together can bend the line.** Two splits on one line make an S shape; colour by the split to see two straight lines.
 - **It is a plot.** **Edit as plot** opens it as one of your own.
 
-**Where to find it.** **Insights ▸ Distributions**.
+**Where to find it.** **Insights ▸ Distributions**, under **Test by test**.
 
 **See also.** [Probability plot](#probability-plot), [Value histogram](#value-histogram).
 
@@ -509,7 +509,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **A limit shows where the values lie, not what the limit should be.** For "what if the limit moved" use a plot with what-if limits (see the [histogram](#histogram)).
 - **It is a plot.** **Edit as plot** opens it as one of your own, and the right-click [histogram of the dies picked](#histogram-of-the-dies-picked) is the same chart for a selection.
 
-**Where to find it.** **Insights ▸ Distributions**.
+**Where to find it.** **Insights ▸ Distributions**, first chart under **Test by test**.
 
 **See also.** [Histogram](#histogram), [Probability plot](#probability-plot), [Test value map](#test-value-map).
 
@@ -579,7 +579,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 - **The normal curve is left off a log axis**, where a normal distribution is not the shape the bars would follow.
 - **What-if limits give the test's pass rate, not the yield.** The yield depends on every test and bin; treat the figure as an aid to a limit discussion.
-- **Colour and panels split what is pooled.** A histogram of every die in a lot can show two humps that are really two splits.
+- **Colour and panels split what is combined.** A histogram of every die in a lot can show two humps that are really two splits.
 
 **Where to find it.** On **My plots**, choose **+ New plot** and set **Chart type** to Histogram and **Values** to a test; **Colour** and **Panels** split it, and **Bars as**, **Normal curve** and **What-if limits** are further down.
 
@@ -644,7 +644,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 **Notes.**
 
 - **Dies on one wafer are not independent**, so a large n makes r look more certain than it is.
-- **Pooled groups can invent a trend.** When the points pool several values of a split or lot that neither the colour nor the panels divide by, a trend across them may be the groups' offset (Simpson's paradox), and the card warns. Colour by the split, or use panels, to see the relationship inside each group.
+- **Groups combined can invent a trend.** When the points pool several values of a split or lot that neither the colour nor the panels divide by, a trend across them may be the groups' offset (Simpson's paradox), and the card warns. Colour by the split, or use panels, to see the relationship inside each group.
 - **A correlation is not a cause.** Two tests can move together because the same step moves both.
 
 **Where to find it.** **Insights ▸ Correlation**, below the matrix, or from a cell of the [correlation matrix](#test-correlation-matrix). It is a plot: **Edit as plot** opens it as one of your own.
@@ -664,7 +664,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 **Notes.**
 
 - **Fails together.** The **Values | Fails together** choice compares failures instead of values: each cell is the share of the dies failing either of two tests that fail both, judged by the tests' limits, so two symptoms of one defect show as a pair even when their values do not correlate. Tests without limits, and tests that fail on fewer than two dies, are left out; the colour runs from 0 to 1.
-- **Within wafers, by default.** On a lot the matrix takes each wafer's mean off every test first, so it reads how tests move together die to die. Pooled, a lot of process splits mostly measures the splits, which move tests together or apart. **Between wafers** (from five wafers) correlates the wafers' means; **All dies pooled** is both at once, and warns when the dies pool several values of a split, lot or other field. One wafer picked in the **Wafer** picker is that wafer's dies as they are.
+- **Within wafers, by default.** On a lot the matrix takes each wafer's mean off every test first, so it reads how tests move together die to die. With every die together, a lot of process splits mostly measures the splits, which move tests together or apart. **Between wafers** (from five wafers) correlates the wafers' means; **All dies together** is both at once, and warns when the dies pool several values of a split, lot or other field. One wafer picked in the **Wafer** picker is that wafer's dies as they are.
 - **Tests that move together sit side by side**, so a block of related tests reads as a block.
 - **Dies on one wafer are not independent**, so a pair's n overstates how well it is known.
 - **Correlation says two tests move together, not why.**
@@ -716,7 +716,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 **Notes.**
 
-- **A heatmap is a bar chart laid out as a grid**, so the same rules apply: yield is pooled, pass rates are shares of judged dies, and **Filter** works as on a bar.
+- **A heatmap is a bar chart laid out as a grid**, so the same rules apply: yield counts dies, pass rates are shares of tested dies, and **Filter** works as on a bar.
 - **A z-score is relative to the population in view**, so it changes when you narrow the wafers; rescaling to limits does not.
 - **Colour differences are the only cue**, so read the numbers in the cells for exact values.
 
@@ -755,7 +755,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **The control chart is one click away.** Choose **Control chart** (from three wafers) for each wafer's mean against control limits, with the points that break a rule marked; see the [control chart](#control-chart).
 - **It is a plot.** **Edit as plot** opens it as one of your own.
 
-**Where to find it.** **Insights ▸ Distributions**.
+**Where to find it.** **Insights ▸ Distributions**, under **Test by test**, with two wafers or more.
 
 **See also.** [Control chart](#control-chart), [Line chart](#line-chart).
 
@@ -777,7 +777,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **Colour the points by a wafer field.** Choosing a colour (or, in Insights, Group by) colours each point by its wafer's value, so a pattern that belongs to a group (both low wafers are SS) shows as a colour; the line and the limits stay one series over every wafer, and a click on a group in the legend dims the others.
 - **It needs a baseline.** **Limits from the first** sets the centre and sigma from earlier wafers and judges the later ones against them; it needs at least three points.
 
-**Where to find it.** Choose **+ New plot** on **My plots**, set **Chart type** to Control, **Along (X axis)** to wafer order and **Values (Y axis)** to a test; **Limits from the first** is optional. The Overview's **Worth a look** draws one when it finds a trend across the wafers.
+**Where to find it.** Choose **+ New plot** on **My plots**, set **Chart type** to Control, **Along (X axis)** to wafer order and **Values (Y axis)** to a test; **Limits from the first** is optional. The Overview draws one when Worth a look finds a trend across the wafers.
 
 <details markdown="1">
 <summary>The plot as JSON</summary>
@@ -859,12 +859,12 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 **Notes.**
 
-- **Ppk here uses the plain standard deviation over every die.** Cp and Cpk in the tables use the pooled within-wafer standard deviation, so the two can differ.
+- **Ppk here uses the plain standard deviation over every die.** Cp and Cpk in the tables use the within-wafer standard deviation from all wafers, so the two can differ.
 - **Below 30 dies a Ppk is a rough estimate**, and capability indices assume roughly normal values: look at the [histogram](#value-histogram) before quoting one.
 - **The bands are the card's own.** 1.33 is a common target; yours may be different, and the thresholds are a reading aid, not a statement of what is acceptable.
 - **With Group by on, Show decides the dies.** Pick one group in **Show** to see its capability; with **All groups** the card pools every wafer.
 
-**Where to find it.** **Insights ▸ Distributions**. For the same data as a triangle, see the [capability goal plot](#capability-goal-plot).
+**Where to find it.** **Insights ▸ Distributions**, first chart under **All tests**. For the same data as a triangle, see the [capability goal plot](#capability-goal-plot).
 
 **See also.** [Capability goal plot](#capability-goal-plot), [Pass rate by test](#pass-rate-by-test).
 
@@ -917,7 +917,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **Every test with both limits is judged.** The card does not check whether a test's distribution suits outlier analysis, and a lopsided test gets the same symmetric limits; the card lists the tests whose middle half of values is lopsided, without changing their limits.
 - **Neighbourhood screens** (a good die in a bad neighbourhood) are not part of the guideline and are not in this card.
 
-**Where to find it.** **Insights ▸ Overview**. As a plot, **PAT** is a field for colour, categories and panels, and a wafer's PAT limits can be drawn as dotted lines. The method and its differences from the guideline are in the user guide's [Part average testing (PAT)](user-guide.md#1012-part-average-testing-pat).
+**Where to find it.** **Insights ▸ Overview**, at the foot of the tab: click **Part average testing** to open the card. As a plot, **PAT** is a field for colour, categories and panels, and a wafer's PAT limits can be drawn as dotted lines. The method and its differences from the guideline are in the user guide's [Part average testing (PAT)](user-guide.md#1012-part-average-testing-pat).
 
 **See also.** [PAT verdict map](#pat-verdict-map), [Process capability](#process-capability), [Scatter plot](#scatter-plot).
 
@@ -933,7 +933,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 **Why it is useful.** When yield differs between wafers the next question is "what do the low ones have in common?": a lot, a process split, a probe card, a test date. This table asks that of every wafer field at once and ranks them, so you start with the field that separates the wafers most clearly instead of trying them one by one.
 
-**How to read it.** Each row is one wafer field, with its yield, or a fail bin (one of the five most common) when that differs more clearly. Each wafer counts as one value (a bin's value is its share of the wafer's judged dies), so *n* is wafers. The **Effect** column draws the worst and the best group as two bars on a scale of 0 to 100%, each with its mean over its wafers (hover a bar for the group's median, spread and wafer count), and says in a sentence how far apart they are in percentage points. **Confidence** says whether the groups differ by more than wafer-to-wafer noise would give: **High** (q under 0.05), **Medium** (under 0.2) or **Low**, where q is Welch's p value adjusted for every comparison in the table. Hover the word for q, Welch's p and the rank p. Fields are ordered clear first, then by the size of the difference, and a button on a field opens its other measures. The **Group by** button on a row regroups the whole tab by that field.
+**How to read it.** Each row is one wafer field, with its yield, or a fail bin (one of the five most common) when that differs more clearly. Each wafer counts as one value (a bin's value is its share of the wafer's tested dies), so *n* is wafers. The **Effect** column draws the worst and the best group as two bars on a scale of 0 to 100%, each with its mean over its wafers (hover a bar for the group's median, spread and wafer count), and says in a sentence how far apart they are in percentage points. **Confidence** says whether the groups differ by more than wafer-to-wafer noise would give: **High** (q under 0.05), **Medium** (under 0.2) or **Low**, where q is Welch's p value adjusted for every comparison in the table. Hover the word for q, Welch's p and the rank p. Fields are ordered clear first, then by the size of the difference, and a button on a field opens its other measures. The **Group by** button on a row regroups the whole tab by that field.
 
 **Notes.**
 
@@ -943,7 +943,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **Many comparisons, a few false positives.** The adjustment (Benjamini–Hochberg) controls this across the table, but a field with a q near the limit is a suggestion.
 - **Tool, chamber and probe-card fields appear only when your application supplies them as wafer attributes.**
 
-**Where to find it.** **Insights ▸ Overview**, below the region charts. It follows **Group by** and any filter you have set.
+**Where to find it.** **Insights ▸ Overview**, in the Why section. It follows **Group by** and any filter you have set.
 
 **See also.** [Comparison by group](#comparison-by-group), [Yield by wafer](#yield-by-wafer). [What divides yield](user-guide.md#103-what-divides-yield) and [Comparing groups of wafers](user-guide.md#102-comparing-groups-of-wafers) in the user guide give the method.
 
@@ -984,8 +984,8 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 **Notes.**
 
-- **Yield is pooled.** A bar of yield is passing dies over judged dies, so a larger wafer weighs more in a group.
-- **A pass rate is the share of judged dies that pass**, pooled over the dies in each bar.
+- **Yield is passing dies over tested dies.** A bar of yield is passing dies over tested dies, so a larger wafer weighs more in a group.
+- **A pass rate is the share of tested dies that pass**, over the dies in each bar.
 - **Shares and stacking add values**, so they need a count or a sum.
 - **A bar chart does not say whether bars differ.** For groups of wafers, the [comparison by group](#comparison-by-group) judges it.
 
@@ -1139,12 +1139,12 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 **Why it is useful.** The charts show shapes; the table gives the numbers behind them, to read exactly, copy into a report or export.
 
-**How to read it.** The **Test Values** table has a row per test: the count, minimum, quartiles, mean, standard deviation, Ppk, the limits and the limit yield, with its N stated. The **Functional Tests** table gives the pass rate of each go/no-go test. With **Group by** on there is one set per group. It follows the same scope as the charts: Group by, **Show**, and any filter.
+**How to read it.** The **Test Values** table has a row per test: the count, minimum, quartiles, mean, standard deviation, Ppk, the limits, the limit yield, and **Below lo** and **Above hi**, the dies outside each limit, with its N stated. A test's figures share one unit, the one the map's colour bar gives it. The **Functional Tests** table gives the pass rate of each go/no-go test. **By** compares the statistics across groups: the lot (or Group by's groups), each wafer, each test site or any wafer field, as one table with a row per test and group. It follows the same scope as the charts: Group by, **Show**, and any filter.
 
 **Notes.**
 
 - **N is stated and so is what was left out.** A value outside a test's validity limits is excluded and counted in an **Excl.** column, never silently dropped.
-- **Cp and Cpk in the table use the pooled within-wafer standard deviation**, where the capability chart's Ppk uses the plain one.
+- **Cp and Cpk in the table use the within-wafer standard deviation from all wafers**, where the capability chart's Ppk uses the plain one.
 - **Export CSV writes numbers in full**, as plain numbers, not the formatted text on screen, with the unit in the column heading; **Copy** puts it on the clipboard for a spreadsheet.
 
 **Where to find it.** **Insights ▸ Data**, with **Statistics** chosen.
@@ -1179,11 +1179,11 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 **Why it is useful.** To check what each wafer is (its lot, its split, its other attributes) next to how it did, and to compare wafers numerically, sorted by whatever matters.
 
-**How to read it.** One row per wafer: lot, split and any other metadata, the die counts, the yield (the same figure as the yield chart), and the mean of each test (the first 50). Click a heading to sort; sorting by a test's mean shows how splits separate.
+**How to read it.** One row per wafer: lot, split and any other metadata, the die counts, the yield (the same figure as the yield chart), a column for each hard bin (its dies and their share of the wafer's tested dies, pass bins first; the eight largest are shown, every bin is in the export), and the mean of each test (the first 50). **Yield-eligible dies** is shown only when it differs from **Dies**. Click a heading to sort; sorting by a test's mean shows how splits separate.
 
 **Notes.**
 
-- **Yield here is the wafer's own**, passing dies over judged dies, the figure the yield chart draws.
+- **Yield here is the wafer's own**, passing dies over tested dies, the figure the yield chart draws.
 - **Only the first 50 tests have a mean column**; the Dies table has them all.
 - **Attributes are named as your application names them**, in the same words as Group by and the plots.
 

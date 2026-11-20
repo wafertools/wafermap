@@ -158,7 +158,7 @@ test('renderWaferReportHtml analyses a built map, but never a map assembled from
 
 test('renderLotReportHtml builds a lot report from built maps', () => {
   const html = renderLotReportHtml([wafer('W1', 0), wafer('W2', 3)]);
-  assert.match(html, /Lot Summary — L1/);
+  assert.match(html, /Lot summary — L1/);
   assert.match(html, /W1/);
   assert.match(html, /W2/);
 });

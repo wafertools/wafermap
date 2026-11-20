@@ -71,7 +71,8 @@ test('a plot, its filter and its title name an attribute the way the field list 
   assert.equal(fieldLabel({ meta: 'jobRev' }), 'Job Rev', 'without the host’s names, the key spelled out as attributeLabel does');
   assert.equal(conditionText({ field: { meta: 'jobRev' }, values: ['r1'] }, undefined, curation), 'Program rev is r1');
   const r = resolvePlot({ id: 'p', chart: 'bar', fields: { x: { meta: 'jobRev' }, y: { builtin: 'yield' }, color: { none: true } }, where: { conditions: [{ field: { meta: 'jobRev' }, values: ['r1'] }] } }, wafers(), ctx);
-  assert.match(plotTitle(r), /Program rev/);
+  // In a title the host's name is a word of the sentence: in sentence case.
+  assert.match(plotTitle(r), /by program rev/);
   assert.match(plotFootnote(r), /only wafers where Program rev is r1/);
   assert.equal(fieldCatalogue(wafers(), ctx).find(f => 'meta' in f.field && f.field.meta === 'jobRev').label, 'Program rev');
 });

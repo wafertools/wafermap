@@ -191,3 +191,21 @@ export function groupCommonalityRows(rows: readonly CommonalityRow[], tied: read
   }
   return entries.sort((a, b) => tier(a.primary) - tier(b.primary) || b.primary.spread - a.primary.spread);
 }
+
+/** A group with fewer wafers than this has its wafer counts said beside it ("(3 vs 11 wafers)"). */
+export const COMMONALITY_SMALL_GROUP = 5;
+
+/** Fields that group the wafers identically, named together: "Split", "Split and Lot", "Split, Probe card and Lot". */
+export const commonalityFieldNames = (fields: readonly CommonalityField[]): string =>
+  `${fields.slice(0, -1).map(f => f.label).join(', ')}${fields.length > 1 ? ' and ' : ''}${fields[fields.length - 1].label}`;
+
+/** A row in words: "SS is 23.4 pts below TT", or for a bin, "Hard bin 3 is 4.1 pts higher in SS than in TT". */
+export function commonalitySentence(r: CommonalityRow): string {
+  const pts = (v: number) => `${v.toFixed(1)} pts`;
+  const n = (key: string) => r.comparison.groups.find(g => g.key === key)?.n ?? 0;
+  const base = r.measure.kind === 'yield'
+    ? `${r.worst.key} is ${pts(r.spread)} below ${r.best.key}`
+    : `${measureLabel(r.measure)} is ${pts(r.spread)} higher in ${r.worst.key} than in ${r.best.key}`;
+  const [nw, nb] = [n(r.worst.key), n(r.best.key)];
+  return Math.min(nw, nb) < COMMONALITY_SMALL_GROUP ? `${base} (${nw} vs ${nb} wafers)` : base;
+}

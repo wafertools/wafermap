@@ -60,39 +60,39 @@ test('bin breakdown opens on the plot mode\'s bin type, not on whichever bin dat
   const dies = dualBinDies();
   const hard = buildBinBreakdownSection({ dies, plotMode: 'hardBin' });
   const soft = buildBinBreakdownSection({ dies, plotMode: 'softBin' });
-  assert.match(hard.textContent, /Hard Bin Breakdown/);
+  assert.match(hard.textContent, /Hard bin breakdown/);
   // The regression this exists for: both bin types have data, so the old
   // `hasHbin ? 'hard' : 'soft'` rule showed a hard-bin breakdown beside a
   // soft-bin map.
-  assert.match(soft.textContent, /Soft Bin Breakdown/);
-  assert.doesNotMatch(soft.textContent, /Hard Bin Breakdown/);
+  assert.match(soft.textContent, /Soft bin breakdown/);
+  assert.doesNotMatch(soft.textContent, /Hard bin breakdown/);
 });
 
 test('stacked bin plot modes follow the same rule as their unstacked counterparts', () => {
   const dies = dualBinDies();
-  assert.match(buildBinBreakdownSection({ dies, plotMode: 'stackedSoftBins' }).textContent, /Soft Bin Breakdown/);
-  assert.match(buildBinBreakdownSection({ dies, plotMode: 'stackedBins' }).textContent, /Hard Bin Breakdown/);
+  assert.match(buildBinBreakdownSection({ dies, plotMode: 'stackedSoftBins' }).textContent, /Soft bin breakdown/);
+  assert.match(buildBinBreakdownSection({ dies, plotMode: 'stackedBins' }).textContent, /Hard bin breakdown/);
 });
 
 test('a non-bin plot mode falls back to whichever bin type has data', () => {
   const softOnly = [die({ sbin: 3 }), die({ sbin: 3 })];
-  assert.match(buildBinBreakdownSection({ dies: softOnly, plotMode: 'value' }).textContent, /Soft Bin Breakdown/);
+  assert.match(buildBinBreakdownSection({ dies: softOnly, plotMode: 'value' }).textContent, /Soft bin breakdown/);
 });
 
 test('the bin type requested by the plot mode is overridden when that type has no data', () => {
   const hardOnly = [die({ hbin: 1 }), die({ hbin: 2 })];
   // A soft-bin plot mode over hard-only data must not render an empty section.
   const section = buildBinBreakdownSection({ dies: hardOnly, plotMode: 'softBin' });
-  assert.match(section.textContent, /Hard Bin Breakdown/);
+  assert.match(section.textContent, /Hard bin breakdown/);
   assert.match(section.textContent, /Bin 1/);
 });
 
-test('bin section states the denominator — "% of dies" and its N', () => {
+test('bin section states the denominator — the share of how many dies', () => {
   const section = buildBinBreakdownSection({ dies: dualBinDies(), plotMode: 'hardBin' });
   // The panel also shows a "Mean wafer yield" percentage, which is a different
   // statistic over a different denominator; a bare "%" for both is what made the
   // two indistinguishable.
-  assert.match(section.textContent, /% of dies \(N=6\)/);
+  assert.match(section.textContent, /share of 6 dies/);
 });
 
 // ── Pareto ordering ──────────────────────────────────────────────────────────
@@ -150,12 +150,12 @@ test('picking soft rebuilds the section in place and the choice survives a panel
   host.appendChild(section);
 
   pickSegment(section, 'soft');
-  assert.match(host.textContent, /Soft Bin Breakdown/);
+  assert.match(host.textContent, /Soft bin breakdown/);
 
   // A later re-render (new stats, plot-mode change elsewhere) must not silently
   // revert an explicit user choice back to the plot-mode default.
   const rebuilt = buildBinBreakdownSection({ dies: dualBinDies(), plotMode: 'hardBin', panel });
-  assert.match(rebuilt.textContent, /Soft Bin Breakdown/);
+  assert.match(rebuilt.textContent, /Soft bin breakdown/);
 });
 
 // ── Merged region section ────────────────────────────────────────────────────
@@ -281,7 +281,7 @@ test('a differing N stays a column — that is the case worth seeing', () => {
 
 test('lot overview states the die population, not just a wafer count and a percentage', () => {
   const lotSummary = {
-    stats: { waferCount: 2 },
+    stats: { waferCount: 2, yield: { passDies: 1700, testedDies: 2000, yieldPercent: 85 } },
     perWafer: [
       { waferIndex: 0, summary: { stats: { yieldPercent: 80 } } },
       { waferIndex: 1, summary: { stats: { yieldPercent: 90 } } },
@@ -295,11 +295,8 @@ test('lot overview states the die population, not just a wafer count and a perce
   assert.match(section.textContent, /Dies analysed/);
   assert.match(section.textContent, /2,000/);
   assert.match(section.textContent, /100/, 'excluded dies are stated too');
-  // The mean must name its own aggregation — it is not the same statistic as the
-  // bin breakdown's pass-bin percentage sitting a few rows below it. The name
-  // carries that now ("per-wafer") rather than a sublabel qualifier, which read
-  // as noise with nothing beside it to contrast against.
-  assert.match(section.textContent, /Mean per-wafer yield/);
+  // The lot's yield, from `stats.yield`: passing dies over tested dies.
+  assert.match(section.textContent, /85\.0%Yield/);
 });
 
 function lotOf(yields) {
@@ -330,7 +327,7 @@ function finding(i) {
 function sectionTitlesOf(panel) {
   return [...panel.querySelectorAll('div, span')]
     .map(e => e.textContent)
-    .filter(t => /^(Findings|Hard Bin Breakdown|Soft Bin Breakdown|Ring Yield|Quadrant Yield|Test values)/.test(t));
+    .filter(t => /^(Findings|Hard bin breakdown|Soft bin breakdown|Ring Yield|Quadrant Yield|Test values)/.test(t));
 }
 
 
@@ -428,7 +425,7 @@ test('the wafer panel drops its metadata section when the caller already shows i
   const meta = { lot: 'LOT123', waferId: 'W01' };
   const withSection = panelDiv();
   renderWaferSummaryContent(withSection, { wafer: wafer({ metadata: meta }), dies: dualBinDies() });
-  assert.match(withSection.textContent, /Wafer Info/);
+  assert.match(withSection.textContent, /Wafer information/);
   assert.match(withSection.textContent, /LOT123/);
 
   // `renderWaferMap` passes this whenever its identity header is mounted — that
@@ -438,9 +435,9 @@ test('the wafer panel drops its metadata section when the caller already shows i
   renderWaferSummaryContent(suppressed, {
     wafer: wafer({ metadata: meta }), dies: dualBinDies(), metadataShownElsewhere: true,
   });
-  assert.doesNotMatch(suppressed.textContent, /Wafer Info/);
+  assert.doesNotMatch(suppressed.textContent, /Wafer information/);
   // The rest of the panel is untouched.
-  assert.match(suppressed.textContent, /Bin Breakdown/);
+  assert.match(suppressed.textContent, /bin breakdown/);
 });
 
 // ── Per-wafer findings folded into the wafer yield rows ──────────────────────

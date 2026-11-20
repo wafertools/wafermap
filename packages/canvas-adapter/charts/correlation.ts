@@ -180,7 +180,7 @@ export function renderCorrelationPanel(options: CorrelationPanelOptions): Correl
       [['within', 'Within wafers', 'Die to die, once each wafer’s mean is taken off every test: a difference between wafers or splits is not read as a relationship between tests'],
        // A correlation of four points or fewer says little: between wafers needs five.
        ...(items.length >= 5 ? [['between', 'Between wafers', 'One point per wafer, its mean of each test: whether a wafer high on one test is high on another']] as Array<[string, string, string]> : []),
-       ['pooled', 'All dies pooled', 'Every die as it is: the relationship within wafers and the difference between them together']],
+       ['pooled', 'All dies together', 'Every die as it is: the relationship within wafers and the difference between them together']],
       'within', v => { mode = v as typeof mode; rebuild(); }, card.ownerDocument);
     seg.dataset.wmapCorrelationMode = '1';
     controlsRow.appendChild(seg);

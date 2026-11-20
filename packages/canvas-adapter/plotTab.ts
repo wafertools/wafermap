@@ -29,7 +29,7 @@ import type { FacetCuration } from '../stats/facets.js';
 import { sourceFromDies, sourceFromPoints, toPlotItems } from './plotItems.js';
 import type { PlotStore } from './plotStore.js';
 import type { InsightsItem } from './insightsTab.js';
-import { CLR, FONT, RADIUS, SPACE, controlStyle, markNoPrint, saveTextFile, wireControlHover, wireTooltip, type SaveImageHandler, type SaveTextHandler } from './toolbar.js';
+import { CLR, FONT, LEADING, RADIUS, SPACE, controlStyle, markNoPrint, saveTextFile, wireControlHover, wireTooltip, type SaveImageHandler, type SaveTextHandler } from './toolbar.js';
 
 export interface PlotSectionDeps {
   /** The host's own wafer attributes: which are offered as fields, and what they are called. Over the defaults. */
@@ -297,7 +297,7 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
         const line = doc.createElement('div');
         line.textContent = purpose;
         line.dataset.wmapExamplePurpose = '1';
-        Object.assign(line.style, { fontSize: FONT.meta, color: CLR.label, lineHeight: '1.4' } as Partial<CSSStyleDeclaration>);
+        Object.assign(line.style, { fontSize: FONT.meta, color: CLR.label, lineHeight: LEADING.base } as Partial<CSSStyleDeclaration>);
         // Under the title row: the card's child that holds its title, else its first.
         const title = card.card.dataset.wmapChartTitle;
         const kids = [...card.card.children];

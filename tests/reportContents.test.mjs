@@ -92,13 +92,14 @@ test('a chart card in a view with the host’s report offers Add to report, then
   root.remove(); lone.card.remove();
 });
 
-test('a load in several identity groups has its charts once, in a part of their own for all the wafers', () => {
+test('a load in several identity groups has its charts once, in a part of their own for all the wafers, first', () => {
   const a = buildLot({ name: 'contents:lotA', wafers: 2, baseRate: 0.05 });
   const b = buildLot({ name: 'contents:lotB', wafers: 2, baseRate: 0.05 });
   const doc = lotReportOf([...a, ...b], { charts: ['card-yield'] });
   const withCharts = doc.parts.filter((p) => p.sections.some((s) => s.blocks.some((b) => b.kind === 'charts')));
   assert.equal(withCharts.length, 1, 'the charts appear once');
-  assert.equal(withCharts[0], doc.parts.at(-1), 'after the groups');
+  assert.equal(withCharts[0], doc.parts[0], 'before the groups: the whole load, then each group');
+  assert.equal(withCharts[0].heading, 'All 4 wafers');
   assert.match(withCharts[0].title, /all 4 wafers$/);
   assert.equal(lotReportOf([...a, ...b], { charts: ['card-yield'], sections: ['summary'] }).parts.length, 2, 'Charts not chosen, no such part');
 });
@@ -117,14 +118,23 @@ test('a chart follows the tables of the section it belongs to, and is in only wh
   const doc = lotReportOf(maps, { charts: ['card-scatter', 'card-bins-by-wafer', 'card-bin-pareto', 'card-ring-wafer'] });
   const titles = doc.parts[0].sections.map((s) => s.title);
   const at = (t) => titles.findIndex((x) => x.startsWith(t));
-  assert.equal(at('Bin breakdown: charts'), titles.findLastIndex((t) => /Bin Breakdown/.test(t)) + 1, 'right after the bin tables');
-  assert.equal(at('Ring and quadrant yield: charts'), at('Quadrant Yield') + 1, 'right after the region tables');
-  assert.ok(at('Test correlation') > at('Ring and quadrant yield: charts'), 'a section of charts only at its place');
+  assert.equal(at('Bin breakdown: charts'), titles.findLastIndex((t) => /bin breakdown/.test(t)) + 1, 'right after the bin tables');
+  assert.equal(at('Ring and quadrant yield: charts'), at('Quadrant yield') + 1, 'right after the region tables');
+  assert.ok(at('Test correlation') > at('Test values') && at('Test correlation') < at('Ring yield'), 'a section of charts only at its place: in Tests, before Where');
   const bins = doc.parts[0].sections[at('Bin breakdown: charts')];
-  assert.deepEqual(bins.blocks[0].charts.map((c) => c.cardId), ['card-bins-by-wafer', 'card-bin-pareto'], 'in the order chosen');
+  assert.deepEqual(bins.blocks[0].charts.map((c) => c.cardId), ['card-bin-pareto'], 'the bin charts');
+  // As the Overview places it: Bins by wafer is a Yield chart, after the per-wafer yield table.
+  assert.equal(at('Per-wafer yield: charts'), at('Per-wafer yield') + 1);
+  assert.deepEqual(doc.parts[0].sections[at('Per-wafer yield: charts')].blocks[0].charts.map((c) => c.cardId), ['card-bins-by-wafer']);
   // Bin breakdown off: its charts go with it.
   const off = lotReportOf(maps, { sections: ['summary', 'regions', 'correlation'], charts: ['card-bin-pareto', 'card-ring-wafer', 'card-scatter'] });
   assert.deepEqual(off.parts[0].sections.flatMap((s) => s.blocks.filter((b) => b.kind === 'charts').flatMap((b) => b.charts.map((c) => c.cardId))), ['card-ring-wafer', 'card-scatter']);
+  // The one-test charts are catalogue charts of Distributions, where the one test is picked.
+  const { ONE_TEST_CHARTS } = await import('../dist/packages/stats/reportSections.js');
+  for (const id of ONE_TEST_CHARTS) {
+    const entry = CHART_CATALOGUE.find((e) => (e.cards ?? []).includes(id));
+    assert.ok(entry && entry.kind === 'chart' && entry.tab === 'distributions', `${id} is a Distributions chart of the catalogue`);
+  }
   // Every chart a report offers has a section; a wafer report's yield charts are its summary's.
   for (const c of REPORT_CHARTS) assert.ok(CHART_SECTION_IDS.includes(c.id), `${c.id} is placed`);
   assert.equal(chartSection('card-yield', 'wafer'), 'summary');

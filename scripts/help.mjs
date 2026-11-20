@@ -26,6 +26,7 @@ const GROUPS = [
     title: 'Every day',
     items: [
       ['npm run dev', 'Docs site with live examples on :8001'],
+      ['npm run test:affected', 'Build, then only the tests that cover what changed. --list to see them'],
       ['npm run verify', 'Everything CI will run — check + tests. Run before pushing'],
     ],
   },

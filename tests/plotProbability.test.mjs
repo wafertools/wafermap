@@ -73,7 +73,7 @@ test('one curve per wafer by default, each in ascending order with the die behin
   assert.equal(r.x.unit, 'V');
   assert.deepEqual(r.x.limits, { limitLow: 0.3, limitHigh: 0.7 }, 'the limits are drawn on the values axis');
   assert.equal(r.y.label, 'Cumulative share');
-  assert.equal(plotTitle(r), 'Vth, cumulative · by Wafer');
+  assert.equal(plotTitle(r), 'Vth, cumulative · by wafer');
   assert.match(plotFootnote(r), /each die at \(rank − ½\) \/ n of its group, on a normal-probability scale/);
 });
 

@@ -10,7 +10,6 @@ import { binCountsFrom, pooledBinCounts, binBreakdownRows, binBreakdownTitle } f
 import { arrangeFindings } from '../dist/packages/stats/filterFindings.js';
 import { findingsTableHtml } from '../dist/packages/stats/reportHtml.js';
 import { renderWaferReportHtml, renderLotReportHtml } from '../dist/packages/stats/renderSummaryReport.js';
-import { MEAN_WAFER_YIELD_LABEL } from '../dist/packages/stats/presentation.js';
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>');
 globalThis.window = dom.window;
@@ -18,7 +17,7 @@ globalThis.document = dom.window.document;
 globalThis.HTMLElement = dom.window.HTMLElement;
 globalThis.HTMLDivElement = dom.window.HTMLDivElement;
 globalThis.Node = dom.window.Node;
-const { buildBinBreakdownSection } = await import('../dist/packages/canvas-adapter/summaryPanel.js');
+const { buildBinBreakdownSection, buildLotOverviewSection } = await import('../dist/packages/canvas-adapter/summaryPanel.js');
 
 const die = (o) => ({ x: 0, y: 0, testValues: {}, ...o });
 
@@ -47,9 +46,9 @@ test('bin rows put pass bins first and then fail bins by count, with a name and 
 });
 
 test('the title carries the population, on every surface', () => {
-  assert.equal(binBreakdownTitle('hard', 7444), 'Hard Bin Breakdown — % of dies (N=7,444)');
+  assert.equal(binBreakdownTitle('hard', 7444), 'Hard bin breakdown — share of 7,444 dies');
   const panel = buildBinBreakdownSection({ dies: [die({ hbin: 1 }), die({ hbin: 2 })], passBins: [1] });
-  assert.match(panel.textContent, /Hard Bin Breakdown — % of dies \(N=2\)/);
+  assert.match(panel.textContent, /Hard bin breakdown — share of 2 dies/);
 });
 
 const BIN_DEFS = [{ bin: 1, name: 'Pass' }, { bin: 2, name: 'Leakage' }];
@@ -69,19 +68,46 @@ const wafer = (tag, withSoft = true) => {
 
 test('the reports show hard and soft breakdowns when both exist, as the panel\'s selector offers', () => {
   const html = renderWaferReportHtml(wafer(1), analyzeWaferMap(wafer(1), { enableTestValueAnalysis: true }));
-  assert.match(html, /Hard Bin Breakdown — % of dies \(N=\d+\)/);
-  assert.match(html, /Soft Bin Breakdown — % of dies \(N=\d+\)/);
+  assert.match(html, /Hard bin breakdown — share of \d+ dies/);
+  assert.match(html, /Soft bin breakdown — share of \d+ dies/);
   const lot = renderLotReportHtml([1, 2, 3].map(t => wafer(t)));
-  assert.match(lot, /Hard Bin Breakdown — % of dies/);
-  assert.match(lot, /Soft Bin Breakdown — % of dies/);
+  assert.match(lot, /Hard bin breakdown — share of/);
+  assert.match(lot, /Soft bin breakdown — share of/);
   assert.match(lot, /<th>Bin<\/th><th>Name<\/th><th>Dies<\/th><th>Share<\/th>/, 'one set of columns, wafer and lot');
 });
 
 // ── Labels ────────────────────────────────────────────────────────────────────
 
-test('the lot reports and the panel name the unweighted mean the same way', () => {
-  assert.equal(MEAN_WAFER_YIELD_LABEL, 'Mean per-wafer yield');
-  assert.match(renderLotReportHtml([1, 2, 3].map(t => wafer(t))), /Mean per-wafer yield/);
+/** A small wafer whose dies all fail: with a full wafer beside it, the lot's yield and the average of the two wafers' differ. */
+const smallFailingWafer = () => buildWaferMap({
+  results: [-1, 0, 1].flatMap(x => [-1, 0, 1].map(y => ({ x, y, hbin: 2, testValues: { 1: 100, 2: 50 } }))),
+  waferConfig: { diameter: 300, notch: { type: 'bottom' }, metadata: { lot: 'L1', waferId: 'W9' } },
+  hbinDefs: BIN_DEFS, passBins: [1], ringCount: 4,
+});
+
+test('a lot\'s yield is passing dies over tested dies, and the panel, the report and the headline all show it', () => {
+  const maps = [wafer(1), smallFailingWafer()];
+  const lot = analyzeWaferLot(maps);
+  const pass = maps.reduce((n, m) => n + m.yield.passDies, 0);
+  const tested = maps.reduce((n, m) => n + m.yield.totalDies, 0);
+  assert.equal(lot.stats.yield.passDies, pass);
+  assert.equal(lot.stats.yield.testedDies, tested);
+  const expected = (pass / tested) * 100;
+  assert.ok(Math.abs(lot.stats.yield.yieldPercent - expected) < 1e-9);
+  const mean = (maps[0].yield.yieldPercent + maps[1].yield.yieldPercent) / 2;
+  assert.ok(Math.abs(expected - mean) > 5, 'the fixture is uneven enough to tell the two apart');
+  lot.perWafer.forEach((w, i) => {
+    assert.equal(w.summary.stats.yieldPassDies, maps[i].yield.passDies);
+    assert.equal(w.summary.stats.yieldTestedDies, maps[i].yield.totalDies);
+  });
+
+  const shown = `${expected.toFixed(1)}%`;
+  const panel = buildLotOverviewSection(lot, lot.perWafer.map(w => w.summary)).textContent;
+  assert.ok(panel.includes(`${shown}Yield`), panel);
+  assert.ok(!panel.includes(`${mean.toFixed(1)}%`), 'the panel does not show the average of the wafers');
+  const report = renderLotReportHtml(maps);
+  assert.ok(report.includes(shown), 'the report shows the lot yield');
+  assert.doesNotMatch(report, /Mean per-wafer yield|Total yield/, 'one lot yield, named Yield');
 });
 
 // ── Test values ───────────────────────────────────────────────────────────────
@@ -89,7 +115,7 @@ test('the lot reports and the panel name the unweighted mean the same way', () =
 test('the wafer report\'s Test Values carries the panel\'s full columns, and limit yield for a limited test', () => {
   const m = wafer(1);
   const html = renderWaferReportHtml(m, analyzeWaferMap(m, { enableTestValueAnalysis: true }));
-  const heads = /<h2>Test Values<\/h2>[\s\S]*?<thead><tr>(.*?)<\/tr><\/thead>/.exec(html)[1];
+  const heads = /<h2>Test values<\/h2>[\s\S]*?<thead><tr>(.*?)<\/tr><\/thead>/.exec(html)[1];
   const cols = [...heads.matchAll(/<th>(.*?)<\/th>/g)].map(x => x[1]);
   assert.deepEqual(cols, ['Test', 'N', 'Min', 'Q1', 'Median', 'Mean', 'Q3', 'Max', 'StdDev', 'Limit yield']);
 });
@@ -103,7 +129,7 @@ test('the same columns appear when the report has no precomputed analysis: descr
 test('a lot\'s Test Values has N, StdDev and limit yield, and says why it has no quartiles', () => {
   const maps = [1, 2, 3].map(t => wafer(t));
   const html = renderLotReportHtml(maps, { analyzeOptions: { enableTestValueAnalysis: true } });
-  const heads = /<h2>Test Values<\/h2>[\s\S]*?<thead><tr>(.*?)<\/tr><\/thead>/.exec(html)[1];
+  const heads = /<h2>Test values<\/h2>[\s\S]*?<thead><tr>(.*?)<\/tr><\/thead>/.exec(html)[1];
   const cols = [...heads.matchAll(/<th>(.*?)<\/th>/g)].map(x => x[1]);
   assert.deepEqual(cols, ['Test', 'N', 'Min', 'Mean', 'Max', 'StdDev', 'Limit yield']);
   assert.match(html, /Quartiles are not shown for a lot/);

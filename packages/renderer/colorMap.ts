@@ -1,3 +1,4 @@
+import { categorical } from './categoryColors.js';
 import { clamp01 } from '../core/utils.js';
 /**
  * Spec pass/fail die colours, shared by the value-map renderer and the spec legend so both use one
@@ -100,8 +101,6 @@ export function wangHash(n: number): number {
   return (h ^ (h >>> 16)) >>> 0;
 }
 
-/** Number of palette slots available (excludes the no-data grey at index 0). */
-const PALETTE_SIZE = BIN_PALETTE.length - 1;
 
 /** Linear interpolation across RGB keypoints for t ∈ [0, 1]. */
 export function lerpKp(kp: readonly [number, number, number][], t: number): string {
@@ -126,41 +125,12 @@ export const VIRIDIS: readonly [number, number, number][] = [
 ];
 
 /**
- * Ordered qualitative palette for the `'metadata'` plot mode's first ~10
- * distinct values. Deliberately NOT a bin palette's pass/fail-flavoured
- * greens and reds — an arbitrary metadata field
- * (project, vendor, test site, …) has no universal "good/bad" meaning, so
- * this is a plain maximally-distinct hue set with no implied ordering.
- */
-const METADATA_PALETTE: readonly string[] = [
-  '#4e79a7',
-  '#f28e2b',
-  '#e15759',
-  '#76b7b2',
-  '#59a14f',
-  '#edc948',
-  '#b07aa1',
-  '#ff9da7',
-  '#9c755f',
-  '#bab0ac',
-];
-
-/** Salt for the hash fallback beyond METADATA_PALETTE's fixed slots. */
-const METADATA_SALT = 0x27d4eb2f;
-
-/**
- * Categorical colour for the `index`-th distinct value of an active
- * `'metadata'` field, where `index` comes from sorting the field's distinct
- * values alphabetically (deterministic — never dependent on die array
- * iteration order). Ordered assignment, not hashing, for the first
- * `METADATA_PALETTE.length` slots — this maximizes distinctness for the
- * common case of a handful of categories, unlike a hash which doesn't
- * optimize for a *known* small set. Falls back to hashing into `BIN_PALETTE`
- * for wafers with an unusually large category count.
+ * Categorical colour for the `index`-th distinct value of an active `'metadata'` field, where `index` is the value's place in
+ * the whole lot's values, listed in the order every surface lists them (natural order, never die order). The same palette as
+ * the charts' Group by (`categorical`), so a value is one colour on the map and in every chart.
  */
 export function metadataValueColor(index: number): string {
-  if (index < METADATA_PALETTE.length) return METADATA_PALETTE[index];
-  return BIN_PALETTE[(wangHash(index ^ METADATA_SALT) % PALETTE_SIZE) + 1];
+  return categorical(index);
 }
 
 /** Map t ∈ [0, 1] to a greyscale rgb string (range 30–230 to avoid pure black/white). */

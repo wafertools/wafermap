@@ -10,7 +10,7 @@
 //     ("test 3001 was Vth when the plot was saved; in these dies it is Leak"), never drawn against the wrong measurement.
 //   - Nothing is dropped silently: marks left out for a missing value are counted, by the field that was missing.
 //   - A yield is never averaged as if it were a measurement: `yield` pools passing over judged dies across the
-//     wafers in a cell; `mean` of the yield field is the mean of per-wafer yields, and is labelled so.
+//     wafers in a cell; `mean` of the yield field is the average of wafer yields, and is labelled so.
 //   - A wafer-level field (yield, metadata) cannot be split by a die-level one; that is an issue, not a chart.
 
 import { GUIDE_SECTIONS, type GuideSection } from './guideSections.js';
@@ -21,8 +21,7 @@ import type { Wafer } from '../core/wafer.js';
 import type { WaferMetadata } from '../core/metadata.js';
 import { excludedBy, excludedValue, testValue, testsPresent } from '../core/dieTable.js';
 import { limitSetName } from '../renderer/valueFilter.js';
-import { NEGLIGIBLE_SPREAD, compareNatural, minOf, maxOf } from '../core/utils.js';
-import { waferColor } from '../renderer/waferColors.js';
+import { NEGLIGIBLE_SPREAD, compareNatural, listInWords, minOf, maxOf } from '../core/utils.js';
 import { isParametricTest, getTestPassStatus, type TestDef } from '../renderer/buildWaferMap.js';
 import { attributeLabel, facetValueOf, buildFacetTable, mixedFieldLabels, mixedFieldsWarning, FACET_NONE_VALUE } from './facets.js';
 import type { FacetCuration } from './facets.js';
@@ -74,6 +73,14 @@ export interface PlotContext {
   scaleDies?: readonly Die[];
   /** @internal The panels divide a set of tests by test, so neither X nor the colour has to. */
   facetByTest?: boolean;
+  /**
+   * The values of a wafer field over the whole loaded lot, in the order every surface lists them (`orderFieldValues`). A
+   * group is coloured by its place in this list, not in the chart's own, so a split keeps its colour in a chart that lacks
+   * one of the others. Absent, a group takes its place among the values the chart shows.
+   */
+  lotValues?: (key: string) => readonly string[] | undefined;
+  /** The colour a host gave a value of a wafer field (its definition's `color`), which wins over the palette, as on the map. */
+  valueColor?: (key: string, value: string) => string | undefined;
   /** @internal Partial and edge-excluded dies are already left out (`resolveEligible`). */
   eligibleOnly?: boolean;
   /** @internal The plot's `where` is already applied: these are the dies it keeps. */
@@ -211,8 +218,6 @@ export interface ResolvedAxis {
   clip?: { lo: number; hi: number; outside: number };
   /** An axis of wafer order: the wafer at each position, `names[k]` at value k + 1, so the ticks read wafer IDs. */
   names?: string[];
-  /** With `names`: each wafer's identity colour (`waferColor`), for the marks at its position. */
-  nameColors?: string[];
 }
 
 export interface ResolvedPlot {
@@ -238,6 +243,10 @@ export interface ResolvedPlot {
     diverging?: true;
     /** The values are a rating (a yield, a pass rate): the key runs from bad to good, not from low to high. */
     rating?: true;
+    /** The values are counts of dies: the key runs from none (the quiet colour) up, in the warm counts gradient. */
+    counts?: true;
+    /** The values are positions in the limits (0 the low limit, 1 the high): the key is labelled Low limit, Centre and High limit. */
+    limits?: true;
   };
   colorLabel?: string;
   /** Set when the colour is a hard or soft bin: each group takes that bin's colour on the maps (`BinColors`). */
@@ -246,8 +255,13 @@ export interface ResolvedPlot {
   colorRepeatsX?: true;
   /** Set when the colour is one of the X fields, bins included: a table of the plot needs no column for it. */
   colorIsX?: true;
-  /** Set when the colour is the wafer: each group's identity colour (`waferColor`), the same in every chart. */
-  groupColors?: string[];
+  /**
+   * Which colour of the Group by palette each group takes, when that is not its place in `groups`: its place in the whole
+   * lot's values (a split, a lot) or the wafer's place in the set loaded. Absent: its place in `groups`.
+   */
+  groupColorIndex?: number[];
+  /** A group's own colour, where a host defined one for its value (`PlotContext.valueColor`): it wins over the palette. */
+  groupColorOwn?: Array<string | undefined>;
   /** How values were combined, in words ("mean of Vth per wafer"), when they were. */
   aggregation?: string;
   /** How the values were rescaled, in words, when they were (`PlotSpec.normalize`). */
@@ -359,6 +373,22 @@ export function orderFieldValues(values: readonly string[]): string[] {
   return orderValues(values, values.every(v => v === FACET_NONE_VALUE || PLAIN_NUMBER.test(v.trim())));
 }
 
+/** The place of each group's colour in the Group by palette (`ResolvedPlot.groupColorIndex`), when the lot decides it. */
+function groupColorIndexOf(field: PlotField, groups: readonly string[], items: readonly PlotItem[], ctx: PlotContext): { groupColorIndex?: number[]; groupColorOwn?: Array<string | undefined> } | undefined {
+  if ('builtin' in field && field.builtin === 'wafer') {
+    return { groupColorIndex: groups.map((g, i) => { const it = items.find(w => w.label === g); return it?.waferIndex ?? i; }) };
+  }
+  if ('meta' in field) {
+    const lot = ctx.lotValues?.(field.meta);
+    const own = ctx.valueColor ? groups.map(g => ctx.valueColor!(field.meta, g)) : undefined;
+    return {
+      ...(lot ? { groupColorIndex: groups.map((g, i) => { const k = lot.indexOf(g); return k < 0 ? lot.length + i : k; }) } : {}),
+      ...(own?.some(c => c) ? { groupColorOwn: own } : {}),
+    };
+  }
+  return undefined;
+}
+
 /** Whether a category column's values are numbers (a lot field of numbers, a die coordinate): they sort as numbers. */
 const numericCategories = (c: FieldColumn): boolean => !!c.num && (c.kind === 'numeric' || 'meta' in c.field);
 
@@ -371,7 +401,7 @@ export function binOfLabel(label: string): number | undefined {
   return m ? Number(m[1]) : undefined;
 }
 
-const list = (a: readonly string[]) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
+const list = listInWords;
 
 /** The `pat` builtin: each die's PAT verdict. */
 const isPatBuiltin = (f: PlotField | PlotColor | undefined): boolean => !!f && 'builtin' in f && f.builtin === 'pat';
@@ -744,10 +774,10 @@ export function combine(values: readonly number[], how: PlotAggregate): number {
   }
 }
 
-/** A way of combining values as a sentence names it: "a maximum", "a pooled yield". */
-const AGG_NOUN: Record<PlotAggregate, string> = { mean: 'a mean', median: 'a median', min: 'a minimum', max: 'a maximum', sum: 'a sum', count: 'a count', yield: 'a pooled yield' };
+/** A way of combining values as a sentence names it: "a maximum", "a yield". */
+const AGG_NOUN: Record<PlotAggregate, string> = { mean: 'a mean', median: 'a median', min: 'a minimum', max: 'a maximum', sum: 'a sum', count: 'a count', yield: 'a yield' };
 
-const AGG_WORD: Record<PlotAggregate, string> = { mean: 'Mean', median: 'Median', min: 'Min', max: 'Max', sum: 'Sum', count: 'Count', yield: 'Pooled yield' };
+const AGG_WORD: Record<PlotAggregate, string> = { mean: 'Mean', median: 'Median', min: 'Min', max: 'Max', sum: 'Sum', count: 'Count', yield: 'Yield' };
 
 // ── the plot ─────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -823,7 +853,7 @@ export function combinationIssue(
   if (yieldY && dieOnly.length && !yieldSplits) {
     return {
       long: `${f.y!.label} is one figure per wafer, and ${dieOnly[0].label} belongs to dies, so a ${mark} of it cannot be split by ${dieOnly[0].label}. `
-        + `A bar chart of yield can (pooled yield per ${dieOnly[0].label.toLowerCase()}), or plot a measured value instead`,
+        + `A bar chart of yield can (yield per ${dieOnly[0].label.toLowerCase()}), or plot a measured value instead`,
       short: `${f.y!.label} is per wafer: use a bar or line chart`,
     };
   }
@@ -1261,12 +1291,25 @@ function heatmapColorScale(label: string, unit: string | undefined, finite: read
   // A rating is on a fixed scale, 50% (bad) to 100% (good), as the yield fills elsewhere are: the same yield is always the
   // same colour, so a wafer at 93% does not look alarming because the lot's lowest is 93%.
   if (isRating(spec)) return { label, unit, lo: RATING_FLOOR, hi: 100, rating: true };
+  // A position in the limits is on a fixed scale, 0 (the low limit) to 1 (the high), on the signed scale so the centre of
+  // the limits is the quiet middle. A value outside the limits widens the key evenly about the centre; it is never clipped.
+  if (spec.normalize === 'limits') {
+    const out = Math.max(0, -minOf(finite), maxOf(finite) - 1);
+    return { label, unit, lo: -out, hi: 1 + out, diverging: true, limits: true };
+  }
   let lo = minOf(finite), hi = maxOf(finite);
   // Cells within a hundredth of their mean of each other are noise: the key is at least that wide, so they are not drawn as
   // far apart as the lowest and highest of any other set.
   const mid = (lo + hi) / 2, least = Math.abs(mid) * NEGLIGIBLE_SPREAD;
   if (mid !== 0 && hi - lo < least) { lo = mid - least / 2; hi = mid + least / 2; }
+  // A count (no Y: a count of dies; or the count aggregate): none is the quiet colour and more is warmer, from zero.
+  if (isCount(spec)) return { label, unit, lo: 0, hi: Math.max(hi, 1), integer: true, counts: true };
   return { label, unit, lo, hi, ...(finite.every(Number.isInteger) ? { integer: true as const } : {}) };
+}
+
+/** Whether the value of a plot's cells is a count of dies (a heatmap with no Y, or `aggregate: 'count'`). */
+function isCount(spec: PlotSpec): boolean {
+  return spec.aggregate === 'count' || (!spec.fields?.y && !spec.aggregate);
 }
 
 /** The yield or pass rate (in percent) a rating's key starts at: at or below it a cell is the worst colour. */
@@ -1345,7 +1388,7 @@ function resolveHeatmap(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCon
 /** An axis of wafer order names its wafers, so a reader sees W07, not 7. */
 function withWaferNames(axis: ResolvedAxis, field: PlotField, items: readonly PlotItem[]): ResolvedAxis {
   return 'builtin' in field && field.builtin === 'waferOrder'
-    ? { ...axis, label: axis.label === BUILTIN_LABEL.waferOrder ? 'Wafer' : axis.label, names: items.map(it => it.label), nameColors: items.map((it, i) => waferColor(it.waferIndex ?? i)) }
+    ? { ...axis, label: axis.label === BUILTIN_LABEL.waferOrder ? 'Wafer' : axis.label, names: items.map(it => it.label) }
     : axis;
 }
 
@@ -1469,9 +1512,25 @@ function resolveGoal(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotContex
   };
 }
 
+/**
+ * A title in sentence case: after its first word, a plain word with a capital ("Yield by Split", "Mean Pass rate") is
+ * written small ("Yield by split", "Mean pass rate"). A name in `keep` (a test's: Fmax, IDS) and a word with capitals of
+ * its own (PartType, PAT) keep theirs.
+ */
+export function sentenceTitle(title: string, keep: readonly string[]): string {
+  const names = [...new Set(keep.filter((k) => k && title.includes(k)))].sort((a, b) => b.length - a.length);
+  const held: string[] = [];
+  let t = title;
+  for (const k of names) t = t.split(k).join(`\u0000${held.push(k) - 1}\u0001`);
+  t = t.split(' ').map((w, i) => (i > 0 && /^[A-Z][a-z]+[,:]?$/.test(w) ? w.toLowerCase() : w)).join(' ');
+  return t.replace(/\u0000(\d+)\u0001/g, (_m, n: string) => held[Number(n)]);
+}
+
 /** Resolves `spec` over `items`. Never throws for a plot that cannot be drawn: it returns the reasons. */
 export function resolvePlot(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotContext = {}): ResolvedPlot {
-  const r = resolvePlotCore(spec, items, ctx);
+  const core = resolvePlotCore(spec, items, ctx);
+  // The automatic title in sentence case, the tests' names as written.
+  const r = { ...core, autoTitle: sentenceTitle(core.autoTitle, (ctx.testDefs ?? []).map((d) => d.name)) };
   return ctx.populationLabel && !ctx.inFacet ? { ...r, populationLabel: ctx.populationLabel } : r;
 }
 
@@ -1626,7 +1685,7 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
   let followMeta: string | undefined;
   if (colorSpec === undefined || ('follow' in colorSpec)) {
     if (ctx.groupBy) followMeta = ctx.groupBy;
-    else if ((ctx.wholeWafers ?? items.length) > 1) followWafer = true;
+    else if ((ctx.wholeWafers ?? items.length) > 1 && !xCols.some(c => 'builtin' in c.field && c.field.builtin === 'wafer')) followWafer = true;
   } else if (!('none' in colorSpec)) {
     colorCol = resolveField(colorSpec, r);
   }
@@ -1906,7 +1965,7 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
 
     const wantsCount = mark === 'bar' && !yCol;
     const how: PlotAggregate = spec.aggregate ?? (wantsCount ? 'count' : yCol?.weights ? 'yield' : 'mean');
-    if (how === 'yield' && !yCol?.weights) return fail('Pooled yield needs Yield as the Y field');
+    if (how === 'yield' && !yCol?.weights) return fail('Yield as a combination needs Yield as the Y field');
     if (mark === 'box' && how === 'count') return fail('A box plot needs a measured field for Y');
 
     const ys = yCol ? numAt(yCol) : undefined;
@@ -2004,7 +2063,10 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
     xAxis = { label: spec.axes?.x?.label ?? xCols.map(c => c.label).join(' › '), scale: 'linear' };
     if (mark === 'bar') {
       const word = how === 'count' ? 'Count' : AGG_WORD[how];
-      const base = wantsCount ? `Count of ${unitNoun}` : how === 'yield' ? ('passRate' in yCol!.field ? yCol!.label : 'Pooled yield') : `${word} ${yCol!.label}`;
+      // The mean of the Yield field is an average of the wafers' yields, each wafer once, and is named so.
+      const waferMean = how === 'mean' && 'builtin' in yCol!.field && yCol!.field.builtin === 'yield';
+      const base = wantsCount ? `Count of ${unitNoun}` : how === 'yield' ? ('passRate' in yCol!.field ? yCol!.label : 'Yield')
+        : waferMean ? 'Average of wafer yields' : `${word} ${yCol!.label}`;
       const percent = spec.stack === 'percent' && groupCount > 1;
       const shares = spec.barNorm === 'percent';
       const what = wantsCount ? unitNoun : base.toLowerCase();
@@ -2014,7 +2076,8 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
       const spanValues = percent ? [0, 100] : spec.stack && groupCount > 1 ? shownTotals.filter(Number.isFinite) : values.flat();
       yAxis = axisFor('y', ylabel, percent || shares || how === 'yield' ? '%' : (how === 'count' ? undefined : yCol?.unit), spec, spanValues, notes);
       aggregation = wantsCount ? undefined
-        : how === 'yield' ? `passing dies over judged dies, pooled per ${perWhat}`
+        : how === 'yield' ? `passing dies ÷ tested dies, per ${perWhat}`
+        : waferMean ? `average of wafer yields, each wafer once, per ${perWhat}`
         : `${word.toLowerCase()} of ${yCol!.label}${yCol!.level === 'die' && level === 'wafer' ? ' per wafer' : ''} per ${perWhat}`;
     } else {
       yAxis = axisFor('y', yCol!.label, yCol!.unit, spec, cells.flat(2), notes);
@@ -2120,7 +2183,7 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
     // A colour that repeats X needs no legend, except bins: a bin chart always keys its bins' map colours.
     ...(colorCol && xFields.some(f => sameField(colorCol!.field, f)) ? { colorIsX: true as const } : {}),
     ...(colorCol && xFields.some(f => sameField(colorCol!.field, f)) && !('builtin' in colorCol.field && (colorCol.field.builtin === 'hbin' || colorCol.field.builtin === 'sbin')) ? { colorRepeatsX: true as const } : {}),
-    ...(colorCol && 'builtin' in colorCol.field && colorCol.field.builtin === 'wafer' ? { groupColors: groups.map(g => { const i = items.findIndex(it => it.label === g); return waferColor(i < 0 ? 0 : items[i].waferIndex ?? i); }) } : {}),
+    ...(colorCol ? groupColorIndexOf(colorCol.field, groups, items, ctx) : {}),
     ...(spec.normalize && scales ? { normalization: normalizeNote(spec.normalize, bases) } : {}),
     population: { wafers: items.length, dies: origDies.length },
     ...(melt ? { setTests: { tests: melt.tests, labels: melt.labels } } : {}),
@@ -2361,12 +2424,19 @@ export function defaultPlot(catalogue: readonly FieldOption[], id: string): Plot
 
 // ── titles that no longer match their plot ─────────────────────────────────────────────────────────────────
 
-/** Words a title uses of everything, not of a field: naming one of these says nothing about what is plotted. */
-const GENERIC_NAMES = new Set(['wafer', 'dies', 'die x', 'die y', 'wafer order']);
+/**
+ * Words a title uses of everything, not of a field, and positions a title says in its own words ("from the centre to the
+ * edge"): naming one of these, or not, says nothing about whether the title describes the plot.
+ */
+const GENERIC_NAMES = new Set(['wafer', 'dies', 'die x', 'die y', 'wafer order', 'radial position']);
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const mentions = (title: string, name: string) =>
-  name.length >= 3 && new RegExp(`(^|[^A-Za-z0-9_])${escapeRe(name)}($|[^A-Za-z0-9_])`, 'i').test(title);
+/**
+ * Whether a title names a field, as a word. `minLength` keeps a short name (VT) from being found by chance where the
+ * question is whether the title names a field it should not; a field the plot shows is found at any length.
+ */
+const mentions = (title: string, name: string, minLength = 1) =>
+  name.length >= minLength && new RegExp(`(^|[^A-Za-z0-9_])${escapeRe(name)}($|[^A-Za-z0-9_])`, 'i').test(title);
 
 export interface TitleDrift {
   /** Fields the title names that the plot does not use: the title is describing something else. */
@@ -2391,16 +2461,18 @@ export function titleDrift(spec: PlotSpec, catalogue: readonly FieldOption[]): T
   const none: TitleDrift = { names: [], omits: [] };
   if (!title) return none;
   const colour = spec.fields?.color;
-  const used = [...xFieldsOf(spec.fields?.x), spec.fields?.y, colour, spec.fields?.facet].filter((f): f is PlotField => isField(f));
+  // A field cut into ranges (IP3_DBM across ranges) is still that field to a title that names it.
+  const named = (f: PlotField): PlotField => (isBinned(f) ? f.binned : f);
+  const used = [...xFieldsOf(spec.fields?.x), spec.fields?.y, colour, spec.fields?.facet].filter((f): f is PlotField => isField(f)).map(named);
   const isUsed = (f: PlotField) => used.some(u => sameField(u, f));
   const names = catalogue
-    .filter(o => !GENERIC_NAMES.has(o.name.toLowerCase()) && !('meta' in o.field) && !isUsed(o.field) && mentions(title, o.name))
+    .filter(o => !GENERIC_NAMES.has(o.name.toLowerCase()) && !('meta' in o.field) && !isUsed(o.field) && mentions(title, o.name, 3))
     .map(o => o.name);
-  const roles = [...xFieldsOf(spec.fields?.x), spec.fields?.y].filter((f): f is PlotField => isField(f));
+  const roles = [...xFieldsOf(spec.fields?.x), spec.fields?.y].filter((f): f is PlotField => isField(f)).map(named);
   const nameOf = (f: PlotField) => catalogue.find(o => sameField(o.field, f))?.name ?? fieldLabel(f);
-  const named = roles.filter(f => !GENERIC_NAMES.has(nameOf(f).toLowerCase()) && mentions(title, nameOf(f)));
+  const inTitle = roles.filter(f => !GENERIC_NAMES.has(nameOf(f).toLowerCase()) && mentions(title, nameOf(f)));
   const missing = roles.filter(f => !GENERIC_NAMES.has(nameOf(f).toLowerCase()) && !mentions(title, nameOf(f)));
-  const omits = named.length > 0 || names.length > 0 ? missing.map(nameOf) : [];
+  const omits = inTitle.length > 0 || names.length > 0 ? missing.map(nameOf) : [];
   return { names, omits };
 }
 

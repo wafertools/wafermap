@@ -1,6 +1,6 @@
 import { copyDie, testValue } from './dieTable.js';
 import { minOf, maxOf } from './utils.js';
-import { positionKey } from './dies.js';
+import { diePassStatus, isYieldEligibleDie, positionKey, type Die } from './dies.js';
 
 export type AggregationMethod = 'mean' | 'median' | 'stddev' | 'min' | 'max' | 'count';
 
@@ -156,4 +156,38 @@ export function aggregateBinCounts(
     testPass: undefined,
     ...(binSpace === 'soft' ? { sbin: targetBin } : { hbin: targetBin }),
   }));
+}
+
+/**
+ * Aggregate a lot by counting, per die position, the wafers on which the die fails: whatever its fail bin, judged by
+ * that wafer's own pass bins (`diePassStatus`, the rule yield uses), so it is the stacked hard-bin counts of every fail
+ * bin added together. A die with no verdict there (no bin, partial, edge-excluded or filtered out) is not counted, as it
+ * is not counted in yield; a position with no verdict on any wafer has no value (no-data grey on the map).
+ *
+ * Returns one die per position (the first wafer that has it gives its layout) with the count at `testValues[0]`. Use
+ * with `plotMode: 'stackedFails'` and `valueRange: [0, wafers.length]`.
+ */
+export function aggregateFailCounts(
+  wafers: ReadonlyArray<{ dies: readonly Die[]; passBins: readonly number[] }>,
+): Die[] {
+  const fails = new Map<number | string, number>();
+  const judged = new Set<number | string>();
+  const template = new Map<number | string, Die>();
+  for (const wafer of wafers) {
+    const pass = new Set(wafer.passBins);
+    for (const die of wafer.dies) {
+      const key = positionKey(die);
+      if (!template.has(key)) template.set(key, die);
+      if (!isYieldEligibleDie(die)) continue;
+      const verdict = diePassStatus(die, pass);
+      if (verdict === undefined) continue;
+      judged.add(key);
+      if (!verdict) fails.set(key, (fails.get(key) ?? 0) + 1);
+    }
+  }
+  // No bins: a die of the stack is every wafer's die, not the first wafer's, and has no bin of its own.
+  return [...template].map(([key, die]) => ({
+    ...copyDie(die, { testValues: judged.has(key) ? { 0: fails.get(key) ?? 0 } : undefined, testPass: undefined }),
+    hbin: undefined, sbin: undefined,
+  }) as Die);
 }

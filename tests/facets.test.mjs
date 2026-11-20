@@ -27,6 +27,16 @@ test('facetValueOf — respects a custom curation override', () => {
   assert.equal(facetValueOf({ widget: '2026-01-01T00:00:00Z' }, 'widget', curation), '2026-01-01');
 });
 
+test('facetValueOf — a host\u2019s curation that does not name a field keeps the field\u2019s default, as the field list does', () => {
+  const host = { probeCard: { label: 'Probe card' } };
+  // testDate is a date by default: grouped by its day with or without a host's own entries.
+  assert.equal(facetValueOf({ testDate: '2026-06-23T14:31:00Z' }, 'testDate', host), '2026-06-23');
+  const table = buildFacetTable([item({ testDate: '2026-06-23T14:31:00Z' }), item({ testDate: '2026-06-23T18:02:00Z' })], { curation: host });
+  assert.deepEqual(table.find((f) => f.key === 'testDate').values.map((v) => v.value), ['2026-06-23'], 'the list and the lookup agree');
+  // A host's entry for the field replaces the default.
+  assert.equal(facetValueOf({ testDate: '2026-06-23T14:31:00Z' }, 'testDate', { testDate: { label: 'Tested' } }), '2026-06-23T14:31:00Z');
+});
+
 // ── buildFacetTable ───────────────────────────────────────────────────────────
 
 test('buildFacetTable — omits fields absent across all items', () => {

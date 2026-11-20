@@ -43,7 +43,7 @@ test('every built-in plot card id the Insights tab and drilldown draw has an ent
 
 test('every plot mode is a map entry', () => {
   const modes = [...src('renderer/buildView.ts').match(/export type PlotMode =([^;]+);/)[1].matchAll(/'([A-Za-z]+)'/g)].map(m => m[1]);
-  assert.equal(modes.length, 7);
+  assert.equal(modes.length, 8);
   const have = new Set(CHART_CATALOGUE.filter(e => e.kind === 'map').flatMap(e => e.mode ?? []));
   for (const m of modes) assert.ok(have.has(m), `plot mode ${m}`);
 });

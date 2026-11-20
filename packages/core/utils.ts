@@ -290,3 +290,7 @@ export function toggleHighlight<T>(current: T | readonly T[] | undefined, value:
     : (list.length === 1 && list[0] === value ? [] : [value]);
   return next.length === 0 ? undefined : next.length === 1 ? next[0] : next;
 }
+
+/** Names in a sentence: "A", "A and B", "A, B and C". */
+export const listInWords = (names: readonly string[]): string =>
+  (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);

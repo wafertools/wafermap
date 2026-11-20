@@ -163,3 +163,30 @@ export function arrangeFindings(findings: readonly StatsFinding[]): ArrangedFind
   groups.sort((a, b) => SEVERITY_ORDER[a.worst] - SEVERITY_ORDER[b.worst]);
   return { patterns, groups };
 }
+
+/**
+ * The dies a finding covers on each wafer of a lot, as Show on map draws them: a finding about some wafers names each one
+ * with its own dies (a region's dies on that wafer, or, for a pattern repeated across wafers, the dies of that wafer's
+ * own matching finding); a finding about a bin, a region or a set of dies covers the same dies on every wafer
+ * (`allWafers`). The one rule for the gallery's cards and a presentation's maps of an item.
+ */
+export function findingDiesByWafer(
+  finding: StatsFinding,
+  /** Each wafer's own findings, by wafer index (`perWafer[i].summary.findings`). */
+  waferFindings: (waferIndex: number) => readonly StatsFinding[] | undefined,
+): { allWafers: boolean; byWafer: Map<number, string[]> } {
+  const h = finding.highlight;
+  const byWafer = new Map<number, string[]>();
+  if (h.kind === 'wafer') {
+    const fp = findingPatternKey(finding);
+    for (const ci of h.waferIndices) {
+      const own = h.dieKeysByWafer ? undefined : waferFindings(ci)?.find((f) => findingPatternKey(f) === fp);
+      const keys = h.dieKeysByWafer?.[ci] ?? (own?.highlight as { dieKeys?: string[] } | undefined)?.dieKeys ?? [];
+      byWafer.set(ci, keys);
+    }
+    return { allWafers: false, byWafer };
+  }
+  const keys = (h as { dieKeys?: string[] }).dieKeys ?? [];
+  if (keys.length) byWafer.set(-1, keys);
+  return { allWafers: true, byWafer };
+}

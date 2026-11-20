@@ -13,7 +13,7 @@
 // numbers, a Blob for a large table. What is exported is what is shown, in the
 // order shown, except that the Dies view can also write long format.
 
-import { maxOf } from '../core/utils.js';
+import { maxOf, medianOfSorted } from '../core/utils.js';
 import type { Die } from '../core/dies.js';
 import { isYieldEligibleDie } from '../core/dies.js';
 import { testValue } from '../core/dieTable.js';
@@ -29,7 +29,7 @@ import { testLabel } from '../renderer/testLabel.js';
 import { resolveDieColumns, type DieListDisplayOptions } from './dieList.js';
 import { createVirtualTable, type VirtualColumn } from './virtualTable.js';
 import { exportCsv } from './tableExport.js';
-import { CLR, FONT, RADIUS, SPACE, controlStyle, wireControlHover, wireTooltip, type SaveTextHandler } from './toolbar.js';
+import { CLR, FONT, LEADING, RADIUS, SPACE, controlStyle, wireControlHover, wireTooltip, type SaveTextHandler } from './toolbar.js';
 import { buildTestSection, buildFunctionalTestSection } from './summaryPanel.js';
 import { pooledTestStatsSteps, type PooledTestStats } from '../stats/capability.js';
 import { runChunked, type ChunkedRun } from './chunked.js';
@@ -642,7 +642,8 @@ function buildWafersView(deps: DataSectionDeps): ViewResult {
   const varyingKeys = keys.filter(k => !constantKeys.includes(k));
   const groupKey = deps.groupLabelText ? varyingKeys.find(k => attributeLabel(k, deps.attributes) === deps.groupLabelText) : undefined;
   const waferYields = rows.map(r => r.yieldPercent).filter((v): v is number => v !== null && Number.isFinite(v));
-  const lotYield = waferYields.length ? waferYields.reduce((a, b) => a + b, 0) / waferYields.length : undefined;
+  // The reference a wafer is read against: the median of the wafers' yields, as the panel, the report and the findings use.
+  const lotMedian = waferYields.length ? medianOfSorted([...waferYields].sort((a, b) => a - b)) : undefined;
   // Each wafer's dies in each hard bin, with the bin's share of its judged dies: the classic bin summary. Pass bins first,
   // then the fail bins by their dies over the lot, as every bin list orders them.
   // Hard bins, or soft bins when the dies carry no hard bin.
@@ -673,8 +674,8 @@ function buildWafersView(deps: DataSectionDeps): ViewResult {
     ...(eligibleDiffers ? [{ header: 'Yield-eligible dies', cell: eligibleOf, numeric: true } as WaferColumn] : []),
     { header: 'Yield %', cell: r => r.yieldPercent === null ? '' : r.yieldPercent,
       show: r => r.yieldPercent === null ? '' : r.yieldPercent.toFixed(1), numeric: true,
-      // A wafer short of the lot's figure (the mean per-wafer yield, as the panel and the reports state it) is tinted, as there.
-      shade: r => (r.yieldPercent === null || lotYield === undefined ? undefined : shortfallShade(r.yieldPercent - lotYield)),
+      // A wafer short of the lot median is tinted, as in the panel and the report.
+      shade: r => (r.yieldPercent === null || lotMedian === undefined ? undefined : shortfallShade(r.yieldPercent - lotMedian)),
       opens: 'bins' },
     // A wafer's mean among the wafers' means: blue below the lot's average, warm above.
     ...tests.map((td): WaferColumn => {
@@ -737,7 +738,7 @@ function buildWafersView(deps: DataSectionDeps): ViewResult {
     const same = doc.createElement('div');
     same.dataset.wmapWafersSame = '1';
     same.textContent = `Same on every wafer: ${constantKeys.map(k => `${attributeLabel(k, deps.attributes)} ${metaOf(rows[0], k)}`).join(' · ')}`;
-    Object.assign(same.style, { color: CLR.label, fontSize: FONT.body, lineHeight: '1.5', marginBottom: SPACE.sm } as Partial<CSSStyleDeclaration>);
+    Object.assign(same.style, { color: CLR.label, fontSize: FONT.body, lineHeight: LEADING.base, marginBottom: SPACE.sm } as Partial<CSSStyleDeclaration>);
     el = doc.createElement('div');
     el.append(same, table.el);
   }
@@ -876,7 +877,7 @@ export function renderDataTables(input: DataTablesInput): { el: HTMLElement; des
   const csvContext = input.population
     ? { populationLabel: `${plural(allDies.length, 'die')} ${input.population}` }
     : items.length > 1
-      ? { perWaferMetadata: items.map(it => it.wafer?.metadata ?? {}), populationLabel: `${plural(items.length, 'wafer')} pooled` }
+      ? { perWaferMetadata: items.map(it => it.wafer?.metadata ?? {}), populationLabel: `all dies of ${plural(items.length, 'wafer')}` }
       : { waferMetadata: items[0]?.wafer?.metadata };
 
   let view: DataView = views.includes(input.view) ? input.view : views[0];

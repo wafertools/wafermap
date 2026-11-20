@@ -76,12 +76,14 @@ The report HTML is a complete standalone document (own `<style>`, own `<!DOCTYPE
 ### 9.2.1 Report slide deck — `reportContents`, `renderReportDeck`, `renderReportSlides`
 
 ```ts
-import { reportContents, renderReportDeck, renderReportSlides, chartSection } from '@wafertools/wafermap/render';
+import { reportContents, renderReportDeck, renderReportSlides, chartSection, presentationPresets, combinePresets } from '@wafertools/wafermap/render';
 
 reportContents(maps: WaferMapResult[], scope: 'wafer' | 'lot', plots?: PlotSpec[]): Promise<ReportContents>
 renderReportDeck(maps: WaferMapResult[], request: ReportDeckRequest): Promise<string>
 renderReportSlides(maps: WaferMapResult[], request: ReportDeckRequest): Promise<ReportSlides>
 chartSection(cardId: string, scope: 'wafer' | 'lot'): ReportSectionId
+presentationPresets(scope: 'wafer' | 'lot'): PresentationPreset[]
+combinePresets(scope: 'wafer' | 'lot', keys: string[]): PresentationPreset | undefined
 ```
 
 A report of the maps as a self-contained HTML slide deck, for a host's own "Report…" command. Present it in a browser
@@ -89,20 +91,55 @@ A report of the maps as a self-contained HTML slide deck, for a host's own "Repo
 
 - **`reportContents`** says what a report of these maps can hold, so a host can offer a choice: `sections`, in the
   report's own order, each with `available` (and `empty`, the reason, when this data gives it nothing to show), and
-  `charts`, every chart a report can include — Insights' built-in charts, then the host's own `plots`.
+  `charts`, every chart a report can include — Insights' built-in charts, then the host's own `plots`. A section's
+  `group` names the Insights Overview group it belongs to (`groups` gives each group's heading, in the Overview's order),
+  and `presentation` marks one only a presentation has: the printed Summary report leaves it out unless it is named.
 - **`renderReportDeck`** makes the deck. `request.scope` is one map's wafer report or a lot report of all of them;
   `sections` and `charts` pick and order the contents (all sections when absent); `title`, `subtitle` and `producer`
   (the program's name, version, URL and mark) go on the title page; `details` adds lines to the data details slide;
   `gallery` passes the host's gallery options so the charts are coloured, named and plotted as in the app;
   `onProgress` reports each step in words; `signal` stops it (the promise rejects with an `AbortError`). Each chart
   follows the tables of the section it belongs to, and a table too wide for a slide is shown in blocks of columns.
+  `maps` (`ReportMapOptions`) sets the wafers' bin maps: `bins` (`'hard'` or `'soft'`), `perSlide` (`'auto'`, 12, 6,
+  2 or 1, one wafer per slide; the fewer, the larger), `order` (`'loaded'` or `'lowest'`), `stacked`, a Stacked fails map first,
+  `grid: false` to leave out the wafers' own maps (the Stacked fails map alone), and `binStacks` (0, 3 or 5), stacked
+  maps of the largest fail bins in the bin breakdown. `tests`
+  names up to `ReportContents.maxTests` tests (from `ReportContents.tests`): the test tables, the **Test value maps**
+  section and the group comparison cover only those, and a one-test chart is drawn once for each. `valueMaps`
+  (`ReportValueMapOptions`) sets that section's `layout`: `'stacked'` (one Stacked test values map per test) or
+  `'every'` (each wafer's map), and `method`, how a stacked map combines the wafers (the gallery's aggregation method;
+  the mean when absent). `topics` names the Overview groups a presentation is about: Worth a look and its
+  item slides keep only their items. `items` (`ReportItemsOptions`) sets the **Worth a look items** section, a slide per
+  item with its sentence, its chart, maps marking the dies it is about and the findings it rests on: `count` (5, 10 or
+  `'all'`; 10 when absent), `low` (`'table'`, the default, the Low items in one table after the others, or `'omit'`)
+  and `maps` (on when absent). `document` is the document the maps and charts are drawn in, the page's own when absent:
+  a browser pauses drawing in a page behind another window, so a host that opened the presentation's window on the
+  click passes that window's document.
+- **`presentationPresets`** lists the ready-made presentations a host can offer, each with its `key`, `name`, a
+  one-sentence `description`, its `sections` and `charts` in order (`sections: null` is every section) and the settings
+  above it brings: **What stands out** (`'worth'`), one per Overview group (`'yield'`, `'bins'`, `'tests'`, `'where'`,
+  `'why'`; a wafer has no `'why'`), **Test report** (`'test'`, with `needsTests`: ask for the tests when none are
+  chosen) and **Full report** (`'full'`). `needs` names the sections that must have something to show for it to be
+  offered. **`combinePresets`** makes several ticked together into one: the union of their sections (in the report's
+  order) and charts, their settings merged, named "Yield and Why"; Full report is only ever alone.
 - **`renderReportSlides`** takes the same request and gives the same slides as data (`ReportSlides`), for a host that
   writes the report in a format of its own (tsmap writes a PowerPoint file from it): each slide's kind and contents in
   the deck's order and with its breaks — tables as headers and `SlideCell`s (text, alignment, a muted or tinted cell, a
-  level word's tone, an indent), metrics, text, maps, map grids and charts as `data:` URLs with their text alternatives —
+  level word's tone, an indent), metrics, text, labels (`badges`, each with a level's tone), maps, map grids and charts as
+  `data:` URLs with their text alternatives; each page's `title` with an optional `subtitle` line, and a part's divider
+  with what sets it apart and a `subtitle` —
   and `colours`, the deck's colours, so another format looks the same.
 - **`chartSection`** names the report section a chart belongs to (by its card id), so a host's **Add to report** can
   turn that section on with the chart.
+
+**How a deck is laid out.** The slides are 1280 × 720 px (PowerPoint's wide slide), always light. Each slide has a
+short title, with a second line (`subtitle`) for what the title leaves out, and one section's content. A section opens
+with one sentence of at most two lines. A table has at most 8 rows to a slide: a longer one shows its worst 8 rows and
+says what the rest hold, and a table of 5 rows or fewer is set larger. A table of more than 10 columns is shown in
+blocks of at most 8, each with the first column. Text is 20 px in tables and 24 px in a slide's sentence; an item's
+importance and strength are coloured labels. Worth a look lists at most 6 items to a slide. A group comparison is one
+chart per wafer field. A part of a load split by temperature or lot opens with a divider slide. A contents slide, with
+a link to each section's slide, follows the title page when there are more than 4 sections.
 
 All three load the report builders on first use, so a host that never makes a report never downloads them.
 `InsightsOptions.report` adds **Add to report** / **Remove from report** to each Insights chart's ⋯ menu.

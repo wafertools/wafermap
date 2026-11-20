@@ -43,9 +43,14 @@ export type { CardReportHook } from './charts/chartShell.js';
 export { reportContents, renderReportDeck, renderReportSlides } from './reportExport.js';
 // Which report section a chart belongs to: a host's Add to report turns that section on with the chart.
 export { chartSection } from '../stats/reportSections.js';
+// The ready-made presentations, derived from the sections' Overview groups, and several combined as one: a host's choice of
+// presentation (tsmap's Report…). Small and data only.
+export { presentationPresets, combinePresets } from '../stats/presentationPresets.js';
+export type { PresentationPreset } from '../stats/presentationPresets.js';
 export type {
   ReportContents, ReportDeckRequest, ReportChartInfo, ReportScope, ReportSectionInfo, ReportSectionId, ReportProducer, ReportMetric,
   ReportSlides, ReportSlide, SlidePage, SlideItem, SlideCell, SlideColours,
+  ReportMapOptions, ReportValueMapOptions, ReportItemsOptions, OverviewGroup,
 } from './reportExport.js';
 
 // setDetachWindowOpener is one of two toolbar.ts exports exposed publicly —

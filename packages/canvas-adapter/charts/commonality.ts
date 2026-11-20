@@ -3,7 +3,8 @@
 // worst and best group in two bars and a sentence, and a word for how plainly the groups differ. The p-values are in the tooltip, and the
 // field's other measures open under it. A row's button groups Insights by the field, so every chart follows.
 
-import { rankCommonality, measureLabel, groupCommonalityRows, commonalityConfidence, CONFIDENCE_LABEL, type CommonalityField, type CommonalityRow, type CommonalityWafer } from '../../stats/commonality.js';
+import { QUANTITY_BAR } from '../panelTable.js';
+import { rankCommonality, measureLabel, groupCommonalityRows, commonalityConfidence, commonalityFieldNames, commonalitySentence, CONFIDENCE_LABEL, type CommonalityField, type CommonalityRow, type CommonalityWafer } from '../../stats/commonality.js';
 import { formatP } from '../../stats/groupCompare.js';
 import { maxGroups } from '../../stats/groupEffects.js';
 import type { FacetCuration } from '../../stats/facets.js';
@@ -27,8 +28,6 @@ export interface CommonalityPanelOptions {
 
 /** Fields shown before "Show all". */
 const FIRST_ROWS = 8;
-/** Groups smaller than this are named with their wafer counts in the sentence, since a mean of few wafers is soft. */
-const SMALL_GROUP = 5;
 const BAR_W = 110;
 
 export function renderCommonalityPanel(o: CommonalityPanelOptions): { card: HTMLElement; destroy: () => void } {
@@ -50,7 +49,7 @@ export function renderCommonalityPanel(o: CommonalityPanelOptions): { card: HTML
   }
   const fieldRows = groupCommonalityRows(result.rows, result.tied);
 
-  const names = (fs: readonly CommonalityField[]) => `${fs.slice(0, -1).map(f => f.label).join(', ')}${fs.length > 1 ? ' and ' : ''}${fs[fs.length - 1].label}`;
+  const names = commonalityFieldNames;
   const note = doc.createElement('div');
   const parts = [
     `Each wafer field, compared for yield and for the ${result.bins.length} most common fail bin${result.bins.length === 1 ? '' : 's'}, with each wafer as one value. The clearest fields come first. A clear difference is more than wafer-to-wafer noise; it does not say why.`,
@@ -104,8 +103,6 @@ export function renderCommonalityPanel(o: CommonalityPanelOptions): { card: HTML
     return c;
   };
   const pct = (v: number) => `${v.toFixed(1)}%`;
-  const pts = (v: number) => `${v.toFixed(1)} pts`;
-  const n = (key: string, r: CommonalityRow) => r.comparison.groups.find(g => g.key === key)?.n ?? 0;
   const testedGroups = (r: CommonalityRow) => r.comparison.groups.filter(g => !r.comparison.tooSmall.includes(g.key) && Number.isFinite(g.mean));
 
   /** A yield's worst group is tinted by the report's rule against the wafers' mean yield over all the groups; a bin's share is not a yield. */
@@ -116,13 +113,8 @@ export function renderCommonalityPanel(o: CommonalityPanelOptions): { card: HTML
     return wafers > 0 ? shortfallShade(r.worst.mean - gs.reduce((a, g) => a + g.mean * g.n, 0) / wafers) : undefined;
   };
 
-  const sentence = (r: CommonalityRow): string => {
-    const base = r.measure.kind === 'yield'
-      ? `${r.worst.key} is ${pts(r.spread)} below ${r.best.key}`
-      : `${measureLabel(r.measure)} is ${pts(r.spread)} higher in ${r.worst.key} than in ${r.best.key}`;
-    const [nw, nb] = [n(r.worst.key, r), n(r.best.key, r)];
-    return Math.min(nw, nb) < SMALL_GROUP ? `${base} (${nw} vs ${nb} wafers)` : base;
-  };
+  // The row in words, as a presentation's table says it (stats/commonality.ts).
+  const sentence = commonalitySentence;
 
   /** The worst and the best group as two bars from zero, each with its mean; hover a bar for its group's detail. */
   const bars = (r: CommonalityRow): HTMLElement => {
@@ -142,7 +134,7 @@ export function renderCommonalityPanel(o: CommonalityPanelOptions): { card: HTML
       // An outlined frame, empty inside: the filled part is the mean, the rest of the frame what is missing from the full scale.
       Object.assign(track.style, { width: `${BAR_W}px`, height: '10px', border: `1px solid ${CLR.label}`, boxSizing: 'border-box', flex: '0 0 auto' } as Partial<CSSStyleDeclaration>);
       const fill = doc.createElement('div');
-      Object.assign(fill.style, { width: `${Math.max(0, Math.min(100, (g.mean / top) * 100)).toFixed(1)}%`, height: '100%', background: CLR.label } as Partial<CSSStyleDeclaration>);
+      Object.assign(fill.style, { width: `${Math.max(0, Math.min(100, (g.mean / top) * 100)).toFixed(1)}%`, height: '100%', background: QUANTITY_BAR } as Partial<CSSStyleDeclaration>);
       track.appendChild(fill);
       const value = doc.createElement('span');
       value.textContent = pct(g.mean);

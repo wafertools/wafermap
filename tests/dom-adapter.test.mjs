@@ -1782,7 +1782,7 @@ test('renderWaferGallery: the summary report opens an in-app modal, not window.o
     const iframe = modal.querySelector('iframe');
     assert.ok(iframe, 'expected the report HTML to be rendered via an iframe');
     // And the per-wafer findings the old button existed for are in it.
-    assert.match(iframe.srcdoc, /Findings by Wafer/);
+    assert.match(iframe.srcdoc, /Findings by wafer/);
 
     ctrl.destroy();
   } finally {
@@ -2201,7 +2201,7 @@ test('gallery summary panel has no Lot/Findings tab row', async () => {
     const panelText = container.textContent;
     // No lot ID on these wafers, so the header names the wafers, not a lot.
     assert.match(panelText, /2 wafers/, 'the title names the population');
-    assert.doesNotMatch(panelText, /Lot Summary/);
+    assert.doesNotMatch(panelText, /Lot summary/);
     assert.ok(container.querySelector('[data-wmap-reference="ref:wafers"]'), 'a Wafers row');
   } finally {
     cleanup();

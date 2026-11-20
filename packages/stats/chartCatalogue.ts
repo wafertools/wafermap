@@ -86,7 +86,7 @@ export const CHART_CATALOGUE: readonly CatalogueEntry[] = [
     see: ['bin-map'],
   },
   {
-    id: 'stacked-map', kind: 'map', title: 'Stacked map', mode: ['stackedBins', 'stackedSoftBins', 'stackedValues'], example: 'lot-stack-analysis.html',
+    id: 'stacked-map', kind: 'map', title: 'Stacked map', mode: ['stackedFails', 'stackedBins', 'stackedSoftBins', 'stackedValues'], example: 'lot-stack-analysis.html',
     about: 'The wafers of a lot laid over one another die by die: how often a bin occurs, or a value’s mean, median or spread at each position, to show what repeats from wafer to wafer.',
     see: ['difference-map', 'reticle-cell-yield'],
   },
@@ -104,7 +104,7 @@ export const CHART_CATALOGUE: readonly CatalogueEntry[] = [
   // ── Built-in cards: yield, bins and regions ───────────────────────────────────────────────────────────────────────
   {
     id: 'yield-by-wafer', kind: 'chart', title: 'Yield by wafer', cards: ['card-yield'], tab: 'overview',
-    about: 'Yield of each wafer or group: passing dies as a share of judged dies, with partial and edge-excluded dies left out. The line is the median bar.',
+    about: 'Yield of each wafer or group: passing dies as a share of tested dies, with partial and edge-excluded dies left out. The line is the median bar.',
     see: ['bin-pareto', 'what-divides-yield'],
   },
   {
@@ -119,7 +119,7 @@ export const CHART_CATALOGUE: readonly CatalogueEntry[] = [
   },
   {
     id: 'pass-rate-by-test', kind: 'chart', title: 'Pass rate by test', cards: ['card-pass-rate'], tab: 'overview',
-    about: 'The share of judged dies that pass each test, lowest first, so the tests that fail the most dies lead.',
+    about: 'The share of tested dies that pass each test, lowest first, so the tests that fail the most dies lead.',
     see: ['process-capability', 'bin-pareto'],
   },
   {
@@ -144,12 +144,12 @@ export const CHART_CATALOGUE: readonly CatalogueEntry[] = [
   },
   {
     id: 'reticle-cell-yield', kind: 'chart', title: 'Reticle cell yield', card: 'reticle-yield', tab: 'overview',
-    about: 'Yield of each position in the reticle, pooled over every shot on every wafer. A cell low everywhere points at the mask rather than the wafer.',
+    about: 'Yield of each position in the reticle, counting every shot on every wafer. A cell low everywhere points at the mask rather than the wafer.',
     see: ['stacked-map', 'ring-yield'],
   },
   {
     id: 'yield-by-site', kind: 'chart', title: 'Yield by site', cards: ['card-site'], tab: 'overview',
-    about: 'Yield of each test site (probe position): passing dies as a share of judged dies, over every wafer. Shown when the dies come from two sites or more.',
+    about: 'Yield of each test site (probe position): passing dies as a share of tested dies, over every wafer. Shown when the dies come from two sites or more.',
     see: ['yield-by-wafer', 'reticle-cell-yield'],
   },
 

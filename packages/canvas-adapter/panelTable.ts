@@ -3,14 +3,14 @@
 // and behave alike: each column header sorts (again to reverse, the order marked ▲/▼ and in `aria-sort`), a "how much"
 // column carries a bar beside its number, and a row that has dies shows them on the map when clicked.
 
-import { QUANTITY } from './charts/palette.js';
+import { QUANTITY, QUANTITY_MIX } from './charts/palette.js';
 import { CLR, FONT, LEADING, RADIUS, SPACE, wireControlHover, wireTooltip } from './toolbar.js';
 
 /**
  * The fill of a "how much" bar: the charts' one quantity colour, made pale against the panel so a column of bars reads as
  * a quiet measure, on a light theme and a dark one alike.
  */
-export const QUANTITY_BAR = `color-mix(in srgb, ${QUANTITY} 62%, ${CLR.panelBg})`;
+export const QUANTITY_BAR = `color-mix(in srgb, ${QUANTITY} ${QUANTITY_MIX}%, ${CLR.panelBg})`;
 
 /** The width of a bar's track: room for the bar beside its figure in the panel's narrow column. */
 const BAR_TRACK_PX = 56;

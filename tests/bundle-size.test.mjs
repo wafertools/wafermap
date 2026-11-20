@@ -136,8 +136,23 @@ const dist = resolve(root, 'dist');
 //   2026-11-18: root raised 267,000 -> 273,000 minified (measured 267,137; 259,037 before; 92.2 KB gzipped). The report
 //   builders write the wafer and lot reports as sections of blocks for any writer (the HTML report, the slide deck), with
 //   a title page's facts, the data details and the maps a deck draws, and the same batch's Summary panel work.
+//   2026-11-19: root raised 273,000 -> 278,000 minified (measured 274,976; 94.8 KB gzipped). A presentation's map settings
+//   (bins, maps to a slide, order), its Stacked fails and test value maps (reportMaps.ts, built by the gallery's own stack
+//   builders in renderer/stacks.ts), the tests a presentation names and its group comparison's one-wafer rule. The report
+//   builders are in the root entry, so their figures are too. Legitimate library growth.
+//   2026-11-20: root raised 278,000 -> 297,000 minified (measured 293,076; 101.1 KB gzipped). The ready-made presentations
+//   (presentationPresets.ts) and their own sections (presentationSections.ts: a slide per Worth a look item with its chart and
+//   maps, what compared, what divides yield, the tests behind the bins, the test sites), the Overview's figures and sentences
+//   they share with Insights (overview.ts) and the item ranking shared with the Summary panel (worthItems.ts). Legitimate
+//   library growth.
+//   2026-11-20: root raised 297,000 -> 301,000 minified (measured 298,067; 102.7 KB gzipped). A presentation's own layout of
+//   the report: a group comparison of charts per wafer field, item labels, per-wafer yield drawn for each part, the slide
+//   title's second line. Legitimate library growth.
+//   2026-11-20: root raised 301,000 -> 307,000 minified (measured 303,295; 104.5 KB gzipped). The slide contract: a table
+//   fitted to a slide with what it leaves out described (fitTable), the findings and items capped and counted, statement
+//   slides, Findings by wafer as one table. Legitimate library growth.
 const THRESHOLDS = {
-  'wafermap (root)':            273_000,  // minified bytes — measured 267,137 (92.2 KB gzipped)
+  'wafermap (root)':            307_000,  // minified bytes — measured 303,295 (104.5 KB gzipped)
   'wafermap/render (initial)':  511_000,  // minified bytes — measured 495,996 (167.5 KB gzipped); plot store, the cards' caption and print support included; guide, Insights, drilldown, data tab and report builders excluded
 };
 

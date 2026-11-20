@@ -10,7 +10,7 @@ import { PAT_MODE_FIELD, PAT_MODE_KEY, PAT_MODE_ORDER, isPatMode, patModeOffered
 import { requireRingCount } from '../core/ringCount.js';
 import { NO_DATA_FILL } from '../renderer/colorMap.js';
 import { metadataValueColor } from '../renderer/colorMap.js';
-import { resolveCanvasTheme } from './canvasTheme.js';
+import { resolveCanvasTheme, sharedCanvasTheme } from './canvasTheme.js';
 import { ICONS } from './icons.js';
 import { SHADOW, MOTION, LEADING, TRACKING, controlStyle, wireControlHover, SPACE, EDGE_GUTTER, MAP_CHROME_INSET, RADIUS, FONT, CLR, sevColor, MODE_LABELS, BIN_LEGEND_MODES, STACKED_MODES, applyOverlayZ, getTooltip, hideTooltip, createToolbarHelpers, buildModeMenuEl, openDetachWindow, openFloatingWindow, openModal, copyWmapThemeTokens, syncWmapPopupTheme, makePaletteBtn, makeLogScaleBtn, makeLegendStyleBtn, makeOverlaysBtn, makeOrientationBtn, menuLayerFor, saveImageBlob, markMenuTrigger, wireMenuA11y, wireTooltip, requestedPassFailDisplay, overlayMenuRows, anyOverlayActive, openCompactDiagnostics, roomForPanel, logWmapVersionOnce, type ModeEntry, type SaveImageHandler, type SaveTextHandler, type CheckMenuRow, type OverlayHandle , buildDataModeEntries, metadataKeyHasData, metadataModeEntry, plotModeName, wireModeButtonName, type ModeButtonName} from './toolbar.js';
 import { openReportModal, openUserGuideWindow, registerGuideOpener, type UserGuideExtension } from './guideWindow.js';
@@ -21,7 +21,8 @@ import { metadataDisplayValue } from '../core/metadata.js';
 import { withExportContext } from './exportName.js';
 import { sortBinsForDisplay } from '../stats/binPareto.js';
 import { diePassStatus, isYieldEligibleDie, type Die } from '../core/dies.js';
-import { aggregateValues, aggregateBinCounts } from '../core/aggregates.js';
+import { aggregateBinCounts } from '../core/aggregates.js';
+import { stackFails, stackTestValues } from '../renderer/stacks.js';
 import type { AggregationMethod } from '../core/aggregates.js';
 import { renderWaferMap, renderWaferMapCard, toPublicViewOptions } from './renderWaferMap.js';
 import { waferPopulation, selectionPopulation, LOT_STACK_REASON, type DrilldownSource } from './chartPopulation.js';
@@ -30,7 +31,7 @@ import type { DrilldownContext } from './drilldown.js';
 import { plotStoreFor, type WithPlotStore } from './plotStore.js';
 import type { WaferViewOptions, CardViewOptions, CardController } from './renderWaferMap.js';
 import { classifyChanged, COLOR_KEYS, findingBin, findingPlotMode } from './renderWaferMap.js';
-import { findingPatternKey, findingsTally } from '../stats/filterFindings.js';
+import { findingDiesByWafer, findingsTally } from '../stats/filterFindings.js';
 import { synthesisKey, synthesisSource } from '../stats/synthesis.js';
 import type { RenderableWaferMap } from './renderWaferMap.js';
 import type { BinDef } from '../renderer/buildWaferMap.js';
@@ -46,12 +47,10 @@ import { asList, compareNatural, arrayEqual, toggleHighlight } from '../core/uti
 import { buildCompactMap, compactLayoutOffered, type CompactMap } from '../core/compact.js';
 import type { SummaryPanelOptions, FindingsNotice, DieSelection } from './summaryPanel.js';
 import { attachExpandableMetadata } from './identityHeader.js';
-import { waferColor } from '../renderer/waferColors.js';
-import { chartSwatchCss } from './charts/chartShell.js';
 import { createSummaryPanelEl, buildMetadataStripRow, metadataEntries, renderLotSummaryContentSteps, reportMapsFromItems } from './summaryPanel.js';
 import { commonMetadata, prettyKey, type WaferAttributeDef } from '../stats/facets.js';
 import type { TestDef } from '../renderer/buildWaferMap.js';
-import { testLabel, markedTestLabel, derivedFields } from '../renderer/testLabel.js';
+import { testLabel, markedTestLabel } from '../renderer/testLabel.js';
 import { mergeTestDefs } from '../stats/mergeTestDefs.js';
 import type { MergedTestDefs } from '../stats/mergeTestDefs.js';
 // TYPE-ONLY — see renderWaferMap.ts's identical import for why. The chart
@@ -1673,7 +1672,9 @@ export function renderWaferGallery(
         sbinDefs:   lotSbinDefs.length ? lotSbinDefs : undefined,
         testDefs:   lotTestDefs(),
         ringCount:      lotRingCount(),
-        binColors:      sharedOpts.binColors,
+        // Resolved from the wafers loaded now: `sharedOpts.binColors` is refreshed a frame after the item set
+        // changes, so while a lot loads it can lag behind the wafers this panel counts.
+        binColors:      lotBinColors(),
         // See renderWaferMap's equivalent — the lot bin breakdown follows the
         // gallery's active plot mode.
         plotMode:       sharedOpts.plotMode ?? 'hardBin',
@@ -1890,24 +1891,15 @@ export function renderWaferGallery(
     clearFindingHighlight();
     clearDieZoneHighlight();
 
-    const h = finding.highlight;
-    if (h.kind === 'wafer') {
-      markWafers(h.waferIndices);
-      // Highlight the die zone on each card: a regional lot finding names each
-      // wafer's region dies; a repeated pattern takes them from the card's own
-      // matching wafer finding.
-      const fp = findingPatternKey(finding);
-      for (const ci of h.waferIndices) {
-        const perWaferFinding = h.dieKeysByWafer ? undefined
-          : currentItems[ci]?.statsSummary?.findings.find(f => findingPatternKey(f) === fp);
-        const dieKeys = h.dieKeysByWafer?.[ci]
-          ?? (perWaferFinding?.highlight as { dieKeys?: string[] } | undefined)?.dieKeys;
-        if (dieKeys?.length) applyDieZoneHighlight(dieKeys, [ci]);
-      }
-    } else if (h.kind === 'bin') {
-      if (h.dieKeys?.length) applyDieZoneHighlight(h.dieKeys);
-    } else if (h.kind === 'region' || h.kind === 'dies') {
-      if (h.dieKeys?.length) applyDieZoneHighlight(h.dieKeys);
+    // The finding's dies on each card (`findingDiesByWafer`, the rule a presentation's maps of an item follow): some
+    // wafers outlined, each with its own dies; or the same dies on every card.
+    const covered = findingDiesByWafer(finding, ci => currentItems[ci]?.statsSummary?.findings);
+    if (!covered.allWafers) {
+      markWafers([...covered.byWafer.keys()]);
+      for (const [ci, dieKeys] of covered.byWafer) if (dieKeys.length) applyDieZoneHighlight(dieKeys, [ci]);
+    } else {
+      const dieKeys = covered.byWafer.get(-1);
+      if (dieKeys?.length) applyDieZoneHighlight(dieKeys);
     }
   }
 
@@ -2004,7 +1996,7 @@ export function renderWaferGallery(
     // pass/fail verdicts (functional tests). Stacked values need numeric values.
     // Gallery aggregates across its own items, so stacked modes are always offered.
     const { testEntries: rawTestEntries, binEntries, stackedEntries } =
-      buildDataModeEntries(dies, testDefs, { includeStacked: true });
+      buildDataModeEntries(dies, testDefs, { includeStacked: true, includeFails: true });
 
     // Say how many wafers actually carry each test.
     //
@@ -3216,6 +3208,8 @@ export function renderWaferGallery(
   }
 
   const gridEl = container.ownerDocument.createElement('div');
+  /** The cards' chrome palette: every card inherits the grid's `--wmap-*` variables, so one read serves a redraw. */
+  const gridTheme = sharedCanvasTheme(gridEl);
   Object.assign(gridEl.style, {
     flex:                    '1 1 0',
     minWidth:                '0',
@@ -3619,11 +3613,7 @@ export function renderWaferGallery(
     const allDies   = resolvedItems.map(item => item.dies.filter(hasPosition).filter(d => !d.filteredOut));
     const baseWafer = resolvedItems[0].wafer;
     const lotSize   = resolvedItems.length;
-    // A stack is judged by the pass bins its wafers share. Wafers built with different pass bins have no one verdict to
-    // stack by (bin 1 can pass on one and fail on another), so nothing is stacked rather than judged by a guess.
-    const stackPassBins = commonPassBins(resolvedItems.map(it => itemPassBins(it)));
-    if (!stackPassBins) return [];
-    // Likewise the ring count: a stack's rings are the wafers' rings, so wafers built with different ring counts are not stacked.
+    // A stack's rings are the wafers' rings, so wafers built with different ring counts are not stacked.
     const ringCounts = new Set(resolvedItems.map(it => requireRingCount(it, 'renderWaferGallery')));
     if (ringCounts.size !== 1) return [];
     const stackRingCount = [...ringCounts][0];
@@ -3634,6 +3624,24 @@ export function renderWaferGallery(
     const stackedWafer = baseWafer.metadata
       ? { ...baseWafer, metadata: (({ wafer: _w, waferId: _id, ...rest }) => rest)(commonMetadata(resolvedItems.map(it => ({ metadata: it.wafer.metadata ?? undefined }))) as Record<string, unknown>) as typeof baseWafer.metadata }
       : baseWafer;
+
+    // Fails: each wafer judged by its OWN pass bins, so wafers built with different pass bins still stack (a die fails
+    // on each or it does not). One card. Analysed on its count, like a bin-count card (see analyzeCountStack below).
+    if (mode === 'stackedFails') {
+      const stack = stackFails(resolvedItems.map((it, i) => ({ dies: allDies[i], passBins: itemPassBins(it) })));
+      const passBins = [...itemPassBins(resolvedItems[0])];
+      const summary = analyzeWaferMap({ wafer: stackedWafer, dies: stack.dies, passBins, ringCount: stackRingCount, testDefs: [stack.testDef] }, { testNumbers: [0] });
+      return [{
+        wafer: stackedWafer, dies: stack.dies, passBins, ringCount: stackRingCount, testDefs: [stack.testDef],
+        label: `Wafers failing · ${lotSize} wafers`, isLotStack: true, aggrMethod: 'countBin', lotSize,
+        statsSummary: { ...summary, stats: { ...summary.stats, isLotStack: true, aggregationMethod: 'countBin', lotSize } },
+      }];
+    }
+
+    // The other stacks are judged by the pass bins their wafers share. Wafers built with different pass bins have no one
+    // verdict to stack by (bin 1 can pass on one and fail on another), so nothing is stacked rather than judged by a guess.
+    const stackPassBins = commonPassBins(resolvedItems.map(it => itemPassBins(it)));
+    if (!stackPassBins) return [];
 
     // Patch isLotStack / aggregationMethod / lotSize onto a summary produced from
     // aggregated dies — analyzeWaferMap can't infer these from the die data alone.
@@ -3684,15 +3692,8 @@ export function renderWaferGallery(
 
       const method = (sharedOpts.aggregationMethod ?? 'mean') as AggregationMethod;
       return defs.map(def => {
-        const dies = aggregateValues(allDies, method, def.testNumber) as Die[];
-        // testNumber 0 is where `aggregateValues` stores the stacked scalar. The
-        // derived-test fields travel onto this synthetic def: it is what the
-        // card's title and tooltip read, and a stack of a derived test is still
-        // a derived quantity.
-        const cardTestDef = {
-          testNumber: 0, name: def.name, unit: def.unit,
-          ...derivedFields(def),
-        };
+        // The stack and the definition its card shows (`stackTestValues`, shared with a presentation's stacked maps).
+        const { dies, testDef: cardTestDef } = stackTestValues(allDies, method, def);
         return {
           wafer: stackedWafer,
           dies,
@@ -3768,7 +3769,7 @@ export function renderWaferGallery(
   // Extra shared options required for stacked modes (colour scale / lot size metadata).
   function stackedSharedOpts(mode: PlotMode): Partial<CardViewOptions> {
     const lotSize = activeItems().length;
-    if (mode === 'stackedBins' || mode === 'stackedSoftBins')
+    if (mode === 'stackedBins' || mode === 'stackedSoftBins' || mode === 'stackedFails')
       return { valueRange: [0, lotSize] as [number, number], lotSize };
     if (mode === 'stackedValues')
       return { aggregationMethod: (sharedOpts.aggregationMethod ?? 'mean') as AggregationMethod, valueRange: undefined, lotSize: undefined };
@@ -3908,19 +3909,9 @@ export function renderWaferGallery(
     doc: Document,
     label: string,
     metadata: import('../core/metadata.js').WaferMetadata | undefined,
-    /** The wafer's position in the gallery: its identity colour is shown as a swatch before the label, as in the charts. */
-    waferIndex?: number,
   ): { wrap: HTMLDivElement; metaPanel: HTMLDivElement | null } {
     const wrap = doc.createElement('div');
     Object.assign(wrap.style, { display: 'flex', alignItems: 'center', gap: SPACE.xs, flex: '1', minWidth: '0' });
-    if (waferIndex !== undefined && items.length > 1) {
-      const sw = doc.createElement('span');
-      sw.dataset.wmapWaferSwatch = String(waferIndex);
-      sw.setAttribute('aria-hidden', 'true');
-      sw.style.cssText = `${chartSwatchCss(waferColor(waferIndex))};flex-shrink:0;border-color:${CLR.controlBorder}`;
-      wireTooltip(sw, 'This wafer’s colour in the Insights charts');
-      wrap.appendChild(sw);
-    }
     const labelEl = doc.createElement('span');
     labelEl.textContent = label;
     Object.assign(labelEl.style, {
@@ -3993,7 +3984,7 @@ export function renderWaferGallery(
       borderBottom:   `1px solid ${CLR.menuBorder}`,
       flexShrink:     '0',
       gap: SPACE.sm });
-    const { wrap: identityWrap, metaPanel } = buildIdentityHeaderRow(document, waferDisplayLabel(item, cardIndex), item.wafer.metadata ?? undefined, cardIndex);
+    const { wrap: identityWrap, metaPanel } = buildIdentityHeaderRow(document, waferDisplayLabel(item, cardIndex), item.wafer.metadata ?? undefined);
     header.appendChild(identityWrap);
 
     // Expand button — toggles between "detach into its own window" and, once
@@ -4084,6 +4075,7 @@ export function renderWaferGallery(
     const cardBaseOptions = item.viewOptions ? { ...sharedOpts, ...item.viewOptions } : sharedOpts;
     const ctrl = renderWaferMapCard(canvasWrapper, item, {
       viewOptions:    { ...cardBaseOptions, showLegend: cardShowLegend, legendPosition: currentLegendStyle },
+      canvasTheme:    gridTheme,
       showTooltip:     true,
       padding:         cardPadding,
       statsSummary:    item.statsSummary,

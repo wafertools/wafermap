@@ -28,6 +28,11 @@ export interface ValueColorScheme {
    * pre-normalized by buildView before this is called.
    */
   forValue: (t: number) => string;
+  /**
+   * The same gradient for a dark theme, when it must differ there (a scale whose quiet end is the card colour). Used in
+   * place of `forValue` when the caller says the map is drawn on a dark theme.
+   */
+  forDarkValue?: (t: number) => string;
 }
 
 const valueRegistry = new Map<string, ValueColorScheme>();
@@ -66,8 +71,9 @@ export function listValueColorSchemes(): Array<{ name: string; label: string }> 
  * to be missed. Reversing is a flag rather than a second registered entry per
  * ramp so the menu stays one list and a host's own gradient gets it for free.
  */
-export function resolveValueColorFn(name?: string, reversed?: boolean): (t: number) => string {
-  const { forValue } = getValueColorScheme(name);
+export function resolveValueColorFn(name?: string, reversed?: boolean, dark?: boolean): (t: number) => string {
+  const scheme = getValueColorScheme(name);
+  const forValue = dark && scheme.forDarkValue ? scheme.forDarkValue : scheme.forValue;
   return reversed ? (t: number) => forValue(1 - t) : forValue;
 }
 
@@ -122,12 +128,19 @@ export function listBinColorSchemes(): Array<{ name: string; label: string }> {
 
 // ── Built-in value gradients ──────────────────────────────────────────────────
 //
+// The `counts` gradient is the exception to the rule below, for the stacked *count* maps only (`stackedBins`,
+// `stackedSoftBins`, `stackedFails`, where it is their default): there the normal state, a count of zero, is the quiet
+// colour, and any count above zero is warmer and darker the more wafers share it. Viridis stays the default for every
+// other value (a measurement's mean has no "none").
+//
 // Every built-in reads low = dark, high = light, which is how each of these
 // ramps is defined by matplotlib and seaborn and how anyone who recognises one
 // will read it. That direction is not decoration: it is what makes the rare,
-// interesting end of a map the bright end. On a stacked map the healthy bulk of
-// the wafer (count 0) sits back as dark ground and the edge ring or scratch
-// lights up; inverted, the defects are the dark specks on a glowing field.
+// interesting end of a map the bright end. That holds for a measured value
+// (`stackedValues` keeps Viridis). The stacked count maps use `counts` instead:
+// there the healthy bulk of the wafer (count 0) is the quiet colour of the page
+// and the edge ring or scratch is the strong colour, on a key from none to
+// every wafer, so two lots read against the same scale.
 //
 // A caller who wants the opposite for a given map sets `reverseValueScheme`
 // (see `resolveValueColorFn`) rather than selecting a separately registered
@@ -317,3 +330,28 @@ registerBinColorScheme('accessible', {
     '#a1caf1', '#9467bd', '#8c564b', '#b07aa1', '#eedd88', '#f38400', '#663333',
   ],
 });
+
+// ── Counts ────────────────────────────────────────────────────────────────────
+//
+// Zero is the card colour nudged 8% towards the text colour of the theme. Any count above zero starts 15% of the way
+// along the ramp, so a single occurrence is never mistaken for none. Light themes run pale to dark red; dark themes
+// reverse the lightness (dark brown to pale), so the strong end is always the one that stands out from the ground.
+
+const COUNTS_LIGHT = { quiet: [227, 227, 227], stops: ['#fdd49e', '#fc8d59', '#d7301f', '#7f0000'] } as const;
+const COUNTS_DARK = { quiet: [58, 58, 61], stops: ['#7f2704', '#d7301f', '#fc8d59', '#fee8c8'] } as const;
+
+function countsRamp(def: { quiet: readonly number[]; stops: readonly string[] }): (t: number) => string {
+  const pts: Array<readonly number[]> = [def.quiet, ...def.stops.map(h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)])];
+  return (t) => {
+    if (!(t > 0)) return `rgb(${pts[0].join(', ')})`;
+    const u = (0.15 + 0.85 * Math.min(1, t)) * (pts.length - 1);
+    const i = Math.min(pts.length - 2, Math.floor(u)), f = u - i;
+    const c = pts[i].map((v, k) => Math.round(v + (pts[i + 1][k] - v) * f));
+    return `rgb(${c.join(', ')})`;
+  };
+}
+
+registerValueColorScheme('counts', {
+  label: 'Counts (quiet when none)',
+  forValue: countsRamp(COUNTS_LIGHT),
+  forDarkValue: countsRamp(COUNTS_DARK) });

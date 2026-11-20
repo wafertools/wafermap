@@ -145,3 +145,8 @@ test('metadataValueColor — falls back to the hash palette beyond the ordered r
   assert.match(a, /^#[0-9a-f]{6}$/i);
   assert.equal(a, b);
 });
+
+test('metadataValueColor — the map and the charts share one palette, by place in the lot', async () => {
+  const { categorical } = await import('../dist/packages/canvas-adapter/charts/palette.js');
+  for (let i = 0; i < 20; i++) assert.equal(metadataValueColor(i), categorical(i));
+});

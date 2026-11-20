@@ -46,17 +46,23 @@ test('deck — the data details name the pass bins and ring count the maps were 
   assert.match(details, /<dt>Ring count<\/dt><dd>4<\/dd>/);
 });
 
-test('deck — a long table runs over several slides, each with its header', () => {
+test('deck — a long table shows its worst rows on one slide and says what the rest hold', async () => {
+  const { fitTable } = await import('../dist/packages/stats/reportDeck.js');
   const slides = slidesOf(renderReportDeckHtml(lotDoc({ name: 'deck:long', wafers: 25, baseRate: 0.05 }), OPTS));
-  const yieldSlides = slides.filter((s) => s.includes('<h2>Per-Wafer Yield'));
-  assert.ok(yieldSlides.length >= 2, 'a 25-wafer table needs two slides');
-  assert.match(yieldSlides[1], /<h2>Per-Wafer Yield \(continued\)<\/h2>/);
-  for (const s of yieldSlides) assert.match(s, /<thead><tr><th>Wafer<\/th>/);
-  // Every wafer's row is on exactly one slide.
-  for (let w = 1; w <= 25; w++) {
-    const id = `W${String(w).padStart(2, '0')}`;
-    assert.equal(yieldSlides.filter((s) => s.includes(`<td>${id}`)).length, 1, id);
-  }
+  const yieldSlides = slides.filter((s) => s.includes('<h2>Per-wafer yield'));
+  assert.equal(yieldSlides.length, 1, 'never a continued slide');
+  assert.equal((yieldSlides[0].match(/<tr><td>W\d\d/g) ?? []).length, 8);
+  assert.match(yieldSlides[0], /17 more wafers: yield [\d.]+% to [\d.]+%/, 'the wafers left out described');
+  // The lowest first; a marked row (a shortfall) never left out.
+  const rows = [['A', '90.0%'], ['B', '50.0%'], ['C', '80.0%'], ['D', '95.0%'], ['E', '70.0%'], ['F', '99.0%'], ['G', '60.0%'], ['H', '85.0%'], ['I', '97.0%'], ['J', '98.0%']]
+    .map(([w, y]) => [w, { text: y, numeric: true }, w === 'J' ? { delta: -6 } : { delta: 0 }]);
+  const fit = fitTable({ kind: 'table', headers: ['Wafer', 'Yield', 'vs median'], rows, slide: { rank: { column: 1, worst: 'low' }, noun: 'wafers', describe: 1 } });
+  assert.equal(fit.rows.length, 8);
+  assert.equal(fit.rows[0][0], 'J', 'the marked row first');
+  assert.deepEqual(fit.rows.slice(1, 4).map((r) => r[0]), ['B', 'G', 'E'], 'then the lowest');
+  assert.equal(fit.note, '2 more wafers: yield 97.0% to 99.0%, none marked. Every row is in the Summary report.');
+  // At most 8 rows: a short table is as it is.
+  assert.equal(fitTable({ kind: 'table', headers: ['a'], rows: [['x'], ['y']] }).note, undefined);
 });
 
 test('deck — text from the data is escaped', () => {
@@ -73,25 +79,23 @@ test('deck — a wafer report has the same sections as slides, and prints one la
   });
   const html = renderReportDeckHtml(doc, OPTS);
   const headings = [...html.matchAll(/<h2[^>]*>([^<]*)<\/h2>/g)].map((m) => m[1]);
-  for (const section of doc.parts[0].sections) assert.ok(headings.includes(section.title.replace(/&/g, '&amp;')), section.title);
+  // Each section's name as its heading; what followed a dash in its title is the line under it.
+  for (const section of doc.parts[0].sections) assert.ok(headings.includes(section.title.split(' — ')[0].replace(/&/g, '&amp;')), section.title);
+  assert.ok(!headings.some((h) => h.includes(' — ')), 'no slide heading is a chain of dashes');
   assert.match(html, /@page \{ size: 13\.333in 7\.5in; margin: 0; \}/);
 });
 
-test('deck — short sections share a slide: narrow tables side by side, others one under another', () => {
+test('deck — one section to a slide: each slide one message, never two sections stacked or side by side', () => {
   const [m] = buildLot({ name: 'deck:pack', wafers: 1, baseRate: 0.05, tests: 'both' });
   const doc = buildWaferReport({
     wafer: m.wafer, dies: m.dies, yieldSummary: m.yield, dataCoverage: m.dataCoverage, hbinDefs: m.hbinDefs, sbinDefs: m.sbinDefs,
     testDefs: m.testDefs, statsSummary: analyzeWaferMap(m), passBins: [...m.passBins], ringCount: m.ringCount,
   });
-  const slides = slidesOf(renderReportDeckHtml(doc, OPTS));
-  // Fewer slides than sections: every section on a slide of its own would leave most of them empty.
-  assert.ok(slides.length < doc.parts[0].sections.length + 2, `${slides.length} slides for ${doc.parts[0].sections.length} sections`);
-  // The contents slide lists every heading: the slides that draw them come after it.
-  const drawn = slides.filter((s) => !s.includes('<h2>Contents</h2>'));
-  const bins = drawn.find((s) => s.includes('Hard Bin Breakdown'));
-  assert.ok(bins.includes('Soft Bin Breakdown') && bins.includes('class="columns"'), 'the hard and soft bin tables side by side');
-  const rings = drawn.find((s) => s.includes('>Ring Yield<'));
-  assert.ok(rings.includes('>Quadrant Yield<') && rings.includes('class="columns"'), 'ring and quadrant yield side by side');
+  const slides = slidesOf(renderReportDeckHtml(doc, OPTS)).filter((s) => !s.includes('<h2>Contents</h2>') && !s.includes('<h2>Data details</h2>') && s.includes('<h2'));
+  for (const s of slides) assert.equal((s.match(/<h2/g) ?? []).length, 1, 'one heading to a slide');
+  assert.ok(!slides.some((s) => s.includes('class="columns"')));
+  const headings = slides.map((s) => /<h2[^>]*>([^<]*)</.exec(s)[1]);
+  for (const t of ['Hard bin breakdown', 'Soft bin breakdown', 'Ring yield', 'Quadrant yield']) assert.ok(headings.includes(t), t);
 });
 
 test('deck — figures are drawn where the writer is given them, and left out where it is not', () => {
@@ -106,10 +110,10 @@ test('deck — figures are drawn where the writer is given them, and left out wh
   assert.equal(block.figure.map, m, 'drawn from the built map itself, so its orientation and pass bins are the app\u2019s');
   assert.ok(block.legend.some((l) => l.label === '1 Pass (pass)'), 'with a legend that marks the pass bin');
   const drawn = renderReportDeckHtml(doc, { ...OPTS, figureSrc: () => 'data:image/png;base64,MAP' });
-  assert.match(drawn, /<h2[^>]*>Wafer Map<\/h2>/);
+  assert.match(drawn, /<h2[^>]*>Wafer map<\/h2>/);
   assert.match(drawn, /<img src="data:image\/png;base64,MAP" alt="Bin map of /);
   const without = renderReportDeckHtml(doc, OPTS);
-  assert.ok(!/>Wafer Map</.test(without), 'without a picture the section is left out, not shown empty');
+  assert.ok(!/>Wafer map</.test(without), 'without a picture the section is left out, not shown empty');
 });
 
 test('deck — a lot\u2019s maps share slides evenly, each slide with the legend', () => {
@@ -172,12 +176,14 @@ test('deck — a part with nothing drawn has no divider slide and no contents en
   const b = buildLot({ name: 'deck:partB', wafers: 2, baseRate: 0.05 });
   const maps = [...a, ...b];
   const doc = lotReportOf(maps, { charts: ['card-bin-pareto'] });
-  assert.match(doc.parts.at(-1).title, /all 4 wafers/);
+  assert.match(doc.parts[0].title, /all 4 wafers/);
   // No picture for the chart: its part has nothing to show.
   const html = renderReportDeckHtml(doc, OPTS);
-  assert.ok(!html.includes('all 4 wafers'), 'no divider and no contents entry for the empty part');
+  assert.ok(!html.includes('All 4 wafers'), 'no divider and no contents entry for the empty part');
+  assert.match(html, /<h1>Temperature|<h1>Lot deck:part/, 'the dividers name what sets each part apart');
   const drawn = renderReportDeckHtml(doc, { ...OPTS, figureSrc: () => 'data:image/png;base64,C' });
-  assert.ok(drawn.includes('all 4 wafers'));
+  assert.ok(drawn.includes('All 4 wafers'));
+  assert.match(drawn, /Part 1 of 3/);
 });
 
 test('slides as data — the same slides as the deck, with typed cells a host can write in its own format', async () => {
@@ -210,7 +216,7 @@ test('deck — a table too wide for a slide is shown in blocks of columns, each 
   // A grouping field with a value per wafer: a column per wafer.
   const headers = ['Test', ...Array.from({ length: 25 }, (_, i) => `W${String(i + 1).padStart(2, '0')}`), 'All'];
   const rows = ['t1', 't2', 't3'].map((t) => [t, ...headers.slice(1).map((_, i) => ({ text: `${90 + (i % 10)}.0%`, numeric: true }))]);
-  const doc = { title: 'Wide', live: false, parts: [{ title: 'Wide', sections: [{ id: 'group-comparison', title: 'Group Comparison', blocks: [{ kind: 'table', headers, rows }] }] }] };
+  const doc = { title: 'Wide', live: false, parts: [{ title: 'Wide', sections: [{ id: 'group-comparison', title: 'Group comparison', blocks: [{ kind: 'table', headers, rows }] }] }] };
   const tables = layoutReportSlides(doc, OPTS).slides.flatMap((s) => (s.kind === 'sections' ? s.pages.flatMap((p) => p.items) : [])).filter((i) => i.kind === 'table');
   assert.equal(tables.length, 4, '26 columns after the first, in 4 blocks of at most 8');
   for (const t of tables) {

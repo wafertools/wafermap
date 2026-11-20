@@ -207,7 +207,7 @@ See also: [Demo: Lot-level findings with stacked modes](../examples/statistics.h
   test, weighted by die count), with the same significance and effect gates as a single
   wafer, so a pattern too faint on some wafers to be reported alone is still found. The
   finding reads, for example, "Ring 4 (edge) has HBin 2 occurrence 11.2 percentage points
-  higher than the rest of the map — higher on 8/8 wafers, all wafers' data combined": the
+  higher than the rest of the map, all wafers' data combined; higher on 8/8 wafers": the
   figure is the lot's, and *N/M* counts the wafers whose region differs in that direction.
 - **Repeated patterns** — clusters, edge arcs and spatial-pattern labels reported on ≥ 2
   wafers, counted by the wafers that report them

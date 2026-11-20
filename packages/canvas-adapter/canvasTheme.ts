@@ -96,3 +96,30 @@ export function resolveCanvasTheme(el: HTMLElement | null): CanvasTheme {
     hoverRow:   read('bg-hover',    LIGHT.hoverRow),
   };
 }
+
+/**
+ * One theme for every map drawn under `root` within one task: the first draw resolves it, the rest reuse it, and the
+ * next task resolves afresh (a host changes its `--wmap-*` variables in a task of its own, a theme or colour-scheme
+ * change, so a redraw after it reads the new values). For a gallery, whose cards all inherit the grid's variables and
+ * redraw together: one style read per redraw instead of one per card.
+ */
+export function sharedCanvasTheme(root: HTMLElement): () => CanvasTheme {
+  let theme: CanvasTheme | undefined;
+  return () => {
+    if (!theme) {
+      theme = resolveCanvasTheme(root);
+      (root.ownerDocument.defaultView ?? globalThis).setTimeout(() => { theme = undefined; }, 0);
+    }
+    return theme;
+  };
+}
+
+/** Whether a canvas background colour is dark, so a gradient with a dark form (`counts`) takes it. */
+export function isDarkCanvas(background: string | undefined): boolean {
+  if (!background) return false;
+  const m = /^rgba?\(\s*(\d+(?:\.\d+)?)[ ,]+(\d+(?:\.\d+)?)[ ,]+(\d+(?:\.\d+)?)/i.exec(background)
+    ?? /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(background.trim());
+  if (!m) return false;
+  const [r, g, b] = m[0].startsWith('#') ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : [Number(m[1]), Number(m[2]), Number(m[3])];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 110;
+}

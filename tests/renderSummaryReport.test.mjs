@@ -23,56 +23,76 @@ function dataCoverageOf(built) {
 const testDefsWithLimits = [{ testNumber: 1, name: 'Vt', unit: 'mV', limitLow: 0, limitHigh: 10 }];
 const testDefsNoLimits = [{ testNumber: 1, name: 'Vt', unit: 'mV' }];
 
-test('renderLotSummaryReportHtml — Process Capability section appears when a test has both limits', () => {
+test('renderLotSummaryReportHtml — Process capability section appears when a test has both limits', () => {
   const items = [waferItem('W1', [1, 1, 2], [3, 5, 7])];
   const html = renderLotSummaryReportHtml({ items, testDefs: testDefsWithLimits });
-  assert.ok(html.includes('Process Capability'));
+  assert.ok(html.includes('Process capability'));
   assert.ok(html.includes('Cpk'));
 });
 
-test('renderLotSummaryReportHtml — Process Capability section still appears (with "—" spec) when no test has both limits', () => {
+test('renderLotSummaryReportHtml — Process capability section still appears (with "—" spec) when no test has both limits', () => {
   const items = [waferItem('W1', [1, 1, 2], [3, 5, 7])];
   const html = renderLotSummaryReportHtml({ items, testDefs: testDefsNoLimits });
-  assert.ok(html.includes('Process Capability'));
+  assert.ok(html.includes('Process capability'));
   assert.ok(html.includes('Vt'));
 });
 
-test('renderLotSummaryReportHtml — Process Capability section absent when no parametric test has any recorded values', () => {
+test('renderLotSummaryReportHtml — Process capability section absent when no parametric test has any recorded values', () => {
   const items = [waferItem('W1', [1, 1, 2])];
   const html = renderLotSummaryReportHtml({ items, testDefs: testDefsNoLimits });
-  assert.ok(!html.includes('Process Capability'));
+  assert.ok(!html.includes('Process capability'));
 });
 
-test('renderLotSummaryReportHtml — Group Comparison appears when a field divides the lot', () => {
+test('renderLotSummaryReportHtml — Group comparison appears when a field divides the lot', () => {
   const items = [
     waferItem('W1', [1, 1, 2], undefined, { split: 'TT' }),
-    waferItem('W2', [1, 2, 2], undefined, {}),
+    waferItem('W2', [1, 1, 1], undefined, { split: 'TT' }),
+    waferItem('W3', [1, 2, 2], undefined, {}),
+    waferItem('W4', [2, 2, 1], undefined, {}),
   ];
   const html = renderLotSummaryReportHtml({ items, testDefs: [] });
   // Facets are discovered the same way the Insights "Group by" control discovers them.
-  assert.ok(html.includes('Group Comparison'));
+  assert.ok(html.includes('Group comparison'));
   assert.ok(html.includes('TT'));
   // The comparison itself: yield per arm, not just a membership list.
   assert.ok(html.includes('Yield'));
 });
 
-test('renderLotSummaryReportHtml — Group Comparison finds a split field NOT named "split"', () => {
+test('renderLotSummaryReportHtml — Group comparison leaves out a field with a value of its own on every wafer, and says so', () => {
+  // A timestamp per wafer makes groups of one wafer: nothing to compare.
+  const items = ['W1', 'W2', 'W3', 'W4'].map((w, i) => waferItem(w, [1, i % 2 ? 2 : 1, 1], undefined, { setupDate: `2023-11-15T0${i}:13:20`, ...(i < 2 ? { split: 'A' } : { split: 'B' }) }));
+  const html = renderLotSummaryReportHtml({ items, testDefs: [] });
+  assert.ok(html.includes('Group comparison'), 'the split is still compared');
+  assert.ok(!html.includes('2023-11-15T00:13:20</td>'), 'no group per timestamp');
+  assert.match(html, /Not compared: Setup Date\. Its groups are too small or too many to compare/);
+});
+
+test('renderLotSummaryReportHtml — Group comparison groups a date field by its day, as the field list does', () => {
+  const items = ['W1', 'W2', 'W3', 'W4'].map((w, i) => waferItem(w, [1, i % 2 ? 2 : 1, 1], undefined, { setupDate: `2023-11-1${i < 2 ? 4 : 5}T0${i}:13:20` }));
+  const html = renderLotSummaryReportHtml({ items, testDefs: [], attributes: { setupDate: { label: 'Setup date', date: true } } });
+  assert.ok(html.includes('<td>2023-11-14</td>'), 'a group per day');
+  assert.ok(!html.includes('<td>2023-11-14T00:13:20</td>'), 'never a group per timestamp');
+});
+
+test('renderLotSummaryReportHtml — Group comparison finds a split field NOT named "split"', () => {
   const items = [
     waferItem('W1', [1, 1, 2], undefined, { processSplit: 'POR' }),
-    waferItem('W2', [1, 2, 2], undefined, { processSplit: 'Hi-dose' }),
+    waferItem('W2', [1, 1, 1], undefined, { processSplit: 'POR' }),
+    waferItem('W3', [1, 2, 2], undefined, { processSplit: 'Hi-dose' }),
+    waferItem('W4', [2, 2, 1], undefined, { processSplit: 'Hi-dose' }),
   ];
   const html = renderLotSummaryReportHtml({ items, testDefs: [] });
-  assert.ok(html.includes('Group Comparison'));
+  assert.ok(html.includes('Group comparison'));
   assert.ok(html.includes('POR'));
   assert.ok(html.includes('Hi-dose'));
   // And it labels the field readably rather than printing the raw key.
   assert.ok(html.includes('Process Split'), 'uncurated facet keys are prettified');
 });
 
-test('renderLotSummaryReportHtml — Group Comparison absent when no field divides the wafers', () => {
+test('renderLotSummaryReportHtml — Group comparison absent when no field divides the wafers', () => {
   const items = [waferItem('W1', [1, 1, 2])];
   const html = renderLotSummaryReportHtml({ items, testDefs: [] });
-  assert.ok(!html.includes('Group Comparison'));
+  assert.ok(!html.includes('Group comparison'));
 });
 
 test('renderLotSummaryReportHtml — uniform lot produces a single <main> and no group banner', () => {
@@ -133,7 +153,7 @@ test('renderLotSummaryReportHtml — each group only shows its own capability/sp
   assert.ok(!groupB.includes('TT'));
 });
 
-test('renderSummaryReportHtml (single-wafer) — gets a Process Capability section but never a Group Comparison', () => {
+test('renderSummaryReportHtml (single-wafer) — gets a Process capability section but never a Group comparison', () => {
   const built = buildWaferMap({
     results: [1, 1, 2].map((bin, i) => ({ x: i, y: 0, hbin: bin, testValues: { 1: [3, 5, 7][i] } })),
     waferConfig: { diameter: 300, metadata: { split: 'TT' } },
@@ -149,11 +169,11 @@ test('renderSummaryReportHtml (single-wafer) — gets a Process Capability secti
     dataCoverage: dataCoverageOf(built),
     testDefs: testDefsWithLimits,
   });
-  assert.ok(html.includes('Process Capability'));
-  assert.ok(!html.includes('Group Comparison'));
+  assert.ok(html.includes('Process capability'));
+  assert.ok(!html.includes('Group comparison'));
 });
 
-test('report includes a Functional Tests section with pass rates; functional tests stay out of Test Values', () => {
+test('report includes a Functional tests section with pass rates; functional tests stay out of Test Values', () => {
   const testDefs = [
     { testNumber: 1050, name: 'Idsat', unit: 'A' },
     { testNumber: 2001, name: 'scan_chain', testType: 'F' },
@@ -178,12 +198,12 @@ test('report includes a Functional Tests section with pass rates; functional tes
     dataCoverage: dataCoverageOf(built),
     testDefs,
   });
-  assert.match(html, /Functional Tests/);
+  assert.match(html, /Functional tests/);
   assert.match(html, /scan_chain/);
   assert.match(html, /66\.7%/);
   // scan_chain must not appear in the parametric Test Values table (min/mean/max).
-  const testValuesSection = html.split('Functional Tests')[0];
-  assert.doesNotMatch(testValuesSection.split('Test Values')[1] ?? '', /scan_chain/);
+  const testValuesSection = html.split('Functional tests')[0];
+  assert.doesNotMatch(testValuesSection.split('Test values')[1] ?? '', /scan_chain/);
 });
 
 // ── Bin ordering is shared with the Summary panel ────────────────────────────
@@ -207,7 +227,7 @@ test('renderSummaryReportHtml — bin table is pass-first then descending by cou
     hbinDefs: [{ bin: 1, name: 'Pass' }, { bin: 4, name: 'Fail A' }, { bin: 9, name: 'Fail B' }],
     passBins: [1],
   });
-  const table = html.slice(html.indexOf('Hard Bin Breakdown'));
+  const table = html.slice(html.indexOf('Hard bin breakdown'));
   const order = ['Pass', 'Fail B', 'Fail A'].map(n => table.indexOf(n));
   assert.ok(order.every(i => i >= 0), `expected all three bins in the table: ${order}`);
   assert.deepEqual([...order].sort((a, b) => a - b), order,
@@ -225,7 +245,7 @@ test('renderLotSummaryReportHtml — the pooled bin table uses the same order', 
     passBins: [1],
   });
   // pooled: bin 1 ×3 (pass), bin 9 ×5, bin 4 ×3
-  const table = html.slice(html.indexOf('Hard Bin Breakdown — % of dies'));
+  const table = html.slice(html.indexOf('Hard bin breakdown — share of'));
   const order = ['Pass', 'Fail B', 'Fail A'].map(n => table.indexOf(n));
   assert.ok(order.every(i => i >= 0), `expected all three bins in the pooled table: ${order}`);
   assert.deepEqual([...order].sort((a, b) => a - b), order);
@@ -302,7 +322,7 @@ test('the lot report carries per-wafer findings, and states how many wafers had 
   // This section is why the separate "Findings report" button could go away: it
   // was the only place per-wafer findings were reachable, and it existed on some
   // panel paths and not others.
-  assert.ok(html.includes('Findings by Wafer'), 'per-wafer findings must be in the one report');
+  assert.ok(html.includes('Findings by wafer'), 'per-wafer findings must be in the one report');
   // The denominator is stated — without it, the wafers absent from this section
   // read as "not analysed" rather than "clean".
   assert.match(html, /\d of 4 wafers have per-wafer findings/);

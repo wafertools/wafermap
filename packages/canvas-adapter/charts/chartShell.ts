@@ -76,6 +76,10 @@ export function openChartExpandModal(
   });
   if (!handle) { delete card.dataset.wmapExpanded; card.setAttribute('style', savedStyle); showExpand(true); return null; } // already expanded — re-entrancy guard
 
+  // A plot taller than the box (a long statement above it, many legend lines) scrolls in the box; the card asks for the
+  // height its content needs, and without this the lower part of the chart is cut off.
+  if (grow === 'plot') handle.contentWrap.style.overflowY = 'auto';
+
   // A list of rows opens tall enough to show every row (within the viewport)
   // rather than at a fixed size that is mostly empty for a short list. Its
   // full height is known once the card has drawn — `fitRowsHeight` records it.
@@ -799,7 +803,7 @@ export interface PngDecor {
   /** The colour key of a chart coloured by category. */
   legend?: ReadonlyArray<{ label: string; color: string }>;
   /** The colour key of a chart coloured on a gradient. */
-  colorbar?: { label: string; lo: string; hi: string; color: (t: number) => string };
+  colorbar?: { label: string; lo: string; hi: string; mid?: string; color: (t: number) => string };
 }
 
 export interface PngHeader {
@@ -827,7 +831,8 @@ function opaqueBackground(el: HTMLElement): string {
 export function composeChartPng(canvas: HTMLCanvasElement, header?: PngHeader): HTMLCanvasElement {
   const doc = canvas.ownerDocument;
   const flat = doc.createElement('canvas');
-  const s = Math.max(1, canvas.width / (canvas.clientWidth || canvas.width));
+  // Pixels per CSS pixel: from the canvas on screen, or, for a copy made for the picture (not on screen), as it says.
+  const s = Math.max(1, Number(canvas.dataset.wmapPixelRatio) || canvas.width / (canvas.clientWidth || canvas.width));
   const width = canvas.width;
   const probe = doc.createElement('canvas').getContext('2d');
   const pad = 12 * s;
@@ -880,6 +885,7 @@ export function composeChartPng(canvas: HTMLCanvasElement, header?: PngHeader): 
       ops.push({ kind: 'text', text: cb.lo, x, y: y + 10 * s, font: f, alpha: 0.75 });
       x += measure(cb.lo, f) + 6 * s;
       ops.push({ kind: 'strip', x, y: y + 1 * s, w: 200 * s, h: 10 * s, color: cb.color });
+      if (cb.mid) { ops.push({ kind: 'text', text: cb.mid, x: x + 100 * s - measure(cb.mid, f) / 2, y: y + 22 * s, font: f, alpha: 0.75 }); y += 12 * s; }
       x += 206 * s;
       ops.push({ kind: 'text', text: cb.hi, x, y: y + 10 * s, font: f, alpha: 0.75 });
       y += 20 * s;

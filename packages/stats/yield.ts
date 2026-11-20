@@ -17,6 +17,7 @@
 
 import { requirePassBins } from '../core/passBins.js';
 import type { Die } from '../core/dies.js';
+import type { LotYield } from './types.js';
 import { isYieldEligibleDie, diePassStatus } from '../core/dies.js';
 import { compareNatural } from '../core/utils.js';
 
@@ -132,4 +133,21 @@ export function buildYieldDataCombined(groups: { key: string; items: YieldItem[]
   });
   sortYieldData(data, sortBy);
   return data;
+}
+
+/**
+ * The yield of several wafers from their summaries: passing dies over tested dies, summed. THE lot yield: the
+ * Summary panel, Insights, the reports and `analyzeWaferLot` all read it from here. `undefined` when no wafer has a
+ * yield.
+ */
+export function lotYieldFromSummaries(
+  summaries: ReadonlyArray<{ stats: { yieldPercent: number | null; yieldPassDies?: number; yieldTestedDies?: number } }>,
+): LotYield | undefined {
+  let passDies = 0, testedDies = 0;
+  for (const s of summaries) {
+    if (s.stats.yieldPercent === null) continue;
+    passDies += s.stats.yieldPassDies ?? 0;
+    testedDies += s.stats.yieldTestedDies ?? 0;
+  }
+  return testedDies > 0 ? { passDies, testedDies, yieldPercent: (passDies / testedDies) * 100 } : undefined;
 }

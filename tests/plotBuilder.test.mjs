@@ -223,12 +223,12 @@ test('a bar can count what it stands for; box and line have the fields their typ
   assert.ok(x && !('builtin' in x && x.builtin === 'wafer'), 'a line needs a continuous X, not a category');
 });
 
-test('combine values by appears for bar and line, with pooled yield only for the yield field', () => {
+test('combine values by appears for bar and line, with yield only for the yield field', () => {
   const { e, emitted } = editor({ ...SCATTER, chart: 'bar', fields: { x: { meta: 'split' }, y: { builtin: 'yield' }, color: { none: true } } });
   assert.ok(e.el.querySelector('[data-wmap-select="plot-aggregate"]'));
   click(e.el.querySelector('[data-wmap-select="plot-aggregate"]'));
   const labels = [...document.querySelectorAll('[role="option"]')].map(r => r.textContent);
-  assert.ok(labels.includes('Pooled yield (passing over judged dies)') && labels.includes('Median'));
+  assert.ok(labels.includes('Yield (passing dies ÷ tested dies)') && labels.includes('Median'));
   click([...document.querySelectorAll('[role="option"]')].find(r => r.textContent === 'Median'));
   assert.equal(emitted.at(-1).aggregate, 'median');
   pick(e.el, 'plot-aggregate', 'Automatic');
@@ -699,10 +699,10 @@ test('box, bar and line plots draw with their population stated and no issue sho
   await section(tab);
   const [box, bar, line] = cards(tab);
   for (const c of [box, bar, line]) assert.ok(c.querySelector('canvas'), `${c.dataset.wmapChartTitle} has a canvas`);
-  assert.deepEqual(cards(tab).map(c => c.dataset.wmapChartTitle), ['Vth by Wafer', 'Yield by Split', 'Yield over Wafer order']);
+  assert.deepEqual(cards(tab).map(c => c.dataset.wmapChartTitle), ['Vth by wafer', 'Yield by split', 'Yield over wafer order']);
   assert.match(box.textContent, /3 wafers · 72 dies/);
   assert.match(box.textContent, /box: quartiles; whiskers: minimum and maximum/, 'a box says what its whiskers are');
-  assert.match(bar.textContent, /passing dies over judged dies, pooled per split/);
+  assert.match(bar.textContent, /passing dies ÷ tested dies, per split/);
 });
 
 test('hovering a bar names the category, the value and how many it stands for', async () => {
@@ -713,7 +713,7 @@ test('hovering a bar names the category, the value and how many it stands for', 
   const t = tip(card);
   assert.ok(t, 'a tooltip');
   assert.match(t.textContent, /^FF|^TT/);
-  assert.match(t.textContent, /Pooled yield: /);
+  assert.match(t.textContent, /Yield: /);
   assert.match(t.textContent, /wafers?$/);
 });
 
@@ -754,7 +754,7 @@ test('a plot that cannot be drawn still has a name in its heading', async () => 
   const { tab } = mountPlot({ plots: [bad] });
   await section(tab);
   const card = cards(tab)[0];
-  assert.equal(card.dataset.wmapChartTitle, 'Yield by Hard bin');
+  assert.equal(card.dataset.wmapChartTitle, 'Yield by hard bin');
   assert.match(card.textContent, /Yield is one figure per wafer, and Hard bin belongs to dies, so a box of it cannot be split by Hard bin/);
 });
 
@@ -897,7 +897,7 @@ test('a plot saved as a PNG carries its title, its population and its colour key
   const { tab } = mountPlot({ plots: [colored], deps: { onSaveImage: (blob, name) => saved.push(name) } });
   await section(tab);
   cardMenuAction(cards(tab)[0], 'Save as PNG');
-  assert.deepEqual(saved, ['Idsat vs Vth · by Split.png']);
+  assert.deepEqual(saved, ['Idsat vs Vth · by split.png']);
   assert.equal(flats.length, 1);
 });
 

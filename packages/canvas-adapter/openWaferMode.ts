@@ -7,7 +7,7 @@
 
 import type { PlotMode } from '../renderer/buildView.js';
 
-const UNSTACKED: Partial<Record<PlotMode, PlotMode>> = { stackedValues: 'value', stackedBins: 'hardBin', stackedSoftBins: 'softBin' };
+const UNSTACKED: Partial<Record<PlotMode, PlotMode>> = { stackedValues: 'value', stackedBins: 'hardBin', stackedSoftBins: 'softBin', stackedFails: 'hardBin' };
 
 /**
  * The mode to open the wafer in, or `undefined` to leave the gallery's mode as it is.

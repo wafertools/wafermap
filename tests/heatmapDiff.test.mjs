@@ -29,7 +29,8 @@ test('a heatmap of bins by wafer counts the dies in each cell', () => {
   assert.deepEqual(r.marks.rows, ['Bin 1', 'Bin 2']);
   assert.deepEqual(r.marks.cols, ['W1', 'W2']);
   assert.deepEqual(r.marks.values, [[30, 24], [6, 12]]);
-  assert.deepEqual(r.colorScale && [r.colorScale.lo, r.colorScale.hi], [6, 30]);
+  assert.deepEqual(r.colorScale && [r.colorScale.lo, r.colorScale.hi], [0, 30], 'a count key runs from none');
+  assert.equal(r.colorScale.counts, true);
   const u = r.marks.cellUnits[1][1][0];
   assert.equal(r.marks.unit(u).item, 1, 'a cell’s units are its wafer’s dies');
 });

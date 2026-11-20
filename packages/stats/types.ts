@@ -267,6 +267,10 @@ export interface StatsSummary {
     excludedDies: number;
     /** `(passDies / totalDies) × 100` in [0, 100], or `null` when no bin data is present. */
     yieldPercent: number | null;
+    /** The passing dies behind `yieldPercent` (`WaferMapResult.yield.passDies`), so a lot's yield sums dies. */
+    yieldPassDies: number;
+    /** The tested dies behind `yieldPercent`: yield-eligible dies with a bin (`WaferMapResult.yield.totalDies`). */
+    yieldTestedDies: number;
     testsConsidered: number[];
     hardBinsConsidered: number[];
     softBinsConsidered: number[];
@@ -493,6 +497,14 @@ export interface RegionYieldFigures {
   quadrant: RegionYield[];
 }
 
+/** A yield over several wafers: their passing and tested dies summed. */
+export interface LotYield {
+  passDies: number;
+  testedDies: number;
+  /** `passDies / testedDies × 100`. */
+  yieldPercent: number;
+}
+
 export interface LotStatsSummary {
   /** Discriminant — always `'lot'`. Narrow on this to tell a lot summary from a {@link StatsSummary}. */
   level: 'lot';
@@ -529,6 +541,11 @@ export interface LotStatsSummary {
   /** Engine-computed analysis stats for this lot. */
   stats: {
     waferCount: number;
+    /**
+     * The lot's yield: passing dies over tested dies, summed over the wafers, each wafer judged by its own pass bins.
+     * THE lot yield every built-in surface shows. Absent when no wafer has a yield.
+     */
+    yield?: LotYield;
     /** The lot's test-value analysis: one decision for every wafer, sizes summed over them. */
     testValueAnalysis?: TestValueAnalysisStatus;
     /**

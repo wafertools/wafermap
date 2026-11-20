@@ -84,13 +84,6 @@ export const shortfallLegend = (reference: string): string =>
   `Bars run 0–100%. A figure is tinted when it is 1, 2 or 4 or more points below ${reference}; nothing above it is.`;
 
 /**
- * The label for the unweighted mean of each wafer's own yield. It is not the die-weighted yield of the
- * lot (which the bin breakdown's shares are), and the name says which statistic it is: the panel, the
- * Insights population line and the reports all use this one.
- */
-export const MEAN_WAFER_YIELD_LABEL = 'Mean per-wafer yield';
-
-/**
  * The categories items are listed under, in the order every surface lists them (panel, Insights, report): fixed, so a
  * reader learns where to look; how much each matters is its importance, not its place.
  */

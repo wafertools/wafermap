@@ -2,7 +2,7 @@
 // regions the ring/quadrant boundary overlays draw on the main map (equal-
 // radius bands for rings, a centre cross for quadrants — see
 // buildRingOverlays/buildQuadrantOverlays in renderer/buildView.ts), each
-// region filled from the fixed yield ramp (palette.ts's `yieldFill`, never the
+// region filled from the fixed yield ramp (divergingScale.ts's `yieldColor`, never the
 // map's value gradient) and
 // labelled with its own yield % directly in the region — not just on
 // hover, so the number is always visible, matching every other stat this
@@ -18,7 +18,7 @@
 
 import type { RegionYieldDatum } from '../../stats/regions.js';
 import { parseRegionKey, parseReticleCellKey } from '../../stats/regions.js';
-import { yieldFill } from './palette.js';
+import { yieldColor } from './divergingScale.js';
 import { fontPx } from '../toolbar.js';
 import { escHtml } from '../../core/utils.js';
 import { makeTooltip, positionChartTooltip, cardShell, resolveChartCanvasColors, observeResize, growCardToFitContent, setChartGrow, isExpandedCard, bodyRoom, renderEmptyState, type SaveImageHandler, type ChartCanvasColors, prepareCanvas } from './chartShell.js';
@@ -206,10 +206,9 @@ export function renderRegionYieldDiagram(options: RegionYieldDiagramOptions): Re
     const { ctx } = prep;
 
     const theme = resolveChartCanvasColors(card);
-    // Fixed-domain sequential ramp (palette.ts) — NOT the map's value scheme,
-    // whose data-range normalization let a better region render more alarming
-    // than a worse one. Same yield ⇒ same colour, everywhere, always.
-    const fillFor = yieldFill;
+    // The fixed yield scale (divergingScale.ts), the one every yield heatmap uses, not the map's value scheme:
+    // same yield ⇒ same colour, everywhere, always.
+    const fillFor = (y: number): string => yieldColor(y, { card: theme.bg, text: theme.text });
 
     if (mode === 'reticleCell') { drawCells(ctx, size, theme, fillFor); return; }
 

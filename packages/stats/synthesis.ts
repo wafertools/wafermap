@@ -12,7 +12,7 @@
 // on the same dies are one item, so a quadrant, a sector and an edge arc over the same corner
 // read as one thing, not three.
 
-import { maxOf, minOf } from '../core/utils.js';
+import { listInWords, maxOf, minOf } from '../core/utils.js';
 import { isPassBin, passBinsLabel } from '../core/passBins.js';
 import { DRIFT_MIN_WAFERS } from './lotDrift.js';
 import { isOneBinCluster } from './filterFindings.js';
@@ -86,7 +86,7 @@ export interface SynthesisItem {
    */
   kind: 'loss' | 'signal';
   /**
-   * From the share of the lot the item affects, the same quantity the items are ranked by: for an item that costs dies, 2%
+   * From the share of the lot the item affects, the same quantity the items are ranked by: for an item that costs dies, 1.5%
    * of the dies is medium and 4% high (or 15% and 40% of the dies that fail); for one that moves values (a shift, a test's
    * trend, a test that differs between groups of wafers), 10% and 25% of the dies it moves, weighted by the shift's size.
    */
@@ -434,7 +434,7 @@ function lossItem(
     ? `${subjectOf(lead)}: ${nameOf(lead)} ${points(shortfall(lead))} points higher than ${versus}${where}`
     : `${subjectOf(lead)}: pass rate ${points(shortfall(lead))} points below ${versus}${where}`;
 
-  const reason = `${text} — about ${count(diesLostBy(lead))} dies lost`;
+  const reason = `${text}. About ${count(diesLostBy(lead))} dies lost`;
 
   // Every die carries one hard bin, so a region's pass-rate shortfall is exactly the sum of its
   // fail-bin excesses: the bins are read, not guessed. "mostly" only when one bin is over half.
@@ -457,7 +457,7 @@ function lossItem(
     });
   }
 
-  text += ` — about ${count(diesLostBy(lead))} dies lost`;
+  text += `. About ${count(diesLostBy(lead))} dies lost`;
   const elsewhere = others.filter(f => !sameRegion(f, lead));
   if (elsewhere.length > 0) text += ` (also seen as ${seenAs(elsewhere)})`;
   const what = leadIsBin ? nameOf(lead) : 'pass rate';
@@ -533,8 +533,8 @@ function outlierItems(lot: LotStatsSummary): SynthesisItem[] {
       affected: shortfall(f) * dies,
       measure: '',
       severity: f.severity,
-      text: `${f.summary.replace(/ percentage points lower than the lot median$/, ' points below the lot median')} — about ${count(shortfall(f) * dies)} dies lost`,
-      reason: `${f.summary.replace(/ percentage points lower than the lot median$/, ' points below the lot median')} — about ${count(shortfall(f) * dies)} dies lost`,
+      text: `${f.summary.replace(/ percentage points lower than the lot median$/, ' points below the lot median')}. About ${count(shortfall(f) * dies)} dies lost`,
+      reason: `${f.summary.replace(/ percentage points lower than the lot median$/, ' points below the lot median')}. About ${count(shortfall(f) * dies)} dies lost`,
       brief: `${f.comparison.left}: yield, ${count(shortfall(f) * dies)} dies`,
       subject: f.comparison.left,
       target: findingTarget(f),
@@ -841,7 +841,7 @@ const POSSIBLE_MIN_SD = 1;
 const MAX_POSSIBLE = 3;
 
 /** `Tester`, `Tester and Handler`, `Tester, Handler and Operator`. */
-const joinNames = (names: readonly string[]): string => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+const joinNames = listInWords;
 
 /**
  * A wafer field whose groups differ in tests (Vth higher on process split SS, on lot L2, on one test program) or in yield
@@ -1137,12 +1137,13 @@ function headlineOf(summary: StatsSummary | LotStatsSummary, ctx: SynthesisConte
     return `Yield ${y.toFixed(1)}% (${count(summary.stats.totalDies)} dies${pass}).`;
   }
   const ys = summary.lotYieldSeries.map(p => p.yieldPercent).filter((v): v is number => typeof v === 'number');
-  if (ys.length === 0) return `${plural(summary.stats.waferCount, 'wafer')}, no bin data to judge yield by.`;
-  const mean = ys.reduce((a, b) => a + b, 0) / ys.length;
+  const lotYield = summary.stats.yield;
+  if (ys.length === 0 || !lotYield) return `${plural(summary.stats.waferCount, 'wafer')}, no bin data to judge yield by.`;
   const dies = summary.perWafer.reduce((n, w) => n + w.summary.stats.totalDies, 0);
+  // The lot's yield is its passing dies over its tested dies (`stats.yield`); the range is the wafers' own yields.
   const [lo, hi] = [minOf(ys).toFixed(1), maxOf(ys).toFixed(1)];
-  const range = lo !== hi ? `, range ${lo}–${hi}%` : '';
-  return `Yield ${mean.toFixed(1)}% (mean of ${plural(ys.length, 'wafer')}, ${count(dies)} dies${pass})${range}.`;
+  const range = lo !== hi ? `, wafers ${lo}–${hi}%` : '';
+  return `Yield ${lotYield.yieldPercent.toFixed(1)}% (${plural(ys.length, 'wafer')}, ${count(dies)} dies${pass})${range}.`;
 }
 
 /** What was compared. Read from the summary, so it never claims more than the analysis shows it did. */

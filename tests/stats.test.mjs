@@ -179,7 +179,7 @@ test('a lot counts edge-ring and edge-local wafers as one edge pattern', () => {
   const lot = analyzeWaferLot(wafers, { perWaferSummaries });
   const edge = lot.findings.filter((f) => f.variable.kind === 'spatialPattern');
   assert.equal(edge.length, 1, 'one lot row for the edge family');
-  assert.equal(edge[0].summary, 'Spatial pattern: edge (edge-ring on 2, edge-local on 1) — seen on 3/3 wafers (100%)');
+  assert.equal(edge[0].summary, 'Spatial pattern: edge (edge-ring on 2, edge-local on 1), seen on 3/3 wafers (100%)');
   assert.deepEqual(edge[0].highlight.dieKeysByWafer, { 0: ['0,0'], 1: ['1,0'], 2: ['2,0'] });
 });
 

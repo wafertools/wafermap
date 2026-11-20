@@ -33,7 +33,7 @@ function lot(regions, extra = {}) {
   return {
     level: 'lot', hasNotableFindings: false, findings,
     lotYieldSeries: [{ waferIndex: 0, yieldPercent: 90 }, { waferIndex: 1, yieldPercent: 90 }],
-    stats: { waferCount: 2 },
+    stats: { waferCount: 2, yield: { passDies: 9000, testedDies: 10000, yieldPercent: 90 } },
     perWafer: [0, 1].map(waferIndex => ({ waferIndex, summary: { stats: { analyzedDies: 5000, totalDies: 5000, testsConsidered: [], hardBinsConsidered: [] } } })),
     ...extra,
   };
@@ -42,7 +42,7 @@ function lot(regions, extra = {}) {
 test('a lot with nothing material says so, and still carries its verdict and what was compared', () => {
   const section = buildSynthesisSection(lot([{ name: 'A', dies: 1000, drop: 0.05 }]), [1], {});
   const text = section.textContent;
-  assert.match(section.querySelector('[data-wmap-verdict]').textContent, /^Yield 90\.0%mean of 2 wafers/);
+  assert.match(section.querySelector('[data-wmap-verdict]').textContent, /^Yield 90\.0%2 wafers/);
   assert.match(text, /Nothing stands out/);
   assert.match(text, /Compared: /);
   assert.equal(section.querySelectorAll('[data-wmap-item]').length, 0, 'no item listed');
