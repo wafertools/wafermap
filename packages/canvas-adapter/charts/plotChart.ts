@@ -15,6 +15,7 @@ import { CONTROL_RULE_TEXT } from '../../stats/control.js';
 import { PAT_VERDICT_LABEL } from '../../stats/pat.js';
 import { fmt } from '../../renderer/fmt.js';
 import { fitTicks } from '../../renderer/axisTicks.js';
+import { timeTicks, formatDay } from '../../renderer/timeAxis.js';
 import { binOfLabel, plotFootnote, plotGuideSections, plotOpensBins, plotTestNumber, plotTitle, probabilityPosition, type PassFailCells, type PlotPoint, type ResolvedAxis, type ResolvedPlot } from '../../stats/plotData.js';
 import type { PlotSpec } from '../../stats/plotSpec.js';
 import { SPACE, LEADING, RADIUS, fontPx, FONT, CLR, markNoPrint, type SaveTextHandler } from '../toolbar.js';
@@ -274,7 +275,7 @@ function makeScale(values: readonly number[], axis: ResolvedAxis, opts: { floorA
  */
 /** An X value as a reader names it: on a wafer-order axis, the wafer. */
 function xValueText(axis: ResolvedAxis, v: number): string {
-  return axis.names?.[Math.round(v) - 1] ?? fmt(v, axis.unit);
+  return axis.names?.[Math.round(v) - 1] ?? (axis.time ? formatDay(v) : fmt(v, axis.unit));
 }
 
 function logTicks(lo: number, hi: number, lengthPx: number, minSpacing: (step: number, ticks: number[]) => number): { ticks: number[]; step: number } {
@@ -512,6 +513,9 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     return () => later.forEach(f => f());
   }
 
+  /** The room a date label needs side by side along an axis: the widest a label comes (a day and month, a month and year). */
+  const dateSpacing = (ctx: CanvasRenderingContext2D): number => ctx.measureText('00 Mmm 0000').width + 14;
+
   function unitFormat(axis: ResolvedAxis, lo: number, hi: number, step?: number) {
     return makeAxisFormat(Math.max(Math.abs(lo), Math.abs(hi)), axis.unit, step, axis.label);
   }
@@ -540,10 +544,12 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     limitLabelBoxes = [];   // each draw starts with no limit labels placed
     ctx.font = `${fontPx(-1)}px system-ui, sans-serif`;
     const ySpacing = () => VERTICAL_TICK_SPACING_PX;
+    const yDates = !fixedYTicks && yAxis.time ? timeTicks(y.lo, y.hi, plotH, VERTICAL_TICK_SPACING_PX) : undefined;
     const yTicksFit = fixedYTicks ? { ticks: fixedYTicks.map(t => t.at), step: 0 }
+      : yDates ? { ticks: yDates.ticks, step: 0 }
       : y.log ? logTicks(y.lo, y.hi, plotH, ySpacing) : fitTicks(y.lo, y.hi, plotH, ySpacing);
     const fixedLabel = new Map(fixedYTicks?.map(t => [t.at, t.label]));
-    const autoFmt = unitFormat(yAxis, y.lo, y.hi, yTicksFit.step || undefined);
+    const autoFmt = yDates ? { tick: yDates.label, unitLabel: '' } : unitFormat(yAxis, y.lo, y.hi, yTicksFit.step || undefined);
     const yFmt = fixedYTicks ? { tick: (v: number) => fixedLabel.get(v) ?? '', unitLabel: '' } : autoFmt;
     ctx.strokeStyle = theme.grid;
     ctx.lineWidth = 0.5;
@@ -608,6 +614,15 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
         ctx.textAlign = 'center'; ctx.textBaseline = 'top';
         ctx.fillText(names[v - 1] ?? '', cx, TOP + plotH + 4);
       }
+    } else if (xAxis.time) {
+      // Dates: a tick on a day, week, month or year, labelled as a date.
+      const dates = timeTicks(x.lo, x.hi, plotW, dateSpacing(ctx));
+      for (const xv of dates.ticks) {
+        const cx = LEFT + x.frac(xv) * plotW;
+        ctx.beginPath(); ctx.moveTo(cx, TOP); ctx.lineTo(cx, TOP + plotH); ctx.stroke();
+        ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+        ctx.fillText(dates.label(xv), cx, TOP + plotH + 4);
+      }
     } else {
       const xSpacing = horizontalTickSpacing(ctx, Math.max(Math.abs(x.lo), Math.abs(x.hi)), xAxis.unit);
       const xTicksFit = x.log ? logTicks(x.lo, x.hi, plotW, xSpacing) : fitTicks(x.lo, x.hi, plotW, xSpacing);
@@ -657,8 +672,9 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     limitLabelBoxes = [];
     ctx.font = `${fontPx(-1)}px system-ui, sans-serif`;
     const spacing = horizontalTickSpacing(ctx, Math.max(Math.abs(s.lo), Math.abs(s.hi)), valueAxis.unit);
-    const ticks = s.log ? logTicks(s.lo, s.hi, plotW, spacing) : fitTicks(s.lo, s.hi, plotW, spacing);
-    const f = unitFormat(valueAxis, s.lo, s.hi, ticks.step || undefined);
+    const dates = valueAxis.time ? timeTicks(s.lo, s.hi, plotW, dateSpacing(ctx)) : undefined;
+    const ticks = dates ? { ticks: dates.ticks, step: 0 } : s.log ? logTicks(s.lo, s.hi, plotW, spacing) : fitTicks(s.lo, s.hi, plotW, spacing);
+    const f = dates ? { tick: dates.label, unitLabel: '' } : unitFormat(valueAxis, s.lo, s.hi, ticks.step || undefined);
     ctx.strokeStyle = theme.grid; ctx.lineWidth = 0.5; ctx.fillStyle = theme.textMuted;
     for (const v of ticks.ticks) {
       const cx = LEFT + s.frac(v) * plotW;
@@ -1200,13 +1216,20 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     const head = `<strong>${escHtml(m.categories[cell.c])}${group}</strong><br>`;
     const unit = r.y?.unit;
     if (values.length === 0) return `${head}no ${noun}`;
-    const n = `${values.length.toLocaleString('en-GB')} ${noun}`;
+    // A cell of a table of wafers stands for the dies its rows count, not for the rows themselves.
+    const dies = m.cellCount?.[cell.g][cell.c];
+    const n = `${(dies ?? values.length).toLocaleString('en-GB')} ${noun}`;
     const open = (m.categoryItems && options.onOpenWafer ? `<br><em>click to ${escHtml(options.openActionLabel ?? 'open this wafer')}</em>` : '')
       + (m.categoryItems && options.onWaferMenu ? WAFER_MENU_HINT : '');
     if (m.type === 'bar') {
       const v = m.values[cell.g][cell.c];
       const cum = m.cumulative ? `<br>${escHtml(`cumulative: ${m.cumulative[cell.c].toFixed(1)}% of the whole`)}` : '';
-      return `${head}${escHtml(`${r.y!.label}: ${fmt(v, unit)}`)}<br>${escHtml(m.passFail ? passFailLine(m.passFail, values, m.cellUnits[cell.g][cell.c]) : n)}${cum}${open}`;
+      // The passing and failing dies of a table's cell follow from its yield and its die count.
+      const pass = dies !== undefined && Number.isFinite(v) ? Math.round((v / 100) * dies) : undefined;
+      const detail = m.passFail
+        ? (pass !== undefined ? `${pass.toLocaleString('en-GB')} pass · ${(dies! - pass).toLocaleString('en-GB')} fail · n = ${dies!.toLocaleString('en-GB')}` : passFailLine(m.passFail, values, m.cellUnits[cell.g][cell.c]))
+        : n;
+      return `${head}${escHtml(`${r.y!.label}: ${fmt(v, unit)}`)}<br>${escHtml(detail)}${cum}${open}`;
     }
     const q = fiveNumberSummary(Float64Array.from(values));
     return `${head}${(['max', 'q3', 'median', 'q1', 'min'] as const).map(k => escHtml(`${{ max: 'max', q3: 'upper quartile', median: 'median', q1: 'lower quartile', min: 'min' }[k]}: ${fmt(q[k], unit)}`)).join('<br>')}<br>${escHtml(n)}${open}`;
@@ -1737,7 +1760,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     const wafer = options.waferLabel(p.item);
     const where = p.die && p.die.x !== undefined ? `die (${p.die.x}, ${p.die.y})` : '';
     const head = [wafer, where].filter(Boolean).join(' · ');
-    const val = (axis: ResolvedAxis, v: number) => `${axis.label}: ${fmt(v, axis.unit)}`;
+    const val = (axis: ResolvedAxis, v: number) => `${axis.label}: ${axis.time ? formatDay(v) : fmt(v, axis.unit)}`;
     return (head ? `<strong>${escHtml(head)}</strong><br>` : '')
       + escHtml(val(r.x!, p.x)) + '<br>' + escHtml(val(r.y!, p.y))
       + (r.colorScale && p.value !== undefined ? `<br>${escHtml(`${r.colorScale.label}: ${fmt(p.value, r.colorScale.unit)}`)}` : '')

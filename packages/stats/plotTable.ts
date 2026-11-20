@@ -7,6 +7,7 @@
 
 import type { CsvColumn } from '../core/tableCsv.js';
 import { quantile } from './math.js';
+import { formatDay } from '../renderer/timeAxis.js';
 import { probabilityPosition, type PlotMarks, type ResolvedAxis, type ResolvedPlot } from './plotData.js';
 
 export type PlotTableCell = string | number | null;
@@ -21,6 +22,8 @@ export interface PlotTable {
 
 const axisName = (a: ResolvedAxis | undefined, fallback: string): string => (a ? (a.unit ? `${a.label} (${a.unit})` : a.label) : fallback);
 const finite = (v: number): number | null => (Number.isFinite(v) ? v : null);
+/** A value on an axis as a table cell: a date as `YYYY-MM-DD`, any other as the number. */
+const onAxis = (a: ResolvedAxis | undefined, v: number): PlotTableCell => (a?.time && Number.isFinite(v) ? formatDay(v) : finite(v));
 
 const columnsOf = (headers: readonly string[]): CsvColumn<PlotTableRow>[] => headers.map((header, i) => ({ header, get: row => row[i] ?? null }));
 
@@ -42,7 +45,7 @@ function tableOfMarks(r: ResolvedPlot, marks: PlotMarks, waferOf: (item: number)
       const dieCols = marks.points.some(p => p.die && p.die.x !== undefined);
       const headers = ['Wafer', ...(dieCols ? ['Die X', 'Die Y'] : []), axisName(r.x, 'X'), axisName(r.y, 'Y'), ...gHeader, ...(r.colorScale ? [r.colorScale.label] : [])];
       const rows = marks.points.map(p => [
-        waferOf(p.item), ...(dieCols ? [p.die?.x ?? null, p.die?.y ?? null] : []), finite(p.x), finite(p.y), ...gCell(p.group), ...(r.colorScale ? [p.value === undefined ? null : finite(p.value)] : []),
+        waferOf(p.item), ...(dieCols ? [p.die?.x ?? null, p.die?.y ?? null] : []), onAxis(r.x, p.x), onAxis(r.y, p.y), ...gCell(p.group), ...(r.colorScale ? [p.value === undefined ? null : finite(p.value)] : []),
       ]);
       return { headers, rows };
     }
@@ -96,7 +99,7 @@ function tableOfMarks(r: ResolvedPlot, marks: PlotMarks, waferOf: (item: number)
         marks.values.forEach((byX, g) => {
           const v = byX[k];
           if (!Number.isFinite(v)) return;
-          rows.push([x, ...gCell(g), v, marks.counts[g]?.[k] ?? null, ...(band ? [finite(band.lo[g][k]), finite(band.hi[g][k])] : [])]);
+          rows.push([onAxis(r.x, x), ...gCell(g), onAxis(r.y, v), marks.counts[g]?.[k] ?? null, ...(band ? [finite(band.lo[g][k]), finite(band.hi[g][k])] : [])]);
         });
       });
       return { headers, rows };
@@ -104,7 +107,7 @@ function tableOfMarks(r: ResolvedPlot, marks: PlotMarks, waferOf: (item: number)
     case 'control': {
       const flagged = new Map(marks.violations.map(v => [v.index, v.rules.join(' ')]));
       const headers = [axisName(r.x, 'Order'), 'Wafer', axisName(r.y, 'Value'), 'Centre', 'Lower limit', 'Upper limit', 'Rules broken'];
-      const rows = marks.xs.map((x, k) => [x, waferOf(marks.items[k]), finite(marks.values[k]), marks.limits.centre, marks.limits.lcl, marks.limits.ucl, flagged.get(k) ?? '']);
+      const rows = marks.xs.map((x, k) => [onAxis(r.x, x), waferOf(marks.items[k]), onAxis(r.y, marks.values[k]), marks.limits.centre, marks.limits.lcl, marks.limits.ucl, flagged.get(k) ?? '']);
       return { headers, rows };
     }
     case 'heatmap': {

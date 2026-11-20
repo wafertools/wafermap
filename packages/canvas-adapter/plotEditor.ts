@@ -45,6 +45,13 @@ export interface PlotEditorOptions {
   testDefs?: readonly TestDef[];
   /** The host's names for wafer attributes, so a condition names a field as the field list does. */
   attributes?: Record<string, FacetCuration>;
+  /** @internal The chart types offered, in order; absent = all. A table of wafers has no tests to draw the others from. */
+  charts?: readonly string[];
+  /**
+   * @internal Plain wording for a reader who builds charts from a table of wafers (a product or project manager), not
+   * from test data: no dies, rings, reticles or tests in the hints, and no choice of one mark per die or wafer.
+   */
+  plain?: boolean;
 }
 
 export interface PlotEditorHandle {
@@ -402,7 +409,10 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
   /** Fields chosen for the reader when a type needed one, as against fields the reader picked: only the latter are worth keeping. */
   const supplied: Partial<Record<'x' | 'y', PlotField>> = {};
 
-  const chartRow = (): HTMLElement => row('Chart type', makeSegmented(CHART_OPTIONS, plot.chart, v => changeChart(v as PlotSpec['chart']), doc, true));
+  /** A hint in the words of the reader: `plain` for a table of wafers. */
+  const W = (normal: string, plain: string): string => (o.plain ? plain : normal);
+  const chartChoices = o.charts ? o.charts.flatMap(c => CHART_OPTIONS.filter(x => x[0] === c)) : CHART_OPTIONS;
+  const chartRow = (): HTMLElement => row('Chart type', makeSegmented(chartChoices, plot.chart, v => changeChart(v as PlotSpec['chart']), doc, true));
 
   function changeChart(next: PlotSpec['chart']): void {
     const wasSweep = plot.chart === 'sweep';
@@ -475,7 +485,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
     const yIsYield = !!plot.fields!.y && 'builtin' in plot.fields!.y && plot.fields!.y.builtin === 'yield';
     // On the Yield field the mean is an average of the wafers' yields, each wafer once: named so beside the yield itself.
     const options: ListSelectOption[] = [{ value: AUTO, label: 'Automatic' }, ...(['mean', 'median', 'min', 'max', 'sum', 'count'] as const).map(k => ({ value: k, label: yIsYield && k === 'mean' ? 'Average of wafer yields' : AGGREGATE_LABEL[k] }))];
-    if (yIsYield) options.push({ value: 'yield', label: AGGREGATE_LABEL.yield });
+    if (yIsYield) options.push({ value: 'yield', label: o.plain ? 'Yield of all the dies together' : AGGREGATE_LABEL.yield });
     const sel = makeListSelect(options, plot.aggregate ?? AUTO, key => edit(d => {
       if (key === AUTO) delete d.aggregate; else d.aggregate = key as PlotSpec['aggregate'];
     }), { maxWidth: '100%', ownerDocument: doc, ariaLabel: 'Combine values by', hook: 'plot-aggregate' });
@@ -919,7 +929,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
           break;
         case 'control':
           panel.appendChild(row('Along (X axis)', fieldSelect('x', 'Along'), 'A wafer field with a number per wafer: wafer order, slot, a date.'));
-          panel.appendChild(row('Values (Y axis)', fieldSelect('y', 'Values'), 'One value per wafer: a test’s wafer mean (or as Combine values by says), a yield or a pass rate.'));
+          panel.appendChild(row('Values (Y axis)', fieldSelect('y', 'Values'), W('One value per wafer: a test’s wafer mean (or as Combine values by says), a yield or a pass rate.', 'One value per wafer, such as its yield or the number of dies tested.')));
           panel.appendChild(row('Limits from the first', numberBox(plot.baseline, 'Wafers the limits are set from', v => edit(d => {
             if (v === undefined || !Number.isInteger(v) || v < 3) delete d.baseline; else d.baseline = v;
           })), 'Wafers, at least 3. Empty sets the limits from every wafer.'));
@@ -936,11 +946,11 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
           panel.appendChild(row('Values (X axis)', fieldSelect('y', 'Values'), 'One curve per colour, each value at its share of its group: a shift is a curve moved sideways, a wider spread a flatter one, a second population a bend.'));
           break;
         case 'box':
-          panel.appendChild(row('Categories (X axis)', categoriesBlock(), 'Compare by this field: one box per value, whether it is a wafer attribute (lot, split) or a die region (ring, reticle cell). Add a level to nest another inside it: the first level is the outer groups.'));
+          panel.appendChild(row('Categories (X axis)', categoriesBlock(), W('Compare by this field: one box per value, whether it is a wafer attribute (lot, split) or a die region (ring, reticle cell). Add a level to nest another inside it: the first level is the outer groups.', 'Compare by this field: one box per value, such as a product, a lot or a date. Add a level to nest another inside it: the first level is the outer group.')));
           panel.appendChild(row('Values (Y axis)', fieldSelect('y', 'Values')));
           break;
         case 'bar':
-          panel.appendChild(row('Categories (X axis)', categoriesBlock(), 'Compare by this field: one bar per value, whether it is a wafer attribute (lot, split) or a die region (ring, reticle cell). Add a level to nest another inside it: the first level is the outer groups.'));
+          panel.appendChild(row('Categories (X axis)', categoriesBlock(), W('Compare by this field: one bar per value, whether it is a wafer attribute (lot, split) or a die region (ring, reticle cell). Add a level to nest another inside it: the first level is the outer groups.', 'Compare by this field: one bar per value, such as a product, a lot or a date. Add a level to nest another inside it: the first level is the outer group.')));
           panel.appendChild(row('Values (Y axis)', fieldSelect('y', 'Values', { optional: `Count of ${noun}` })));
           break;
         case 'line':
@@ -972,13 +982,13 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
             d.fields!.y = y as unknown as PlotField;
           }), doc), 'A functional test is judged by its recorded verdict either way.'));
       }
-      panel.appendChild(row('Colour', colourSelect(), 'Compare by this field: each value gets its own colour. Follow Group by takes it from the Group by control.'));
-      panel.appendChild(row('Filter', whereBlock(), 'Keep only the dies that meet every condition: bin 1, the edge ring, a range of a test. A condition on a wafer field (split, yield) keeps whole wafers.'));
+      panel.appendChild(row('Colour', colourSelect(), W('Compare by this field: each value gets its own colour. Follow Group by takes it from the Group by control.', 'Compare by this field: each value gets its own colour, such as a bin, a lot or a product.')));
+      panel.appendChild(row('Filter', whereBlock(), W('Keep only the dies that meet every condition: bin 1, the edge ring, a range of a test. A condition on a wafer field (split, yield) keeps whole wafers.', 'Keep only what meets every condition: one product, wafers with yield below 90%, or only the dies in some bins. A condition on a wafer column (product, lot, yield) keeps whole wafers.')));
       if (plot.chart === 'line') {
         panel.appendChild(row('Band', makeSegmented([[AUTO, 'None'], ['sd', '±1 SD', 'Mean ± one standard deviation of the values at each X'], ['ci95', '95% CI', 'The mean’s 95% confidence interval (Student’s t)'], ['iqr', 'Quartiles'], ['minmax', 'Range']],
           plot.spread ?? AUTO, v => edit(d => { if (v === AUTO) delete d.spread; else d.spread = v as PlotSpec['spread']; }), doc), 'Round a line of means or medians.'));
       }
-      panel.appendChild(row('Panels', panelsSelect(), 'One panel per value of this field, on shared axes and colours: split or lot takes whole wafers, ring or site the dies in it.'));
+      panel.appendChild(row('Panels', panelsSelect(), W('One panel per value of this field, on shared axes and colours: split or lot takes whole wafers, ring or site the dies in it.', 'One chart for each value of this field, side by side on the same scale: a product or a lot, for example.')));
       // A scatter's fitted lines and y = x; a histogram's bars as shares, and its normal curves.
       if (plot.chart === 'scatter') {
         panel.appendChild(row('Fit line', makeSegmented([[AUTO, 'None'], ['linear', 'Least squares', 'Y on X: the usual regression line'], ['orthogonal', 'Orthogonal', 'Closest to the points at right angles: for two measurements of one quantity (two testers, two insertions)']],
@@ -1022,7 +1032,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
             plot.stack ?? (plot.barNorm === 'percent' ? 'share' : AUTO), v => edit(d => {
               delete d.stack; delete d.barNorm;
               if (v === 'share') d.barNorm = 'percent'; else if (v !== AUTO) d.stack = v as 'stack' | 'percent';
-            }), doc), 'Shares and stacking add values, so they need a count or a sum.'));
+            }), doc), W('Shares and stacking add values, so they need a count or a sum.', 'Stacked and 100% add the colours up, so they work for a count of dies, not for yield.')));
           if (single && plot.sort === 'value') {
             panel.appendChild(makeToggle('Cumulative line (pareto)', !!plot.cumulative, v => edit(d => { if (v) d.cumulative = true; else delete d.cumulative; }), doc));
           }
@@ -1038,7 +1048,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
       }
       // How values become marks. Hidden where it cannot matter, so the common plot has no extra controls.
       if (plot.chart === 'bar' || plot.chart === 'line' || plot.chart === 'control' || plot.chart === 'heatmap' || plot.level === 'wafer') panel.appendChild(row('Combine values by', aggregateSelect()));
-      panel.appendChild(row('One mark per', makeSegmented([[AUTO, 'Automatic'], ['die', 'Die'], ['wafer', 'Wafer']], plot.level ?? AUTO, v => {
+      if (!o.plain) panel.appendChild(row('One mark per', makeSegmented([[AUTO, 'Automatic'], ['die', 'Die'], ['wafer', 'Wafer']], plot.level ?? AUTO, v => {
         edit(d => { if (v === AUTO) delete d.level; else d.level = v as 'die' | 'wafer'; });
         build();
       }, doc, true), plot.level === 'wafer' ? 'Die-level values are combined per wafer.' : 'Automatic uses the finest level the chosen fields allow.'));

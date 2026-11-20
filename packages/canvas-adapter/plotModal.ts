@@ -36,6 +36,10 @@ export interface PlotEditorWindowOptions {
   rawPopulation?: string;
   /** Click a level of a sweep's curve: the menu on the dies measured there. Sweeps only. */
   onSelectLevel?: SweepPanelOptions['onSelectPoint'];
+  /** @internal The chart types the editor offers; absent = all. */
+  charts?: readonly string[];
+  /** @internal Plain wording, for a reader building charts from a table of wafers. */
+  plain?: boolean;
   /** The window's heading. Default: Edit plot, or New plot for a draft. */
   title?: string;
   onClosed?: () => void;
@@ -126,6 +130,8 @@ export function openPlotEditor(o: PlotEditorWindowOptions): void {
     extentOf: f => fieldExtent(f, o.items, o.ctx),
     testDefs: o.ctx.testDefs,
     attributes: o.ctx.curation,
+    charts: o.charts,
+    plain: o.plain,
   });
   right.appendChild(editor.el);
 

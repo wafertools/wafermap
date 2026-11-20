@@ -12,10 +12,11 @@ import type { Die } from '../core/dies.js';
 import type { TestDef } from '../renderer/buildWaferMap.js';
 import type { BinColors } from '../renderer/binColors.js';
 import type { WaferContextMenuHandler } from './charts/chartShell.js';
-import { defaultPlot, describeTitleDrift, exampleGroups, fieldCatalogue, resolvePlot, titleDrift, type PlotContext, type PlotPoint } from '../stats/plotData.js';
+import { defaultPlot, describeTitleDrift, exampleGroups, fieldCatalogue, resolvePlot, titleDrift, type PlotContext, type PlotItem, type PlotPoint } from '../stats/plotData.js';
 import { addPlots, newPlotId, readPlotsFile, writePlotsFile, type PlotFilter, type PlotSpec } from '../stats/plotSpec.js';
 import { buildFilterStrip } from './filterEditor.js';
 import { isYieldEligibleDie } from '../core/dies.js';
+import { requireRingCount } from '../core/ringCount.js';
 import { testValue } from '../core/dieTable.js';
 import { sweepAppliesTo } from '../stats/sweep.js';
 import { plotToSweep } from '../stats/plotSpec.js';
@@ -24,6 +25,7 @@ import { renderSweepPanel } from './charts/sweep.js';
 import { makeChartGridWrap, makeSegmented } from './charts/chartShell.js';
 import { confirmDialog } from './confirmDialog.js';
 import { openDrilldownMenu } from './drilldown.js';
+import { openTableMenu } from './tableDrilldown.js';
 import { openPlotEditor } from './plotModal.js';
 import type { FacetCuration } from '../stats/facets.js';
 import { sourceFromDies, sourceFromPoints, toPlotItems } from './plotItems.js';
@@ -39,7 +41,8 @@ export interface PlotSectionDeps {
   items: InsightsItem[];
   /** The population's reconciled test list. */
   testDefs: TestDef[];
-  ringCount: number;
+  /** The population's ring count. Not needed with `prepared` items, which carry their own. */
+  ringCount?: number;
   /** The tab's Group by key and its label, which "follow Group by" resolves to. */
   groupBy?: string;
   groupLabel?: string;
@@ -56,14 +59,59 @@ export interface PlotSectionDeps {
   locateDie?: (die: Die, waferIndex: number | undefined) => void;
   /** The host's own way to choose a plots file (a native dialog). Without it a file input is used. */
   pickPlotsFile?: () => Promise<string | null>;
+  /**
+   * @internal Wafers already as plot items (a table of wafers, `stats/waferTable.ts`): used as they are, and `items` is
+   * empty. The tab is then worded for a reader who builds charts from a table, with no examples drawn from tests.
+   */
+  prepared?: PlotItem[];
+  /** @internal The chart types the editor offers; absent = all. */
+  charts?: readonly string[];
+  /** @internal The plot New plot starts from, given the fields the population has. Default: the first plot `defaultPlot` suggests. */
+  starter?: (catalogue: ReturnType<typeof fieldCatalogue>, id: string) => PlotSpec;
+  /** @internal A click on a bar, box or point: what it stands for and the wafers behind it. Told before the menu opens. */
+  onSelect?: (selection: TableSelection) => void;
+  /** @internal The host's own places a selection can go, offered in the menu a click opens. */
+  targets?: readonly TableTarget[];
+  /** @internal Open the menu on a click (default). `false`: the host's `onSelect` alone. */
+  drilldown?: boolean;
+}
+
+/** What a click on a mark of a plot picked out, for a host whose wafers are rows of a table. */
+export interface TableSelection {
+  /** The category the mark stands for (a lot, a bin, a date), and the colour group when the plot has several. */
+  category?: string;
+  group?: string;
+  /** The wafers behind it, as their positions in the table, each once, in order. */
+  wafers: number[];
+  /** Their names, as the table's label column gave them. */
+  labels: string[];
+  /** Their columns as the table gave them (the label column excluded: it is `labels`), one object per wafer. */
+  rows: Array<Record<string, string | number>>;
+  /** Where the click was, in the page. */
+  at: { x: number; y: number };
+}
+
+/**
+ * Somewhere else a selection can go, which the host supplies: its own page for a lot, another tool, a web address.
+ * Each is a row in the menu a click on a mark opens, under the library's own "chart these wafers".
+ */
+export interface TableTarget {
+  id: string;
+  label: string;
+  /** The heading the row sits under. Default "Open elsewhere". */
+  section?: string;
+  /** Why this selection cannot go here (it needs one lot, say), or `null` when it can. Absent = always. */
+  unavailable?: (selection: TableSelection) => string | null;
+  run: (selection: TableSelection) => void;
 }
 
 const UNDO_MS = 10_000;
 
 export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; destroy: () => void } {
   const { doc, store } = d;
-  const items = toPlotItems(d.items.map(it => ({ label: it.identity ?? it.label, dies: it.dies, waferIndex: it.waferIndex, wafer: it.wafer, passBins: it.passBins, ringCount: d.ringCount })));
-  const ctx: PlotContext = { testDefs: d.testDefs, groupBy: d.groupBy, curation: d.attributes };
+  const table = d.prepared !== undefined;
+  const items = d.prepared ?? toPlotItems(d.items.map(it => ({ label: it.identity ?? it.label, dies: it.dies, waferIndex: it.waferIndex, wafer: it.wafer, passBins: it.passBins, ringCount: requireRingCount(d, 'the plot tab') })));
+  const ctx: PlotContext = { testDefs: d.testDefs, groupBy: d.groupBy, curation: d.attributes, ...(table ? { plain: true } : {}) };
   const resolve = (p: PlotSpec) => resolvePlot(p, items, ctx);
   const catalogue = fieldCatalogue(items, ctx);
 
@@ -99,8 +147,8 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
     if (label.querySelector('input')?.value === 'examples') label.dataset.wmapPlotExamples = '1';
   }
   bar.append(
-    switcher,
-    button('+ New plot', 'wmapPlotNew', 'Start a chart of your own: choose its type (a sweep reads runs of tests as response curves), what goes on each axis and how it is coloured', () => newPlot()),
+    ...(table ? [] : [switcher]),
+    button('+ New plot', 'wmapPlotNew', table ? 'Start a chart of your own: choose its type, what goes on each axis and how it is coloured' : 'Start a chart of your own: choose its type (a sweep reads runs of tests as response curves), what goes on each axis and how it is coloured', () => newPlot()),
     button('Import plots…', 'wmapPlotImport', 'Add the plots from a file written by Export plots…', () => { void importPlots(); }),
     button('Export plots…', 'wmapPlotExport', 'Save all your plots to a file, to share or to keep a copy', () => exportPlots()),
     deleteAllBtn,
@@ -157,7 +205,7 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
 
   // ── the list ──
   const empty = doc.createElement('div');
-  empty.textContent = 'No plots yet. A plot is any measured value against another, or a distribution, that you choose: New plot starts one, and it is kept for the next lot. Examples has starter plots from this lot, grouped by question (yield and bins, limits, on the wafer, tester, relationships), to look at and to add the ones you want.';
+  empty.textContent = table ? 'No charts yet. New plot starts a chart of your own: choose its type, what goes on each axis and how it is coloured. It is kept for next time.' : 'No plots yet. A plot is any measured value against another, or a distribution, that you choose: New plot starts one, and it is kept for the next lot. Examples has starter plots from this lot, grouped by question (yield and bins, limits, on the wafer, tester, relationships), to look at and to add the ones you want.';
   Object.assign(empty.style, { color: CLR.label, fontSize: FONT.body, padding: `${SPACE.lg} 0` } as Partial<CSSStyleDeclaration>);
   const grid = makeChartGridWrap(doc);
   root.append(empty, grid);
@@ -166,32 +214,52 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
   interface Entry { sweep: boolean; card: HTMLElement; actions: HTMLElement; json: string; driftNote?: HTMLElement; update: (plot: PlotSpec) => void; destroy: () => void }
   const entries = new Map<string, Entry>();
 
-  const chartHooks = () => ({
+  const chartHooks = (over: readonly PlotItem[] = items) => ({
     onSaveImage: d.onSaveImage,
     onSaveText: d.onSaveText,
     binColors: d.getBinColors?.(),
-    onWaferMenu: d.waferMenu ? (i: number, testNumber: number | undefined, e: MouseEvent) => d.waferMenu!(items[i].waferIndex ?? i, testNumber, e) : undefined,
+    onWaferMenu: d.waferMenu ? (i: number, testNumber: number | undefined, e: MouseEvent) => d.waferMenu!(over[i].waferIndex ?? i, testNumber, e) : undefined,
     // The wafer opens on the plot's own test, so its map shows the values the plot is about and not the bins. A
     // single-wafer host has no wafer to open: it shows the test on its own map.
     onOpenWafer: d.openWafer
-      ? (i: number, testNumber?: number, view?: 'bins') => d.openWafer!(items[i].waferIndex ?? i, items[i].label, testNumber, view)
+      ? (i: number, testNumber?: number, view?: 'bins') => d.openWafer!(over[i].waferIndex ?? i, over[i].label, testNumber, view)
       : d.focusTest && items.length === 1
         ? (_i: number, testNumber?: number) => { if (testNumber !== undefined) d.focusTest!(testNumber); }
         : undefined,
     openActionLabel: !d.openWafer && d.focusTest && items.length === 1 ? 'show this test on the map' : undefined,
-    onSelectPoints: (points: PlotPoint[], at: { x: number; y: number }, anchor: HTMLElement) => selectPoints(points, at, anchor),
+    onSelectPoints: (points: PlotPoint[], at: { x: number; y: number }, anchor: HTMLElement, info?: { category?: string; group?: string }) => selectPoints(points, at, anchor, info, over),
+    // What a click does is said in the reader's words: the wafers behind a mark, not dies to chart or tabulate.
+    ...(table ? { selectActionLabel: 'choose what to do with those wafers', selectRangeLabel: 'wafers', openActionLabel: 'choose what to do with this wafer' } : {}),
   });
 
   const menuContext = () => ({ plots: store, getBinColors: d.getBinColors, onSaveImage: d.onSaveImage, onSaveText: d.onSaveText, onLocateDie: d.locateDie });
 
-  function selectPoints(points: PlotPoint[], at: { x: number; y: number }, anchor: HTMLElement): void {
+  function selectPoints(points: PlotPoint[], at: { x: number; y: number }, anchor: HTMLElement, info?: { category?: string; group?: string }, over: readonly PlotItem[] = items): void {
+    if (table) {
+      const wafers = [...new Set(points.map(p => over[p.item]?.waferIndex ?? p.item))].sort((a, b) => a - b);
+      if (wafers.length === 0) return;
+      const picked = wafers.map(i => items[i]);
+      const selection: TableSelection = {
+        ...(info?.category !== undefined ? { category: info.category } : {}), ...(info?.group !== undefined ? { group: info.group } : {}),
+        wafers, labels: picked.map(it => it.label), rows: picked.map(it => ({ ...(it.metadata as Record<string, string | number>) })), at,
+      };
+      d.onSelect?.(selection);
+      if (d.drilldown !== false) {
+        openTableMenu({
+          at, anchor, selection, plots: store.get(), targets: d.targets ?? [], items, ctx,
+          newPlot: () => (d.starter ? d.starter(catalogue, newPlotId()) : defaultPlot(catalogue, newPlotId())),
+          openChart: (plot, subset, population, draft) => openPlotEditor({ doc, anchor: root, store, plot, draft, items: subset, ctx, groupLabel: d.groupLabel, chart: chartHooks(subset), onSelectLevel: selectLevel, charts: d.charts, plain: true, population }),
+        });
+      }
+      return;
+    }
     const source = sourceFromPoints(points, items, d.testDefs);
     if (!source) return;
     openDrilldownMenu(at, anchor, source, menuContext());
   }
 
   function edit(plot: PlotSpec, draft = false): void {
-    openPlotEditor({ doc, anchor: root, store, plot, draft, items, ctx, groupLabel: d.groupLabel, chart: chartHooks(), onSelectLevel: selectLevel });
+    openPlotEditor({ doc, anchor: root, store, plot, draft, items, ctx, groupLabel: d.groupLabel, chart: chartHooks(), onSelectLevel: selectLevel, charts: d.charts, plain: table });
   }
 
   /** A level of a sweep's curve: the dies measured there, as a menu of what to open on them. */
@@ -202,7 +270,7 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
   }
   function newPlot(): void {
     setView('plots');
-    const plot = defaultPlot(catalogue, newPlotId());
+    const plot = d.starter ? d.starter(catalogue, newPlotId()) : defaultPlot(catalogue, newPlotId());
     store.upsert(plot);
     edit(plot);
   }
@@ -427,7 +495,8 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
 
   /** A title the reader typed that no longer describes its plot: say so on the card, and offer the automatic one. */
   function showDrift(el: HTMLElement, plot: PlotSpec): void {
-    const text = describeTitleDrift(titleDrift(plot, catalogue));
+    // A reader of a table titles a chart in their own words; the field names it leaves out are not a mistake.
+    const text = table ? null : describeTitleDrift(titleDrift(plot, catalogue));
     el.replaceChildren();
     el.style.display = text ? 'flex' : 'none';
     if (!text) return;
@@ -481,7 +550,9 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
     const sure = await confirmDialog({
       doc, anchor: root,
       title: 'Delete all plots',
-      message: n === 1
+      message: table
+        ? (n === 1 ? 'Delete your 1 saved chart? Export plots… first to keep a copy.' : `Delete all ${n} saved charts? Export plots… first to keep a copy.`)
+        : n === 1
         ? 'Delete your 1 saved plot? It is kept on this computer for the next lot, so it will not be there for the next file either. Export plots… first to keep a copy.'
         : `Delete all ${n} saved plots, sweeps included? They are kept on this computer for the next lot, so they will not be there for the next file either. Export plots… first to keep a copy.`,
       confirmLabel: n === 1 ? 'Delete 1 plot' : `Delete ${n} plots`,

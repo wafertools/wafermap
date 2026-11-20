@@ -18,7 +18,7 @@
 import { requirePassBins } from '../core/passBins.js';
 import type { Die } from '../core/dies.js';
 import type { LotYield } from './types.js';
-import { isYieldEligibleDie, diePassStatus } from '../core/dies.js';
+import { isYieldEligibleDie, diePassStatus, dieWeight } from '../core/dies.js';
 import { compareNatural } from '../core/utils.js';
 
 /** Shared row shape for every bar-chart panel (yield, bin pareto, ...). */
@@ -77,8 +77,9 @@ export function yieldCounts(dies: readonly Die[], passBins: readonly number[]): 
     if (!isYieldEligibleDie(d)) continue;
     const verdict = diePassStatus(d, passSet);
     if (verdict === undefined) continue;
-    total++;
-    if (verdict) pass++;
+    const w = dieWeight(d);
+    total += w;
+    if (verdict) pass += w;
   }
   return { pass, total };
 }

@@ -15,7 +15,7 @@
 
 import { GUIDE_SECTIONS, type GuideSection } from './guideSections.js';
 import type { Die } from '../core/dies.js';
-import { hasPosition, isYieldEligibleDie } from '../core/dies.js';
+import { hasPosition, isYieldEligibleDie, dieWeight } from '../core/dies.js';
 import { DIE_REGIONS, DIE_REGION_KEYS, dieRadialPosition } from './dieRegions.js';
 import type { Wafer } from '../core/wafer.js';
 import type { WaferMetadata } from '../core/metadata.js';
@@ -30,6 +30,7 @@ import { sameTestName, sweepRuns, type SweepRun } from './sweep.js';
 import { nearest, sameField, plotIssue, plotConditions, isField, isTestSet, isBinned, isStatReference, isPassRateSet, xFieldsOf, PLOT_X_LEVELS, PLOT_FACET_LIMIT, PLOT_BINS_DEFAULT } from './plotSpec.js';
 import type { PlotSpec, PlotCondition, PlotField, PlotAxis, PlotValueReference, PlotAggregate, PlotBuiltin, PlotTestSet, PlotNormalize, PlotColor, PlotBinnedField, PlotJudge } from './plotSpec.js';
 import { fmtExact, fmt } from '../renderer/fmt.js';
+import { parseDay } from '../renderer/timeAxis.js';
 import { parseTestReference } from '../renderer/derivedTests/parser.js';
 import { capabilityLimits } from './capability.js';
 import { mean as meanOf, median as medianOf } from '../core/utils.js';
@@ -59,6 +60,8 @@ export interface PlotItem {
 }
 
 export interface PlotContext {
+  /** @internal Say it in plain words, for a reader building charts from a table of wafers: a yield is the dies that passed out of all those tested. */
+  plain?: boolean;
   /** The population's reconciled test list (`mergeTestDefs`). */
   testDefs?: readonly TestDef[];
   /** The Insights tab's Group by key, which "follow Group by" resolves to. Absent outside the tab. */
@@ -139,6 +142,8 @@ export interface FieldColumn {
   /** For a field put in ranges: the middle of each row's range, in the measured field's own unit, so a line can run along them. */
   mid?: Float64Array;
   midUnit?: string;
+  /** `num` is a date, as days since 1970-01-01 (UTC): a wafer field whose every value is an ISO date or date-time. `cat` keeps the text. */
+  time?: true;
   /** For a set of tests: the test each row's value belongs to, by name, so a missing value is reported against its test. */
   labelOf?: (row: number) => string;
 }
@@ -192,7 +197,7 @@ export type PlotMarks =
    * `stack`: a bar's colours drawn one on another (`values` then the colours' counts or sums, or their shares in percent);
    * `cumulative`: each category's running share of the whole, in percent, for a pareto line.
    */
-  | { type: 'box' | 'bar'; categories: string[]; cells: number[][][]; cellUnits: number[][][]; values: number[][]; categoryItems?: number[]; nest?: { levels: string[]; parts: string[][] }; stack?: 'stack' | 'percent'; cumulative?: number[]; unit: (u: number) => PlotUnit; passFail?: PassFailCells }
+  | { type: 'box' | 'bar'; categories: string[]; cells: number[][][]; cellUnits: number[][][]; /** The dies each cell stands for, when its units stand for more than one each (a wafer table's rows); absent otherwise. */ cellCount?: number[][]; values: number[][]; categoryItems?: number[]; nest?: { levels: string[]; parts: string[][] }; stack?: 'stack' | 'percent'; cumulative?: number[]; unit: (u: number) => PlotUnit; passFail?: PassFailCells }
   /** An individuals chart: one value per wafer (`items[k]` is the wafer of `values[k]`) in X order, its limits and the points breaking a rule. */
   | { type: 'control'; xs: number[]; values: number[]; items: number[]; limits: ControlLimits; violations: ControlViolation[]; /** The colour group of each point, when the chart is coloured by a wafer field. */ group?: number[] }
   /**
@@ -208,6 +213,8 @@ export type PlotMarks =
 /** `label` is the axis title WITHOUT its unit: the chart appends the unit, scaled to the ticks ("µA" for 0.000861 A). */
 export interface ResolvedAxis {
   label: string; unit?: string; scale: 'linear' | 'log'; min?: number; max?: number; reverse?: boolean;
+  /** The values are dates, as days since 1970-01-01 (UTC, the time of day a fraction): the axis ticks on days, weeks, months or years and labels them as dates. */
+  time?: true;
   /** The limits of the test this axis measures, when it measures one: the chart draws them as lines. */
   limits?: TestLimits;
   /** A panel of a faceted plot: the data range of every panel, so each panel's axis spans the same range. */
@@ -309,7 +316,18 @@ export interface ResolvedPlot {
 
 // ── field resolution ──────────────────────────────────────────────────────────────────────────────────────
 
-interface Rows { dies: Die[]; item: Uint32Array }
+/** `weight[k]` is how many dies `dies[k]` stands for (`dieWeight`); present only when some entry stands for more than one. */
+interface Rows { dies: Die[]; item: Uint32Array; weight?: Float64Array }
+
+/** The dies a list of entries stands for: its length, unless an entry stands for several (a row of a wafer table). */
+const dieTotal = (dies: readonly Die[]): number => {
+  let n = 0;
+  for (const d of dies) n += dieWeight(d);
+  return n;
+};
+
+/** The dies the rows stand for: their number, unless an entry stands for several (a row of a wafer table). */
+const rowsDieTotal = (rows: Rows): number => (rows.weight ? rows.weight.reduce((a, b) => a + b, 0) : rows.dies.length);
 
 function flatten(items: readonly PlotItem[]): Rows {
   let n = 0;
@@ -318,7 +336,9 @@ function flatten(items: readonly PlotItem[]): Rows {
   const item = new Uint32Array(n);
   let k = 0;
   items.forEach((it, i) => { for (const d of it.dies) { dies[k] = d; item[k++] = i; } });
-  return { dies, item };
+  // Present only for a table's entries, so a real population pays nothing for it.
+  const weighted = dies.some(d => dieWeight(d) !== 1);
+  return weighted ? { dies, item, weight: Float64Array.from(dies, dieWeight) } : { dies, item };
 }
 
 const BUILTIN_LABEL: Record<PlotBuiltin, string> = {
@@ -390,7 +410,7 @@ function groupColorIndexOf(field: PlotField, groups: readonly string[], items: r
 }
 
 /** Whether a category column's values are numbers (a lot field of numbers, a die coordinate): they sort as numbers. */
-const numericCategories = (c: FieldColumn): boolean => !!c.num && (c.kind === 'numeric' || 'meta' in c.field);
+const numericCategories = (c: FieldColumn): boolean => !!c.num && !c.time && (c.kind === 'numeric' || 'meta' in c.field);
 
 /** "a", "a and b", "a, b and c". */
 /** A bin as a plot names it, as a category or a colour. */
@@ -651,7 +671,13 @@ function resolveField(field: PlotField, r: Resolver): FieldColumn {
     }
     const nums = cat.map(c => (c === undefined || !PLAIN_NUMBER.test(c.trim()) ? NaN : Number(c)));
     const numeric = cat.every((c, i) => c === undefined || Number.isFinite(nums[i]));
-    return { ...base, level: 'wafer', kind: numeric ? 'numeric' : 'categorical', cat, num: numeric ? Float64Array.from(nums) : undefined };
+    if (numeric) return { ...base, level: 'wafer', kind: 'numeric', cat, num: Float64Array.from(nums) };
+    // A field whose every value is an ISO date is a date: a number of days for an axis, the text for a category.
+    const days = cat.map(c => (c === undefined ? NaN : parseDay(c) ?? NaN));
+    const dated = cat.some(c => c !== undefined) && cat.every((c, i) => c === undefined || Number.isFinite(days[i]));
+    return dated
+      ? { ...base, level: 'wafer', kind: 'numeric', cat, num: Float64Array.from(days), time: true }
+      : { ...base, level: 'wafer', kind: 'categorical', cat, num: undefined };
   }
 
   switch (field.builtin) {
@@ -663,7 +689,7 @@ function resolveField(field: PlotField, r: Resolver): FieldColumn {
       if (!r.melt) return { ...base, level: 'wafer', kind: 'categorical', issue: 'Test divides a set of tests: choose several tests as the values' };
       return { ...base, level: 'wafer', kind: 'categorical', cat: items.map((_, i) => r.melt!.labels[r.melt!.testOf[i]]) };
     case 'dieCount':
-      return { ...base, level: 'wafer', kind: 'numeric', num: Float64Array.from(items, it => it.dies.length) };
+      return { ...base, level: 'wafer', kind: 'numeric', num: Float64Array.from(items, it => dieTotal(it.dies)) };
     case 'yield': {
       const num = new Float64Array(nWafer), weights = new Float64Array(nWafer);
       items.forEach((it, i) => {
@@ -741,7 +767,7 @@ function dieYieldColumn(r: Resolver, like: FieldColumn): FieldColumn {
   for (let i = 0; i < n; i++) {
     const it = r.items[r.rows.item[i]];
     const { pass, total } = yieldCounts([r.rows.dies[i]], it.passBins);
-    num[i] = total > 0 ? pass * 100 : NaN;
+    num[i] = total > 0 ? (pass / total) * 100 : NaN;
     weights[i] = total;
   }
   return { ...like, level: 'die', num, weights, perDie: true };
@@ -779,15 +805,20 @@ const AGG_NOUN: Record<PlotAggregate, string> = { mean: 'a mean', median: 'a med
 
 const AGG_WORD: Record<PlotAggregate, string> = { mean: 'Mean', median: 'Median', min: 'Min', max: 'Max', sum: 'Sum', count: 'Count', yield: 'Yield' };
 
+/** The word for a way of combining values: in plain words (for a table of wafers) a mean is an average and a pooled yield is a yield. */
+const aggWord = (how: PlotAggregate, plain?: boolean): string => (plain ? (how === 'mean' ? 'Average' : how === 'yield' ? 'Yield' : AGG_WORD[how]) : AGG_WORD[how]);
+
 // ── the plot ─────────────────────────────────────────────────────────────────────────────────────────────
 
-function axisFor(role: 'x' | 'y', label: string, unit: string | undefined, spec: PlotSpec, values: Iterable<number>, notes: string[]): ResolvedAxis {
+function axisFor(role: 'x' | 'y', label: string, unit: string | undefined, spec: PlotSpec, values: Iterable<number>, notes: string[], time?: boolean): ResolvedAxis {
   const a: PlotAxis = spec.axes?.[role] ?? {};
   let scale = a.scale ?? 'linear';
   if (scale === 'log') {
     for (const v of values) if (Number.isFinite(v) && v <= 0) { scale = 'linear'; notes.push(`The ${role.toUpperCase()} axis stays linear: a log axis needs every value above zero`); break; }
   }
-  return { label: a.label ?? label, unit, scale, min: a.min, max: a.max, reverse: a.reverse };
+  // A date axis is linear: a log scale of days means nothing.
+  if (time) scale = 'linear';
+  return { label: a.label ?? label, unit, scale, min: a.min, max: a.max, reverse: a.reverse, ...(time ? { time: true as const } : {}) };
 }
 
 /**
@@ -825,7 +856,7 @@ function titleFromSpec(spec: PlotSpec, ctx: PlotContext): string {
 function emptyResult(spec: PlotSpec, items: readonly PlotItem[], issues: string[], ctx: PlotContext = {}): ResolvedPlot {
   return {
     spec, issues, notes: [], level: 'die', autoTitle: titleFromSpec(spec, ctx), groups: [''],
-    population: { wafers: items.length, dies: items.reduce((n, it) => n + it.dies.length, 0) },
+    population: { wafers: items.length, dies: items.reduce((n, it) => n + dieTotal(it.dies), 0) },
     plotted: 0, omitted: [],
   };
 }
@@ -1013,7 +1044,7 @@ function mapMarks(m: PlotMarks, index: readonly number[], gmap: readonly number[
     case 'probability': marks = { type: 'probability', values: widen(m.values, () => []), units: widen(m.units, () => []), unit: unitOf(m.unit) }; break;
     case 'box': case 'bar': marks = {
       ...m, cells: widen(m.cells, () => m.categories.map(() => [])), cellUnits: widen(m.cellUnits, () => m.categories.map(() => [])),
-      values: widen(m.values, () => m.categories.map(() => NaN)), categoryItems: m.categoryItems?.map(k => (k >= 0 ? item(k) : k)), unit: unitOf(m.unit),
+      values: widen(m.values, () => m.categories.map(() => NaN)), ...(m.cellCount ? { cellCount: widen(m.cellCount, () => m.categories.map(() => 0)) } : {}), categoryItems: m.categoryItems?.map(k => (k >= 0 ? item(k) : k)), unit: unitOf(m.unit),
     }; break;
     case 'line': marks = {
       ...m, values: widen(m.values, () => m.xs.map(() => NaN)), counts: widen(m.counts, () => m.xs.map(() => 0)),
@@ -1163,13 +1194,13 @@ export interface ConditionsApplied {
  */
 export function applyConditions(conditions: readonly PlotCondition[], items: readonly PlotItem[], ctx: PlotContext = {}): ConditionsApplied {
   const rows = flatten(items);
-  const totalDies = rows.dies.length;
+  const totalDies = rowsDieTotal(rows);
   const none: ConditionsApplied = {
     items: [...items], index: items.map((_, i) => i), said: '',
     dies: { kept: totalDies, total: totalDies }, wafers: { kept: items.length, total: items.length },
   };
   if (conditions.length === 0) return none;
-  const waferOk = new Uint8Array(items.length).fill(1), dieOk = new Uint8Array(totalDies).fill(1);
+  const waferOk = new Uint8Array(items.length).fill(1), dieOk = new Uint8Array(rows.dies.length).fill(1);
   const waferSaid: string[] = [], dieSaid: string[] = [];
   for (const c of conditions) {
     const col = resolveField(c.field, { items, rows, ctx });
@@ -1190,7 +1221,7 @@ export function applyConditions(conditions: readonly PlotCondition[], items: rea
   }
   const kept = items.map(() => [] as Die[]);
   let keptDies = 0;
-  for (let i = 0; i < totalDies; i++) if (dieOk[i] && waferOk[rows.item[i]]) { kept[rows.item[i]].push(rows.dies[i]); keptDies++; }
+  for (let i = 0; i < rows.dies.length; i++) if (dieOk[i] && waferOk[rows.item[i]]) { kept[rows.item[i]].push(rows.dies[i]); keptDies += rows.weight ? rows.weight[i] : 1; }
   const out: PlotItem[] = [], index: number[] = [];
   items.forEach((it, i) => {
     if (!waferOk[i]) return;
@@ -1442,11 +1473,11 @@ function resolveControl(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCon
     spec, issues: [], notes, level: 'wafer',
     marks: { type: 'control', xs, values, items: order, limits, violations, ...(group ? { group } : {}) },
     autoTitle: `${label} control chart`,
-    x: withWaferNames(axisFor('x', xCol.label, xCol.unit, spec, xs, notes), xField, items),
-    y: { ...axisFor('y', label, yCol.unit, spec, values, notes), limits: !yCol.perDie && yCol.level === 'die' && (how === 'mean' || how === 'median') ? yCol.limits : undefined },
+    x: withWaferNames(axisFor('x', xCol.label, xCol.unit, spec, xs, notes, xCol.time), xField, items),
+    y: { ...axisFor('y', label, yCol.unit, spec, values, notes, yCol.time), limits: !yCol.perDie && yCol.level === 'die' && (how === 'mean' || how === 'median') ? yCol.limits : undefined },
     groups, colorLabel,
     aggregation: `individuals chart: centre the mean of ${limits.baseline === values.length ? 'all' : `the first ${limits.baseline}`} wafers, limits ±3σ with σ the average moving range / 1.128; ${ruled}`,
-    population: { wafers: items.length, dies: rows.dies.length },
+    population: { wafers: items.length, dies: rowsDieTotal(rows) },
     plotted: values.length,
     omitted: omitted ? [{ field: yCol.label, count: omitted }] : [],
   };
@@ -1506,7 +1537,7 @@ function resolveGoal(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotContex
     y: axisFor('y', 'Standard deviation', undefined, spec, points.map(p => p.y), notes),
     groups, colorLabel: colorField ? fieldLabel(colorField, defs, ctx.curation) : undefined,
     aggregation: `each test's mean offset and standard deviation over its dies, as shares of its limit window (spec limits where it has both, else test limits); triangles: Ppk 1 and 1.33`,
-    population: { wafers: items.length, dies: rows.dies.length },
+    population: { wafers: items.length, dies: rowsDieTotal(rows) },
     plotted: points.length,
     omitted: [],
   };
@@ -1771,7 +1802,7 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
   }
 
   const omittedBy = new Map<string, number>();
-  const omit = (label: string) => omittedBy.set(label, (omittedBy.get(label) ?? 0) + 1);
+  const omit = (label: string, dies = 1) => omittedBy.set(label, (omittedBy.get(label) ?? 0) + dies);
   /** The field a unit's missing value is reported against: for a set of tests, the unit's own test. */
   const labelAt = (c: FieldColumn, u: number) => (c.labelOf ? c.labelOf(level === 'die' ? rows.item[u] : u) : c.label);
   const unitNoun = level === 'die' ? 'dies' : 'wafers';
@@ -1827,13 +1858,13 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
     // How strongly the two go together, stated rather than left to the eye: Pearson's r over every point drawn, the rule
     // the correlation matrix uses, so the two cannot disagree about a pair.
     correlation = pearsonOfPairs(points);
-    xAxis = axisFor('x', xCol!.label, xCol!.unit, spec, points.map(p => p.x), notes);
-    yAxis = axisFor('y', yCol!.label, yCol!.unit, spec, points.map(p => p.y), notes);
+    xAxis = axisFor('x', xCol!.label, xCol!.unit, spec, points.map(p => p.x), notes, xCol!.time);
+    yAxis = axisFor('y', yCol!.label, yCol!.unit, spec, points.map(p => p.y), notes, yCol!.time);
     // Points of several splits or lots pooled into one cloud: a trend across them may be the groups' offset, not the
     // relationship (Simpson's paradox). Not when the colour or the panels already divide by the field.
     if (!ctx.inFacet) {
       const dividing = [colorCol?.field, spec.fields?.facet].flatMap(f => (f && 'meta' in f ? [f.meta] : []));
-      const mixed = mixedFieldLabels(items.map(it => ({ metadata: it.metadata, dieCount: it.dies.length })), { curation: ctx.curation, exclude: dividing });
+      const mixed = mixedFieldLabels(items.map(it => ({ metadata: it.metadata, dieCount: dieTotal(it.dies) })), { curation: ctx.curation, exclude: dividing });
       if (mixed.length) notes.push(`${mixedFieldsWarning(mixed, 'trend')} Colour or panel by it, or keep one value with Only dies where`);
     }
     aggregation = [perWaferNote(xCol!), perWaferNote(yCol!),
@@ -1848,7 +1879,7 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
       values[groupOf[u]].push(vs[u]); units[groupOf[u]].push(u); plotted++;
     }
     marks = { type: 'histogram', values, units, unit: unitInfo };
-    xAxis = axisFor('x', yCol!.label, yCol!.unit, spec, values.flat(), notes);
+    xAxis = axisFor('x', yCol!.label, yCol!.unit, spec, values.flat(), notes, yCol!.time);
     const percent = spec.histNorm === 'percent';
     yAxis = { label: percent ? (groupCount > 1 ? `Share of each colour's ${unitNoun}` : `Share of ${unitNoun}`) : 'Count', scale: 'linear', ...(percent ? { unit: '%' } : {}), ...(spec.axes?.y?.label ? { label: spec.axes.y.label } : {}) };
     if (spec.normalCurve && xAxis.scale === 'log') notes.push('The normal curve is left off a log axis, where a normal distribution is not the shape its bars would follow');
@@ -1865,7 +1896,7 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
     for (const g of units) g.sort((a, b) => vs[a] - vs[b]);
     const values = units.map(g => g.map(u => vs[u]));
     marks = { type: 'probability', values, units, unit: unitInfo };
-    xAxis = axisFor('x', yCol!.label, yCol!.unit, spec, values.flat(), notes);
+    xAxis = axisFor('x', yCol!.label, yCol!.unit, spec, values.flat(), notes, yCol!.time);
     const linear = spec.probabilityAxis === 'linear';
     yAxis = { label: spec.axes?.y?.label ?? 'Cumulative share', scale: 'linear' };
     aggregation = [perWaferNote(yCol!), `each ${level === 'die' ? 'die' : 'wafer'} at (rank − ½) / n of its ${groupCount > 1 ? 'group' : 'population'}${linear ? '' : ', on a normal-probability scale'}`].filter(Boolean).join('; ');
@@ -1916,9 +1947,9 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
       band = { lo, hi };
     }
     marks = { type: 'line', xs: xsSorted, values, counts, cellUnits: lineUnits, unit: unitInfo, ...(band ? { band } : {}) };
-    xAxis = axisFor('x', xCol!.label, xCol!.unit, spec, xsSorted, notes);
+    xAxis = axisFor('x', xCol!.label, xCol!.unit, spec, xsSorted, notes, xCol!.time);
     const yAgg = how === 'yield' ? 'mean' : how;
-    yAxis = axisFor('y', yCol!.perDie ? yCol!.label : `${AGG_WORD[yAgg]} ${yCol!.label}`, yCol!.unit, spec, values.flat(), notes);
+    yAxis = axisFor('y', yCol!.perDie ? yCol!.label : `${aggWord(yAgg, ctx.plain)} ${ctx.plain ? yCol!.label.toLowerCase() : yCol!.label}`, yCol!.unit, spec, values.flat(), notes, yCol!.time);
     const of = level === 'die' ? 'dies' : 'wafers';
     const bandWords = { sd: `± 1 standard deviation of the ${of}`, ci95: `the mean's 95% confidence interval (Student's t, n = ${of})`, iqr: `the quartiles of the ${of}`, minmax: `the range of the ${of}` } as const;
     // An X put in ranges is said to be: a point is a range, at its middle, not one value of the measurement.
@@ -1926,7 +1957,7 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
     const perX = binnedX
       ? `in each of ${xsSorted.length} ranges of ${xCol!.label} (${(binnedX.by ?? 'count') === 'width' ? 'equal widths' : `about the same number of ${of} in each`}), drawn at the middle of the range`
       : `per ${yCol!.perDie ? inSentence(xCol!.label) : xCol!.label}`;
-    aggregation = (yCol!.perDie ? `passing dies over judged dies, ${perX}` : `${AGG_WORD[yAgg].toLowerCase()} of ${yCol!.label} ${perX}`)
+    aggregation = (yCol!.perDie ? `${ctx.plain ? 'passing dies ÷ tested dies' : 'passing dies over judged dies'}, ${perX}` : `${aggWord(yAgg, ctx.plain).toLowerCase()} of ${yCol!.label} ${perX}`)
       + (spread ? `; band: ${bandWords[spread]} ${binnedX ? 'in each range' : `at each ${inSentence(xCol!.label)}`}` : '');
   } else {
     // box and bar: one category per value of X, or per combination of the values of nested X levels, outer first.
@@ -1964,24 +1995,32 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
     const labelsOf = levelLabels.length === 1 ? levelLabels[0] : undefined;
 
     const wantsCount = mark === 'bar' && !yCol;
-    const how: PlotAggregate = spec.aggregate ?? (wantsCount ? 'count' : yCol?.weights ? 'yield' : 'mean');
+    // A unit that stands for several dies (a row of a wafer table) counts, adds and weighs that many times.
+    const uw = level === 'die' ? rows.weight : undefined;
+    let how: PlotAggregate = spec.aggregate ?? (wantsCount ? 'count' : yCol?.weights ? 'yield' : 'mean');
     if (how === 'yield' && !yCol?.weights) return fail('Yield as a combination needs Yield as the Y field');
     if (mark === 'box' && how === 'count') return fail('A box plot needs a measured field for Y');
+    // The mean of a share of passing dies over dies that stand for several is the pooled yield.
+    if (uw && how === 'mean' && yCol?.perDie && yCol.weights) how = 'yield';
 
     const ys = yCol ? numAt(yCol) : undefined;
     const ws = yCol ? weightAt(yCol) : undefined;
     const cells: number[][][] = Array.from({ length: groupCount }, () => categories.map(() => []));
     const cellUnits: number[][][] = Array.from({ length: groupCount }, () => categories.map(() => []));
     const weights: number[][][] = Array.from({ length: groupCount }, () => categories.map(() => []));
+    const cellCount = uw ? Array.from({ length: groupCount }, () => categories.map(() => 0)) : undefined;
     for (let u = 0; u < nUnits; u++) {
       const key = keyAt(u);
-      if (typeof key !== 'string') { omit(xCols[key.missing].label); continue; }
+      const w = uw ? uw[u] : 1;
+      if (typeof key !== 'string') { omit(xCols[key.missing].label, w); continue; }
       const ci = catSeen.get(key)!;
-      if (ys && !Number.isFinite(ys[u]) ) { omit(labelAt(yCol!, u)); continue; }
-      cells[groupOf[u]][ci].push(ys ? ys[u] : 1);
+      if (ys && !Number.isFinite(ys[u]) ) { omit(labelAt(yCol!, u), w); continue; }
+      if (cellCount) cellCount[groupOf[u]][ci] += w;
+      // A count adds the dies a unit stands for; a sum adds its value that many times.
+      cells[groupOf[u]][ci].push(ys ? (how === 'sum' ? ys[u] * w : ys[u]) : w);
       cellUnits[groupOf[u]][ci].push(u);
       if (ws) weights[groupOf[u]][ci].push(ws[u]);
-      plotted++;
+      plotted += w;
     }
     const values = cells.map((row, g) => row.map((cell, c) => {
       if (cell.length === 0) return NaN;
@@ -1990,7 +2029,7 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
         const total = w.reduce((a, b) => a + b, 0);
         return total > 0 ? cell.reduce((a, v, i) => a + v * w[i], 0) / total : NaN;
       }
-      return combine(cell, how);
+      return combine(cell, uw && how === 'count' ? 'sum' : how);
     }));
 
     // Rearrangements: categories by value, the first few kept, the colours stacked or as shares, a cumulative line.
@@ -2039,7 +2078,7 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
     }
     const pick = <T>(arr: readonly T[]) => order.map(c => arr[c]);
     categories.splice(0, categories.length, ...pick(categories));
-    for (let g = 0; g < groupCount; g++) { cells[g] = pick(cells[g]); cellUnits[g] = pick(cellUnits[g]); values[g] = pick(values[g]); }
+    for (let g = 0; g < groupCount; g++) { cells[g] = pick(cells[g]); cellUnits[g] = pick(cellUnits[g]); values[g] = pick(values[g]); if (cellCount) cellCount[g] = pick(cellCount[g]); }
     const shownTotals = pick(totals);
     if (tuples.length) tuples.splice(0, tuples.length, ...pick(tuples));
     if (spec.stack === 'percent') {
@@ -2054,7 +2093,7 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
     const categoryItems = isWafer ? categories.map(c => labelsOf!.findIndex((t, u) => t === c && u >= 0)) : undefined;
     const nest = xCols.length > 1 ? { levels: xCols.map(c => c.label), parts: tuples } : undefined;
     marks = {
-      type: mark === 'box' ? 'box' : 'bar', categories, cells, cellUnits, unit: unitInfo, values,
+      type: mark === 'box' ? 'box' : 'bar', categories, cells, cellUnits, unit: unitInfo, values, ...(cellCount ? { cellCount } : {}),
       categoryItems: categoryItems?.map(u => realItem(level === 'die' ? rows.item[u] : u)),
       ...(nest ? { nest } : {}), ...(spec.stack && groupCount > 1 ? { stack: spec.stack } : {}), ...(cumulative ? { cumulative } : {}),
       ...(mark === 'bar' && level === 'die' && yCol?.perDie ? { passFail: yCol.failSide?.some(v => v !== 0) ? { failSide: yCol.failSide } : {} } : {}),
@@ -2062,7 +2101,7 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
     const perWhat = list(xCols.map(c => c.label.toLowerCase()));
     xAxis = { label: spec.axes?.x?.label ?? xCols.map(c => c.label).join(' › '), scale: 'linear' };
     if (mark === 'bar') {
-      const word = how === 'count' ? 'Count' : AGG_WORD[how];
+      const word = how === 'count' ? 'Count' : aggWord(how, ctx.plain);
       // The mean of the Yield field is an average of the wafers' yields, each wafer once, and is named so.
       const waferMean = how === 'mean' && 'builtin' in yCol!.field && yCol!.field.builtin === 'yield';
       const base = wantsCount ? `Count of ${unitNoun}` : how === 'yield' ? ('passRate' in yCol!.field ? yCol!.label : 'Yield')
@@ -2080,7 +2119,7 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
         : waferMean ? `average of wafer yields, each wafer once, per ${perWhat}`
         : `${word.toLowerCase()} of ${yCol!.label}${yCol!.level === 'die' && level === 'wafer' ? ' per wafer' : ''} per ${perWhat}`;
     } else {
-      yAxis = axisFor('y', yCol!.label, yCol!.unit, spec, cells.flat(2), notes);
+      yAxis = axisFor('y', yCol!.label, yCol!.unit, spec, cells.flat(2), notes, yCol!.time);
       aggregation = perWaferNote(yCol!);
     }
   }
@@ -2185,7 +2224,7 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
     ...(colorCol && xFields.some(f => sameField(colorCol!.field, f)) && !('builtin' in colorCol.field && (colorCol.field.builtin === 'hbin' || colorCol.field.builtin === 'sbin')) ? { colorRepeatsX: true as const } : {}),
     ...(colorCol ? groupColorIndexOf(colorCol.field, groups, items, ctx) : {}),
     ...(spec.normalize && scales ? { normalization: normalizeNote(spec.normalize, bases) } : {}),
-    population: { wafers: items.length, dies: origDies.length },
+    population: { wafers: items.length, dies: dieTotal(origDies) },
     ...(melt ? { setTests: { tests: melt.tests, labels: melt.labels } } : {}),
     plotted,
     omitted: [...omittedBy].map(([field, count]) => ({ field, count })),
@@ -2359,7 +2398,7 @@ export function fieldCatalogue(items: readonly PlotItem[], ctx: PlotContext = {}
   wafer('yield', 'numeric', false);
   wafer('dieCount', 'numeric', false);
   const r: Resolver = { items, rows: { dies: [], item: new Uint32Array(0) }, ctx };
-  for (const f of buildFacetTable(items.map(it => ({ metadata: it.metadata, dieCount: it.dies.length })), { facetableOnly: true, curation: ctx.curation })) {
+  for (const f of buildFacetTable(items.map(it => ({ metadata: it.metadata, dieCount: dieTotal(it.dies) })), { facetableOnly: true, curation: ctx.curation })) {
     if (f.values.length === 0) continue;
     const col = resolveField({ meta: f.key }, r);
     out.push({
