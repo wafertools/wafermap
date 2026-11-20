@@ -42,6 +42,12 @@ export interface WaferTableResult {
 
 const BIN_KEY = /^\d+$/;
 
+/** The bins of a table in words, in numeric order, for a message. */
+const binListText = (bins: readonly string[]): string => {
+  const sorted = bins.map(Number).sort((a, b) => a - b);
+  return sorted.length > 8 ? `${sorted.slice(0, 8).join(', ')} and ${sorted.length - 8} more` : sorted.join(', ');
+};
+
 /** A table has no die positions, so no ring is ever drawn from it: its wafers are one region. */
 const NO_RINGS = 1;
 
@@ -85,6 +91,29 @@ export function waferTableItems(table: WaferTable): WaferTableResult {
   }
   if (issues.length) return { items: [], issues };
 
+  // One row per wafer: two rows with one name would be drawn as one bar, their dies added together.
+  const labelColumn = table.labelField !== undefined ? table.fields[table.labelField] : undefined;
+  if (labelColumn) {
+    const seen = new Map<string, number>();
+    const repeated: string[] = [];
+    for (let i = 0; i < rowCount; i++) {
+      const v = labelColumn[i];
+      if (v === null || v === undefined || v === '') continue;
+      const name = String(v);
+      const n = (seen.get(name) ?? 0) + 1;
+      seen.set(name, n);
+      if (n === 2) repeated.push(name);
+    }
+    if (repeated.length) {
+      issues.push(`Each wafer needs its own name in "${table.labelField}", but ${repeated.slice(0, 3).map(n => `"${n}"`).join(', ')}${repeated.length > 3 ? ` and ${repeated.length - 3} more` : ''} ${repeated.length === 1 ? 'is' : 'are'} used more than once. Name a wafer by its lot and its number together, for example "Lot 3_12"`);
+    }
+  }
+  // Pass bins none of which has a column would make every wafer fail: far more likely a mistake than the data.
+  if (!table.passBins.some(b => bins.includes(String(b)))) {
+    issues.push(`None of the pass bins (${table.passBins.join(', ')}) has a column of counts, so every wafer would show a yield of 0. The columns are bins ${binListText(bins)}`);
+  }
+  if (issues.length) return { items: [], issues };
+
   const labelCol = table.labelField !== undefined ? table.fields[table.labelField] : undefined;
   const binList = bins.map(Number).sort((a, b) => a - b);
   const items: PlotItem[] = [];
@@ -94,7 +123,7 @@ export function waferTableItems(table: WaferTable): WaferTableResult {
       const n = table.hardBins[String(bin)][i];
       if (!n) continue;
       // A placeholder: no position and no size, only the bin and how many dies it stands for.
-      dies.push({ id: `${i}:${bin}`, width: 1, height: 1, hbin: bin, count: n } as Die);
+      dies.push({ id: `${i}:${bin}`, width: 1, height: 1, hbin: bin, wmapCount: n } as Die);
     }
     const metadata: WaferMetadata = {};
     for (const [name, col] of Object.entries(table.fields)) {
@@ -102,7 +131,8 @@ export function waferTableItems(table: WaferTable): WaferTableResult {
       if (name === table.labelField) continue;
       const v = col[i];
       // A date is read as its ISO text, which a plot knows as a date (a line's X, a bar's categories in time order).
-      if (v !== null && v !== undefined && v !== '') metadata[name] = v instanceof Date ? v.toISOString() : v;
+      if (v === null || v === undefined || v === '' || (typeof v === 'number' && !Number.isFinite(v)) || (v instanceof Date && Number.isNaN(v.getTime()))) continue;
+      metadata[name] = v instanceof Date ? v.toISOString() : v;
     }
     const named = labelCol ? labelCol[i] : undefined;
     items.push({
