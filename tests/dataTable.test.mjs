@@ -194,7 +194,9 @@ test('a bin column must be named by a number, and counts must be whole numbers o
   assert.match(dataTableItems({ fields: { lot: ['a'] }, outcomes: { pass: [5] }, goodOutcomes: [1] }).issues[0], /not a bin number/);
   assert.match(dataTableItems({ fields: { lot: ['a', 'b'] }, outcomes: { 1: [5, -2] }, goodOutcomes: [1] }).issues[0], /not a count of dies/);
   assert.match(dataTableItems({ fields: { lot: ['a', 'b'] }, outcomes: { 1: [5, 2.5] }, goodOutcomes: [1] }).issues[0], /not a count of dies/);
-  assert.match(dataTableItems({ fields: { lot: ['a', 'b'] }, outcomes: { 1: [5, '7'] }, goodOutcomes: [1] }).issues[0], /not a count of dies/);
+  assert.match(dataTableItems({ fields: { lot: ['a', 'b'] }, outcomes: { 1: [5, '7.5'] }, goodOutcomes: [1] }).issues[0], /not a count of dies/);
+  assert.match(dataTableItems({ fields: { lot: ['a', 'b'] }, outcomes: { 1: [5, 'many'] }, goodOutcomes: [1] }).issues[0], /not a count of dies/);
+  assert.match(dataTableItems({ fields: { lot: ['a', 'b'] }, outcomes: { 1: [5, true] }, goodOutcomes: [1] }).issues[0], /not a count of dies/);
 });
 
 test('a label column that is not a column is named', () => {
@@ -371,4 +373,13 @@ test('a number that is not a number, or a date that is not a date, in a field is
   assert.ok(!('temp' in r.items[1].metadata) && !('temp' in r.items[2].metadata));
   assert.equal(r.items[0].metadata.when, '2026-01-05T00:00:00.000Z');
   assert.ok(!('when' in r.items[1].metadata) && !('when' in r.items[2].metadata));
+});
+
+test('counts as a database driver hands them back (text, bigint) are counts', () => {
+  const r = dataTableItems({ fields: { w: ['a', 'b'] }, labelField: 'w', outcomes: { 1: ['1042', 7n], 2: [' 8 ', null] }, goodOutcomes: [1] });
+  assert.deepEqual(r.issues, []);
+  const total = (it) => it.dies.reduce((n, d) => n + d.wmapCount, 0);
+  assert.deepEqual(r.items.map(total), [1050, 7]);
+  const p = resolvePlot({ id: 'p', chart: 'bar', fields: { x: { builtin: 'wafer' }, y: { builtin: 'yield' }, color: { none: true } } }, r.items, {});
+  assert.ok(Math.abs(p.marks.values[0][0] - (1042 / 1050) * 100) < 1e-9);
 });

@@ -39,7 +39,7 @@ export interface DataTable {
    * outcome with a count per row. The key is the outcome's number. A missing count is none. Optional: without it the
    * table has columns only, and no field offers a yield or a number of items.
    */
-  outcomes?: Record<string, ArrayLike<number | null | undefined>>;
+  outcomes?: Record<string, ArrayLike<number | bigint | string | null | undefined>>;
   /** The outcomes that count as good (the passing bins). Required with `outcomes`: a table has no default to judge a row by. */
   goodOutcomes?: readonly number[];
   /** What the rows, their items and the outcome are called, over the wafer words. */
@@ -64,6 +64,15 @@ const binListText = (bins: readonly string[]): string => {
   const sorted = bins.map(Number).sort((a, b) => a - b);
   return sorted.length > 8 ? `${sorted.slice(0, 8).join(', ')} and ${sorted.length - 8} more` : sorted.join(', ');
 };
+
+/**
+ * A count as the table gives it: a whole number, or its text or bigint form, which is how a database driver hands back a
+ * `count(*)`. `undefined` for anything that is not a whole number of 0 or more.
+ */
+function countOf(v: number | bigint | string): number | undefined {
+  const n = typeof v === 'bigint' ? Number(v) : typeof v === 'string' ? (/^\s*\d+\s*$/.test(v) ? Number(v) : NaN) : v;
+  return Number.isFinite(n) && Number.isInteger(n) && n >= 0 ? n : undefined;
+}
 
 /** A table has no die positions, so no ring is ever drawn from it: its rows are one region. */
 const NO_RINGS = 1;
@@ -120,7 +129,7 @@ export function dataTableItems(table: DataTable): DataTableResult {
     for (let i = 0; i < rowCount; i++) {
       const v = col[i];
       if (v === null || v === undefined) continue;
-      if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || !Number.isInteger(v)) {
+      if (countOf(v) === undefined) {
         issues.push(`${w.outcome.value} ${bin}, ${w.row.one} ${i + 1}: ${JSON.stringify(v)} is not a count of ${items} (a whole number, 0 or more)`);
         break;
       }
@@ -157,7 +166,8 @@ export function dataTableItems(table: DataTable): DataTableResult {
   for (let i = 0; i < rowCount; i++) {
     const dies: Die[] = [];
     for (const bin of binList) {
-      const n = table.outcomes![String(bin)][i];
+      const raw = table.outcomes![String(bin)][i];
+      const n = raw === null || raw === undefined ? 0 : countOf(raw) ?? 0;
       if (!n) continue;
       // A placeholder: no position and no size, only the outcome and how many items it stands for.
       dies.push({ id: `${i}:${bin}`, width: 1, height: 1, hbin: bin, wmapCount: n } as Die);
