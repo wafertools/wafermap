@@ -1,4 +1,4 @@
-// A table of wafers (stats/waferTable.ts) as the population of a plot: every plot over the table must draw what the
+// A table of wafers (stats/dataTable.ts) as the population of a plot: every plot over the table must draw what the
 // same plot draws over the dies the table's counts describe. The comparison is the guard; the rest are the reasons a
 // table cannot be read.
 
@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolvePlot, plotFootnote, fieldCatalogue, fieldsForRole } from '../dist/packages/stats/plotData.js';
 import { plotTable } from '../dist/packages/stats/plotTable.js';
-import { waferTableItems } from '../dist/packages/stats/waferTable.js';
+import { dataTableItems } from '../dist/packages/stats/dataTable.js';
 import { yieldCounts } from '../dist/packages/stats/yield.js';
 
 // A small deterministic table: 3 products, 7 lots, 4 wafers a lot, 5 bins.
@@ -27,21 +27,21 @@ function makeTable() {
       bins[1].push(left);
     }
   }
-  return { fields: { product, lot, wafer, date }, labelField: 'wafer', hardBins: bins, passBins: [1] };
+  return { fields: { product, lot, wafer, date }, labelField: 'wafer', outcomes: bins, goodOutcomes: [1] };
 }
 const TABLE = makeTable();
-const { items: TABLE_ITEMS, issues: TABLE_ISSUES } = waferTableItems(TABLE);
+const { items: TABLE_ITEMS, issues: TABLE_ISSUES } = dataTableItems(TABLE);
 
 /** The same wafers as real dies: one unpositioned die per counted die. */
 function expand(table) {
-  const bins = Object.keys(table.hardBins).map(Number);
-  const n = table.hardBins[bins[0]].length;
+  const bins = Object.keys(table.outcomes).map(Number);
+  const n = table.outcomes[bins[0]].length;
   return Array.from({ length: n }, (_, i) => {
     const dies = [];
-    for (const b of bins) for (let k = 0; k < (table.hardBins[b][i] ?? 0); k++) dies.push({ id: `${i}:${b}:${k}`, width: 1, height: 1, hbin: b });
+    for (const b of bins) for (let k = 0; k < (table.outcomes[b][i] ?? 0); k++) dies.push({ id: `${i}:${b}:${k}`, width: 1, height: 1, hbin: b });
     const metadata = {};
     for (const [name, col] of Object.entries(table.fields)) if (name !== table.labelField && col[i] != null && col[i] !== '') metadata[name] = col[i];
-    return { label: String(table.fields[table.labelField][i]), dies, waferIndex: i, metadata, passBins: table.passBins, ringCount: 4 };
+    return { label: String(table.fields[table.labelField][i]), dies, waferIndex: i, metadata, passBins: table.goodOutcomes, ringCount: 4 };
   });
 }
 const DIE_ITEMS = expand(TABLE);
@@ -166,13 +166,19 @@ test('pooled yield is passes over judged dies, and the mean of wafer yields is n
   assert.notEqual(pooled.marks.values[0][k], mean.marks.values[0][k]);
 });
 
-test('a table of no wafers or no bins is refused with the reason', () => {
-  assert.match(waferTableItems({ fields: {}, hardBins: {}, passBins: [1] }).issues[0], /no columns/);
-  assert.match(waferTableItems({ fields: { lot: ['a'] }, hardBins: {}, passBins: [1] }).issues[0], /no bin counts/);
+test('a table with nothing in it is refused, and one with columns only is a table', () => {
+  assert.match(dataTableItems({ fields: {}, outcomes: {}, goodOutcomes: [1] }).issues[0], /no columns/);
+  assert.match(dataTableItems({ fields: {} }).issues[0], /no columns/);
+  const columnsOnly = dataTableItems({ fields: { lot: ['a', 'b'] } });
+  assert.deepEqual(columnsOnly.issues, []);
+  assert.equal(columnsOnly.items.length, 2);
+  assert.equal(columnsOnly.words.item, null);
+  // Counts with no good outcome named are still refused: a table has no default pass bin.
+  assert.match(dataTableItems({ fields: { lot: ['a'] }, outcomes: { 1: [5] } }).issues[0], /Say which bins pass/);
 });
 
 test('columns of different lengths are named', () => {
-  const r = waferTableItems({ fields: { lot: ['a', 'b', 'c'] }, hardBins: { 1: [5, 5] }, passBins: [1] });
+  const r = dataTableItems({ fields: { lot: ['a', 'b', 'c'] }, outcomes: { 1: [5, 5] }, goodOutcomes: [1] });
   assert.equal(r.items.length, 0);
   assert.match(r.issues[0], /one value per wafer/);
   assert.match(r.issues[0], /lot/);
@@ -180,23 +186,23 @@ test('columns of different lengths are named', () => {
 });
 
 test('pass bins are required and must be bin numbers', () => {
-  assert.match(waferTableItems({ fields: { lot: ['a'] }, hardBins: { 1: [5] }, passBins: [] }).issues[0], /Say which bins pass/);
-  assert.match(waferTableItems({ fields: { lot: ['a'] }, hardBins: { 1: [5] }, passBins: [-1] }).issues[0], /not a bin number/);
+  assert.match(dataTableItems({ fields: { lot: ['a'] }, outcomes: { 1: [5] }, goodOutcomes: [] }).issues[0], /Say which bins pass/);
+  assert.match(dataTableItems({ fields: { lot: ['a'] }, outcomes: { 1: [5] }, goodOutcomes: [-1] }).issues[0], /not a bin number/);
 });
 
 test('a bin column must be named by a number, and counts must be whole numbers of dies', () => {
-  assert.match(waferTableItems({ fields: { lot: ['a'] }, hardBins: { pass: [5] }, passBins: [1] }).issues[0], /not a bin number/);
-  assert.match(waferTableItems({ fields: { lot: ['a', 'b'] }, hardBins: { 1: [5, -2] }, passBins: [1] }).issues[0], /not a count of dies/);
-  assert.match(waferTableItems({ fields: { lot: ['a', 'b'] }, hardBins: { 1: [5, 2.5] }, passBins: [1] }).issues[0], /not a count of dies/);
-  assert.match(waferTableItems({ fields: { lot: ['a', 'b'] }, hardBins: { 1: [5, '7'] }, passBins: [1] }).issues[0], /not a count of dies/);
+  assert.match(dataTableItems({ fields: { lot: ['a'] }, outcomes: { pass: [5] }, goodOutcomes: [1] }).issues[0], /not a bin number/);
+  assert.match(dataTableItems({ fields: { lot: ['a', 'b'] }, outcomes: { 1: [5, -2] }, goodOutcomes: [1] }).issues[0], /not a count of dies/);
+  assert.match(dataTableItems({ fields: { lot: ['a', 'b'] }, outcomes: { 1: [5, 2.5] }, goodOutcomes: [1] }).issues[0], /not a count of dies/);
+  assert.match(dataTableItems({ fields: { lot: ['a', 'b'] }, outcomes: { 1: [5, '7'] }, goodOutcomes: [1] }).issues[0], /not a count of dies/);
 });
 
 test('a label column that is not a column is named', () => {
-  assert.match(waferTableItems({ fields: { lot: ['a'] }, labelField: 'wafer', hardBins: { 1: [5] }, passBins: [1] }).issues[0], /label column "wafer"/);
+  assert.match(dataTableItems({ fields: { lot: ['a'] }, labelField: 'wafer', outcomes: { 1: [5] }, goodOutcomes: [1] }).issues[0], /label column "wafer"/);
 });
 
 test('wafers are named by the label column, else by position; missing counts are no dies', () => {
-  const r = waferTableItems({ fields: { w: ['X1', null] }, labelField: 'w', hardBins: { 1: [5, null], 2: [null, 3] }, passBins: [1] });
+  const r = dataTableItems({ fields: { w: ['X1', null] }, labelField: 'w', outcomes: { 1: [5, null], 2: [null, 3] }, goodOutcomes: [1] });
   assert.deepEqual(r.items.map(i => i.label), ['X1', 'Wafer 2']);
   assert.deepEqual(r.items.map(i => i.dies.length), [1, 1]);
   assert.equal(r.items[1].dies[0].hbin, 2);
@@ -251,7 +257,7 @@ test('a plot of dates is written as dates in its data table', () => {
 });
 
 test('a Date object in a column is read as its ISO text', () => {
-  const r = waferTableItems({ fields: { when: [new Date('2026-03-14T09:30:00Z'), new Date('2026-03-15T09:30:00Z')], w: ['a', 'b'] }, labelField: 'w', hardBins: { 1: [5, 5] }, passBins: [1] });
+  const r = dataTableItems({ fields: { when: [new Date('2026-03-14T09:30:00Z'), new Date('2026-03-15T09:30:00Z')], w: ['a', 'b'] }, labelField: 'w', outcomes: { 1: [5, 5] }, goodOutcomes: [1] });
   assert.equal(r.items[0].metadata.when, '2026-03-14T09:30:00.000Z');
   const p = resolvePlot({ id: 'p', chart: 'line', fields: { x: { meta: 'when' }, y: { builtin: 'yield' }, color: { none: true } } }, r.items, {});
   assert.deepEqual(p.issues, []);
@@ -280,11 +286,11 @@ test('a number in a wafer field is still a number, and is not read as a date', (
 // ── odd tables ──
 const tinyTable = (over = {}) => ({
   fields: { wafer: ['A1', 'A2', 'B1'], lot: ['A', 'A', 'B'], product: ['P', 'P', 'Q'], date: ['2026-01-05', null, '2026-01-19'] },
-  labelField: 'wafer', hardBins: { 1: [90, 0, 40], 2: [10, 0, 60] }, passBins: [1], ...over,
+  labelField: 'wafer', outcomes: { 1: [90, 0, 40], 2: [10, 0, 60] }, goodOutcomes: [1], ...over,
 });
 /** The same plot over a table and over the dies it describes must say the same, whatever the table holds. */
 function agrees(table, spec) {
-  const read = waferTableItems(table);
+  const read = dataTableItems(table);
   assert.deepEqual(read.issues, []);
   const s = { id: 'p', ...spec };
   const fromTable = resolvePlot(s, read.items, {}), fromDies = resolvePlot(s, expand(table), {});
@@ -304,29 +310,29 @@ const ODD_SPECS = [
 test('a wafer with no dies at all is a wafer with nothing to judge, as over dies', () => {
   const t = tinyTable();   // A2 has no dies in any bin
   for (const spec of ODD_SPECS) agrees(t, spec);
-  const r = resolvePlot({ id: 'p', chart: 'bar', fields: { x: { builtin: 'wafer' }, y: { builtin: 'yield' }, color: { none: true } } }, waferTableItems(t).items, {});
+  const r = resolvePlot({ id: 'p', chart: 'bar', fields: { x: { builtin: 'wafer' }, y: { builtin: 'yield' }, color: { none: true } } }, dataTableItems(t).items, {});
   assert.equal(r.population.wafers, 3);
   assert.ok(r.omitted.some(o => o.count >= 1) || r.marks.categories.length === 3 || r.marks.values.flat().some(Number.isNaN), 'the empty wafer is not drawn as a yield');
 });
 
 test('a bin with no dies anywhere, and null counts, change nothing', () => {
-  const t = tinyTable({ hardBins: { 1: [90, null, 40], 2: [10, undefined, 60], 3: [0, 0, 0] } });
+  const t = tinyTable({ outcomes: { 1: [90, null, 40], 2: [10, undefined, 60], 3: [0, 0, 0] } });
   for (const spec of ODD_SPECS) agrees(t, spec);
-  const bins = resolvePlot({ id: 'p', chart: 'bar', fields: { x: { builtin: 'hbin' } }, aggregate: 'count', color: { none: true } }, waferTableItems(t).items, {});
+  const bins = resolvePlot({ id: 'p', chart: 'bar', fields: { x: { builtin: 'hbin' } }, aggregate: 'count', color: { none: true } }, dataTableItems(t).items, {});
   assert.deepEqual(bins.marks.categories, ['Bin 1', 'Bin 2'], 'no bar for a bin nobody has');
 });
 
 test('a date column with blanks is still dates, and the blank wafers are left off a date axis', () => {
   const t = tinyTable();
   agrees(t, { chart: 'line', fields: { x: { meta: 'date' }, y: { builtin: 'yield' }, color: { none: true } } });
-  const r = resolvePlot({ id: 'p', chart: 'line', fields: { x: { meta: 'date' }, y: { builtin: 'yield' }, color: { none: true } } }, waferTableItems(t).items, {});
+  const r = resolvePlot({ id: 'p', chart: 'line', fields: { x: { meta: 'date' }, y: { builtin: 'yield' }, color: { none: true } } }, dataTableItems(t).items, {});
   assert.equal(r.x.time, true);
   assert.equal(r.marks.xs.length, 2);
   assert.ok(r.omitted.some(o => o.field === 'Date'), 'said, not silent');
 });
 
 test('one wafer: every chart draws, or says why not, as over its dies', () => {
-  const t = { fields: { wafer: ['A1'], lot: ['A'], date: ['2026-01-05'] }, labelField: 'wafer', hardBins: { 1: [90], 2: [10] }, passBins: [1] };
+  const t = { fields: { wafer: ['A1'], lot: ['A'], date: ['2026-01-05'] }, labelField: 'wafer', outcomes: { 1: [90], 2: [10] }, goodOutcomes: [1] };
   for (const spec of ODD_SPECS) agrees(t, spec);
 });
 
@@ -339,27 +345,27 @@ test('a real die that happens to have a count of its own is still one die', () =
 });
 
 test('two rows with one wafer name are refused, with the way out', () => {
-  const r = waferTableItems({ fields: { wafer: ['1', '2', '1', '2', '3'], lot: ['A', 'A', 'B', 'B', 'B'] }, labelField: 'wafer', hardBins: { 1: [5, 5, 5, 5, 5] }, passBins: [1] });
+  const r = dataTableItems({ fields: { wafer: ['1', '2', '1', '2', '3'], lot: ['A', 'A', 'B', 'B', 'B'] }, labelField: 'wafer', outcomes: { 1: [5, 5, 5, 5, 5] }, goodOutcomes: [1] });
   assert.equal(r.items.length, 0);
   assert.match(r.issues[0], /own name in "wafer"/);
   assert.match(r.issues[0], /"1", "2"/);
   assert.match(r.issues[0], /lot and its number together/);
   // The same names are fine across a column that is not the label.
-  const ok = waferTableItems({ fields: { wafer: ['A_1', 'A_2', 'B_1', 'B_2', 'B_3'], slot: [1, 2, 1, 2, 3] }, labelField: 'wafer', hardBins: { 1: [5, 5, 5, 5, 5] }, passBins: [1] });
+  const ok = dataTableItems({ fields: { wafer: ['A_1', 'A_2', 'B_1', 'B_2', 'B_3'], slot: [1, 2, 1, 2, 3] }, labelField: 'wafer', outcomes: { 1: [5, 5, 5, 5, 5] }, goodOutcomes: [1] });
   assert.deepEqual(ok.issues, []);
 });
 
 test('pass bins that no column has are refused with the bins the table does have', () => {
-  const r = waferTableItems({ fields: { w: ['a', 'b'] }, labelField: 'w', hardBins: { 1: [5, 5], 2: [1, 1], 10: [3, 3] }, passBins: [7] });
+  const r = dataTableItems({ fields: { w: ['a', 'b'] }, labelField: 'w', outcomes: { 1: [5, 5], 2: [1, 1], 10: [3, 3] }, goodOutcomes: [7] });
   assert.equal(r.items.length, 0);
   assert.match(r.issues[0], /None of the pass bins \(7\)/);
   assert.match(r.issues[0], /bins 1, 2, 10/);
   // One pass bin among several that exist is enough.
-  assert.deepEqual(waferTableItems({ fields: { w: ['a', 'b'] }, labelField: 'w', hardBins: { 1: [5, 5] }, passBins: [1, 9] }).issues, []);
+  assert.deepEqual(dataTableItems({ fields: { w: ['a', 'b'] }, labelField: 'w', outcomes: { 1: [5, 5] }, goodOutcomes: [1, 9] }).issues, []);
 });
 
 test('a number that is not a number, or a date that is not a date, in a field is a missing value', () => {
-  const r = waferTableItems({ fields: { w: ['a', 'b', 'c'], temp: [25, NaN, Infinity], when: [new Date('2026-01-05'), new Date('nonsense'), null] }, labelField: 'w', hardBins: { 1: [5, 5, 5] }, passBins: [1] });
+  const r = dataTableItems({ fields: { w: ['a', 'b', 'c'], temp: [25, NaN, Infinity], when: [new Date('2026-01-05'), new Date('nonsense'), null] }, labelField: 'w', outcomes: { 1: [5, 5, 5] }, goodOutcomes: [1] });
   assert.deepEqual(r.issues, []);
   assert.equal(r.items[0].metadata.temp, 25);
   assert.ok(!('temp' in r.items[1].metadata) && !('temp' in r.items[2].metadata));

@@ -209,6 +209,18 @@
     ],
     "./worker": [
       "WafermapWorker"
+    ],
+    "./experimental/table-plots": [
+      "DataTable",
+      "PlotSpec",
+      "PlotWordsInput",
+      "TableChartChrome",
+      "TableChartsHandle",
+      "TableChartsOptions",
+      "TablePlotsHandle",
+      "TablePlotsOptions",
+      "TableSelection",
+      "TableTarget"
     ]
   },
   "fields": {

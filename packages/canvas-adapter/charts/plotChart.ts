@@ -13,10 +13,11 @@ import { escHtml, maxOf, minOf } from '../../core/utils.js';
 import { fiveNumberSummary, normalQuantile, sampleVariance } from '../../stats/math.js';
 import { CONTROL_RULE_TEXT } from '../../stats/control.js';
 import { PAT_VERDICT_LABEL } from '../../stats/pat.js';
-import { fmt } from '../../renderer/fmt.js';
+import { fmt, fmtPlainNumber } from '../../renderer/fmt.js';
 import { fitTicks } from '../../renderer/axisTicks.js';
 import { timeTicks, formatDay } from '../../renderer/timeAxis.js';
-import { binOfLabel, plotFootnote, plotGuideSections, plotOpensBins, plotTestNumber, plotTitle, probabilityPosition, type PassFailCells, type PlotPoint, type ResolvedAxis, type ResolvedPlot } from '../../stats/plotData.js';
+import { WAFER_WORDS, counted, isWaferWords, type PlotWords } from '../../stats/plotWords.js';
+import { axisValues, binOfLabel, plotFootnote, plotGuideSections, plotOpensBins, plotTestNumber, plotTitle, probabilityPosition, type PassFailCells, type PlotPoint, type ResolvedAxis, type ResolvedPlot } from '../../stats/plotData.js';
 import type { PlotSpec } from '../../stats/plotSpec.js';
 import { SPACE, LEADING, RADIUS, fontPx, FONT, CLR, markNoPrint, type SaveTextHandler } from '../toolbar.js';
 import { exportCsv } from '../tableExport.js';
@@ -26,7 +27,7 @@ import {
   cardShell, chartCanvasOf, appendGuideCites, observeResize, makeTooltip, attachChartTip, chartFillHeight, applyCanvasFlow, prepareCanvas, positionChartTooltip,
   resolveChartCanvasColors, makeAxisFormat, horizontalTickSpacing, VERTICAL_TICK_SPACING_PX, makeSeriesLegendItem,
   renderEmptyState, isExpandedCard, makeLabeledSelect, fillTextOnHalo, limitLines, limitExtent, stackLabelRows, placeClearOf, type LabelBox, strokeLimitLine, drawOffAxisLimits, limitLabelPlacement, shouldIncludeLimitsByDefault,
-  WAFER_MENU_HINT, type CardMenuRow, type LimitLine, type SaveImageHandler, type SeriesLegendItem, type WaferContextMenuHandler,
+  WAFER_MENU_HINT, type CardChrome, type CardMenuRow, type LimitLine, type SaveImageHandler, type SeriesLegendItem, type WaferContextMenuHandler,
 } from './chartShell.js';
 import { guideCitesText } from '../../stats/guideSections.js';
 import { categorical, QUANTITY, QUANTITY_MIX } from './palette.js';
@@ -107,6 +108,12 @@ const openOn = (spec: PlotSpec): [number | undefined, 'bins' | undefined] => [pl
 
 export interface PlotChartOptions {
   ownerDocument?: Document;
+  /**
+   * @internal Which of the card's chrome to draw (all of it when absent): the title, the ⋯ menu, the expand button, the
+   * border and padding (`frame`), the statement line under the title (`footnote`) and the colour legend (`legend`). With
+   * this set, the row for a host's own buttons is left out too.
+   */
+  chrome?: CardChrome & { footnote?: boolean; legend?: boolean };
   onSaveImage?: SaveImageHandler;
   /** Where the card's Save data as CSV goes (the host's save dialog); absent = the browser's download. */
   onSaveText?: SaveTextHandler;
@@ -275,7 +282,12 @@ function makeScale(values: readonly number[], axis: ResolvedAxis, opts: { floorA
  */
 /** An X value as a reader names it: on a wafer-order axis, the wafer. */
 function xValueText(axis: ResolvedAxis, v: number): string {
-  return axis.names?.[Math.round(v) - 1] ?? (axis.time ? formatDay(v) : fmt(v, axis.unit));
+  return axis.names?.[Math.round(v) - 1] ?? fmtAxisValue(axis, v);
+}
+
+/** A value on an axis, as its tooltip and its labels write it: a date as a date, a plain quantity with separators. */
+function fmtAxisValue(axis: ResolvedAxis, v: number): string {
+  return axis.time ? formatDay(v) : axis.plainNumbers ? fmtPlainNumber(v) : fmt(v, axis.unit);
 }
 
 function logTicks(lo: number, hi: number, lengthPx: number, minSpacing: (step: number, ticks: number[]) => number): { ticks: number[]; step: number } {
@@ -294,7 +306,8 @@ function logTicks(lo: number, hi: number, lengthPx: number, minSpacing: (step: n
 export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
   const doc = options.ownerDocument ?? document;
   // A panel is saved as part of its grid, so it offers no PNG of its own.
-  const { card, heading, body, controlsRow, setPngDecor, setPngCanvas, setAbout, setCardId, setMenuRows: setShellMenuRows } = cardShell(options.panel?.title ?? 'Plot', options.onSaveImage, doc, { png: !options.panel });
+  const { card, heading, body, controlsRow, setPngDecor, setPngCanvas, setAbout, setCardId, setMenuRows: setShellMenuRows } = cardShell(options.panel?.title ?? 'Plot', options.onSaveImage, doc, { png: !options.panel, chrome: options.chrome });
+  if (options.chrome) controlsRow.style.display = 'none';
   if (options.panel) card.dataset.wmapPlotPanel = '1';
   /** A faceted plot's panels, each its own chart. */
   let panels: PlotChartHandle[] = [];
@@ -366,10 +379,15 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
   let LEFT = LEFT_DEFAULT, TOP = TOP_DEFAULT;
   /** A PAT verdict has a colour that says what it is (the outliers amber, the fails red); any other value takes the palette's. */
   const VERDICT_COLOUR: Record<string, string> = { [PAT_VERDICT_LABEL.outlier]: '#e69f00', [PAT_VERDICT_LABEL.fails]: '#c0392b' };
+  /** The words the plot on screen is said in. */
+  const wordsNow = (): PlotWords => resolved?.words ?? WAFER_WORDS;
+  /** What the units of the plot on screen are called: its items at item level, its rows otherwise. */
+  const unitMany = (level: 'die' | 'wafer'): string => (level === 'die' ? (wordsNow().item ?? WAFER_WORDS.item!).many : wordsNow().row.many);
+  const openThis = (): string => options.openActionLabel ?? `open this ${wordsNow().row.one}`;
   const colorOf = (g: number): string => {
     const label = resolved?.groups[g] ?? '';
     if (resolved?.colorBins && options.binColors) {
-      const bin = binOfLabel(label);
+      const bin = binOfLabel(label, wordsNow());
       return bin === undefined ? NO_DATA_FILL : (resolved.colorBins === 'hard' ? options.binColors.hard : options.binColors.soft).get(bin) ?? NO_DATA_FILL;
     }
     // Wafers named on the axis need no colour of their own: the bars take the pale quantity colour, as the tables' bars do.
@@ -517,6 +535,8 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
   const dateSpacing = (ctx: CanvasRenderingContext2D): number => ctx.measureText('00 Mmm 0000').width + 14;
 
   function unitFormat(axis: ResolvedAxis, lo: number, hi: number, step?: number) {
+    // A count or a sum of something with no unit reads as a plain number, not "(×10³)".
+    if (axis.plainNumbers) { const tick = (v: number) => fmtPlainNumber(v, step); return { tick, tickWithUnit: tick, unitLabel: '' }; }
     return makeAxisFormat(Math.max(Math.abs(lo), Math.abs(hi)), axis.unit, step, axis.label);
   }
 
@@ -545,9 +565,13 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     ctx.font = `${fontPx(-1)}px system-ui, sans-serif`;
     const ySpacing = () => VERTICAL_TICK_SPACING_PX;
     const yDates = !fixedYTicks && yAxis.time ? timeTicks(y.lo, y.hi, plotH, VERTICAL_TICK_SPACING_PX) : undefined;
+    const fitted = fixedYTicks || yDates ? undefined : y.log ? logTicks(y.lo, y.hi, plotH, ySpacing) : fitTicks(y.lo, y.hi, plotH, ySpacing);
+    // Counts of things have no tick between two whole numbers: a count of 2 is not on an axis in steps of 0.2.
+    const wholeTicks = yAxis.whole && fitted && fitted.step > 0 && fitted.step < 1
+      ? { ticks: Array.from({ length: Math.max(0, Math.floor(y.hi) - Math.ceil(y.lo) + 1) }, (_, k) => Math.ceil(y.lo) + k), step: 1 } : undefined;
     const yTicksFit = fixedYTicks ? { ticks: fixedYTicks.map(t => t.at), step: 0 }
       : yDates ? { ticks: yDates.ticks, step: 0 }
-      : y.log ? logTicks(y.lo, y.hi, plotH, ySpacing) : fitTicks(y.lo, y.hi, plotH, ySpacing);
+      : wholeTicks ?? fitted!;
     const fixedLabel = new Map(fixedYTicks?.map(t => [t.at, t.label]));
     const autoFmt = yDates ? { tick: yDates.label, unitLabel: '' } : unitFormat(yAxis, y.lo, y.hi, yTicksFit.step || undefined);
     const yFmt = fixedYTicks ? { tick: (v: number) => fixedLabel.get(v) ?? '', unitLabel: '' } : autoFmt;
@@ -991,8 +1015,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     // Bars that carry their value at the end need room beyond the longest: across, a margin on the right (so an axis
     // fixed at 100% still shows its labels); up, headroom on the value axis (below).
     const wantLabels = m.type === 'bar' && !stacked && !!resolved.spec.valueLabels;
-    const yUnit = resolved.y.unit;
-    const valueText = (v: number) => fmt(v, yUnit);
+    const valueText = (v: number) => fmtAxisValue(resolved!.y!, v);
     const labelW = wantLabels ? maxOf(m.values.flat().filter(Number.isFinite).map(v => measure(valueText(v))).concat(0)) + 8 : 0;
     // A pareto line has its own axis, 0 to 100%: on the right (room comes off the plot), or across the top.
     const rightPad = across ? labelW : m.cumulative ? 40 : 0;
@@ -1208,18 +1231,17 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
   function cellTip(cell: { g: number; c: number }): string {
     const r = resolved!;
     const m = r.marks as Extract<NonNullable<typeof r.marks>, { type: 'box' | 'bar' }>;
-    const noun = r.level === 'die' ? 'dies' : 'wafers';
+    const noun = unitMany(r.level);
     const values = m.cells[cell.g][cell.c];
     // The colour group is named unless the category already names it (a ring coloured by ring).
     const parts = m.nest ? m.nest.parts[cell.c] : [m.categories[cell.c]];
     const group = r.groups.length > 1 && !parts.includes(groupLabel(cell.g)) ? ` · ${escHtml(groupLabel(cell.g))}` : '';
     const head = `<strong>${escHtml(m.categories[cell.c])}${group}</strong><br>`;
-    const unit = r.y?.unit;
     if (values.length === 0) return `${head}no ${noun}`;
     // A cell of a table of wafers stands for the dies its rows count, not for the rows themselves.
     const dies = m.cellCount?.[cell.g][cell.c];
     const n = `${(dies ?? values.length).toLocaleString('en-GB')} ${noun}`;
-    const open = (m.categoryItems && options.onOpenWafer ? `<br><em>click to ${escHtml(options.openActionLabel ?? 'open this wafer')}</em>` : '')
+    const open = (m.categoryItems && options.onOpenWafer ? `<br><em>click to ${escHtml(openThis())}</em>` : '')
       + (m.categoryItems && options.onWaferMenu ? WAFER_MENU_HINT : '');
     if (m.type === 'bar') {
       const v = m.values[cell.g][cell.c];
@@ -1229,10 +1251,10 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
       const detail = m.passFail
         ? (pass !== undefined ? `${pass.toLocaleString('en-GB')} pass · ${(dies! - pass).toLocaleString('en-GB')} fail · n = ${dies!.toLocaleString('en-GB')}` : passFailLine(m.passFail, values, m.cellUnits[cell.g][cell.c]))
         : n;
-      return `${head}${escHtml(`${r.y!.label}: ${fmt(v, unit)}`)}<br>${escHtml(detail)}${cum}${open}`;
+      return `${head}${escHtml(`${r.y!.label}: ${fmtAxisValue(r.y!, v)}`)}<br>${escHtml(detail)}${cum}${open}`;
     }
     const q = fiveNumberSummary(Float64Array.from(values));
-    return `${head}${(['max', 'q3', 'median', 'q1', 'min'] as const).map(k => escHtml(`${{ max: 'max', q3: 'upper quartile', median: 'median', q1: 'lower quartile', min: 'min' }[k]}: ${fmt(q[k], unit)}`)).join('<br>')}<br>${escHtml(n)}${open}`;
+    return `${head}${(['max', 'q3', 'median', 'q1', 'min'] as const).map(k => escHtml(`${{ max: 'max', q3: 'upper quartile', median: 'median', q1: 'lower quartile', min: 'min' }[k]}: ${fmtAxisValue(r.y!, q[k])}`)).join('<br>')}<br>${escHtml(n)}${open}`;
   }
 
   // ── line ──
@@ -1320,13 +1342,13 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     lineX.forEach((px, i) => { const d = Math.abs(px - mx); if (d < bestD) { bestD = d; best = i; } });
     hoveredLine = best;
     if (best < 0) return null;
-    const noun = resolved.level === 'die' ? 'dies' : 'wafers';
+    const noun = unitMany(resolved.level);
     const rows = m.values.map((series, g) => ({ g, v: series[best], n: m.counts[g][best] })).filter(r => Number.isFinite(r.v) && (active.size === 0 || active.has(r.g)));
     return `<strong>${escHtml(`${resolved.x.label}: ${xValueText(resolved.x, m.xs[best])}`)}</strong><br>`
       + rows.map(r => {
         const lo = m.band?.lo[r.g][best], hi = m.band?.hi[r.g][best];
         const band = lo !== undefined && hi !== undefined && Number.isFinite(lo) && Number.isFinite(hi) ? `, band ${fmt(lo, resolved!.y!.unit)} to ${fmt(hi, resolved!.y!.unit)}` : '';
-        return escHtml(`${resolved!.groups.length > 1 ? `${groupLabel(r.g)}: ` : ''}${fmt(r.v, resolved!.y!.unit)}${band} (${r.n.toLocaleString('en-GB')} ${noun})`);
+        return escHtml(`${resolved!.groups.length > 1 ? `${groupLabel(r.g)}: ` : ''}${fmtAxisValue(resolved!.y!, r.v)}${band} (${r.n.toLocaleString('en-GB')} ${noun})`);
       }).join('<br>')
       + (options.onWaferMenu && lineWaferAt(best) !== undefined ? WAFER_MENU_HINT : '');
   }
@@ -1432,7 +1454,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
       // The rank is the fact; the share is where (rank − ½) / n puts it on the axis, not a count at or below.
       + escHtml(`rank ${rank.toLocaleString('en-GB')} of ${n.toLocaleString('en-GB')}, plotted at ${+(p.y * 100).toPrecision(3)}%`)
       + (r.groups.length > 1 ? `<br>${escHtml(groupLabel(p.group))}` : '')
-      + (options.onOpenWafer ? `<br><em>click to ${escHtml(options.openActionLabel ?? 'open this wafer')}</em>` : '')
+      + (options.onOpenWafer ? `<br><em>click to ${escHtml(openThis())}</em>` : '')
       + (options.onWaferMenu && !p.die ? WAFER_MENU_HINT : '');
   }
 
@@ -1523,7 +1545,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     const r = resolved!;
     const m = r.marks as Extract<NonNullable<typeof r.marks>, { type: 'heatmap' }>;
     const v = m.values[cell.r][cell.c], n = m.cellUnits[cell.r][cell.c].length;
-    const noun = r.level === 'die' ? 'dies' : 'wafers';
+    const noun = unitMany(r.level);
     return `<strong>${escHtml(`${m.rows[cell.r]} · ${m.cols[cell.c]}`)}</strong><br>`
       + (Number.isFinite(v) ? escHtml(`${r.colorScale?.label ?? 'Count'}: ${cellText(v, r.colorScale?.unit, r.colorScale?.integer)}`) + '<br>' : '')
       + escHtml(`${n.toLocaleString('en-GB')} ${noun}`)
@@ -1624,7 +1646,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     return `<strong>${escHtml(options.waferLabel(p.item))}</strong><br>`
       + escHtml(`${r.y!.label}: ${fmt(p.y, r.y!.unit)} (${z >= 0 ? '+' : '−'}${Math.abs(z).toFixed(1)}σ)`)
       + (rules ? `<br>${escHtml(`breaks rule ${rules.map(n => `${n} (${CONTROL_RULE_TEXT[n]})`).join(', ')}`)}` : '')
-      + (options.onOpenWafer ? `<br><em>click to ${escHtml(options.openActionLabel ?? 'open this wafer')}</em>` : '');
+      + (options.onOpenWafer ? `<br><em>click to ${escHtml(openThis())}</em>` : '');
   }
 
   // ── goal plot ──
@@ -1693,7 +1715,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     const g = m.points.find(q => q.testNumber === p.value && q.group === p.group);
     if (!g) return '';
     return `<strong>${escHtml(g.label)}</strong>${r.groups.length > 1 ? ` · ${escHtml(groupLabel(g.group))}` : ''}<br>`
-      + escHtml(`Ppk ${g.ppk.toFixed(2)} · ${g.n.toLocaleString('en-GB')} dies`) + '<br>'
+      + escHtml(`Ppk ${g.ppk.toFixed(2)} · ${g.n.toLocaleString('en-GB')} ${unitMany('die')}`) + '<br>'
       + escHtml(`mean ${g.x >= 0 ? '+' : '−'}${Math.abs(g.x * 100).toFixed(1)}% of the window from its centre, σ ${(g.y * 100).toFixed(1)}% of it (${g.basis === 'spec' ? 'spec' : 'test'} limits)`);
   }
 
@@ -1736,13 +1758,34 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     }
   }
 
+  /**
+   * The room the vertical value axis's tick labels need on the left. A count or a sum written in full ("900,000") is wider
+   * than the default margin leaves, and the axis title would be drawn over it.
+   */
+  function leftForValueAxis(): number {
+    const r = resolved, m = r?.marks;
+    if (!r || !m || !r.y?.plainNumbers || !canvas) return LEFT_DEFAULT;
+    if ((m.type === 'bar' || m.type === 'box') && r.spec.orientation === 'horizontal') return LEFT_DEFAULT;
+    if (m.type !== 'bar' && m.type !== 'box' && m.type !== 'line' && m.type !== 'scatter' && m.type !== 'control') return LEFT_DEFAULT;
+    const mctx = canvas.getContext('2d');
+    if (!mctx) return LEFT_DEFAULT;
+    mctx.font = `${fontPx(-1)}px system-ui, sans-serif`;
+    let hi = maxOf(axisValues(r, 'y').map(Math.abs).concat(0));
+    // A stack reaches the sum of its colours.
+    if (m.type === 'bar' && r.spec.stack === 'stack') {
+      for (let c = 0; c < m.categories.length; c++) hi = Math.max(hi, m.values.reduce((t, row) => t + (Number.isFinite(row[c]) ? row[c] : 0), 0));
+    }
+    // The ticks run a little past the data; a label, a gap to the axis, and the title's own column.
+    return Math.max(LEFT_DEFAULT, Math.ceil(mctx.measureText(fmtPlainNumber(hi * 1.1)).width + 4 + 28));
+  }
+
   function draw(): void {
     if (rowBar) rowBar.style.display = 'none';
     // A legend of many colours (a wafer each, a test each) scrolls after a few lines in the grid rather than making the
     // card, and every card in its row, as tall as all its chips; expanded, it shows every chip.
     if (chipLegend && !hasFacets()) chipLegend.style.maxHeight = isExpandedCard(card) ? '' : `${LEGEND_GRID_MAX}px`;
     if (legend && options.panel) legend.style.display = isExpandedCard(card) ? 'flex' : 'none';
-    LEFT = LEFT_DEFAULT; TOP = TOP_DEFAULT;
+    LEFT = leftForValueAxis(); TOP = TOP_DEFAULT;
     const t = resolved?.marks?.type;
     if (t === 'scatter') drawScatter();
     else if (t === 'control') drawControl();
@@ -1760,12 +1803,12 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     const wafer = options.waferLabel(p.item);
     const where = p.die && p.die.x !== undefined ? `die (${p.die.x}, ${p.die.y})` : '';
     const head = [wafer, where].filter(Boolean).join(' · ');
-    const val = (axis: ResolvedAxis, v: number) => `${axis.label}: ${axis.time ? formatDay(v) : fmt(v, axis.unit)}`;
+    const val = (axis: ResolvedAxis, v: number) => `${axis.label}: ${fmtAxisValue(axis, v)}`;
     return (head ? `<strong>${escHtml(head)}</strong><br>` : '')
       + escHtml(val(r.x!, p.x)) + '<br>' + escHtml(val(r.y!, p.y))
       + (r.colorScale && p.value !== undefined ? `<br>${escHtml(`${r.colorScale.label}: ${fmt(p.value, r.colorScale.unit)}`)}` : '')
       + (r.groups.length > 1 ? `<br>${escHtml(groupLabel(p.group))}` : '')
-      + (options.onOpenWafer ? `<br><em>click to ${escHtml(options.openActionLabel ?? 'open this wafer')}</em>` : '');
+      + (options.onOpenWafer ? `<br><em>click to ${escHtml(openThis())}</em>` : '');
   }
 
   function histogramTip(e: MouseEvent): string | null {
@@ -1781,10 +1824,10 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     hoveredBin = b;
     const axis = resolved.x;
     const lines = counts.map((c, g) => ({ g, n: c[b] })).filter(r => r.n > 0 && (active.size === 0 || active.has(r.g)));
-    return `<strong>${escHtml(`${fmt(edges[b], axis.unit)} to ${fmt(edges[b + 1], axis.unit)}`)}</strong><br>`
+    return `<strong>${escHtml(`${fmtAxisValue(axis, edges[b])} to ${fmtAxisValue(axis, edges[b + 1])}`)}</strong><br>`
       + (lines.length ? lines.map(r => {
         const share = resolved!.spec.histNorm === 'percent' ? ` (${histogram!.heights[r.g][b].toFixed(1)}% of ${resolved!.groups.length > 1 ? 'its colour' : 'them'})` : '';
-        return escHtml(`${resolved!.groups.length > 1 ? `${groupLabel(r.g)}: ` : ''}${r.n.toLocaleString('en-GB')} ${resolved!.level === 'die' ? 'dies' : 'wafers'}${share}`);
+        return escHtml(`${resolved!.groups.length > 1 ? `${groupLabel(r.g)}: ` : ''}${r.n.toLocaleString('en-GB')} ${unitMany(resolved!.level)}${share}`);
       }).join('<br>') : 'none');
   }
 
@@ -1856,19 +1899,19 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     }
     const hint = doc.createElement('div');
     Object.assign(hint.style, { color: CLR.label, fontSize: FONT.body, marginBottom: SPACE.xs } as Partial<CSSStyleDeclaration>);
-    const open = options.openActionLabel ?? 'open this wafer';
+    const open = openThis();
     const interact = r.marks.type === 'scatter'
-      ? (options.onOpenWafer ? ` · click a point to ${open}` : '') + (options.onSelectPoints ? ` · drag to select ${r.level === 'die' ? 'dies' : 'wafers'}` : '')
+      ? (options.onOpenWafer ? ` · click a point to ${open}` : '') + (options.onSelectPoints ? ` · drag to select ${unitMany(r.level)}` : '')
       : (r.marks.type === 'box' || r.marks.type === 'bar') ? (options.onOpenWafer && r.marks.categoryItems ? ` · click a ${r.marks.type} to ${open}` : options.onSelectPoints ? ` · click or right-click to ${options.selectActionLabel ?? 'chart or tabulate what it counts'}` : '')
         + (r.marks.type === 'box' ? ' · box: quartiles; whiskers: minimum and maximum' : '')
-      : r.marks.type === 'histogram' && options.onSelectPoints ? ' · click or right-click a bar to chart or tabulate its dies'
-      : r.marks.type === 'heatmap' && options.onSelectPoints ? ` · click or right-click a cell to chart or tabulate its ${r.level === 'die' ? 'dies' : 'wafers'}`
-      : r.marks.type === 'probability' ? (options.onOpenWafer ? ` · click a point to ${open}` : '') + (options.onSelectPoints ? ` · drag to select ${r.level === 'die' ? 'dies' : 'wafers'}` : '')
+      : r.marks.type === 'histogram' && options.onSelectPoints ? ` · click or right-click a bar to chart or tabulate its ${unitMany(r.level)}`
+      : r.marks.type === 'heatmap' && options.onSelectPoints ? ` · click or right-click a cell to chart or tabulate its ${unitMany(r.level)}`
+      : r.marks.type === 'probability' ? (options.onOpenWafer ? ` · click a point to ${open}` : '') + (options.onSelectPoints ? ` · drag to select ${unitMany(r.level)}` : '')
       : r.marks.type === 'line' && options.onSelectPoints ? ` · click a point to ${options.selectActionLabel ?? 'chart or tabulate what it averages'} · drag across the plot to select ${options.selectRangeLabel ?? 'a run of points'}`
       : '';
     // A panel says only how much of the population it holds; the grid's statement covers the rest.
     hint.textContent = options.panel
-      ? `${r.population.wafers.toLocaleString('en-GB')} wafer${r.population.wafers === 1 ? '' : 's'} · ${r.population.dies.toLocaleString('en-GB')} dies`
+      ? [counted(r.population.wafers, wordsNow().row), isWaferWords(wordsNow()) ? `${r.population.dies.toLocaleString('en-GB')} dies` : wordsNow().item ? counted(r.population.dies, wordsNow().item!) : ''].filter(Boolean).join(' · ')
       : plotFootnote(r) + (r.facets ? '' : interact);
     if (!options.panel) appendGuideCites(hint, plotGuideSections(r));
     markNoPrint(hint);   // on paper the card's print block says this, without the instructions to click
@@ -1877,7 +1920,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     body.appendChild(above);
     if (options.footnoteInAbout && !options.panel) {
       setAbout({ text: `${plotAbout(r.spec).text} ${hint.textContent}`, noun: 'chart' });
-    } else {
+    } else if (options.chrome?.footnote !== false) {
       above.appendChild(hint);
     }
     // Each fitted line in words: its equation, R² and n.
@@ -1927,12 +1970,12 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
         legend!.appendChild(chip.el);
       });
       chips.forEach((c, k) => c.setState({ selected: active.has(k), dimmed: active.size > 0 && !active.has(k) }));
-      above.appendChild(legend);
+      if (options.chrome?.legend !== false) above.appendChild(legend);
     }
 
     if (r.colorScale && !options.panel) {
       legend = colorbar(r.colorScale);
-      above.appendChild(legend);
+      if (options.chrome?.legend !== false) above.appendChild(legend);
     }
 
     // A faceted plot: a grid of panels, one chart each, sharing this card's statement, legend and Save as PNG.

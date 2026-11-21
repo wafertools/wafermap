@@ -136,9 +136,9 @@ export function mixedFieldLabels(items: FacetItem[], options: { curation?: Recor
 }
 
 /** The warning's first sentence for `mixedFieldLabels`, worded once for every chart that gives it. */
-export function mixedFieldsWarning(labels: readonly string[], measure: 'trend' | 'correlation'): string {
+export function mixedFieldsWarning(labels: readonly string[], measure: 'trend' | 'correlation', rows = 'wafers'): string {
   const list = listInWords(labels);
-  return `Mixed ${list} across these wafers: a ${measure} here may come from the groups' offset rather than the relationship (Simpson's paradox).`;
+  return `Mixed ${list} across these ${rows}: a ${measure} here may come from the groups' offset rather than the relationship (Simpson's paradox).`;
 }
 
 export interface BuildFacetTableOptions {

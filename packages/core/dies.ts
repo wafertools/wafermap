@@ -171,7 +171,7 @@ export function positionKey(die: { x?: number; y?: number; id?: string }): numbe
 
 /**
  * @internal How many dies this entry stands for. 1 for every real die. A die made from a row of wafer bin counts
- * (`stats/waferTable.ts`) carries the count itself (as `wmapCount`, a name no host die has), so a wafer of a thousand dies is a handful of
+ * (`stats/dataTable.ts`) carries the count itself (as `wmapCount`, a name no host die has), so a wafer of a thousand dies is a handful of
  * entries and every yield and count adds that number instead of 1. Read through this function; the field is not
  * part of `Die`.
  */

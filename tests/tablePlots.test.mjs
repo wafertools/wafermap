@@ -33,7 +33,7 @@ async function waitFor(fn, what, ms = 2500) {
   for (;;) { const v = fn(); if (v) return v; if (Date.now() > end) throw new Error(`timed out waiting for ${what}`); await later(5); }
 }
 
-function makeTable(passBins = [1]) {
+function makeTable(goodOutcomes = [1]) {
   const n = 12;
   return {
     fields: {
@@ -43,8 +43,8 @@ function makeTable(passBins = [1]) {
       date: Array.from({ length: n }, (_, i) => `2026-0${1 + Math.floor(i / 4)}-1${i % 4}`),
     },
     labelField: 'wafer',
-    hardBins: { 1: [90, 60, 80, 70, 85, 88, 40, 55, 72, 66, 91, 59], 2: [5, 20, 10, 15, 10, 6, 30, 25, 18, 20, 5, 25], 3: [5, 20, 10, 15, 5, 6, 30, 20, 10, 14, 4, 16] },
-    passBins,
+    outcomes: { 1: [90, 60, 80, 70, 85, 88, 40, 55, 72, 66, 91, 59], 2: [5, 20, 10, 15, 10, 6, 30, 25, 18, 20, 5, 25], 3: [5, 20, 10, 15, 5, 6, 30, 20, 10, 14, 4, 16] },
+    goodOutcomes,
   };
 }
 
@@ -158,7 +158,7 @@ test('a plot naming a column the table lacks is kept and shown greyed', () => {
 });
 
 test('a table that cannot be read is said so, with the reason, and no plots are drawn', () => {
-  const bad = makeTable(); bad.passBins = [];
+  const bad = makeTable(); bad.goodOutcomes = [];
   const { container, handle } = mount({ table: bad });
   assert.ok(handle.issues.length > 0);
   assert.match(container.querySelector('[data-wmap-table-issues]').textContent, /Say which bins pass/);
@@ -171,7 +171,7 @@ test('a changed table redraws the plots and keeps them', () => {
   const before = cards(container).map(c => c.dataset.wmapPlotId);
   assert.deepEqual(handle.setTable(makeTable([1, 2])), []);
   assert.deepEqual(cards(container).map(c => c.dataset.wmapPlotId), before);
-  assert.deepEqual(handle.setTable({ ...makeTable(), passBins: [] }).length > 0, true);
+  assert.deepEqual(handle.setTable({ ...makeTable(), goodOutcomes: [] }).length > 0, true);
   assert.deepEqual(handle.setTable(makeTable()), []);
   assert.deepEqual(cards(container).map(c => c.dataset.wmapPlotId), before);
   handle.destroy();

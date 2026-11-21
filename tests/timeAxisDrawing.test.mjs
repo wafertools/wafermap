@@ -37,7 +37,7 @@ Object.defineProperty(proto, 'clientHeight', { configurable: true, get() { retur
 // A card body has a width to lay the plot out in.
 Object.defineProperty(dom.window.HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return 600; } });
 
-const { waferTableItems } = await import('../dist/packages/stats/waferTable.js');
+const { dataTableItems } = await import('../dist/packages/stats/dataTable.js');
 const { resolvePlot } = await import('../dist/packages/stats/plotData.js');
 const { renderPlotChart } = await import('../dist/packages/canvas-adapter/charts/plotChart.js');
 
@@ -58,10 +58,10 @@ const dateCol = Array.from({ length: N }, (_, i) => new Date(Date.UTC(2026, 0, 5
 const table = {
   fields: { wafer: dateCol.map((_, i) => `W${i + 1}`), date: dateCol, lot: dateCol.map((_, i) => `L${1 + Math.floor(i / 13)}`) },
   labelField: 'wafer',
-  hardBins: { 1: dateCol.map((_, i) => 900 - 3 * i), 2: dateCol.map((_, i) => 60 + 2 * i), 3: dateCol.map(() => 40) },
-  passBins: [1],
+  outcomes: { 1: dateCol.map((_, i) => 900 - 3 * i), 2: dateCol.map((_, i) => 60 + 2 * i), 3: dateCol.map(() => 40) },
+  goodOutcomes: [1],
 };
-const { items } = waferTableItems(table);
+const { items } = dataTableItems(table);
 const labels = () => placed.map(p => p.t);
 const MONTH_YEAR = /^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) 2026$/;
 

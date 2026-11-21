@@ -8,6 +8,7 @@
 import type { CsvColumn } from '../core/tableCsv.js';
 import { quantile } from './math.js';
 import { formatDay } from '../renderer/timeAxis.js';
+import { WAFER_WORDS, cap } from './plotWords.js';
 import { probabilityPosition, type PlotMarks, type ResolvedAxis, type ResolvedPlot } from './plotData.js';
 
 export type PlotTableCell = string | number | null;
@@ -43,7 +44,8 @@ function tableOfMarks(r: ResolvedPlot, marks: PlotMarks, waferOf: (item: number)
   switch (marks.type) {
     case 'scatter': {
       const dieCols = marks.points.some(p => p.die && p.die.x !== undefined);
-      const headers = ['Wafer', ...(dieCols ? ['Die X', 'Die Y'] : []), axisName(r.x, 'X'), axisName(r.y, 'Y'), ...gHeader, ...(r.colorScale ? [r.colorScale.label] : [])];
+      const rowHeader = cap((r.words ?? WAFER_WORDS).row.one);
+      const headers = [rowHeader, ...(dieCols ? ['Die X', 'Die Y'] : []), axisName(r.x, 'X'), axisName(r.y, 'Y'), ...gHeader, ...(r.colorScale ? [r.colorScale.label] : [])];
       const rows = marks.points.map(p => [
         waferOf(p.item), ...(dieCols ? [p.die?.x ?? null, p.die?.y ?? null] : []), onAxis(r.x, p.x), onAxis(r.y, p.y), ...gCell(p.group), ...(r.colorScale ? [p.value === undefined ? null : finite(p.value)] : []),
       ]);
@@ -53,7 +55,8 @@ function tableOfMarks(r: ResolvedPlot, marks: PlotMarks, waferOf: (item: number)
     case 'probability': {
       const isProb = marks.type === 'probability';
       const probe = marks.values.flatMap((vs, g) => vs.map((_, k) => marks.unit(marks.units[g][k]).die)).some(d => d && d.x !== undefined);
-      const headers = ['Wafer', ...(probe ? ['Die X', 'Die Y'] : []), ...gHeader, axisName(r.x, 'Value'), ...(isProb ? ['Cumulative share (%)'] : [])];
+      const rowHeader = cap((r.words ?? WAFER_WORDS).row.one);
+      const headers = [rowHeader, ...(probe ? ['Die X', 'Die Y'] : []), ...gHeader, axisName(r.x, 'Value'), ...(isProb ? ['Cumulative share (%)'] : [])];
       const rows: PlotTableRow[] = [];
       marks.values.forEach((vs, g) => {
         vs.forEach((v, k) => {
@@ -106,7 +109,7 @@ function tableOfMarks(r: ResolvedPlot, marks: PlotMarks, waferOf: (item: number)
     }
     case 'control': {
       const flagged = new Map(marks.violations.map(v => [v.index, v.rules.join(' ')]));
-      const headers = [axisName(r.x, 'Order'), 'Wafer', axisName(r.y, 'Value'), 'Centre', 'Lower limit', 'Upper limit', 'Rules broken'];
+      const headers = [axisName(r.x, 'Order'), cap((r.words ?? WAFER_WORDS).row.one), axisName(r.y, 'Value'), 'Centre', 'Lower limit', 'Upper limit', 'Rules broken'];
       const rows = marks.xs.map((x, k) => [onAxis(r.x, x), waferOf(marks.items[k]), onAxis(r.y, marks.values[k]), marks.limits.centre, marks.limits.lcl, marks.limits.ucl, flagged.get(k) ?? '']);
       return { headers, rows };
     }

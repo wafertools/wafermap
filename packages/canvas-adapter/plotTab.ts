@@ -9,6 +9,7 @@
 // dropped: the plots are the reader's, not the lot's.
 
 import type { Die } from '../core/dies.js';
+import { WAFER_WORDS, type PlotWords } from '../stats/plotWords.js';
 import type { TestDef } from '../renderer/buildWaferMap.js';
 import type { BinColors } from '../renderer/binColors.js';
 import type { WaferContextMenuHandler } from './charts/chartShell.js';
@@ -25,7 +26,7 @@ import { renderSweepPanel } from './charts/sweep.js';
 import { makeChartGridWrap, makeSegmented } from './charts/chartShell.js';
 import { confirmDialog } from './confirmDialog.js';
 import { openDrilldownMenu } from './drilldown.js';
-import { openTableMenu } from './tableDrilldown.js';
+import { openTableMenu, tableSelection } from './tableDrilldown.js';
 import { openPlotEditor } from './plotModal.js';
 import type { FacetCuration } from '../stats/facets.js';
 import { sourceFromDies, sourceFromPoints, toPlotItems } from './plotItems.js';
@@ -60,14 +61,16 @@ export interface PlotSectionDeps {
   /** The host's own way to choose a plots file (a native dialog). Without it a file input is used. */
   pickPlotsFile?: () => Promise<string | null>;
   /**
-   * @internal Wafers already as plot items (a table of wafers, `stats/waferTable.ts`): used as they are, and `items` is
+   * @internal Wafers already as plot items (a table of wafers, `stats/dataTable.ts`): used as they are, and `items` is
    * empty. The tab is then worded for a reader who builds charts from a table, with no examples drawn from tests.
    */
   prepared?: PlotItem[];
   /** @internal The chart types the editor offers; absent = all. */
   charts?: readonly string[];
-  /** @internal The plot New plot starts from, given the fields the population has. Default: the first plot `defaultPlot` suggests. */
-  starter?: (catalogue: ReturnType<typeof fieldCatalogue>, id: string) => PlotSpec;
+  /** @internal The words the table says its data in. Default: wafers, dies, bins and yield. */
+  words?: PlotWords;
+  /** @internal The plot New plot starts from, given the fields the population has; `selection`: from a few rows picked on a chart. Default: the first plot `defaultPlot` suggests. */
+  starter?: (catalogue: ReturnType<typeof fieldCatalogue>, id: string, selection?: boolean) => PlotSpec;
   /** @internal A click on a bar, box or point: what it stands for and the wafers behind it. Told before the menu opens. */
   onSelect?: (selection: TableSelection) => void;
   /** @internal The host's own places a selection can go, offered in the menu a click opens. */
@@ -76,7 +79,10 @@ export interface PlotSectionDeps {
   drilldown?: boolean;
 }
 
-/** What a click on a mark of a plot picked out, for a host whose wafers are rows of a table. */
+/**
+ * What a click on a mark of a plot picked out, for a host whose wafers are rows of a table.
+ * @experimental May change or be removed without notice.
+ */
 export interface TableSelection {
   /** The category the mark stands for (a lot, a bin, a date), and the colour group when the plot has several. */
   category?: string;
@@ -94,6 +100,7 @@ export interface TableSelection {
 /**
  * Somewhere else a selection can go, which the host supplies: its own page for a lot, another tool, a web address.
  * Each is a row in the menu a click on a mark opens, under the library's own "chart these wafers".
+ * @experimental May change or be removed without notice.
  */
 export interface TableTarget {
   id: string;
@@ -111,7 +118,7 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
   const { doc, store } = d;
   const table = d.prepared !== undefined;
   const items = d.prepared ?? toPlotItems(d.items.map(it => ({ label: it.identity ?? it.label, dies: it.dies, waferIndex: it.waferIndex, wafer: it.wafer, passBins: it.passBins, ringCount: requireRingCount(d, 'the plot tab') })));
-  const ctx: PlotContext = { testDefs: d.testDefs, groupBy: d.groupBy, curation: d.attributes, ...(table ? { plain: true } : {}) };
+  const ctx: PlotContext = { testDefs: d.testDefs, groupBy: d.groupBy, curation: d.attributes, ...(table ? { plain: true } : {}), ...(d.words ? { words: d.words } : {}) };
   const resolve = (p: PlotSpec) => resolvePlot(p, items, ctx);
   const catalogue = fieldCatalogue(items, ctx);
 
@@ -229,26 +236,25 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
     openActionLabel: !d.openWafer && d.focusTest && items.length === 1 ? 'show this test on the map' : undefined,
     onSelectPoints: (points: PlotPoint[], at: { x: number; y: number }, anchor: HTMLElement, info?: { category?: string; group?: string }) => selectPoints(points, at, anchor, info, over),
     // What a click does is said in the reader's words: the wafers behind a mark, not dies to chart or tabulate.
-    ...(table ? { selectActionLabel: 'choose what to do with those wafers', selectRangeLabel: 'wafers', openActionLabel: 'choose what to do with this wafer' } : {}),
+    ...(table ? { selectActionLabel: `choose what to do with those ${(d.words ?? WAFER_WORDS).row.many}`, selectRangeLabel: (d.words ?? WAFER_WORDS).row.many, openActionLabel: `choose what to do with this ${(d.words ?? WAFER_WORDS).row.one}` } : {}),
   });
 
   const menuContext = () => ({ plots: store, getBinColors: d.getBinColors, onSaveImage: d.onSaveImage, onSaveText: d.onSaveText, onLocateDie: d.locateDie });
 
   function selectPoints(points: PlotPoint[], at: { x: number; y: number }, anchor: HTMLElement, info?: { category?: string; group?: string }, over: readonly PlotItem[] = items): void {
     if (table) {
-      const wafers = [...new Set(points.map(p => over[p.item]?.waferIndex ?? p.item))].sort((a, b) => a - b);
-      if (wafers.length === 0) return;
-      const picked = wafers.map(i => items[i]);
-      const selection: TableSelection = {
-        ...(info?.category !== undefined ? { category: info.category } : {}), ...(info?.group !== undefined ? { group: info.group } : {}),
-        wafers, labels: picked.map(it => it.label), rows: picked.map(it => ({ ...(it.metadata as Record<string, string | number>) })), at,
-      };
+      const selection = tableSelection(points, info, over, items, at);
+      if (!selection) return;
       d.onSelect?.(selection);
       if (d.drilldown !== false) {
         openTableMenu({
-          at, anchor, selection, plots: store.get(), targets: d.targets ?? [], items, ctx,
-          newPlot: () => (d.starter ? d.starter(catalogue, newPlotId()) : defaultPlot(catalogue, newPlotId())),
-          openChart: (plot, subset, population, draft) => openPlotEditor({ doc, anchor: root, store, plot, draft, items: subset, ctx, groupLabel: d.groupLabel, chart: chartHooks(subset), onSelectLevel: selectLevel, charts: d.charts, plain: true, population }),
+          at, anchor, selection, targets: d.targets ?? [], items, ctx, words: d.words ?? WAFER_WORDS,
+          charts: {
+            plots: store.get(),
+            newPlot: () => (d.starter ? d.starter(catalogue, newPlotId()) : defaultPlot(catalogue, newPlotId())),
+            newPlotOf: () => (d.starter ? d.starter(catalogue, newPlotId(), true) : defaultPlot(catalogue, newPlotId())),
+            openChart: (plot, subset, population, draft) => openPlotEditor({ doc, anchor: root, store, plot, draft, items: subset, ctx, groupLabel: d.groupLabel, chart: chartHooks(subset), onSelectLevel: selectLevel, charts: d.charts, plain: true, words: d.words, population }),
+          },
         });
       }
       return;
@@ -259,7 +265,7 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
   }
 
   function edit(plot: PlotSpec, draft = false): void {
-    openPlotEditor({ doc, anchor: root, store, plot, draft, items, ctx, groupLabel: d.groupLabel, chart: chartHooks(), onSelectLevel: selectLevel, charts: d.charts, plain: table });
+    openPlotEditor({ doc, anchor: root, store, plot, draft, items, ctx, groupLabel: d.groupLabel, chart: chartHooks(), onSelectLevel: selectLevel, charts: d.charts, plain: table, words: d.words });
   }
 
   /** A level of a sweep's curve: the dies measured there, as a menu of what to open on them. */
@@ -481,7 +487,7 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
     el.replaceChildren();
     if (!f) return;
     el.appendChild(buildFilterStrip({
-      doc, filter: f, testDefs: d.testDefs, attributes: d.attributes, label: 'Filter',
+      doc, filter: f, testDefs: d.testDefs, attributes: d.attributes, label: 'Filter', words: d.words,
       onToggle: on => {
         const cur = store.get().find(x => x.id === plot.id);
         const cf = cur?.where;

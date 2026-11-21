@@ -155,6 +155,20 @@ export function fmt(v: number, unit?: string, fallbackFormat?: 'si' | 'engineeri
 }
 
 /**
+ * A quantity written as people write one: thousands separators, no exponent and no prefix. For a count or a sum
+ * (orders, revenue, dies) where `fmt` would write "767E+3" and an axis would carry "(×10³)". `step`, the spacing of the
+ * ticks being labelled, fixes the decimals of a tick grid as `fmtColorbarAxis` does; without it a whole number has none
+ * and a fraction the figures `fmt` gives it.
+ */
+export function fmtPlainNumber(v: number, step?: number): string {
+  if (!Number.isFinite(v)) return String(v);
+  const abs = Math.abs(v);
+  const decimals = step !== undefined && step > 0 ? Math.min(9, stepDecimals(step))
+    : Number.isInteger(v) || abs >= 1000 ? 0 : abs >= 100 ? 1 : abs >= 10 ? 2 : 3;
+  return v.toLocaleString('en-GB', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+}
+
+/**
  * A tick label in a shared scale. With `step` — the spacing of the ticks being
  * labelled — every label carries exactly the decimals that step needs
  * (`stepDecimals`): a 1–10 axis in steps of 2 reads "2 4 6 8", and a bandgap's

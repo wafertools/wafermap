@@ -5,6 +5,7 @@
 // range, either end open, started at the data's own range so adding it changes nothing until it is narrowed. Either
 // can be turned round ("is not", "outside"). The editor only edits the filter; applying it is `applyConditions`.
 
+import { WAFER_WORDS, type PlotWords } from '../stats/plotWords.js';
 import { conditionText, conditionUnit, fieldKey, type FieldOption } from '../stats/plotData.js';
 import { sameField, type PlotCondition, type PlotField, type PlotFilter } from '../stats/plotSpec.js';
 import type { TestDef } from '../renderer/buildWaferMap.js';
@@ -28,6 +29,8 @@ export interface FilterEditorOptions {
   attributes?: Record<string, FacetCuration>;
   /** The switch's text: what is filtered ("Filter this plot", "Filter Insights"). */
   switchLabel: string;
+  /** @internal The words the table says its data in. */
+  words?: PlotWords;
 }
 
 export interface FilterEditorHandle {
@@ -146,7 +149,7 @@ export function buildFilterEditor(o: FilterEditorOptions): FilterEditorHandle {
       v => { if (!cur) return; if (v === 'not') cur.conditions[i].not = true; else delete cur.conditions[i].not; emit(false); summary.textContent = conditionText(cur.conditions[i], o.testDefs, o.attributes); },
       doc, true,
     ));
-    head.appendChild(removeButton(`Remove the condition: ${conditionText(c, o.testDefs, o.attributes)}`, () => {
+    head.appendChild(removeButton(`Remove the condition: ${conditionText(c, o.testDefs, o.attributes, o.words)}`, () => {
       if (!cur) return;
       cur.conditions.splice(i, 1);
       emit(true);
@@ -155,7 +158,7 @@ export function buildFilterEditor(o: FilterEditorOptions): FilterEditorHandle {
 
     if (!opt) {
       const missing = doc.createElement('div');
-      missing.textContent = 'This field is not in the wafers in view: the condition keeps nothing until it is changed or removed.';
+      missing.textContent = `This field is not in the ${(o.words ?? WAFER_WORDS).row.many} in view: the condition keeps nothing until it is changed or removed.`;
       Object.assign(missing.style, { color: CLR.warnText, fontSize: FONT.body } as Partial<CSSStyleDeclaration>);
       box.appendChild(missing);
     } else if (range) {
@@ -172,7 +175,7 @@ export function buildFilterEditor(o: FilterEditorOptions): FilterEditorHandle {
         // Redrawn only when the boxes must show something other than what was typed, so focus moves on as Tab sends it.
         const shown = cond[k] === v && !swap;
         emit(!shown);
-        if (shown) summary.textContent = conditionText(cond, o.testDefs, o.attributes);
+        if (shown) summary.textContent = conditionText(cond, o.testDefs, o.attributes, o.words);
       };
       // The boxes take the field's own unit, unprefixed (volts, not millivolts), and say so.
       const unit = conditionUnit(c.field, o.testDefs);
@@ -208,7 +211,7 @@ export function buildFilterEditor(o: FilterEditorOptions): FilterEditorHandle {
           if (kept.size === 0) { (t.querySelector('input') as HTMLInputElement).checked = true; return; }
           cond.values = shown.filter(x => kept.has(x));
           emit(false);
-          summary.textContent = conditionText(cond, o.testDefs, o.attributes);
+          summary.textContent = conditionText(cond, o.testDefs, o.attributes, o.words);
         }, doc);
         t.dataset.wmapFilterValue = v;
         list.appendChild(t);
@@ -218,7 +221,7 @@ export function buildFilterEditor(o: FilterEditorOptions): FilterEditorHandle {
     // The condition in words, as the card and the band will state it.
     const summary = doc.createElement('div');
     summary.dataset.wmapFilterSummary = '1';
-    summary.textContent = conditionText(c, o.testDefs, o.attributes);
+    summary.textContent = conditionText(c, o.testDefs, o.attributes, o.words);
     Object.assign(summary.style, { color: CLR.label, fontSize: FONT.meta } as Partial<CSSStyleDeclaration>);
     box.appendChild(summary);
     return box;
@@ -290,6 +293,8 @@ export interface FilterStripOptions {
   kept?: string;
   /** Buttons at the end of the line (Edit, Clear). */
   actions?: HTMLElement[];
+  /** @internal The words the table says its data in. */
+  words?: PlotWords;
 }
 
 /**
@@ -318,7 +323,7 @@ export function buildFilterStrip(o: FilterStripOptions): HTMLElement {
   el.appendChild(sw);
   const conds = doc.createElement('span');
   conds.dataset.wmapFilterStripText = '1';
-  const text = filter.conditions.map(c => conditionText(c, o.testDefs, o.attributes)).join(' · ');
+  const text = filter.conditions.map(c => conditionText(c, o.testDefs, o.attributes, o.words)).join(' · ');
   conds.textContent = on ? text : `(would keep only: ${text})`;
   el.appendChild(conds);
   if (on && o.kept) {

@@ -982,9 +982,23 @@ export interface CardShell {
 /** A row of a card's own in its ⋯ menu: an action, or one greyed with the reason it cannot run now. */
 export interface CardMenuRow { label: string; onClick: () => void; disabledHint?: string }
 
+/** Which of a card's own chrome is drawn. Every part is drawn unless it is set to false. */
+export interface CardChrome {
+  /** The title row's text. */
+  title?: boolean;
+  /** The ⋯ menu (save as PNG, save or copy data, about this chart). */
+  menu?: boolean;
+  /** The expand button. */
+  expand?: boolean;
+  /** The card's own border, background and padding: false leaves the chart on whatever is behind it. */
+  frame?: boolean;
+}
+
 export interface CardShellOptions {
   /** Default true. False for a card whose image is saved by something else (a panel of a grid, saved with the grid). */
   png?: boolean;
+  /** Which of the card's chrome to draw; all of it when absent. */
+  chrome?: CardChrome;
 }
 
 /**
@@ -1246,6 +1260,17 @@ export function cardShell(title: string, onSaveImage?: SaveImageHandler, ownerDo
     if (rows.length === 0) return;
     closeMenu = openCommandMenu(menuBtn.getBoundingClientRect(), menuBtn, rows, `${heading.textContent || title}: chart actions`, { trigger: menuBtn, hook: 'wmapCardMenuList' });
   });
+  // A host that embeds one chart in its own page draws it with as little of the card as it chooses.
+  const chrome = opts.chrome;
+  if (chrome) {
+    const { title: titleOn, expand: expandOn, menu: menuOn, frame: frameOn } = chrome;
+    if (titleOn === false) heading.style.display = 'none';
+    if (expandOn === false) expandBtn.style.display = 'none';
+    if (menuOn === false) menuBtn.style.display = 'none';
+    if (titleOn === false && expandOn === false && menuOn === false) headingRow.style.display = 'none';
+    else if (titleOn === false) Object.assign(headingRow.style, { justifyContent: 'flex-end', borderBottom: 'none', paddingBottom: '0', marginBottom: SPACE.xs } as Partial<CSSStyleDeclaration>);
+    if (frameOn === false) Object.assign(card.style, { background: 'transparent', border: 'none', borderRadius: '0', padding: '0' } as Partial<CSSStyleDeclaration>);
+  }
   card.appendChild(headingRow);
   card.appendChild(aboutLine);
 

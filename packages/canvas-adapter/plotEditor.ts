@@ -10,6 +10,7 @@
 // name or test number, so there is no choice that can only fail. Titles are automatic until typed in; clearing the
 // box brings the automatic one back.
 
+import { WAFER_WORDS, isWaferWords, type PlotWords } from '../stats/plotWords.js';
 import { combinationIssue, defaultSweep, describeTitleDrift, fieldKey, fieldsForRole, titleDrift, withTestSetNames, type FieldFacts, type FieldOption, type PlotRole } from '../stats/plotData.js';
 import { isBinned, isField, isPassRateSet, isTestSet, PLOTS_FORMAT, PLOTS_VERSION, plotIssue, readPlot, readPlotsFile, syntaxErrorAt, sameField, xFieldsOf, PLOT_BINS_DEFAULT, PLOT_BINS_MAX, PLOT_BINS_MIN, PLOT_X_LEVELS, type PlotAxis, type PlotBinnedField, type PlotField, type PlotLimits, type PlotNormalize, type PlotSpec, type PlotTestSet } from '../stats/plotSpec.js';
 import { formatTestList, parseTestList } from '../stats/sweepText.js';
@@ -52,6 +53,8 @@ export interface PlotEditorOptions {
    * from test data: no dies, rings, reticles or tests in the hints, and no choice of one mark per die or wafer.
    */
   plain?: boolean;
+  /** @internal The words the table says its data in, for the hints in plain wording. Default: the wafer words. */
+  words?: PlotWords;
 }
 
 export interface PlotEditorHandle {
@@ -65,15 +68,16 @@ export interface PlotEditorHandle {
 const FOLLOW = '\0follow';
 const NONE = '\0none';
 
-const CHART_OPTIONS: Array<[string, string, string]> = [
-  ['scatter', 'Scatter', 'One point per die or wafer, one value against another'],
+/** The chart types and what each is for, in the words of the data: for wafers, the wafer words. */
+const chartOptionsFor = (wd: PlotWords): Array<[string, string, string]> => [
+  ['scatter', 'Scatter', `One point per ${wd.item ? `${wd.item.one} or ${wd.row.one}` : wd.row.one}, one value against another`],
   ['histogram', 'Histogram', 'How often each value occurs'],
   ['box', 'Box', 'Quartiles, with whiskers to the minimum and maximum, for each category'],
   ['bar', 'Bar', 'One combined value for each category, or a count'],
   ['line', 'Line', 'One combined value at each X, joined'],
   ['probability', 'Probability', 'The share of values at or below each value, one curve per colour: on the normal-probability axis a normal distribution is a straight line, and its tails are spread out to read'],
-  ['control', 'Control', 'One value per wafer in order, against limits from its own wafer-to-wafer variation, with the points that break a Western Electric rule marked'],
-  ['heatmap', 'Heatmap', 'One cell per row and column, coloured by the value combined there: tests by wafer, bins by wafer, rings by split'],
+  ['control', 'Control', `One value per ${wd.row.one} in order, against limits from its own ${wd.row.one}-to-${wd.row.one} variation, with the points that break a Western Electric rule marked`],
+  ['heatmap', 'Heatmap', isWaferWords(wd) ? 'One cell per row and column, coloured by the value combined there: tests by wafer, bins by wafer, rings by split' : `One cell per row and column, coloured by the value combined there, such as ${wd.item ? `${wd.outcome.field.toLowerCase()} by ${wd.row.one}` : `an amount by two groups`}`],
   ['goal', 'Goal', 'Every test with both limits as a point: how far its mean is off centre, and how wide it is, against lines of equal Ppk'],
   ['sweep', 'Sweep', 'Ordered runs of tests read as response curves, with where two curves cross and how far apart they are'],
 ];
@@ -175,7 +179,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
     const chosen = { x: finestFacts(levels), y: factsOf(f.y), color: factsOf(colorField) };
     if (role !== 'x') chosen[role] = factsOf(candidate.field);
     const continuousColor = plot.chart === 'scatter' && chosen.color?.kind === 'numeric' && !!colorField && !('meta' in colorField);
-    return combinationIssue(plot.chart, chosen, { aggregate: plot.aggregate, level: plot.level, continuousColor })?.short;
+    return combinationIssue(plot.chart, chosen, { aggregate: plot.aggregate, level: plot.level, continuousColor, words: o.words })?.short;
   }
   /** The parametric tests of the lot, as the definitions a set's ranges and names are read against. */
   const lotTests = (): TestDef[] => o.catalogue.flatMap(f => (f.group === 'Tests' && 'test' in f.field ? [{ testNumber: f.field.test, name: f.field.name ?? '' }] : []));
@@ -191,7 +195,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
     const plain = fieldsForRole(o.catalogue, plot.chart, role).filter(f => (ySet() || !isTestField(f.field)) && !others.some(x => sameField(x, f.field))).map(f => {
       // The field already in place stays pickable: it is what the reader is looking at.
       const why = current && sameField(f.field, current) ? undefined : conflictFor(role, f, at);
-      return { value: fieldKey(f.field), label: f.label, group: f.group, ...(why ? { disabled: why } : {}) };
+      return { value: fieldKey(f.field), label: f.label, group: f.groupLabel ?? f.group, ...(why ? { disabled: why } : {}) };
     });
     return role === 'y' ? plain : [...plain, ...rangeEntries(role, at)];
   };
@@ -206,9 +210,9 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
     const used = [...(role === 'x' ? xLevels().filter((_, i) => i !== at) : xLevels()), ...(plot.fields?.color && isField(plot.fields.color) ? [plot.fields.color] : [])];
     return o.catalogue.filter(f => f.kind === 'numeric' && !f.categorical && f.group !== 'Pass rates' && !isTestSet(f.field) && !used.some(u => sameField(u, f.field))).map(f => {
       const field: PlotField = { binned: f.field };
-      const why = role === 'facet' && f.level === 'die' && plot.level === 'wafer' ? `${f.name} is per die: this plot has one mark per wafer`
+      const why = role === 'facet' && f.level === 'die' && plot.level === 'wafer' ? `${f.name} is per ${(wd.item ?? WAFER_WORDS.item!).one}: this plot has one mark per ${wd.row.one}`
         : role === 'x' || role === 'color' ? conflictFor(role, { ...f, field, kind: 'categorical', categorical: true }, at) : undefined;
-      return { value: fieldKey(field), label: `${f.label} in ranges`, group: f.group, ...(why ? { disabled: why } : {}) };
+      return { value: fieldKey(field), label: `${f.label} in ranges`, group: f.groupLabel ?? f.group, ...(why ? { disabled: why } : {}) };
     });
   };
 
@@ -411,7 +415,12 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
 
   /** A hint in the words of the reader: `plain` for a table of wafers. */
   const W = (normal: string, plain: string): string => (o.plain ? plain : normal);
-  const chartChoices = o.charts ? o.charts.flatMap(c => CHART_OPTIONS.filter(x => x[0] === c)) : CHART_OPTIONS;
+  const wd = o.words ?? WAFER_WORDS;
+  const wafersLike = isWaferWords(wd);
+  const itemMany = wd.item?.many ?? 'items';
+  const rateLow = wd.rate.toLowerCase();
+  const chartOptions = chartOptionsFor(wd);
+  const chartChoices = o.charts ? o.charts.flatMap(c => chartOptions.filter(x => x[0] === c)) : chartOptions;
   const chartRow = (): HTMLElement => row('Chart type', makeSegmented(chartChoices, plot.chart, v => changeChart(v as PlotSpec['chart']), doc, true));
 
   function changeChart(next: PlotSpec['chart']): void {
@@ -484,8 +493,8 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
   function aggregateSelect(): HTMLElement {
     const yIsYield = !!plot.fields!.y && 'builtin' in plot.fields!.y && plot.fields!.y.builtin === 'yield';
     // On the Yield field the mean is an average of the wafers' yields, each wafer once: named so beside the yield itself.
-    const options: ListSelectOption[] = [{ value: AUTO, label: 'Automatic' }, ...(['mean', 'median', 'min', 'max', 'sum', 'count'] as const).map(k => ({ value: k, label: yIsYield && k === 'mean' ? 'Average of wafer yields' : AGGREGATE_LABEL[k] }))];
-    if (yIsYield) options.push({ value: 'yield', label: o.plain ? 'Yield of all the dies together' : AGGREGATE_LABEL.yield });
+    const options: ListSelectOption[] = [{ value: AUTO, label: 'Automatic' }, ...(['mean', 'median', 'min', 'max', 'sum', 'count'] as const).map(k => ({ value: k, label: yIsYield && k === 'mean' ? `Average of ${wd.row.one} ${rateLow}s` : AGGREGATE_LABEL[k] }))];
+    if (yIsYield) options.push({ value: 'yield', label: o.plain ? `${wd.rate} of all the ${itemMany} together` : AGGREGATE_LABEL.yield });
     const sel = makeListSelect(options, plot.aggregate ?? AUTO, key => edit(d => {
       if (key === AUTO) delete d.aggregate; else d.aggregate = key as PlotSpec['aggregate'];
     }), { maxWidth: '100%', ownerDocument: doc, ariaLabel: 'Combine values by', hook: 'plot-aggregate' });
@@ -519,7 +528,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
     const current = plot.fields!.rows;
     const options: ListSelectOption[] = o.catalogue
       .filter(f => f.categorical && !xLevels().some(x => sameField(x, f.field)) && (!isTestField(f.field) || ySet()))
-      .map(f => ({ value: fieldKey(f.field), label: f.label, group: f.group }));
+      .map(f => ({ value: fieldKey(f.field), label: f.label, group: f.groupLabel ?? f.group }));
     options.push(...rangeEntries('rows'));
     const value = current ? fieldKey(current) : ySet() ? fieldKey({ builtin: 'test' }) : '';
     const sel = makeListSelect(options, value, key => {
@@ -543,8 +552,8 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
     for (const f of o.catalogue) {
       if (!f.categorical || used.some(u => sameField(u, f.field))) continue;
       if (isTestField(f.field) && !ySet()) continue;
-      const why = f.level === 'die' && plot.level === 'wafer' ? `${f.name} is per die: this plot has one mark per wafer` : undefined;
-      options.push({ value: fieldKey(f.field), label: f.label, group: f.group, ...(why ? { disabled: why } : {}) });
+      const why = f.level === 'die' && plot.level === 'wafer' ? `${f.name} is per ${(wd.item ?? WAFER_WORDS.item!).one}: this plot has one mark per ${wd.row.one}` : undefined;
+      options.push({ value: fieldKey(f.field), label: f.label, group: f.groupLabel ?? f.group, ...(why ? { disabled: why } : {}) });
     }
     options.push(...rangeEntries('facet'));
     const was = current ? fieldKey(current) : NONE;
@@ -562,6 +571,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
   /** The plot's filter: conditions that must all hold, edited by the one filter editor (filterEditor.ts). */
   function whereBlock(): HTMLElement {
     const ed = buildFilterEditor({
+      words: o.words,
       doc, catalogue: o.catalogue, filter: plot.where, testDefs: o.testDefs, attributes: o.attributes, switchLabel: 'Filter this plot',
       valuesOf: f => o.valuesOf?.(f) ?? [], extentOf: f => o.extentOf?.(f),
       onChange: f => edit(d => { if (f) d.where = f; else delete d.where; }),
@@ -704,7 +714,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
       gradients: [...PLOT_GRADIENTS, ...listValueColorSchemes().filter(g => !PLOT_GRADIENTS.some(p => p.name === g.name))],
       metaKeys: o.catalogue.flatMap(f => ('meta' in f.field ? [{ key: f.field.meta, label: f.name }] : [])),
       describe: (setting, value) => {
-        if (setting === 'chart') return CHART_OPTIONS.find(c => c[0] === value)?.[2];
+        if (setting === 'chart') return chartOptions.find(c => c[0] === value)?.[2];
         if (setting === 'aggregate') return AGGREGATE_LABEL[value];
         if (setting === 'normalize') return NORMALIZE_OPTIONS.find(n => n[0] === value)?.[2];
         if (setting === 'builtin') return o.catalogue.find(f => 'builtin' in f.field && f.field.builtin === value)?.name;
@@ -918,7 +928,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
       panel.appendChild(createSweepEditor({ doc, plot, testDefs: o.testDefs, onChange: next => emit(next) }).el);
     } else if (tab === 'setup') {
       panel.appendChild(chartRow());
-      const noun = plot.level === 'wafer' ? 'wafers' : 'dies';
+      const noun = plot.level === 'wafer' ? wd.row.many : (wd.item ?? WAFER_WORDS.item!).many;
       switch (plot.chart) {
         case 'scatter':
           panel.appendChild(row('X axis', fieldSelect('x', 'X axis')));
@@ -928,16 +938,16 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
           panel.appendChild(row('Values', fieldSelect('y', 'Values')));
           break;
         case 'control':
-          panel.appendChild(row('Along (X axis)', fieldSelect('x', 'Along'), 'A wafer field with a number per wafer: wafer order, slot, a date.'));
-          panel.appendChild(row('Values (Y axis)', fieldSelect('y', 'Values'), W('One value per wafer: a test’s wafer mean (or as Combine values by says), a yield or a pass rate.', 'One value per wafer, such as its yield or the number of dies tested.')));
+          panel.appendChild(row('Along (X axis)', fieldSelect('x', 'Along'), `A ${wd.row.one} field with a number per ${wd.row.one}: ${wd.row.one} order, slot, a date.`));
+          panel.appendChild(row('Values (Y axis)', fieldSelect('y', 'Values'), W('One value per wafer: a test’s wafer mean (or as Combine values by says), a yield or a pass rate.', wd.item ? `One value per ${wd.row.one}, such as its ${rateLow} or the number of ${itemMany} counted.` : `One value per ${wd.row.one}, from one of the columns (a count or an amount).`)));
           panel.appendChild(row('Limits from the first', numberBox(plot.baseline, 'Wafers the limits are set from', v => edit(d => {
             if (v === undefined || !Number.isInteger(v) || v < 3) delete d.baseline; else d.baseline = v;
-          })), 'Wafers, at least 3. Empty sets the limits from every wafer.'));
+          })), `${wd.row.many[0].toUpperCase()}${wd.row.many.slice(1)}, at least 3. Empty sets the limits from every ${wd.row.one}.`));
           break;
         case 'heatmap':
-          panel.appendChild(row('Columns (X axis)', fieldSelect('x', 'Columns'), 'One column per value: wafer, split, site…'));
+          panel.appendChild(row('Columns (X axis)', fieldSelect('x', 'Columns'), `One column per value: ${wd.row.one}, split, site…`));
           panel.appendChild(row('Rows', rowsSelect(), 'One row per value. With several tests as the values, Test gives a row per test.'));
-          panel.appendChild(row('Values (colour)', fieldSelect('y', 'Values', { optional: `Count of ${noun}` }), 'What each cell’s colour shows, combined over its dies or wafers.'));
+          panel.appendChild(row('Values (colour)', fieldSelect('y', 'Values', { optional: `Count of ${noun}` }), `What each cell’s colour shows, combined over its ${(wd.item ?? WAFER_WORDS.item!).many} or ${wd.row.many}.`));
           break;
         case 'goal':
           panel.appendChild(row('Tests', fieldSelect('y', 'Tests', { optional: 'Every test with both limits' }), 'Each test with both a low and a high limit is a point. Colour by a split to see it move.'));
@@ -946,11 +956,11 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
           panel.appendChild(row('Values (X axis)', fieldSelect('y', 'Values'), 'One curve per colour, each value at its share of its group: a shift is a curve moved sideways, a wider spread a flatter one, a second population a bend.'));
           break;
         case 'box':
-          panel.appendChild(row('Categories (X axis)', categoriesBlock(), W('Compare by this field: one box per value, whether it is a wafer attribute (lot, split) or a die region (ring, reticle cell). Add a level to nest another inside it: the first level is the outer groups.', 'Compare by this field: one box per value, such as a product, a lot or a date. Add a level to nest another inside it: the first level is the outer group.')));
+          panel.appendChild(row('Categories (X axis)', categoriesBlock(), W('Compare by this field: one box per value, whether it is a wafer attribute (lot, split) or a die region (ring, reticle cell). Add a level to nest another inside it: the first level is the outer groups.', `Compare by this field: one box per value, such as ${wafersLike ? 'a product, a lot or a date' : 'a group or a date'}. Add a level to nest another inside it: the first level is the outer group.`)));
           panel.appendChild(row('Values (Y axis)', fieldSelect('y', 'Values')));
           break;
         case 'bar':
-          panel.appendChild(row('Categories (X axis)', categoriesBlock(), W('Compare by this field: one bar per value, whether it is a wafer attribute (lot, split) or a die region (ring, reticle cell). Add a level to nest another inside it: the first level is the outer groups.', 'Compare by this field: one bar per value, such as a product, a lot or a date. Add a level to nest another inside it: the first level is the outer group.')));
+          panel.appendChild(row('Categories (X axis)', categoriesBlock(), W('Compare by this field: one bar per value, whether it is a wafer attribute (lot, split) or a die region (ring, reticle cell). Add a level to nest another inside it: the first level is the outer groups.', `Compare by this field: one bar per value, such as ${wafersLike ? 'a product, a lot or a date' : 'a group or a date'}. Add a level to nest another inside it: the first level is the outer group.`)));
           panel.appendChild(row('Values (Y axis)', fieldSelect('y', 'Values', { optional: `Count of ${noun}` })));
           break;
         case 'line':
@@ -982,13 +992,13 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
             d.fields!.y = y as unknown as PlotField;
           }), doc), 'A functional test is judged by its recorded verdict either way.'));
       }
-      panel.appendChild(row('Colour', colourSelect(), W('Compare by this field: each value gets its own colour. Follow Group by takes it from the Group by control.', 'Compare by this field: each value gets its own colour, such as a bin, a lot or a product.')));
-      panel.appendChild(row('Filter', whereBlock(), W('Keep only the dies that meet every condition: bin 1, the edge ring, a range of a test. A condition on a wafer field (split, yield) keeps whole wafers.', 'Keep only what meets every condition: one product, wafers with yield below 90%, or only the dies in some bins. A condition on a wafer column (product, lot, yield) keeps whole wafers.')));
+      panel.appendChild(row('Colour', colourSelect(), W('Compare by this field: each value gets its own colour. Follow Group by takes it from the Group by control.', `Compare by this field: each value gets its own colour, such as ${wafersLike ? 'a bin, a lot or a product' : `a group${wd.item ? ` or ${wd.outcome.field.toLowerCase()}` : ''}`}.`)));
+      panel.appendChild(row('Filter', whereBlock(), W('Keep only the dies that meet every condition: bin 1, the edge ring, a range of a test. A condition on a wafer field (split, yield) keeps whole wafers.', wafersLike ? 'Keep only what meets every condition: one product, wafers with yield below 90%, or only the dies in some bins. A condition on a wafer column (product, lot, yield) keeps whole wafers.' : `Keep only what meets every condition: one group, or ${wd.row.many} above or below a value${wd.item ? `, or only the ${itemMany} with some ${wd.outcome.field.toLowerCase()}` : ''}. A condition on a column keeps whole ${wd.row.many}.`)));
       if (plot.chart === 'line') {
         panel.appendChild(row('Band', makeSegmented([[AUTO, 'None'], ['sd', '±1 SD', 'Mean ± one standard deviation of the values at each X'], ['ci95', '95% CI', 'The mean’s 95% confidence interval (Student’s t)'], ['iqr', 'Quartiles'], ['minmax', 'Range']],
           plot.spread ?? AUTO, v => edit(d => { if (v === AUTO) delete d.spread; else d.spread = v as PlotSpec['spread']; }), doc), 'Round a line of means or medians.'));
       }
-      panel.appendChild(row('Panels', panelsSelect(), W('One panel per value of this field, on shared axes and colours: split or lot takes whole wafers, ring or site the dies in it.', 'One chart for each value of this field, side by side on the same scale: a product or a lot, for example.')));
+      panel.appendChild(row('Panels', panelsSelect(), W('One panel per value of this field, on shared axes and colours: split or lot takes whole wafers, ring or site the dies in it.', wafersLike ? 'One chart for each value of this field, side by side on the same scale: a product or a lot, for example.' : 'One chart for each value of this field, side by side on the same scale.')));
       // A scatter's fitted lines and y = x; a histogram's bars as shares, and its normal curves.
       if (plot.chart === 'scatter') {
         panel.appendChild(row('Fit line', makeSegmented([[AUTO, 'None'], ['linear', 'Least squares', 'Y on X: the usual regression line'], ['orthogonal', 'Orthogonal', 'Closest to the points at right angles: for two measurements of one quantity (two testers, two insertions)']],
@@ -1019,7 +1029,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
           plot.orientation === 'horizontal' ? 'horizontal' : AUTO, v => edit(d => { if (v === AUTO) delete d.orientation; else d.orientation = 'horizontal'; }), doc)));
         const single = xLevels().length <= 1;
         if (single) {
-          panel.appendChild(row('Order', makeSegmented([[AUTO, 'Field order', 'The field’s own order: wafers as loaded, numbers by value, names naturally'], ['value', 'Largest first', plot.chart === 'box' ? 'By median, largest first' : 'By value, largest first (a pareto)'],
+          panel.appendChild(row('Order', makeSegmented([[AUTO, 'Field order', `The field’s own order: ${wd.row.many} as loaded, numbers by value, names naturally`], ['value', 'Largest first', plot.chart === 'box' ? 'By median, largest first' : 'By value, largest first (a pareto)'],
             ['ascending', 'Smallest first', plot.chart === 'box' ? 'By median, smallest first' : 'By value, smallest first (the worst pass rate at the top)']],
             plot.sort ?? AUTO, v => { edit(d => { if (v === AUTO) { delete d.sort; delete d.cumulative; } else { d.sort = v as 'value' | 'ascending'; if (v === 'ascending') delete d.cumulative; } }); build(); }, doc)));
           panel.appendChild(row('Show the first', numberBox(plot.top, 'Categories shown', v => edit(d => {
@@ -1032,7 +1042,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
             plot.stack ?? (plot.barNorm === 'percent' ? 'share' : AUTO), v => edit(d => {
               delete d.stack; delete d.barNorm;
               if (v === 'share') d.barNorm = 'percent'; else if (v !== AUTO) d.stack = v as 'stack' | 'percent';
-            }), doc), W('Shares and stacking add values, so they need a count or a sum.', 'Stacked and 100% add the colours up, so they work for a count of dies, not for yield.')));
+            }), doc), W('Shares and stacking add values, so they need a count or a sum.', `Stacked and 100% add the colours up, so they work for a count of ${itemMany}, not for ${rateLow}.`)));
           if (single && plot.sort === 'value') {
             panel.appendChild(makeToggle('Cumulative line (pareto)', !!plot.cumulative, v => edit(d => { if (v) d.cumulative = true; else delete d.cumulative; }), doc));
           }

@@ -9,6 +9,7 @@
 // what keeps this module from depending on the drilldown menu that depends on it.
 
 import type { PlotContext, PlotItem } from '../stats/plotData.js';
+import type { PlotWords } from '../stats/plotWords.js';
 import { fieldCatalogue, fieldValues, fieldExtent, resolvePlot, plotTitle } from '../stats/plotData.js';
 import { plotToSweep, type PlotSpec } from '../stats/plotSpec.js';
 import { renderPlotChart, type PlotChartOptions } from './charts/plotChart.js';
@@ -40,6 +41,8 @@ export interface PlotEditorWindowOptions {
   charts?: readonly string[];
   /** @internal Plain wording, for a reader building charts from a table of wafers. */
   plain?: boolean;
+  /** @internal The words the table says its data in. */
+  words?: PlotWords;
   /** The window's heading. Default: Edit plot, or New plot for a draft. */
   title?: string;
   onClosed?: () => void;
@@ -132,6 +135,7 @@ export function openPlotEditor(o: PlotEditorWindowOptions): void {
     attributes: o.ctx.curation,
     charts: o.charts,
     plain: o.plain,
+    words: o.words ?? o.ctx.words,
   });
   right.appendChild(editor.el);
 
