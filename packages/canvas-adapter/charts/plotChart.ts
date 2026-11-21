@@ -19,7 +19,7 @@ import { timeTicks, formatDay } from '../../renderer/timeAxis.js';
 import { WAFER_WORDS, counted, isWaferWords, type PlotWords } from '../../stats/plotWords.js';
 import { axisValues, binOfLabel, plotFootnote, plotGuideSections, plotOpensBins, plotTestNumber, plotTitle, probabilityPosition, type PassFailCells, type PlotPoint, type ResolvedAxis, type ResolvedPlot } from '../../stats/plotData.js';
 import type { PlotSpec } from '../../stats/plotSpec.js';
-import { SPACE, LEADING, RADIUS, fontPx, FONT, CLR, markNoPrint, type SaveTextHandler } from '../toolbar.js';
+import { SPACE, LEADING, RADIUS, fontPx, FONT, CLR, controlStyle, markNoPrint, type SaveTextHandler } from '../toolbar.js';
 import { exportCsv } from '../tableExport.js';
 import { tableToTsv } from '../../core/tableCsv.js';
 import { plotTable } from '../../stats/plotTable.js';
@@ -51,6 +51,11 @@ const BOTTOM = 52;
  * stretch every card beside it. Expanded, the rows take the window's height and scroll beyond that.
  */
 const ACROSS_SLOT_PER_MARK = 16;
+/** Up: the narrowest a category is drawn before the chart scrolls instead (a mark is at least this wide, and a slot a little more). */
+const UP_SLOT_PER_MARK = 8;
+const UP_SLOT_MIN = 12;
+/** The band at the foot of a scrolling chart that holds its scroll bar, px. */
+const UP_SCROLL_BAND = 14;
 /** The tallest a picture of a chart's rows is drawn (CSS pixels): every row, unless there are more than a canvas can hold. */
 const PICTURE_ROWS_MAX = 8000;
 /** The tallest a plot's colour legend is in the grid, about three lines of chips; more scroll. */
@@ -345,6 +350,16 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
   let hoveredBin = -1;
   let drawn: Array<DrawnPoint<PlotPoint>> = [];
   let geometry: { x: Scale; y: Scale; plotW: number; plotH: number } | undefined;
+  /**
+   * A zoom into the plot, per axis in data units: set by Ctrl+wheel, Shift+drag or the keys, moved by a sideways wheel,
+   * dropped by Reset zoom, Esc, a double click or a new plot. A view only: the plot, its data and its table are unchanged.
+   */
+  let zoom: { x?: [number, number]; y?: [number, number] } = {};
+  /** What each axis spans with no zoom, noted at each draw without one: the range a zoom stays within. */
+  const full: { x?: [number, number]; y?: [number, number] } = {};
+  let zoomBtn: HTMLButtonElement | undefined;
+  /** An axis as the plot draws it now: its range is the zoom's, when there is one. */
+  const zoomAxis = (role: 'x' | 'y', axis: ResolvedAxis): ResolvedAxis => (zoom[role] ? { ...axis, min: zoom[role]![0], max: zoom[role]![1] } : axis);
   /** `heights`: what each bar is drawn to, its count or (`histNorm: 'percent'`) its share of its colour in percent. */
   let histogram: { edges: number[]; counts: number[][]; heights: number[][]; maxCount: number;
     /** Each colour's mean and standard deviation, when the plot draws normal curves and the colour has spread. */
@@ -436,7 +451,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
   let clipped: CanvasRenderingContext2D | undefined;
   /** Clips to the plot area when an axis is clipped, or `always` (rows scrolled past the plot's edges). */
   function clipMarks(ctx: CanvasRenderingContext2D, plotW: number, plotH: number, always = false): () => void {
-    if (!always && !resolved?.x?.clip && !resolved?.y?.clip) return () => {};
+    if (!always && !resolved?.x?.clip && !resolved?.y?.clip && !zoom.x && !zoom.y) return () => {};
     ctx.save();
     ctx.beginPath(); ctx.rect(LEFT, TOP, plotW, plotH); ctx.clip();
     clipped = ctx;
@@ -549,7 +564,8 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
    * levels, `labels` are the innermost values and `nest` each category's value at every level, outer first: the outer
    * levels are drawn as rows of labels spanning their categories, above the axis title, the outermost lowest.
    */
-  interface CategoryAxis { labels: string[]; rotate: boolean; nest?: string[][] }
+  /** `along` and `offset`: the whole length of the category axis and how far along it the view starts, when it scrolls. */
+  interface CategoryAxis { labels: string[]; rotate: boolean; nest?: string[][]; along?: number; offset?: number }
   const NEST_ROW = 18;
   const fitText = (ctx: CanvasRenderingContext2D, text: string, room: number): string => {
     if (ctx.measureText(text).width <= room) return text;
@@ -581,8 +597,13 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     let xUnitLabel = '';
     if ('labels' in x) {
       const n = x.labels.length;
+      const scrolled = x.along !== undefined && x.along > plotW + 0.5;
+      const slotLen = (scrolled ? x.along! : plotW) / n, off = scrolled ? (x.offset ?? 0) : 0;
+      // Labels of categories out of view are not drawn, and one half out of view is cut at the plot's edge.
+      if (scrolled) { ctx.save(); ctx.beginPath(); ctx.rect(LEFT, TOP + plotH, plotW + 2, h - TOP - plotH); ctx.clip(); }
       x.labels.forEach((label, i) => {
-        const cx = LEFT + ((i + 0.5) / n) * plotW;
+        const cx = LEFT + (i + 0.5) * slotLen - off;
+        if (scrolled && (cx < LEFT - slotLen || cx > LEFT + plotW + slotLen)) return;
         const text = label.length > 22 ? `${label.slice(0, 21)}…` : label;
         if (x.rotate) {
           ctx.save();
@@ -596,11 +617,12 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
           ctx.fillText(text, cx, TOP + plotH + 4);
         }
       });
+      if (scrolled) ctx.restore();
       if (x.nest) {
         // Each outer level: a label centred on each run of categories that share it, and a divider between runs, drawn
         // through the plot so a group reads as a group. The outermost level's dividers are the strongest.
         const levels = x.nest[0]?.length ?? 0;
-        const slotW = plotW / n;
+        const slotW = slotLen;
         for (let k = levels - 2; k >= 0; k--) {
           const rowY = h - 6 - NEST_ROW - k * NEST_ROW;   // above the axis title; the outermost (k = 0) lowest
           const runKey = (i: number) => x.nest![i].slice(0, k + 1).join('\u001f');
@@ -608,11 +630,14 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
           for (let i = 1; i <= n; i++) {
             const same = i < n && runKey(i) === runKey(start);
             if (same) continue;
-            const x0 = LEFT + start * slotW, x1 = LEFT + i * slotW;
+            const x0 = LEFT + start * slotW - off, x1 = LEFT + i * slotW - off;
+            // A run partly out of view is named over the part that shows; one wholly out of view is not drawn.
+            const v0 = Math.max(x0, LEFT), v1 = Math.min(x1, LEFT + plotW);
+            if (v1 <= v0) { start = i; continue; }
             ctx.fillStyle = theme.text;
             ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-            ctx.fillText(fitText(ctx, x.nest[start][k], x1 - x0 - 4), (x0 + x1) / 2, rowY);
-            if (i < n) {
+            ctx.fillText(fitText(ctx, x.nest[start][k], v1 - v0 - 4), (v0 + v1) / 2, rowY);
+            if (i < n && x1 >= LEFT && x1 <= LEFT + plotW) {
               ctx.save();
               ctx.strokeStyle = theme.border;
               ctx.globalAlpha = k === 0 ? 0.9 : 0.45;
@@ -769,8 +794,8 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     const scale = resolved.colorScale;
     const gradient = plotGradient(resolved.spec.colorGradient, resolved.spec.colorReverse, scale?.diverging, scale?.rating, { card: theme.bg, text: theme.text }, scale?.counts);
     const xLines = linesOf(resolved.x), yLines = linesOf(resolved.y);
-    const x = makeScale(withLimits(spanOf(all.map(p => p.x), resolved.x), xLines, resolved.x), resolved.x);
-    const y = makeScale(withLimits(spanOf(all.map(p => p.y), resolved.y), yLines, resolved.y), resolved.y);
+    const x = makeScale(withLimits(spanOf(all.map(p => p.x), resolved.x), xLines, resolved.x), zoomAxis('x', resolved.x));
+    const y = makeScale(withLimits(spanOf(all.map(p => p.y), resolved.y), yLines, resolved.y), zoomAxis('y', resolved.y));
     geometry = { x, y, plotW, plotH };
     drawFrame(ctx, theme, w, h, plotW, plotH, x, y, resolved.x, resolved.y);
     drawLimits(ctx, theme.limitLine, plotW, plotH, x, xLines, resolved.x, 'x');
@@ -897,7 +922,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     if (!prep) return;
     const { ctx } = prep;
     const { edges, counts, heights, normal, maxCount } = histogram;
-    const x = makeScale([edges[0], edges[edges.length - 1]], { ...resolved.x, min: edges[0], max: edges[edges.length - 1] });
+    const x = makeScale([edges[0], edges[edges.length - 1]], { ...resolved.x, min: zoom.x?.[0] ?? edges[0], max: zoom.x?.[1] ?? edges[edges.length - 1] });
     const y = makeScale([0, maxCount], { label: resolved.y.label, scale: 'linear', min: 0, max: maxCount * 1.05 });
     geometry = { x, y, plotW, plotH };
     drawFrame(ctx, theme, w, h, plotW, plotH, x, y, resolved.x, resolved.y);
@@ -994,6 +1019,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     let rotate = false;
     let widths = { inner: 0, outer: [] as number[] };
     let slotPx = 0;
+    const marksPerSlot = Math.max(1, ...present.map(p => (stacked ? Math.min(1, p.length) : p.length)));
     if (across) {
       widths = {
         inner: Math.min(200, maxOf(tickLabels.map(t => measure(short(t, 28))))),
@@ -1002,12 +1028,12 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
       LEFT = Math.max(LEFT_DEFAULT, 30 + widths.inner + 6 + widths.outer.reduce((t, wd) => t + wd + 10, 0));
       if (m.cumulative) TOP = TOP_DEFAULT + 18;
       bottomMargin = BOTTOM;
-      const marksPerSlot = Math.max(1, ...present.map(p => (stacked ? Math.min(1, p.length) : p.length)));
       slotPx = Math.max(22, (marksPerSlot * ACROSS_SLOT_PER_MARK) / 0.8);
     } else {
-      // Slant the labels when flat ones would collide.
+      // Slant the labels when flat ones would collide. Categories that would be narrower than `slotPx` scroll instead.
+      slotPx = Math.max(UP_SLOT_MIN, (marksPerSlot * UP_SLOT_PER_MARK) / 0.8);
       const widest = maxOf(tickLabels.map(c => measure(short(c, 22))));
-      const slot = Math.max(10, body.clientWidth - LEFT - RIGHT) / Math.max(1, n);
+      const slot = Math.max(slotPx, Math.max(10, body.clientWidth - LEFT - RIGHT) / Math.max(1, n));
       rotate = widest + 8 > slot;
       const outerRows = m.nest ? m.nest.levels.length - 1 : 0;
       bottomMargin = (rotate ? BOTTOM + Math.min(110, widest * 0.72) : BOTTOM) + outerRows * NEST_ROW;
@@ -1020,16 +1046,25 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     // A pareto line has its own axis, 0 to 100%: on the right (room comes off the plot), or across the top.
     const rightPad = across ? labelW : m.cumulative ? 40 : 0;
     const size = dims();
-    const { w, plotW: fullW } = size;
-    let { h, plotH } = size;
+    const { plotW: fullW } = size;
+    let { w, h, plotH } = size;
     // The picture (Save as PNG, a presentation) holds every row, not the ones in view: as tall as they are, up to a size
     // a canvas can hold (beyond that, the rows in view, as on screen).
     if (pictureAllRows && across && n * slotPx > plotH && n * slotPx <= PICTURE_ROWS_MAX) {
       plotH = n * slotPx;
       h = plotH + TOP + bottomMargin;
     }
-    const plotW = Math.max(10, fullW - rightPad);
-    const prep = prepareCanvas(canvas, card, w, h);
+    let plotW = Math.max(10, fullW - rightPad);
+    // The same, up: a picture is as wide as its categories at their own width.
+    if (pictureAllRows && !across && n * slotPx > plotW && n * slotPx <= PICTURE_ROWS_MAX) {
+      plotW = n * slotPx;
+      w = plotW + rightPad + LEFT + RIGHT;
+    }
+    // Up, a scroll bar under the labels and the axis title: a band at the foot of the canvas of its own.
+    // (Not before the card has a width to measure: a chart not yet laid out has nothing to scroll.)
+    const laidOut = body.clientWidth > 0;
+    const bandH = !across && laidOut && n * slotPx > plotW + 0.5 ? UP_SCROLL_BAND : 0;
+    const prep = prepareCanvas(canvas, card, w, h + bandH);
     if (!prep) return;
     const { ctx } = prep;
 
@@ -1046,20 +1081,29 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     // Across, rows that do not fit scroll: the category axis is as long as all of them at their own height, and `offset`
     // is how far down it the view starts. Otherwise the categories share the axis there is.
     const view = across ? plotH : plotW;
-    const scrolls = across && n * slotPx > plotH + 0.5;
+    const scrolls = n * slotPx > view + 0.5 && (across || laidOut);
     const alongLen = scrolls ? n * slotPx : view;
     const offset = scrolls ? Math.max(0, Math.min(rowScroll, alongLen - view)) : 0;
     rowScroll = offset;
-    placeRowBar(scrolls, alongLen, offset, plotW + rightPad, plotH);
+    placeRowBar(scrolls, alongLen, offset, plotW + rightPad, plotH, across, plotW, h + bandH);
     if (across) drawFrameAcross(ctx, theme, w, h, plotW, plotH, { labels: tickLabels, rotate: false, nest: m.nest?.parts }, widths, s, resolved.x, resolved.y, { along: alongLen, offset });
-    else drawFrame(ctx, theme, w, h, plotW, plotH, { labels: tickLabels, rotate, nest: m.nest?.parts }, s, resolved.x, resolved.y);
+    else drawFrame(ctx, theme, w, h, plotW, plotH, { labels: tickLabels, rotate, nest: m.nest?.parts, ...(scrolls ? { along: alongLen, offset } : {}) }, s, resolved.x, resolved.y);
 
     const slotW = alongLen / n;
     const gw = layout.width * slotW;
+    // Up, a window of the categories: say which, at the foot of the plot, so a scrolled chart never reads as the whole.
+    if (scrolls && !across) {
+      const first = Math.floor(offset / slotW) + 1, last = Math.min(n, Math.ceil((offset + view) / slotW));
+      ctx.save();
+      ctx.fillStyle = theme.textMuted; ctx.font = `${fontPx(-1)}px system-ui, sans-serif`;
+      ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
+      ctx.fillText(`${first.toLocaleString('en-GB')}–${last.toLocaleString('en-GB')} of ${n.toLocaleString('en-GB')}`, LEFT + plotW, h - 18);
+      ctx.restore();
+    }
     cat = { slotW, n, plotW: alongLen, layout, across, offset, view };
     /** A value's pixel on the value axis, and a point from (along, value pixel). */
     const vp = (v: number) => (across ? LEFT + s.frac(v) * plotW : TOP + (1 - s.frac(v)) * plotH);
-    const ap = (a: number) => (across ? TOP + a - offset : LEFT + a);
+    const ap = (a: number) => (across ? TOP + a - offset : LEFT + a - offset);
     const base = s.log ? (across ? LEFT : TOP + plotH) : vp(0);
     const box = (a0: number, a1: number, p0: number, p1: number): [number, number, number, number] => (across
       ? [Math.min(p0, p1), ap(a0), Math.max(1, Math.abs(p1 - p0)), a1 - a0]
@@ -1268,9 +1312,12 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     if (!prep) return;
     const { ctx } = prep;
     const xLines = linesOf(resolved.x), yLines = linesOf(resolved.y);
-    const x = makeScale(withLimits(spanOf(m.xs, resolved.x), xLines, resolved.x), resolved.x);
-    const bandValues = m.band ? [...m.band.lo.flat(), ...m.band.hi.flat()] : [];
-    const y = makeScale(withLimits(spanOf([...m.values.flat(), ...bandValues].filter(Number.isFinite), resolved.y), yLines, resolved.y), resolved.y);
+    const x = makeScale(withLimits(spanOf(m.xs, resolved.x), xLines, resolved.x), zoomAxis('x', resolved.x));
+    // Zoomed in along X, the values axis fits the points in view, so a closer look is not a flat line.
+    const inView = (k: number) => !zoom.x || (m.xs[k] >= zoom.x[0] && m.xs[k] <= zoom.x[1]);
+    const seen = (rows: number[][]) => rows.flatMap(row => row.filter((_, k) => inView(k)));
+    const bandValues = m.band ? [...seen(m.band.lo), ...seen(m.band.hi)] : [];
+    const y = makeScale(withLimits(spanOf([...seen(m.values), ...bandValues].filter(Number.isFinite), resolved.y), yLines, resolved.y), resolved.y);
     geometry = { x, y, plotW, plotH };
     drawFrame(ctx, theme, w, h, plotW, plotH, x, y, resolved.x, resolved.y);
     drawLimits(ctx, theme.limitLine, plotW, plotH, x, xLines, resolved.x, 'x');
@@ -1396,7 +1443,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
       }
     }
     const xLines = linesOf(resolved.x);
-    const x = makeScale(withLimits(spanOf(shown.flatMap(g => [m.values[g][0], m.values[g][m.values[g].length - 1]]), resolved.x), xLines, resolved.x), resolved.x);
+    const x = makeScale(withLimits(spanOf(shown.flatMap(g => [m.values[g][0], m.values[g][m.values[g].length - 1]]), resolved.x), xLines, resolved.x), zoomAxis('x', resolved.x));
     geometry = { x, y, plotW, plotH };
     drawFrame(ctx, theme, w, h, plotW, plotH, x, y, resolved.x, resolved.y, ticks);
     drawLimits(ctx, theme.limitLine, plotW, plotH, x, xLines, resolved.x, 'x');
@@ -1564,8 +1611,9 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     const { ctx } = prep;
     const L = m.limits;
     const yLines = linesOf(resolved.y);
-    const x = makeScale(spanOf(m.xs, resolved.x), resolved.x);
-    const y = makeScale(withLimits(spanOf([...m.values, L.ucl, L.lcl], resolved.y), yLines, resolved.y), resolved.y);
+    const x = makeScale(spanOf(m.xs, resolved.x), zoomAxis('x', resolved.x));
+    const seenValues = zoom.x ? m.values.filter((_, k) => m.xs[k] >= zoom.x![0] && m.xs[k] <= zoom.x![1]) : m.values;
+    const y = makeScale(withLimits(spanOf([...seenValues, L.ucl, L.lcl], resolved.y), yLines, resolved.y), resolved.y);
     geometry = { x, y, plotW, plotH };
     drawFrame(ctx, theme, w, h, plotW, plotH, x, y, resolved.x, resolved.y);
     drawLimits(ctx, theme.limitLine, plotW, plotH, y, yLines, resolved.y, 'y');
@@ -1723,15 +1771,24 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
    * Show the rows' scrollbar beside the plot area, the height of the rows in view, when `scrolls`; hide it otherwise. Its
    * content is as tall as every row, so its own thumb and track say how many there are and where the view is.
    */
-  function placeRowBar(scrolls: boolean, along: number, offset: number, plotRight: number, plotH: number): void {
+  function placeRowBar(scrolls: boolean, along: number, offset: number, plotRight: number, plotH: number, across = true, plotW = 0, h = 0): void {
     if (!rowBar || !canvas) return;
     rowBar.style.display = scrolls ? 'block' : 'none';
     if (!scrolls) return;
-    Object.assign(rowBar.style, {
-      top: `${canvas.offsetTop + TOP}px`, height: `${plotH}px`, left: `${canvas.offsetLeft + LEFT + plotRight + 1}px`,
-    } as Partial<CSSStyleDeclaration>);
-    (rowBar.firstElementChild as HTMLElement).style.height = `${along}px`;
-    if (Math.abs(rowBar.scrollTop - offset) >= 1) rowBar.scrollTop = offset;
+    if (across) {
+      Object.assign(rowBar.style, {
+        top: `${canvas.offsetTop + TOP}px`, height: `${plotH}px`, left: `${canvas.offsetLeft + LEFT + plotRight + 1}px`,
+      } as Partial<CSSStyleDeclaration>);
+      (rowBar.firstElementChild as HTMLElement).style.height = `${along}px`;
+      if (Math.abs(rowBar.scrollTop - offset) >= 1) rowBar.scrollTop = offset;
+    } else {
+      // Up, the categories scroll sideways: the bar runs along the foot of the plot's width.
+      Object.assign(rowBar.style, {
+        left: `${canvas.offsetLeft + LEFT}px`, width: `${plotW}px`, top: `${canvas.offsetTop + h - 12}px`,
+      } as Partial<CSSStyleDeclaration>);
+      (rowBar.firstElementChild as HTMLElement).style.width = `${along}px`;
+      if (Math.abs(rowBar.scrollLeft - offset) >= 1) rowBar.scrollLeft = offset;
+    }
   }
 
   /**
@@ -1756,6 +1813,182 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
       rowScroll = keep;
       draw();
     }
+  }
+
+  // ── zoom ──
+  const hasZoom = (): boolean => !!(zoom.x || zoom.y);
+  /** The axes a zoom acts on: X for an ordered chart (a line, a control chart, a histogram, a probability plot), both for a scatter. */
+  const zoomRoles = (): Array<'x' | 'y'> => (resolved?.marks?.type === 'scatter' ? ['x', 'y'] : ['x']);
+  const zoomable = (): boolean => {
+    // A panel of a faceted plot shares its axes with the others, so it has none of its own to zoom.
+    if (options.panel) return false;
+    const t = resolved?.marks?.type;
+    return t === 'scatter' || t === 'line' || t === 'control' || t === 'histogram' || t === 'probability';
+  };
+  /** What an axis spans with no zoom, noted while the chart is drawn whole. */
+  function noteFull(): void {
+    if (!geometry || hasZoom()) return;
+    full.x = [geometry.x.lo, geometry.x.hi];
+    full.y = [geometry.y.lo, geometry.y.hi];
+  }
+  /** The position along an axis (0 at its start) as a value, in the axis's own scale. */
+  const valueAt = (s: Scale, f: number): number => {
+    const t = s.reverse ? 1 - f : f;
+    return s.log ? 10 ** (Math.log10(s.lo) + t * (Math.log10(s.hi) - Math.log10(s.lo))) : s.lo + t * (s.hi - s.lo);
+  };
+  /** A range moved or scaled in the axis's own space (the logarithm, on a log axis), then kept inside what the axis spans whole. */
+  function fit(range: [number, number], whole: [number, number] | undefined, log: boolean): [number, number] | undefined {
+    const f = (v: number) => (log ? Math.log10(Math.max(v, Number.MIN_VALUE)) : v);
+    const back = (v: number) => (log ? 10 ** v : v);
+    let [lo, hi] = [f(range[0]), f(range[1])];
+    if (!whole) return [back(lo), back(hi)];
+    const [wl, wh] = [f(whole[0]), f(whole[1])];
+    const span = hi - lo;
+    // As wide as the whole axis, or wider: no zoom at all.
+    if (!(span > 0) || span >= (wh - wl) * 0.999) return undefined;
+    // Too close to read (a thousandth of the whole): no closer.
+    const least = (wh - wl) / 1000;
+    if (span < least) { const mid = (lo + hi) / 2; lo = mid - least / 2; hi = mid + least / 2; }
+    if (lo < wl) { hi += wl - lo; lo = wl; }
+    if (hi > wh) { lo -= hi - wh; hi = wh; }
+    return [back(lo), back(hi)];
+  }
+  function setZoom(next: { x?: [number, number]; y?: [number, number] }): void {
+    zoom = {};
+    if (geometry) for (const role of zoomRoles()) {
+      const r = next[role];
+      const fitted = r ? fit(r, full[role], geometry[role].log) : undefined;
+      if (fitted) zoom[role] = fitted;
+    }
+    tooltip.style.display = 'none';
+    hovered = null; hoveredLine = -1;
+    draw();
+  }
+  function resetZoom(): void { if (hasZoom()) setZoom({}); }
+  /** Zoom in or out about a point of the plot (as fractions of its width and height), by a factor on the range. */
+  function zoomAbout(factor: number, fx: number, fy: number): void {
+    if (!geometry) return;
+    const next: { x?: [number, number]; y?: [number, number] } = {};
+    for (const role of zoomRoles()) {
+      const s = geometry[role], f = role === 'x' ? fx : fy;
+      const c = valueAt(s, f);
+      const lg = (v: number) => (s.log ? Math.log10(v) : v), bk = (v: number) => (s.log ? 10 ** v : v);
+      const cc = lg(c);
+      next[role] = [bk(cc - (cc - lg(s.lo)) * factor), bk(cc + (lg(s.hi) - cc) * factor)];
+    }
+    setZoom(next);
+  }
+  /** Move the view along the axes by a share of the range. */
+  function panBy(dx: number, dy: number): void {
+    if (!geometry || !hasZoom()) return;
+    const next: { x?: [number, number]; y?: [number, number] } = { ...zoom };
+    for (const role of zoomRoles()) {
+      const z = zoom[role];
+      if (!z) continue;
+      const share = role === 'x' ? dx : dy;
+      const s = geometry[role];
+      const lg = (v: number) => (s.log ? Math.log10(v) : v), bk = (v: number) => (s.log ? 10 ** v : v);
+      const shift = share * (lg(z[1]) - lg(z[0])) * (s.reverse ? -1 : 1);
+      next[role] = [bk(lg(z[0]) + shift), bk(lg(z[1]) + shift)];
+    }
+    setZoom(next);
+  }
+  /** The Reset zoom button: there while a zoom is. */
+  function syncZoomUi(): void {
+    if (!zoomBtn || !canvas) return;
+    zoomBtn.style.display = hasZoom() ? 'block' : 'none';
+    Object.assign(zoomBtn.style, { top: `${canvas.offsetTop + TOP + 4}px`, right: `${RIGHT + 8}px` } as Partial<CSSStyleDeclaration>);
+  }
+  /**
+   * Zoom for the numeric charts. Ctrl or Cmd + wheel (a trackpad pinch sends the same) zooms about the pointer; Shift + drag
+   * zooms to the box; once zoomed, a sideways wheel (or Shift + wheel) moves along the axis; the keys do the same from the
+   * canvas (+, −, the arrows; 0 or Esc resets); a double click or the button resets. The plain wheel stays the page's.
+   */
+  function wireZoom(): void {
+    if (!canvas || !zoomable()) return;
+    const cv = canvas;
+    // Reachable by keyboard: every gesture has a key (WCAG 2.1.1), and the canvas is what holds the keys.
+    cv.tabIndex = 0;
+    cv.setAttribute('aria-label', `${card.dataset.wmapChartTitle ?? 'Chart'}. Plus and minus zoom, the arrow keys move once zoomed, 0 or Escape resets.`);
+    const btn = doc.createElement('button');
+    btn.type = 'button';
+    btn.textContent = 'Reset zoom';
+    btn.dataset.wmapZoomReset = '1';
+    btn.setAttribute('aria-label', 'Reset zoom');
+    Object.assign(btn.style, { ...controlStyle('outlined'), position: 'absolute', display: 'none', zIndex: '3', fontSize: FONT.sub, padding: '1px 8px' } as Partial<CSSStyleDeclaration>);
+    markNoPrint(btn);
+    btn.addEventListener('click', () => { resetZoom(); cv.focus({ preventScroll: true }); });
+    body.appendChild(btn);
+    zoomBtn = btn;
+    const frac = (e: { clientX: number; clientY: number }): { fx: number; fy: number } | undefined => {
+      if (!geometry) return undefined;
+      const rect = cv.getBoundingClientRect();
+      return { fx: (e.clientX - rect.left - LEFT) / geometry.plotW, fy: 1 - (e.clientY - rect.top - TOP) / geometry.plotH };
+    };
+    cv.addEventListener('wheel', e => {
+      const at = frac(e);
+      if (!at) return;
+      const unit = e.deltaMode === 1 ? 16 : 1;
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        zoomAbout(Math.min(1.6, Math.max(0.6, Math.exp(e.deltaY * unit * 0.002))), at.fx, at.fy);
+        return;
+      }
+      // Zoomed in, a sideways wheel (or Shift + wheel) moves along X; otherwise the wheel is the page's.
+      const d = e.deltaX || (e.shiftKey ? e.deltaY : 0);
+      if (zoom.x && d) { e.preventDefault(); panBy((d * unit) / geometry!.plotW, 0); }
+    }, { passive: false });
+    cv.addEventListener('dblclick', () => resetZoom());
+    cv.addEventListener('mousedown', down => {
+      cv.focus({ preventScroll: true });
+      if (!down.shiftKey || down.button !== 0) return;
+      const a = frac(down);
+      if (!a || !geometry) return;
+      // Shift + drag is the zoom's, not the selection's.
+      down.stopImmediatePropagation();
+      down.preventDefault();
+      const rect = cv.getBoundingClientRect();
+      const band = doc.createElement('div');
+      Object.assign(band.style, { position: 'absolute', border: `1px dashed ${CLR.value}`, background: 'rgba(80,120,200,0.12)', pointerEvents: 'none', zIndex: '3' } as Partial<CSSStyleDeclaration>);
+      markNoPrint(band);
+      body.appendChild(band);
+      const x0 = down.clientX - rect.left, y0 = down.clientY - rect.top;
+      const place = (mx: number, my: number): void => {
+        const l = Math.min(x0, mx), t = Math.min(y0, my);
+        Object.assign(band.style, { left: `${cv.offsetLeft + l}px`, top: `${cv.offsetTop + t}px`, width: `${Math.abs(mx - x0)}px`, height: `${Math.abs(my - y0)}px` } as Partial<CSSStyleDeclaration>);
+      };
+      const onMove = (m: MouseEvent): void => place(m.clientX - rect.left, m.clientY - rect.top);
+      const onUp = (up: MouseEvent): void => {
+        doc.removeEventListener('mousemove', onMove);
+        doc.removeEventListener('mouseup', onUp);
+        band.remove();
+        const b = frac(up);
+        if (!b || !geometry || Math.abs(up.clientX - down.clientX) < 6) return;
+        const next: { x?: [number, number]; y?: [number, number] } = {};
+        const xs = [valueAt(geometry.x, a.fx), valueAt(geometry.x, b.fx)];
+        next.x = [minOf(xs), maxOf(xs)];
+        if (zoomRoles().includes('y') && Math.abs(up.clientY - down.clientY) >= 6) {
+          const ys = [valueAt(geometry.y, a.fy), valueAt(geometry.y, b.fy)];
+          next.y = [minOf(ys), maxOf(ys)];
+        } else if (zoomRoles().includes('y')) next.y = zoom.y;
+        setZoom(next);
+      };
+      doc.addEventListener('mousemove', onMove);
+      doc.addEventListener('mouseup', onUp);
+    }, true);
+    cv.addEventListener('keydown', e => {
+      if (!geometry) return;
+      const mid = { fx: 0.5, fy: 0.5 };
+      if (e.key === 'Escape' || e.key === '0') { if (hasZoom()) { e.preventDefault(); e.stopPropagation(); resetZoom(); } return; }
+      if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomAbout(0.7, mid.fx, mid.fy); return; }
+      if (e.key === '-' || e.key === '_') { e.preventDefault(); zoomAbout(1 / 0.7, mid.fx, mid.fy); return; }
+      if (!hasZoom()) return;
+      const step = 0.2;
+      if (e.key === 'ArrowLeft') { e.preventDefault(); panBy(-step, 0); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); panBy(step, 0); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); panBy(0, step); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); panBy(0, -step); }
+    });
   }
 
   /**
@@ -1795,6 +2028,8 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     else if (t === 'histogram') drawHistogram();
     else if (t === 'box' || t === 'bar') drawCategorical();
     else if (t === 'line') drawLine();
+    noteFull();
+    syncZoomUi();
     unclipMarks();
   }
 
@@ -1872,7 +2107,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     pointer?.destroy(); pointer = undefined;
     body.innerHTML = '';
     canvas = undefined; legend = undefined; above = undefined; chips = []; hovered = null; hoveredBin = -1; drawn = []; geometry = undefined;
-    cat = undefined; hoveredCell = null; rowBar = undefined; rowScroll = 0; chipLegend = undefined; heat = undefined; hoveredHeat = null; lineX = []; hoveredLine = -1; bottomMargin = BOTTOM; probabilityPoints = new Map();
+    cat = undefined; hoveredCell = null; rowBar = undefined; rowScroll = 0; zoom = {}; zoomBtn = undefined; chipLegend = undefined; heat = undefined; hoveredHeat = null; lineX = []; hoveredLine = -1; bottomMargin = BOTTOM; probabilityPoints = new Map();
     active.clear(); selected.clear();
     for (const p of panels) p.destroy();
     panels = [];
@@ -2037,6 +2272,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
         else if (p.die && options.onSelectPoints) { e.preventDefault(); options.onSelectPoints([p], { x: e.clientX, y: e.clientY }, canvas!); }
       }
       : undefined;
+    wireZoom();
     if (r.marks.type === 'scatter') {
       const sc = r.marks;
       const selectable = !!options.onSelectPoints;
@@ -2186,28 +2422,43 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
       canvas.addEventListener('contextmenu', e => { if (openCell(e)) e.preventDefault(); });
     } else if (r.marks.type === 'box' || r.marks.type === 'bar') {
       const cm = r.marks;
-      if (r.spec.orientation === 'horizontal') {
-        // Rows that do not fit the card scroll: a native scrollbar at the plot's right edge (keyboard operable when
-        // focused), and the wheel over the plot, which passes to the page once the rows are at either end.
+      {
+        // Rows (up: columns) that do not fit the card scroll: a native scrollbar at the plot's edge (keyboard operable when
+        // focused), and the wheel over the plot, which passes to the page once they are at either end. Up, only a sideways
+        // wheel or Shift + wheel scrolls them: the plain wheel stays the page's.
+        const across = r.spec.orientation === 'horizontal';
         const bar = doc.createElement('div');
         bar.dataset.wmapRowScroll = '1';
         bar.tabIndex = 0;
-        bar.setAttribute('aria-label', `Scroll the ${cm.categories.length} rows`);
-        Object.assign(bar.style, { position: 'absolute', display: 'none', width: '12px', overflowY: 'auto', overflowX: 'hidden', zIndex: '1' } as Partial<CSSStyleDeclaration>);
+        bar.setAttribute('aria-label', `Scroll the ${cm.categories.length} ${across ? 'rows' : 'categories'}`);
+        Object.assign(bar.style, across
+          ? { position: 'absolute', display: 'none', width: '12px', overflowY: 'auto', overflowX: 'hidden', zIndex: '1' }
+          : { position: 'absolute', display: 'none', height: '12px', overflowX: 'auto', overflowY: 'hidden', zIndex: '1' } as Partial<CSSStyleDeclaration>);
         const spacer = doc.createElement('div');
-        spacer.style.width = '1px';
+        if (across) spacer.style.width = '1px'; else spacer.style.height = '1px';
         bar.appendChild(spacer);
         bar.addEventListener('scroll', () => {
-          if (Math.abs(bar.scrollTop - rowScroll) < 1) return;
-          rowScroll = bar.scrollTop;
+          const pos = across ? bar.scrollTop : bar.scrollLeft;
+          if (Math.abs(pos - rowScroll) < 1) return;
+          rowScroll = pos;
           tooltip.style.display = 'none';
           draw();
         });
         canvas.addEventListener('wheel', e => {
           if (bar.style.display === 'none') return;
-          const before = bar.scrollTop;
-          bar.scrollTop += e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
-          if (bar.scrollTop !== before) e.preventDefault();
+          const unit = e.deltaMode === 1 ? 16 : 1;
+          if (across) {
+            const before = bar.scrollTop;
+            bar.scrollTop += e.deltaY * unit;
+            if (bar.scrollTop !== before) e.preventDefault();
+          } else {
+            // A sideways wheel or swipe, or the vertical wheel with Shift (some browsers turn that into a sideways one).
+            const d = e.deltaX || (e.shiftKey ? e.deltaY : 0);
+            if (!d) return;
+            const before = bar.scrollLeft;
+            bar.scrollLeft += d * unit;
+            if (bar.scrollLeft !== before) e.preventDefault();
+          }
         }, { passive: false });
         body.appendChild(bar);
         rowBar = bar;
