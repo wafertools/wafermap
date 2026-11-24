@@ -79,17 +79,19 @@ function openCaptureFrame(doc: Document): { frame: HTMLIFrameElement; host: HTML
 }
 
 /** Waits until the tab's cards stop changing: the same cards, each with its canvas drawn, for a short while. */
-async function settled(root: HTMLElement, timeoutMs: number): Promise<void> {
+async function settled(root: HTMLElement, timeoutMs: number, signal?: AbortSignal): Promise<void> {
   const end = Date.now() + timeoutMs;
   let last = '';
   let stableSince = Date.now();
   while (Date.now() < end) {
     await sleep(150);
+    if (signal?.aborted) return;
     const state = [...root.querySelectorAll<HTMLElement>('[data-wmap-card-id]')]
       .map((c) => `${c.dataset.wmapCardId}:${[...c.querySelectorAll('canvas')].map((cv) => `${cv.width}x${cv.height}`).join(',')}`)
       .join('|');
     if (state !== last) { last = state; stableSince = Date.now(); continue; }
-    if (state && Date.now() - stableSince >= 600) return;
+    // A tab with no cards has nothing to wait for: it is given a little longer than a drawn one, for cards that come late.
+    if (Date.now() - stableSince >= (state ? 600 : 1500)) return;
   }
 }
 
@@ -163,7 +165,7 @@ export async function captureInsightsCharts(
       for (const pair of host.querySelectorAll<HTMLElement>('[data-wmap-card-pair]')) {
         for (const view of pair.children) (view as HTMLElement).style.display = 'flex';
       }
-      await settled(host, timeout);
+      await settled(host, timeout, options.signal);
       take(host, (id) => id);
       // Distributions: each named test in turn, for the one-test charts asked for it.
       const distributions = host.querySelector<HTMLElement>('[data-wmap-distributions]');
@@ -171,7 +173,7 @@ export async function captureInsightsCharts(
         for (const [test, ids] of byTest) {
           if (options.signal?.aborted) break;
           distributions.dispatchEvent(new CustomEvent(REPORT_SET_TEST, { detail: test }));
-          await settled(host, timeout);
+          await settled(host, timeout, options.signal);
           take(host, (id) => (ids.has(id) ? chartKey(id, test) : undefined));
         }
       }
@@ -225,7 +227,7 @@ export async function capturePlotCharts(
       box.appendChild(card.card);
       cards.push({ key: p.key, card: card.card, destroy: card.destroy });
     }
-    await settled(host, options.tabTimeoutMs ?? 10_000);
+    await settled(host, options.tabTimeoutMs ?? 10_000, options.signal);
     for (const c of cards) {
       if ((chartCanvasOf(c.card)?.clientWidth ?? 0) < MIN_CHART_WIDTH) continue;
       const picture = cardPicture(c.card);

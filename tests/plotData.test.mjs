@@ -551,6 +551,13 @@ test('examples: a sweep for each run of tests in one unit whose names differ onl
   assert.equal(p.sweep.xUnit, 'V');
 });
 
+test('a sweep reads a minus only where it is a sign: "VDD-1" is a separator, "@ -40C" a temperature', () => {
+  const dash = [3, 1, 2].map(n => ({ testNumber: 100 + n, name: `VDD-${n}`, unit: 'mA', testType: 'P' }));
+  assert.deepEqual(sweepRuns(dash)[0].tests, [101, 102, 103], 'the numbers 1, 2, 3 run upwards');
+  const cold = [-40, 25, 125].map((t, i) => ({ testNumber: 200 + i, name: `Leak @ ${t}C`, unit: 'nA', testType: 'P' }));
+  assert.deepEqual(sweepRuns(cold)[0].tests, [200, 201, 202], 'a temperature below zero sorts first');
+});
+
 test('sweep runs never mix units, and a name with no number is in no run', () => {
   const defs = [
     { testNumber: 1, name: 'Leak @ 1V', unit: 'nA', testType: 'P' },

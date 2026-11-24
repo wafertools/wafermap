@@ -297,7 +297,8 @@ export function itemsSections<M>(
     return { id: 'items', title: plainBinTerms(item.brief), blocks };
   });
   // One or two Low items: named in one sentence, the slide's message, when it fits two lines; else listed.
-  const named = `Also seen, of Low importance: ${rest.map((it) => plainBinTerms(it.brief)).join('; ')}.`;
+  // Only when every one is Low is the sentence about Low items: those left out by a count may be High or Medium.
+  const named = `Also seen${rest.every((it) => it.impact === 'low') ? ', of Low importance' : ''}: ${rest.map((it) => plainBinTerms(it.brief)).join('; ')}.`;
   if (rest.length && rest.length <= 2 && options.low !== 'omit' && slideSentence(named) === named) {
     sections.push({ id: 'items', title: 'Also seen', className: ALSO_SEEN, blocks: [{ kind: 'text', style: 'headline', text: named }] });
   } else if (rest.length && options.low !== 'omit') {

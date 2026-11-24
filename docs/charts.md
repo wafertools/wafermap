@@ -8,7 +8,7 @@ description: "Every chart, table and map wafermap draws: what each shows, when t
 
 Every chart, table and map the library draws, with what it shows, why you would reach for it, how to read it and where it goes wrong. Each entry starts with the same one line the app shows under **About this chart**, so the page and the app say the same thing. To see them all drawn, open the [Chart gallery](examples/insights.html); the statistics behind them are explained in the [user guide](user-guide.md#10-the-statistics-explained).
 
-A **chart** here is anything drawn with marks and axes. A **plot** is a chart you build and keep on the **My plots** tab, and each entry says how to make its chart there. A **card** is the frame a chart sits in on the Insights grid.
+A **chart** here is anything drawn with marks and axes, whether the library draws it or a reader builds and keeps it on the **My charts** tab; each entry says how to make its chart there. In the API a saved chart's definition is called a *plot* (`PlotSpec`, the `plots` option). A **card** is the frame a chart sits in on the Insights grid.
 
 ## Using a plot's JSON
 
@@ -195,7 +195,7 @@ The test numbers and wafer attributes in the examples (`1060`, `processSplit`) a
 
 **Why it is useful.** It answers "which wafers are different?" before any other question: the wafer that fell away, the pair that sit apart, the drift down the cassette. It is also where a split experiment first shows: with **Group by** on, one bar per group says whether the groups differ in yield at all.
 
-**How to read it.** Each bar is one wafer's yield, passing dies over tested dies. The pass bins are named in the card's title, so the yield says what it counts. The value is written at the end of the bar and the line is the median of the bars, so a bar far from the line is the wafer to open. Sort by yield to rank them or by wafer ID to see the cassette order. Click a bar to open that wafer's map; right-click it to chart that wafer alone. With Group by on, each bar is a group, counted as passing dies over tested dies; click a group's bar to see its wafers and **Back** to return, or choose **Group, then wafer** to see every group's wafers inside it at once. Each bar is in its wafer's own colour, the same in every chart and on the wafer's card; with Group by on, a bar is a group, in the group's colour.
+**How to read it.** Each bar is one wafer's yield, passing dies over tested dies. The pass bins are named in the card's title, so the yield says what it counts. The value is written at the end of the bar and the line is the median of the bars, so a bar far from the line is the wafer to open. Sort by yield to rank them or by wafer ID to see the cassette order. Click a bar to open that wafer's map; right-click it for charts of that wafer alone. With Group by on, each bar is a group, counted as passing dies over tested dies; click a group's bar to see its wafers and **Back** to return, or choose **Group, then wafer** to see every group's wafers inside it at once. Each bar is in its wafer's own colour, the same in every chart and on the wafer's card; with Group by on, a bar is a group, in the group's colour.
 
 **Notes.**
 

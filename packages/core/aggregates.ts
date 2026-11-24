@@ -186,8 +186,10 @@ export function aggregateFailCounts(
     }
   }
   // No bins: a die of the stack is every wafer's die, not the first wafer's, and has no bin of its own.
+  // A position some wafer judged is a judged die of the stack: the exclusion flags of whichever wafer came first do not apply.
   return [...template].map(([key, die]) => ({
     ...copyDie(die, { testValues: judged.has(key) ? { 0: fails.get(key) ?? 0 } : undefined, testPass: undefined }),
     hbin: undefined, sbin: undefined,
+    ...(judged.has(key) ? { partial: undefined, edgeExcluded: undefined, filteredOut: undefined } : {}),
   }) as Die);
 }

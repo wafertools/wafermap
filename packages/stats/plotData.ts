@@ -344,9 +344,9 @@ function flatten(items: readonly PlotItem[]): Rows {
   const dies: Die[] = new Array(n);
   const item = new Uint32Array(n);
   let k = 0;
-  items.forEach((it, i) => { for (const d of it.dies) { dies[k] = d; item[k++] = i; } });
-  // Present only for a table's entries, so a real population pays nothing for it.
-  const weighted = dies.some(d => dieWeight(d) !== 1);
+  // Present only for a table's entries, found in the pass that fills `dies`, so a real population pays nothing more for it.
+  let weighted = false;
+  items.forEach((it, i) => { for (const d of it.dies) { dies[k] = d; item[k++] = i; if (!weighted && dieWeight(d) !== 1) weighted = true; } });
   return weighted ? { dies, item, weight: Float64Array.from(dies, dieWeight) } : { dies, item };
 }
 
@@ -424,7 +424,10 @@ export function orderFieldValues(values: readonly string[]): string[] {
 /** The place of each group's colour in the Group by palette (`ResolvedPlot.groupColorIndex`), when the lot decides it. */
 function groupColorIndexOf(field: PlotField, groups: readonly string[], items: readonly PlotItem[], ctx: PlotContext): { groupColorIndex?: number[]; groupColorOwn?: Array<string | undefined> } | undefined {
   if ('builtin' in field && field.builtin === 'wafer') {
-    return { groupColorIndex: groups.map((g, i) => { const it = items.find(w => w.label === g); return it?.waferIndex ?? i; }) };
+    // The first wafer of each name, found once for all the groups.
+    const byLabel = new Map<string, PlotItem>();
+    for (const it of items) if (!byLabel.has(it.label)) byLabel.set(it.label, it);
+    return { groupColorIndex: groups.map((g, i) => byLabel.get(g)?.waferIndex ?? i) };
   }
   if ('meta' in field) {
     const lot = ctx.lotValues?.(field.meta);
@@ -1487,8 +1490,17 @@ function resolveControl(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCon
   // One value per wafer: a wafer field as it is, a die field combined over the wafer's dies.
   const how: PlotAggregate = spec.aggregate && spec.aggregate !== 'yield' && spec.aggregate !== 'count' ? spec.aggregate : 'mean';
   const per: number[][] = items.map(() => []);
-  if (yCol.level === 'die') for (let i = 0; i < rows.dies.length; i++) per[rows.item[i]].push(yCol.num[i]);
-  const valueOf = (i: number) => (yCol.level === 'wafer' ? yCol.num![i] : combine(per[i], yCol.perDie ? 'mean' : how));
+  // A share per die counts as many times as the dies it stands for (a row of a wafer table), so it pools as a yield does.
+  const pooled = yCol.level === 'die' && !!yCol.perDie && !!yCol.weights;
+  const sumW = new Float64Array(items.length), sumV = new Float64Array(items.length);
+  if (yCol.level === 'die') {
+    for (let i = 0; i < rows.dies.length; i++) {
+      per[rows.item[i]].push(yCol.num[i]);
+      const w = yCol.weights?.[i] ?? 0;
+      if (pooled && w > 0 && Number.isFinite(yCol.num[i])) { sumW[rows.item[i]] += w; sumV[rows.item[i]] += yCol.num[i] * w; }
+    }
+  }
+  const valueOf = (i: number) => (yCol.level === 'wafer' ? yCol.num![i] : pooled ? (sumW[i] > 0 ? sumV[i] / sumW[i] : NaN) : combine(per[i], yCol.perDie ? 'mean' : how));
   const order = items.map((_, i) => i).filter(i => Number.isFinite(xCol.num![i]) && Number.isFinite(valueOf(i)))
     .sort((a, b) => xCol.num![a] - xCol.num![b] || a - b);
   const omitted = items.length - order.length;
@@ -2067,7 +2079,7 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
       if (ys && !Number.isFinite(ys[u]) ) { omit(labelAt(yCol!, u), w); continue; }
       if (cellCount) cellCount[groupOf[u]][ci] += w;
       // A count adds the dies a unit stands for; a sum adds its value that many times.
-      cells[groupOf[u]][ci].push(ys ? (how === 'sum' ? ys[u] * w : ys[u]) : w);
+      cells[groupOf[u]][ci].push(ys && how !== 'count' ? (how === 'sum' ? ys[u] * w : ys[u]) : w);
       cellUnits[groupOf[u]][ci].push(u);
       if (ws) weights[groupOf[u]][ci].push(ws[u]);
       plotted += w;

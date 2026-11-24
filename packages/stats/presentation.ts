@@ -164,4 +164,4 @@ export function itemCostText(it: Pick<SynthesisItem, 'kind' | 'measure' | 'affec
 
 /** Worth a look's order: High, then Medium, then Low, each by what it affects. */
 export const worthOrder = (a: Pick<SynthesisItem, 'impact' | 'affected'>, b: Pick<SynthesisItem, 'impact' | 'affected'>): number =>
-  ({ high: 0, medium: 1, low: 2 })[a.impact] - ({ high: 0, medium: 1, low: 2 })[b.impact] || b.affected - a.affected;
+  IMPACT_RANK[a.impact] - IMPACT_RANK[b.impact] || b.affected - a.affected;

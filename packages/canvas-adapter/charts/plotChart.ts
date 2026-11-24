@@ -399,6 +399,8 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
   /** What the units of the plot on screen are called: its items at item level, its rows otherwise. */
   const unitMany = (level: 'die' | 'wafer'): string => (level === 'die' ? (wordsNow().item ?? WAFER_WORDS.item!).many : wordsNow().row.many);
   const openThis = (): string => options.openActionLabel ?? `open this ${wordsNow().row.one}`;
+  /** The pale quantity colour on the card's ground, worked out once for each draw: `colorOf` is asked for it once per mark. */
+  let paleQuantity: string | undefined;
   const colorOf = (g: number): string => {
     const label = resolved?.groups[g] ?? '';
     if (resolved?.colorBins && options.binColors) {
@@ -409,7 +411,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     const byWafer = resolved?.colorRepeatsX && !!resolved.spec.fields?.color && 'builtin' in resolved.spec.fields.color && resolved.spec.fields.color.builtin === 'wafer';
     // Likewise one series with no colour: an amount, not an identity.
     const single = resolved && resolved.groups.length <= 1 && !resolved.colorLabel && !resolved.colorBins;
-    if (byWafer || single) return mixCssColors(resolveChartCanvasColors(card).bg, QUANTITY, QUANTITY_MIX / 100) ?? QUANTITY;
+    if (byWafer || single) return (paleQuantity ??= mixCssColors(resolveChartCanvasColors(card).bg, QUANTITY, QUANTITY_MIX / 100) ?? QUANTITY);
     return VERDICT_COLOUR[label] ?? resolved?.groupColorOwn?.[g] ?? categorical(resolved?.groupColorIndex?.[g] ?? g);
   };
   const groupLabel = (g: number): string => resolved?.groups[g] || '';
@@ -2013,6 +2015,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
   }
 
   function draw(): void {
+    paleQuantity = undefined;
     if (rowBar) rowBar.style.display = 'none';
     // A legend of many colours (a wafer each, a test each) scrolls after a few lines in the grid rather than making the
     // card, and every card in its row, as tall as all its chips; expanded, it shows every chip.

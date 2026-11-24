@@ -10,6 +10,7 @@
 // image cannot disagree about what a colour means.
 
 import { registerValueColorScheme, resolveValueColorFn } from '../../renderer/colorSchemes.js';
+import { parseCssColor, relativeLuminance as luminanceOf } from '../../renderer/colorMap.js';
 import { SIGNED_HIGH, SIGNED_LOW } from './palette.js';
 
 type Rgb = [number, number, number];
@@ -28,13 +29,7 @@ const AMBER = fromHex('#E69F00'), GOOD = fromHex('#009E73');
 export interface QuietColors { card: string; text: string }
 const DEFAULT_QUIET: QuietColors = { card: '#f5f5f5', text: '#111111' };
 
-function parseCss(color: string): Rgb | null {
-  const rgb = /^rgba?\(\s*(\d+(?:\.\d+)?)[ ,]+(\d+(?:\.\d+)?)[ ,]+(\d+(?:\.\d+)?)/i.exec(color);
-  if (rgb) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
-  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim());
-  if (!hex) return null;
-  return fromHex('#' + (hex[1].length === 3 ? [...hex[1]].map(c => c + c).join('') : hex[1]));
-}
+const parseCss = (color: string): Rgb | null => parseCssColor(color);
 
 /**
  * A yield or pass rate: vermillion at the lowest value, amber, pale amber, then a pale green of its own at the highest.
@@ -99,20 +94,13 @@ export function plotGradient(scheme: string | undefined, reversed: boolean | und
 /** Whether a theme's card colour is dark, so the counts gradient takes its dark form. */
 const isDarkQuiet = (q: QuietColors): boolean => { const c = parseCss(q.card); return !!c && relativeLuminance(c) < 0.2; };
 
-function relativeLuminance([r, g, b]: Rgb): number {
-  const lin = (c: number): number => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
-  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-}
+const relativeLuminance = (rgb: Rgb): number => luminanceOf(rgb);
 
 /** Whether dark text reads better than white on `rgb` (WCAG relative luminance: the crossover of the two contrasts). */
 export const darkTextOn = (rgb: Rgb): boolean => relativeLuminance(rgb) > 0.179;
 
 /** Whether dark text reads better on a CSS colour (`rgb(...)` or `#rgb`/`#rrggbb`); white when the colour cannot be read. */
 export function darkTextOnColor(color: string): boolean {
-  const rgb = /^rgba?\(\s*(\d+(?:\.\d+)?)[ ,]+(\d+(?:\.\d+)?)[ ,]+(\d+(?:\.\d+)?)/i.exec(color);
-  if (rgb) return darkTextOn([Number(rgb[1]), Number(rgb[2]), Number(rgb[3])]);
-  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim());
-  if (!hex) return false;
-  const h = hex[1].length === 3 ? [...hex[1]].map(c => c + c).join('') : hex[1];
-  return darkTextOn([parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]);
+  const rgb = parseCssColor(color);
+  return rgb ? darkTextOn(rgb) : false;
 }

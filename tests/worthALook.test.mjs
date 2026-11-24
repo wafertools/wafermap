@@ -40,7 +40,7 @@ function mount(extra = {}) {
   return { tab, shown };
 }
 const sections = tab => [...tab.el.querySelectorAll('[data-wmap-overview-section]')];
-const keysIn = tab => sections(tab).flatMap(sec => sec.dataset.wmapWorthKeys?.split(' ') ?? []);
+const keysIn = tab => sections(tab).flatMap(sec => sec.dataset.wmapWorthKeys?.split('\u001f') ?? []);
 const listed = s => [...s.items, ...(s.also?.items ?? []), ...(s.small ?? [])].filter(i => !i.routine);
 
 test('the Overview is sections in the engineer\'s order: Yield, Bins, Tests, Where, Why', () => {
@@ -57,7 +57,7 @@ test('every item What stands out lists is placed in its section, which leads wit
   const keys = keysIn(tab);
   for (const it of listed(synthesis)) assert.ok(keys.includes(synthesisKey(it)), `${it.brief} has a section`);
   for (const sec of sections(tab)) {
-    const own = sec.dataset.wmapWorthKeys?.split(' ') ?? [];
+    const own = sec.dataset.wmapWorthKeys?.split('\u001f') ?? [];
     if (!own.length) continue;
     const top = listed(synthesis).find(i => synthesisKey(i) === own[0]);
     const sentence = sec.querySelector('[data-wmap-overview-sentence]');

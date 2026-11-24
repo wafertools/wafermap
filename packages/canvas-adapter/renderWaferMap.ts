@@ -1,4 +1,4 @@
-import { isDarkCanvas, type CanvasTheme } from './canvasTheme.js';
+import { isDarkCanvas, resolveCanvasTheme, type CanvasTheme } from './canvasTheme.js';
 import { createViewSwitch, type ViewSwitch } from './viewSwitch.js';
 import { createSummaryToggle, type SummaryToggle } from './summaryToggle.js';
 import type { View, ViewOptions, PlotMode } from '../renderer/buildView.js';
@@ -1711,6 +1711,11 @@ export function renderWaferMapCard(
   const drawnMetadataFields = (): MetadataFieldDef[] | undefined => (isPatMode(viewOpts) ? withPatField(metadataFields) : metadataFields);
 
   // ── View rebuild ──────────────────────────────────────────────────────────
+  /** Whether the map is drawn on a dark ground: the gallery's shared theme, else the one its own container resolves. */
+  function mapIsDark(): boolean {
+    return isDarkCanvas((options.canvasTheme?.() ?? resolveCanvasTheme(container)).background);
+  }
+
   function rebuildView(): void {
     const so = viewOpts;
     // The canvas draw list only ever shows positioned dies — an unpositioned
@@ -1724,7 +1729,7 @@ export function renderWaferMapCard(
       plotMode:               so.plotMode,
       binColorScheme:         so.binColorScheme,
       valueColorScheme:       so.valueColorScheme,
-      darkTheme:              isDarkCanvas(options.canvasTheme?.().background),
+      darkTheme:              mapIsDark(),
       reverseValueScheme:     so.reverseValueScheme,
       useDefinedBinColors:    so.useDefinedBinColors,
       // Resolved over EVERY die, positioned or not — the draw list below gets
@@ -2303,7 +2308,7 @@ export function renderWaferMapCard(
       // rule as right-click: the selection when there is one, else the wafer.
       // Visibility and label are kept current by `syncDrilldownBtn`.
       {
-        const btn = makeBtn('drilldown', 'Chart this wafer', () => {
+        const btn = makeBtn('drilldown', 'Charts for this wafer', () => {
           const r = btn.getBoundingClientRect();
           openDrilldown({ x: r.left, y: r.bottom + 4 }, btn);
         });
@@ -3597,7 +3602,8 @@ export function renderWaferMapCard(
   // re-render to re-resolve the palette. Cheap: one redraw only when the OS
   // scheme actually changes, never per frame.
   const schemeMediaQuery = ownerWindow.matchMedia('(prefers-color-scheme: dark)');
-  const onSchemeChange = () => render();
+  // The dark form of a gradient is chosen when the view is built, so a flip of the theme rebuilds it when the ground changed.
+  const onSchemeChange = () => { if (currentView && currentView.darkTheme !== mapIsDark()) rebuildView(); render(); };
   schemeMediaQuery.addEventListener('change', onSchemeChange);
 
   // ── Window focus loss ──────────────────────────────────────────────────────

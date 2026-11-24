@@ -14,7 +14,7 @@
 // `binColorScheme`/`valueColorScheme`, untouched.
 
 import type { WmapTokenName } from './toolbar.js';
-import { mixCssColors } from '../renderer/colorMap.js';
+import { isDarkColour, mixCssColors } from '../renderer/colorMap.js';
 
 /** Chrome colours drawn onto the canvas, resolved from `--wmap-*` per draw. */
 export interface CanvasTheme {
@@ -115,11 +115,4 @@ export function sharedCanvasTheme(root: HTMLElement): () => CanvasTheme {
 }
 
 /** Whether a canvas background colour is dark, so a gradient with a dark form (`counts`) takes it. */
-export function isDarkCanvas(background: string | undefined): boolean {
-  if (!background) return false;
-  const m = /^rgba?\(\s*(\d+(?:\.\d+)?)[ ,]+(\d+(?:\.\d+)?)[ ,]+(\d+(?:\.\d+)?)/i.exec(background)
-    ?? /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(background.trim());
-  if (!m) return false;
-  const [r, g, b] = m[0].startsWith('#') ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : [Number(m[1]), Number(m[2]), Number(m[3])];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 110;
-}
+export const isDarkCanvas = (background: string | undefined): boolean => isDarkColour(background);

@@ -82,6 +82,9 @@ export type InsightsView = 'overview' | 'distributions' | 'correlation' | 'sweep
 
 /** Public option shape for `RenderOptions.insights`/`GalleryOptions.insights`. */
 /** @internal The event a report sends the Distributions tab to show one test (`reportCharts.ts`). */
+/** Between the keys in `data-wmap-worth-keys`: a keys may hold spaces (a wafer field's name), never this. */
+const WORTH_KEY_SEPARATOR = '\u001f';
+
 export const REPORT_SET_TEST = 'wmap:report-set-test';
 
 export interface InsightsOptions {
@@ -1476,6 +1479,14 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
         if (onCell && ci > 0) {
           td.style.cursor = 'pointer';
           td.addEventListener('click', e => onCell(ri, ci, e));
+          // The same drill-down from the keyboard: the cell takes focus, and Enter or Space opens it where it stands.
+          td.tabIndex = 0;
+          td.addEventListener('keydown', e => {
+            if (e.key !== 'Enter' && e.key !== ' ') return;
+            e.preventDefault();
+            const box = td.getBoundingClientRect();
+            onCell(ri, ci, new MouseEvent('click', { clientX: box.left + box.width / 2, clientY: box.bottom, bubbles: true }));
+          });
         }
         tr.appendChild(td);
       });
@@ -1619,7 +1630,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       Object.assign(h.style, { margin: `${SPACE.sm} 0 0`, fontSize: FONT.heading, fontWeight: '600', color: CLR.value } as Partial<CSSStyleDeclaration>);
       box.appendChild(h);
       const keys = itemsOf(id).map(synthesisKey);
-      if (keys.length) box.dataset.wmapWorthKeys = keys.join(' ');
+      if (keys.length) box.dataset.wmapWorthKeys = keys.join(WORTH_KEY_SEPARATOR);
       if (sentence) {
         const p = doc.createElement('div');
         p.dataset.wmapOverviewSentence = id;
@@ -1678,15 +1689,18 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       const sites = siteFailCard(items, allTestDefs);
       const where = [...(sites ? [sites.card] : []), ...(details.named.ring ? [details.named.ring] : [])];
       const more = (['quadrant', 'reticle', 'site', 'reprobed'] as const).flatMap(k => (details.named[k] ? [details.named[k]!] : []));
-      const facts = whereSentence(listed, where.length > 0);
-      const sec = section('where', facts, where);
-      if (sec && more.length) {
+      // With nothing of its own to show, the section shows the other region charts directly rather than dropping them.
+      const shown = where.length ? where : more;
+      const rest = where.length ? more : [];
+      const facts = whereSentence(listed, shown.length > 0);
+      const sec = section('where', facts, shown);
+      if (sec && rest.length) {
         const grid = makeChartGridWrap(doc);
-        for (const c of more) grid.appendChild(c);
+        for (const c of rest) grid.appendChild(c);
         grid.style.display = 'none';
         const btn = doc.createElement('button');
         btn.type = 'button';
-        btn.textContent = `▸ More charts (${more.length})`;
+        btn.textContent = `▸ More charts (${rest.length})`;
         btn.dataset.wmapOverviewMore = 'where';
         btn.setAttribute('aria-expanded', 'false');
         Object.assign(btn.style, { alignSelf: 'flex-start', border: 'none', background: 'none', padding: '0', cursor: 'pointer', font: 'inherit', fontSize: FONT.body, color: CLR.iconActive } as Partial<CSSStyleDeclaration>);
@@ -1694,7 +1708,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
         btn.addEventListener('click', () => {
           const open = grid.style.display === 'none';
           grid.style.display = open ? '' : 'none';
-          btn.textContent = `${open ? '▾' : '▸'} More charts (${more.length})`;
+          btn.textContent = `${open ? '▾' : '▸'} More charts (${rest.length})`;
           btn.setAttribute('aria-expanded', String(open));
         });
         sec.append(btn, grid);
@@ -2355,7 +2369,6 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     const correlation = renderCorrelationPanel({
       title: 'Test correlation matrix',
       items, testDefs, onSaveImage, onSaveText,
-      ...(grouped && groups && groups.length >= 2 ? { groups, groupLabelText } : {}),
       attributes: deps.attributes,
       onSelectPair: (x, y) => scatter.setXY(x, y),
       ownerDocument: doc,
@@ -2605,7 +2618,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     showWorthCard: (key) => {
       if (activeView !== 'overview') { activeView = 'overview'; render({ keepSections: true }); }
       // An item about the yield of groups of wafers is drawn in What divides yield.
-      const card = [...bodyEl.querySelectorAll<HTMLElement>('[data-wmap-worth-key], [data-wmap-worth-keys]')].find(c => c.dataset.wmapWorthKey === key || !!c.dataset.wmapWorthKeys?.split(' ').includes(key))
+      const card = [...bodyEl.querySelectorAll<HTMLElement>('[data-wmap-worth-key], [data-wmap-worth-keys]')].find(c => c.dataset.wmapWorthKey === key || !!c.dataset.wmapWorthKeys?.split(WORTH_KEY_SEPARATOR).includes(key))
         ?? (groupYieldKeys.has(key) ? bodyEl.querySelector<HTMLElement>('[data-wmap-commonality]') ?? undefined : undefined);
       if (!card) return false;
       // After the frames in which opening Insights restores its own scroll position, which would otherwise undo this.

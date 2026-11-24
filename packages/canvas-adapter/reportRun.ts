@@ -63,9 +63,17 @@ export async function slidesOf(maps: readonly WaferMapResult[], asked: ReportDec
   if (doc.visibilityState === 'hidden') {
     say('Waiting for this window to be in view: charts are drawn only while it is…');
     await new Promise<void>((done) => {
-      const check = (): void => { if (doc.visibilityState !== 'hidden' || request.signal?.aborted) { doc.removeEventListener('visibilitychange', check); done(); } };
+      const check = (): void => {
+        if (doc.visibilityState !== 'hidden' || request.signal?.aborted) {
+          doc.removeEventListener('visibilitychange', check);
+          request.signal?.removeEventListener('abort', check);
+          done();
+        }
+      };
       doc.addEventListener('visibilitychange', check);
       request.signal?.addEventListener('abort', check);
+      // A signal already aborted never fires again: stop waiting at once.
+      check();
     });
     abortIf(request.signal);
     say('Drawing maps…');

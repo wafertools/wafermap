@@ -660,8 +660,8 @@ function buildWafersView(deps: DataSectionDeps): ViewResult {
   const passSet = new Set(items.flatMap(it => it.passBins));
   const binOrder = [...lotBins.keys()].sort((a, b) => Number(passSet.has(b)) - Number(passSet.has(a)) || lotBins.get(b)! - lotBins.get(a)! || a - b);
   const BIN_COLUMNS = 8;
+  const at = new Map(rows.map((r, i) => [r, i]));
   const binCol = (b: number): WaferColumn => {
-    const at = new Map(rows.map((r, i) => [r, i]));
     const n = (r: WaferRow) => binCounts[at.get(r)!].get(b) ?? 0;
     const share = (r: WaferRow) => { const j = judgedOf[at.get(r)!]; return j ? 100 * n(r) / j : 0; };
     return { header: `${binWord} ${b}${passSet.has(b) ? ' (pass)' : ''}`, cell: n, numeric: true, show: r => `${n(r).toLocaleString('en-GB')} · ${share(r).toFixed(1)}%`, opens: 'bins' };
@@ -694,18 +694,28 @@ function buildWafersView(deps: DataSectionDeps): ViewResult {
   ];
   // A field that only repeats the wafer's label (a wafer ID the label is made from) is left out of the table.
   const repeatsLabel = (k: string) => rows.every(r => metaOf(r, k) === r.item.label);
-  const shown: WaferColumn[] = [
+  // The columns before the bins and the attribute columns after them, kept apart so a bin column is never told from an
+  // attribute by its heading (an attribute may be labelled "Bin map").
+  const leadCols: WaferColumn[] = [
     { header: 'Wafer', cell: r => r.item.label },
     ...(groupKey ? [metaCol(groupKey)] : []),
     ...numberCols,
-    ...binOrder.slice(0, BIN_COLUMNS).map(binCol),
-    ...varyingKeys.filter(k => k !== groupKey && !repeatsLabel(k)).map(metaCol),
   ];
+  const varyingCols = varyingKeys.filter(k => k !== groupKey && !repeatsLabel(k)).map(metaCol);
+  const shown: WaferColumn[] = [...leadCols, ...binOrder.slice(0, BIN_COLUMNS).map(binCol), ...varyingCols];
+  // The share of a wafer's judged dies in a bin, for the export.
+  const rowAt = new Map(rows.map((r, i) => [r, i]));
+  const binShareCol = (b: number, count: WaferColumn): WaferColumn => ({
+    header: `${count.header} %`,
+    cell: (r: WaferRow) => { const i = rowAt.get(r)!; return judgedOf[i] ? 100 * (binCounts[i].get(b) ?? 0) / judgedOf[i] : 0; },
+    numeric: true,
+  });
   // The export keeps every attribute and every bin, the constant attributes last.
   const cols: WaferColumn[] = [
-    ...shown.filter(c => !c.header.startsWith(`${binWord} `)),
+    ...leadCols,
+    ...varyingCols,
     ...(eligibleDiffers ? [] : [{ header: 'Yield-eligible dies', cell: eligibleOf, numeric: true } as WaferColumn]),
-    ...binOrder.map(binCol).flatMap(c => [c, { header: `${c.header} %`, cell: (r: WaferRow) => { const i = rows.indexOf(r); return judgedOf[i] ? 100 * (binCounts[i].get(Number(/\d+/.exec(c.header)![0])) ?? 0) / judgedOf[i] : 0; }, numeric: true } as WaferColumn]),
+    ...binOrder.flatMap(b => { const c = binCol(b); return [c, binShareCol(b, c)]; }),
     ...varyingKeys.filter(k => repeatsLabel(k) && k !== groupKey).map(metaCol),
     ...constantKeys.map(metaCol),
   ];

@@ -93,7 +93,7 @@ worth reporting, not a pattern to build on.
 ### API facts that are easy to guess wrong
 
 - `PlotMode` values are camelCase: `'hardBin'`, `'softBin'`, `'value'`, `'metadata'`,
-  `'stackedValues'`, `'stackedBins'`, `'stackedSoftBins'`. Never snake_case.
+  `'stackedValues'`, `'stackedBins'`, `'stackedSoftBins'`, `'stackedFails'`. Never snake_case.
 - `retestCount` is the total probe count — `2` means probed twice. Do not add 1.
 - `retestPolicy: 'best'`/`'worst'` is pass/fail-aware via `passBins`; bin number only
   breaks ties within a category.

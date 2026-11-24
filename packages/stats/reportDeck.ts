@@ -557,9 +557,9 @@ function blockPieces(block: ReportBlock, source: FigureSource): Piece[] {
       ]);
       const low = [
         leftItems.length ? `${leftItems.length} more item${leftItems.length === 1 ? '' : 's'}: ${levelCounts(leftItems.map((r) => r.impact))}.` : '',
-        synthesisLowStrengthLine(s) ?? '',
+        synthesisLowStrengthLine(s, block.findingsListed === false ? '' : 'in the Findings table') ?? '',
       ].filter(Boolean).join(' ') || undefined;
-      const checked = `${s.checked} Every finding is in the Findings table.`;
+      const checked = block.findingsListed === false ? s.checked : `${s.checked} Every finding is in the Findings table.`;
       return [
         ...(block.headline !== false ? [{ cost: textCost(s.headline, 'headline'), item: { kind: 'text', text: s.headline, style: 'headline' } } as Piece] : []),
         ...(s.nothing ? [{ cost: 1, item: { kind: 'text', text: s.nothing, style: 'note' } } as Piece] : []),

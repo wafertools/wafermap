@@ -2,7 +2,8 @@ import type { StatsFinding, StatsSeverity } from './types.js';
 import { type Synthesis, type SynthesisItem, type SynthesisTarget } from './synthesis.js';
 import { formatFindingTooltip, findingMetricLabel, isProportionFinding } from './findingText.js';
 import { arrangeFindings } from './filterFindings.js';
-import { SEVERITY_MARK, meterGlyphs, itemCostText, worthOrder, shortfallColor, shortfallStep, formatPoints, barPercent, LEVEL_WORD, type MeterTier } from './presentation.js';
+import { SEVERITY_MARK, meterGlyphs, itemCostText, shortfallColor, shortfallStep, formatPoints, barPercent, LEVEL_WORD, type MeterTier } from './presentation.js';
+import { worthItems } from './worthItems.js';
 
 export type { MeterTier };
 import { fmt, plainBinTerms } from '../renderer/fmt.js';
@@ -144,7 +145,7 @@ function blockHtml(block: ReportBlock): string {
     case 'text':        return `<p class="report-${block.style}">${escHtml(block.text)}</p>`;
     case 'subheading':  return `<h${block.level} class="report-subheading">${escHtml(block.text)}</h${block.level}>`;
     case 'findings':    return findingsTableHtml(block.findings, block.totalWafers, block.scope, block.live);
-    case 'synthesis':   return synthesisBodyHtml(block.synthesis, block.anchorFor, block.headline !== false, block.checked !== false);
+    case 'synthesis':   return synthesisBodyHtml(block.synthesis, block.anchorFor, block.headline !== false, block.checked !== false, block.findingsListed !== false);
     // The HTML report has no pictures: its figures are left out.
     case 'figure':
     case 'figures':
@@ -335,7 +336,7 @@ export function findingsTableHtml(findings: StatsFinding[], totalWafers?: number
   return `<table class="report-table findings-table compact">
   <thead>
     <tr>
-      <th>Severity</th>
+      <th>Strength</th>
       <th>Region</th>
       <th>Metric</th>
       <th class="numeric">Delta</th>
@@ -370,7 +371,7 @@ export interface SynthesisRow {
  * outside its limits are in the test tables, not here. Strength is in the Findings table.
  */
 export function synthesisRows(synthesis: Synthesis): SynthesisRow[] {
-  const listed = [...synthesis.items, ...(synthesis.also?.items ?? []), ...(synthesis.small ?? [])].filter((it) => !it.routine).sort(worthOrder);
+  const listed = worthItems(synthesis);
   const row = (item: SynthesisItem, possible: boolean): SynthesisRow => ({
     item, impact: LEVEL_WORD[item.impact], brief: plainBinTerms(item.brief), text: plainBinTerms(item.text), cost: itemCostText(item, possible),
   });
@@ -378,12 +379,12 @@ export function synthesisRows(synthesis: Synthesis): SynthesisRow[] {
 }
 
 /** The line under "Worth a look" that counts the findings of low strength, when there are any. */
-export function synthesisLowStrengthLine(synthesis: Synthesis): string | undefined {
+export function synthesisLowStrengthLine(synthesis: Synthesis, where: string | undefined = 'in the Findings table below'): string | undefined {
   const n = synthesis.lowStrengthIds.length;
-  return n ? `Low strength: ${n} finding${n === 1 ? '' : 's'}, in the Findings table below.` : undefined;
+  return n ? `Low strength: ${n} finding${n === 1 ? '' : 's'}${where ? `, ${where}` : ''}.` : undefined;
 }
 
-function synthesisBodyHtml(synthesis: Synthesis, anchorFor: (target: SynthesisTarget) => string | undefined, headline = true, checked = true): string {
+function synthesisBodyHtml(synthesis: Synthesis, anchorFor: (target: SynthesisTarget) => string | undefined, headline = true, checked = true, findingsListed = true): string {
   const link = (text: string, target: SynthesisTarget): string => {
     const anchor = anchorFor(target);
     return anchor ? `<a href="#${escHtml(anchor)}">${escHtml(text)}</a>` : escHtml(text);
@@ -396,13 +397,13 @@ function synthesisBodyHtml(synthesis: Synthesis, anchorFor: (target: SynthesisTa
 ${rows.join('\n')}
   </table>` : '';
   const none = synthesis.nothing ? `<p class="synthesis-none">${escHtml(synthesis.nothing)}</p>` : '';
-  const lowLine = synthesisLowStrengthLine(synthesis);
+  const lowLine = synthesisLowStrengthLine(synthesis, findingsListed ? undefined : '');
   const low = lowLine ? `<p class="synthesis-checked">${escHtml(lowLine)}</p>` : '';
   return `${headline ? `<p class="synthesis-headline">${escHtml(synthesis.headline)}</p>` : ''}
   ${none}
   ${table}
   ${low}
-  ${checked ? `<p class="synthesis-checked">${escHtml(synthesis.checked)} Every finding is in the Findings table below.</p>` : ''}`;
+  ${checked ? `<p class="synthesis-checked">${escHtml(synthesis.checked)}${findingsListed ? ' Every finding is in the Findings table below.' : ''}</p>` : ''}`;
 }
 
 

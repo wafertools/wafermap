@@ -51,14 +51,6 @@ export interface CorrelationPanelOptions {
    */
   /** Clicking a non-diagonal cell calls this — the Analysis tab wires it to drive the scatter panel's X/Y in place. */
   onSelectPair?: (xTestNumber: number, yTestNumber: number) => void;
-  /**
-   * With Group by on (two groups or more), the groups' wafers: the matrix then offers **Within groups**, the correlation
-   * left once each group's mean is taken off every test. Not a restriction to one group (see above): the choice is how
-   * the same wafers are correlated.
-   */
-  groups?: ReadonlyArray<{ key: string; items: CorrelationItem[] }>;
-  /** The field the groups are values of, for the choice's label. */
-  groupLabelText?: string;
   /** The host's wafer attributes (`attributes` on the render options), so the mixed-fields warning names each field as the rest of Insights does. */
   attributes?: Record<string, FacetCuration>;
   /** Document to build this panel's DOM into. Default `document` — pass the
@@ -547,12 +539,12 @@ export function renderCorrelationPanel(options: CorrelationPanelOptions): Correl
     const dies = perWafer === 'within' ? demeanWithinGroups(waferDies, testDefs)
       : perWafer === 'between' ? groupMeans(waferDies, testDefs)
       : waferDies.flat();
-    const withinGroups = perWafer !== 'pooled';
     shownMode = perWafer;
     const fullMatrix = fails ? buildCoFailureMatrix(dies, testDefs) : buildCorrelationMatrix(dies, testDefs);
     const { matrix, strongPairs, moderatePairs, hiddenWeakPairs, strongestPair } = filterCorrelationMatrix(fullMatrix, { minTests: 6, maxTests: limit });
-    // Within groups, what mixes the wafers is what was taken out: no warning.
-    const mixedFields = withinGroups || fails ? [] : mixedFieldLabels(scopedItems, { curation: options.attributes });
+    // Within wafers, what mixes the wafers is what was taken out: no warning. Between wafers the points are wafers, so a
+    // difference between lots or splits is exactly what the matrix measures, and the warning stays.
+    const mixedFields = perWafer === 'within' || fails ? [] : mixedFieldLabels(scopedItems, { curation: options.attributes });
     // Median of the off-diagonal pair counts, not the die total: tests can have
     // different coverage, so no single n describes every cell. Median is the
     // honest one-number summary and the per-cell tooltip carries the exact value.

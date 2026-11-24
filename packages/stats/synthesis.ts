@@ -829,6 +829,9 @@ function capabilityItems(summary: StatsSummary | LotStatsSummary, failing: Reado
 
 /** A group's shift is listed when its BH-adjusted p, over every field, test and yield compared, is under this. */
 const GROUP_Q = 0.05;
+
+/** Whether a test's groups differ by this adjusted p and standardised shift: the one rule Worth a look and the group comparison slide share. */
+export const groupsDiffer = (pAdjusted: number, shiftSd: number): boolean => pAdjusted < GROUP_Q && shiftWeight(shiftSd) > 0;
 /** The most tests a group-shift chart draws together. */
 const MAX_SET_TESTS = 8;
 /** A group's yield is listed when it sits at least this far (a fraction of the dies) from the other wafers'. */

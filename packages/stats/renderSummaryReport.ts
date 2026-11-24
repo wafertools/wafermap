@@ -19,7 +19,7 @@ import { buildYieldDataCombined } from './yield.js';
 import { describeWaferPopulation, populationLabel } from './population.js';
 import { buildTestPassRateData, hasJudgeableTests , poolFunctionalYield } from './testPassRate.js';
 import { buildCapabilityData, pooledTestStatsSteps, type CapabilityItem } from './capability.js';
-import { buildSynthesis, type Synthesis, type SynthesisTarget } from './synthesis.js';
+import { buildSynthesis, groupsDiffer, type Synthesis, type SynthesisTarget } from './synthesis.js';
 import { worthItems } from './worthItems.js';
 import { comparableGrouping } from './groupEffects.js';
 import { binsByTestSection, comparedSection, dividesSection, finishSections, itemsSections, sitesSection, synthesisForGroups, type GroupSentenceInputs, type ReportItemsOptions } from './presentationSections.js';
@@ -82,17 +82,15 @@ const present = (sections: Array<MaybeSection | MaybeSection[]>): ReportSection[
   sections.flat().filter((s): s is ReportSection => s !== undefined);
 
 /**
- * The sections a report was asked for, in the order asked: all of them, in the report's own order, when it names none.
- * A section that splits (hard and soft bins) keeps its parts together, in their own order.
- */
-/**
  * The sections asked for, in the order asked; none asked for, every section but a presentation's own (the printed Summary
- * report's contents).
+ * report's contents). A section that splits (hard and soft bins) keeps its parts together, in their own order. The text of
+ * Worth a look points to the Findings table only when the report holds it.
  */
 const chosen = (sections: ReportSection[], ids: readonly ReportSectionId[] | undefined, scope: ReportScope): ReportSection[] => {
-  if (ids) return [...new Set(ids)].flatMap((id) => sections.filter((s) => s.id === id));
   const own = new Set(REPORT_SECTIONS[scope].filter((x) => x.presentation).map((x) => x.id));
-  return sections.filter((s) => !own.has(s.id));
+  const picked = ids ? [...new Set(ids)].flatMap((id) => sections.filter((s) => s.id === id)) : sections.filter((s) => !own.has(s.id));
+  if (picked.some((s) => s.id === 'findings')) return picked;
+  return picked.map((s) => ({ ...s, blocks: s.blocks.map((b) => (b.kind === 'synthesis' ? { ...b, findingsListed: false } : b)) }));
 };
 
 // ── Section builders ──────────────────────────────────────────────────────────
@@ -523,7 +521,8 @@ export function buildWaferReport(
   const synthesis = statsSummary ? buildSynthesis(statsSummary, { passBins: [...passBins] }) : undefined;
   const mode = mapMode(dies, options.maps?.bins);
   // The tests the presentation is about: chosen, else the ones the analysis points at (one rule with Insights).
-  const valueTests = presentationTests(allTestDefs, options.tests, synthesis ? worthItems(synthesis) : [], statsSummary?.findings ?? [], [dies]);
+  // Only a presentation (maps to draw, charts asked for) needs the tests it is about: the printed report skips the work.
+  const valueTests = params.source || params.charts?.length ? presentationTests(allTestDefs, options.tests, synthesis ? worthItems(synthesis) : [], statsSummary?.findings ?? [], [dies]) : [];
   const valueSections = params.source && valueTests.length ? valueMapSections([params.source], [title.replace(/^Wafer Summary — /, '')], valueTests, options.valueMaps ?? {}) : [];
   const tests = testSection(dies, testDefs, statsSummary?.stats.perTestStats, statsSummary?.stats.testSpecYield, undefined, testsAnchor(''));
   const functional = functionalSection(dies, testDefs, statsSummary?.stats.functionalYield, functionalAnchor(''));
@@ -850,7 +849,8 @@ function groupComparisonSlides(
   for (const facet of facets) {
     const wafers = items.map(it => ({ dies: it.dies ?? [], group: facetValueOf(it.wafer?.metadata, facet.key, attributes) ?? FACET_NONE_VALUE }));
     const compared = compareTestsByGroup(wafers, testDefs);
-    const differ = compared.filter(c => c.pAdjusted < 0.05);
+    // The tests that differ, by Worth a look's rule, the largest shift first.
+    const differ = compared.filter(c => groupsDiffer(c.pAdjusted, c.effect)).sort((a, b) => Math.abs(b.effect) - Math.abs(a.effect));
     if (!differ.length) { quiet.push(facet.label); continue; }
     // Each group's yield, highest first, as Insights' grouped yield chart works it out (passing dies over tested dies).
     const byGroup = new Map<string, LotSummaryReportParams['items']>();
@@ -860,7 +860,7 @@ function groupComparisonSlides(
     const shown = differ.slice(0, COMPARE_TESTS_SHOWN);
     const names = shown.slice(0, 3).map(c => c.test.name);
     const sentence = `${differ.length} of ${compared.length} test${compared.length === 1 ? '' : 's'} differ by ${facet.label} more than wafer-to-wafer variation explains (q < 0.05)`
-      + (differ.length === 1 ? `: ${names[0]}.` : `. The largest: ${listInWords(names)}.`);
+      + (differ.length === 1 ? `: ${names[0]}.` : `. The largest shifts: ${listInWords(names)}.`);
     const testsPlot = differ.length === 1
       ? { chart: 'box', level: 'wafer', aggregate: 'mean', fields: { x: { meta: facet.key }, y: { test: shown[0].test.testNumber }, color: { meta: facet.key } } }
       : { chart: 'heatmap', level: 'wafer', aggregate: 'mean', normalize: 'zscore', fields: { x: { meta: facet.key }, y: { tests: shown.map(c => c.test.testNumber) } } };
@@ -870,7 +870,7 @@ function groupComparisonSlides(
       // A row per test, a column per group, as large as the rest of the slide allows (drawn wider, a heatmap only grows taller).
       { kind: 'plots', plots: [{ kind: 'plot', key: `compare-tests-${facet.key}`, spec: testsPlot as ReportPlot['spec'] }] },
     ];
-    if (differ.length > shown.length) blocks.push({ kind: 'text', style: 'note', text: `The ${shown.length} that differ most are shown; ${differ.length - shown.length} more differ.` });
+    if (differ.length > shown.length) blocks.push({ kind: 'text', style: 'note', text: `The ${shown.length} with the largest shifts are shown; ${differ.length - shown.length} more differ.` });
     sections.push({ id: 'group-comparison', title: `Group comparison — ${facet.label}`, blocks });
   }
   const none: ReportBlock[] = quiet.length ? [{ kind: 'text', style: 'note', text: `No test differs by ${listInWords(quiet)} more than wafer-to-wafer variation explains.` }] : [];
@@ -1199,7 +1199,7 @@ function renderLotGroupSections(
   const synthesis = buildSynthesis(lotSummary, { passBins: commonPassBins(passGroups.map((g) => g.passBins)) ?? undefined, ...(attributes ? { attributes } : {}) });
   const sources = items.flatMap((it) => (it.source ? [it.source] : []));
   const labels = items.flatMap((it) => (it.source ? [it.label] : []));
-  const valueTests = presentationTests(allTestDefs, layout.tests, worthItems(synthesis), lotSummary.findings, diesByWafer);
+  const valueTests = sources.length || layout.charts?.length ? presentationTests(allTestDefs, layout.tests, worthItems(synthesis), lotSummary.findings, diesByWafer) : [];
   const valueSections = sources.length && valueTests.length ? valueMapSections(sources, labels, valueTests, layout.valueMaps ?? {}) : [];
 
   // The panel's and Insights' order: the figures, what is worth a look, then yield, bins, tests, where on the wafer, why

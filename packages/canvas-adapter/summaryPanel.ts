@@ -2040,7 +2040,8 @@ export function buildSynthesisSection(
     const derivedKey = derivedFindingsKey(findings);
     if (derivedKey) inner.appendChild(derivedKey);
     btn.addEventListener('click', () => {
-      const now = !ui.opened.has(key);
+      // From what is shown, not from what was remembered: the toggle is also open while one of its findings is on the map.
+      const now = inner.style.display === 'none';
       if (now) ui.opened.add(key); else ui.opened.delete(key);
       inner.style.display = now ? 'block' : 'none';
       btn.textContent = `${now ? '▾' : '▸'} ${label}`;
@@ -2059,15 +2060,25 @@ export function buildSynthesisSection(
   // ── Detail views: the panel's place, with Back; the map beside it stays as it is. ─────────────────────────────────
   const views = new Map<string, { title: string; note?: string; build: (content: HTMLElement, rerender: () => void) => void | (() => void); fullTable?: () => void }>();
   let teardown: (() => void) | void;
+  // The control that opened a view, so Back returns the keyboard there.
+  let opener: HTMLElement | null = null;
   const showView = (id: string | null): void => {
     if (typeof teardown === 'function') teardown();
     teardown = undefined;
     const v = id ? views.get(id) : undefined;
+    const wasDetail = ui.detail !== null;
+    const active = list.ownerDocument.activeElement;
+    if (v && !wasDetail) opener = active instanceof HTMLElement && active !== list.ownerDocument.body ? active : null;
     ui.detail = v ? id! : null;
     detail.style.display = v ? 'block' : 'none';
     list.style.display = v ? 'none' : 'block';
     detail.innerHTML = '';
-    if (!v) return;
+    if (!v) {
+      // Back: the list is shown again and the keyboard returns to the row that opened the view, if it is still there.
+      if (wasDetail && opener?.isConnected) opener.focus();
+      opener = null;
+      return;
+    }
     const back = textLink('‹ Back to summary', () => showView(null));
     back.style.fontSize = FONT.body;
     back.style.padding = '0';
@@ -2076,6 +2087,8 @@ export function buildSynthesisSection(
     title.setAttribute('role', 'heading');
     title.setAttribute('aria-level', '3');
     detail.append(back, title);
+    // The row that was focused is hidden now: the keyboard moves to Back (which also scrolls it into view).
+    if (!wasDetail) back.focus();
     if (v.note) detail.appendChild(el('div', { fontSize: FONT.meta, color: LABEL_COLOR, marginBottom: SPACE.sm, lineHeight: LEADING.base }, v.note));
     const content = el('div', {});
     detail.appendChild(content);

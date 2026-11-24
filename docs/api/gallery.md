@@ -109,7 +109,7 @@ renderWaferGallery(container, items);
 
 The placeholder card shows no label — if the label depends on computed data (e.g. a findings
 count) it appears when the card does. Pre-built items and factories can be mixed freely in the
-same array. Stacked modes (`stackedValues`, `stackedBins`, `stackedSoftBins`) require all items
+same array. Stacked modes (`stackedValues`, `stackedBins`, `stackedSoftBins`, `stackedFails`) require all items
 to be pre-built.
 
 ### 6.2 `GalleryOptions`
@@ -325,7 +325,7 @@ two independent pieces of content:
 
 - **Bin swatches** — for `hardBin` and `softBin` modes only, one coloured
   swatch and label per unique bin across all items. Hidden for `value`,
-  `stackedValues`, `stackedBins`, and `stackedSoftBins` (those modes use a
+  `stackedValues`, `stackedBins`, `stackedSoftBins` and `stackedFails` (those modes use a
   per-card colorbar instead), unchanged from before.
 - **Lot-level metadata** (lot, product, test program, temperature, etc.) — shown
   in **every** mode, not just bin modes, so basic wafer/lot identity is never

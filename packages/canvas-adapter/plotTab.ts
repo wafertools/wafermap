@@ -99,7 +99,7 @@ export interface TableSelection {
 
 /**
  * Somewhere else a selection can go, which the host supplies: its own page for a lot, another tool, a web address.
- * Each is a row in the menu a click on a mark opens, under the library's own "chart these wafers".
+ * Each is a row in the menu a click on a mark opens, under the library's own "Charts for these wafers".
  * @experimental May change or be removed without notice.
  */
 export interface TableTarget {

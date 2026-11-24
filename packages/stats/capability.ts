@@ -488,10 +488,8 @@ function* computePooledTestStats(
     // Every value here passed `Number.isFinite`, so there are no NaNs to order.
     // The spec tally reads the values before `describeValues` reorders them —
     // though order does not matter to a count.
-    if (hasSpecLimits(def)) {
-      const { low, high } = countOutOfSpecSides(allValues, def);
-      specTally.set(testNumber, { n: allValues.length, fail: low + high, low, high });
-    }
+    const tally = hasSpecLimits(def) ? countOutOfSpecSides(allValues, def) : undefined;
+    if (tally) specTally.set(testNumber, { n: allValues.length, fail: tally.low + tally.high, low: tally.low, high: tally.high });
     const described = describeValues(allValues);
     stats.set(testNumber, described);
 
@@ -508,11 +506,14 @@ function* computePooledTestStats(
       norm = dataSpan > 0 ? (v: number) => (v - dataMin) / dataSpan : () => 0.5;
     }
     const lost = excluded.get(testNumber);
-    let below = 0, above = 0;
-    if (spec) for (const v of allValues) { if (v < spec.lsl) below++; else if (v > spec.usl) above++; }
+    // Out of the limits the plot draws, by the one rule every verdict follows (`classifySpec`): the test's own tally when
+    // those are the test limits, else the same rule over the spec limits (which carry no inclusive flags).
+    const sides = !spec ? undefined
+      : spec.basis === 'test' && tally ? tally
+      : countOutOfSpecSides(allValues, { limitLow: spec.lsl, limitHigh: spec.usl });
     out.push({
       ...figures,
-      ...(spec ? { below, above } : {}),
+      ...(sides ? { below: sides.low, above: sides.high } : {}),
       ...(lost && excludedSet ? { excluded: { count: lost, limitSet: excludedSet } } : {}),
       min: norm(described.min),
       q1: norm(described.q1),

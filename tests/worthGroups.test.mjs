@@ -67,7 +67,7 @@ test('the lot has an item about its probe card, with every field that gives the 
 test('an item about the yield of groups of wafers is in the Why section, whose What divides yield has its row', () => {
   const { tab } = mount();
   const why = tab.el.querySelector('[data-wmap-overview-section="why"]');
-  assert.ok(why?.dataset.wmapWorthKeys?.split(' ').includes('group:probe_card'), 'the Why section holds it');
+  assert.ok(why?.dataset.wmapWorthKeys?.split('\u001f').includes('group:probe_card'), 'the Why section holds it');
   assert.ok(why.querySelector('[data-wmap-commonality-group="probe_card"]'), 'What divides yield has a row for the probe card');
 });
 

@@ -394,10 +394,11 @@ test('a pattern’s item holds its findings, and a low-strength finding is count
   assert.equal(list.style.display, 'block');
   assert.ok(panel.querySelector('[data-wmap-finding="p"]') && panel.querySelector('[data-wmap-finding="f1"]'), 'the pattern and its finding are both listed');
 
-  // Showing one of its findings re-renders the panel; the list it is in stays open.
-  const again = render('f1');
-  const holding = [...again.querySelectorAll('button[data-wmap-evidence]')].find(b => b.nextElementSibling?.querySelector('[data-wmap-finding="f1"]'));
-  if (holding) assert.equal(holding.getAttribute('aria-expanded'), 'true', 'the list holding the finding on the map is open');
+  // Showing one of the findings in a list re-renders the panel; the list it is in stays open.
+  const again = render('p');
+  const holding = [...again.querySelectorAll('button[data-wmap-evidence]')].find(b => b.nextElementSibling?.querySelector('[data-wmap-finding="p"]'));
+  assert.ok(holding, 'the finding on the map is in a list');
+  assert.equal(holding.getAttribute('aria-expanded'), 'true', 'the list holding the finding on the map is open');
 
   // A finding of low strength no item holds is counted in what was compared (in the details view), and listed in the report.
   panel.querySelector('[data-wmap-reference="ref:details"]').click();

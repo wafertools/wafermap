@@ -177,7 +177,9 @@ export type ReportBlock =
       /** false when the report has the lot at a glance, which says the headline, and What was compared, which says what was checked. */
       headline?: boolean; checked?: boolean;
       /** Each item by its short name alone, not its sentence (on a slide, when each has its own slide, or the Low ones). */
-      brief?: boolean };
+      brief?: boolean;
+      /** false when the report has no Findings section: the text then does not point to a table that is not there. */
+      findingsListed?: boolean };
 
 export interface ReportSection {
   id: ReportSectionId;

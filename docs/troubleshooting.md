@@ -82,7 +82,7 @@ renderWaferMap(container, result, { statsSummary: summary });
 
 ## Stacked plot modes missing from the toolbar
 
-**Cause:** `stackedValues`, `stackedBins`, and `stackedSoftBins` only appear in the toolbar when `result.isLotStack` is `true`. This flag is only set when `lotStack` was passed to `buildWaferMap` — not when you stack the wafers yourself and pass the result as a single wafer's `results`.
+**Cause:** `stackedValues`, `stackedBins`, `stackedSoftBins` and `stackedFails` only appear in the toolbar when `result.isLotStack` is `true`. This flag is only set when `lotStack` was passed to `buildWaferMap` — not when you stack the wafers yourself and pass the result as a single wafer's `results`.
 
 **Fix:** use the `lotStack` input:
 

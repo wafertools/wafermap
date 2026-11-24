@@ -266,7 +266,8 @@ export function sweepRuns(testDefs: readonly TestDef[] | undefined, minTests = 3
   const runs = new Map<string, { pattern: string; unit?: string; members: Array<{ test: number; x: number }> }>();
   for (const d of testDefs ?? []) {
     if (!isParametricTest(d) || !d.name) continue;
-    const m = /-?\d+(?:\.\d+)?/.exec(d.name);
+    // A minus is a sign only where a new word starts ("Fmax @ -40C"): after a letter or digit it is a separator ("VDD-1").
+    const m = /(?:(?<![A-Za-z0-9])-)?\d+(?:\.\d+)?/.exec(d.name);
     if (!m) continue;
     const pattern = d.name.slice(0, m.index) + '{x}' + d.name.slice(m.index + m[0].length);
     const unit = d.unit?.trim() || undefined;

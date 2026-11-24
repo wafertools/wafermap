@@ -153,6 +153,18 @@ export function parseCssColor(css: string): [number, number, number] | null {
   return [parseInt(full.slice(0, 2), 16), parseInt(full.slice(2, 4), 16), parseInt(full.slice(4, 6), 16)];
 }
 
+/** WCAG relative luminance (0 black, 1 white) of an sRGB colour. */
+export function relativeLuminance([r, g, b]: readonly [number, number, number]): number {
+  const lin = (c: number): number => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+/** Whether a CSS colour is dark (relative luminance under 0.2): the one test a theme's dark forms follow. `false` when it cannot be read. */
+export function isDarkColour(css: string | undefined): boolean {
+  const rgb = css ? parseCssColor(css) : null;
+  return !!rgb && relativeLuminance(rgb) < 0.2;
+}
+
 /** `a` moved a fraction `t` of the way toward `b`, as `rgb()`; `null` when either colour cannot be read. */
 export function mixCssColors(a: string, b: string, t: number): string | null {
   const ca = parseCssColor(a), cb = parseCssColor(b);

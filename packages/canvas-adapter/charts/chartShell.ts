@@ -367,7 +367,7 @@ function siblingsHeight(body: HTMLElement, except: Element): number {
 export type WaferContextMenuHandler = (waferIndex: number, testNumber: number | undefined, e: MouseEvent) => void;
 
 /** The tooltip line saying a mark has one — one wording on every chart. */
-export const WAFER_MENU_HINT = '<br><em>right-click to chart this wafer</em>';
+export const WAFER_MENU_HINT = '<br><em>right-click: charts for this wafer</em>';
 
 // ── Population wording ───────────────────────────────────────────────────────
 
@@ -885,10 +885,11 @@ export function composeChartPng(canvas: HTMLCanvasElement, header?: PngHeader): 
       ops.push({ kind: 'text', text: cb.lo, x, y: y + 10 * s, font: f, alpha: 0.75 });
       x += measure(cb.lo, f) + 6 * s;
       ops.push({ kind: 'strip', x, y: y + 1 * s, w: 200 * s, h: 10 * s, color: cb.color });
-      if (cb.mid) { ops.push({ kind: 'text', text: cb.mid, x: x + 100 * s - measure(cb.mid, f) / 2, y: y + 22 * s, font: f, alpha: 0.75 }); y += 12 * s; }
+      // The centre caption sits under the strip; the high label stays beside the strip's end.
+      if (cb.mid) ops.push({ kind: 'text', text: cb.mid, x: x + 100 * s - measure(cb.mid, f) / 2, y: y + 22 * s, font: f, alpha: 0.75 });
       x += 206 * s;
       ops.push({ kind: 'text', text: cb.hi, x, y: y + 10 * s, font: f, alpha: 0.75 });
-      y += 20 * s;
+      y += (cb.mid ? 32 : 20) * s;
     }
     y += 6 * s;
   }

@@ -262,6 +262,8 @@ Either the rate criterion or the size criterion can trigger the severity level; 
     excludedDies:         number        // edge-excluded dies (see edgeDieYieldMode)
     yieldPercent:         number | null // (passDies / analyzedDies) × 100 ∈ [0, 100]
                                         // null when no die in the wafer has an hbin value at all
+    yieldPassDies:        number        // the passing and the judged dies behind yieldPercent: what a lot's yield sums
+    yieldTestedDies:      number
     testsConsidered:      number[]     // test numbers (keys from testValues) that had enough data
     hardBinsConsidered:   number[]
     softBinsConsidered:   number[]
@@ -396,6 +398,7 @@ These are computed by the same code the Insights charts and Summary panel use, s
                                         // the whole batch.
   stats: {
     waferCount: number
+    yield?:           LotYield             // { passDies, testedDies, yieldPercent }: passing over judged dies, summed over the wafers
     capability?:      TestCapability[]     // each wafer a subgroup: stdWithin pooled across wafers; absent unless every wafer has it (§7.4.1)
     testSpecYield?:   StatsSummary['stats']['testSpecYield']    // counts summed per test; absent unless every wafer has it
     functionalYield?: StatsSummary['stats']['functionalYield']  // counts summed per test; absent unless every wafer has it
@@ -669,6 +672,9 @@ interface PatternClassification {
   confidence: 'high' | 'medium' | 'low'
   features:   PatternFeatures        // raw geometry numbers
   note?:      string                 // advisory when classification may be imprecise
+  pValue?:    number                 // how often the same number of fails scattered at random shows this shape at least as strongly;
+                                     // absent for `random`, `none` and `near-full`, and when no significance level was given
+  resembles?: PatternLabel           // the shape the fails resemble when random placement gives it too often to report (`pattern` is then `random`)
 }
 
 type PatternLabel =

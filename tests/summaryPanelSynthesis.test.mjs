@@ -95,7 +95,8 @@ test('every item is listed: High and Medium in view, by what they cost, the Low 
   assert.ok(items.length >= 10, 'no cap: every material item is listed');
   assert.match(section.textContent, /R3: pass rate, [\d,]+ dies/);
   const more = section.querySelector('button[data-wmap-more="worth"]');
-  if (more) {
+  assert.ok(more, 'the Low items are behind one line that counts them');
+  {
     assert.match(more.textContent, /^▸ \d+ more, all Low$/);
     for (const it of more.nextElementSibling.querySelectorAll('[aria-label^="Impact:"]')) assert.equal(it.getAttribute('aria-label'), 'Impact: Low');
   }

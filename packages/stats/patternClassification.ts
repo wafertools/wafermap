@@ -87,7 +87,8 @@ export interface PatternClassification {
   /**
    * How often the same number of fails scattered at random over the same dies shows this pattern at least as strongly
    * (a permutation p-value, on the measure the classifier's rule for the shape rests on), when it was tested against chance. Absent for `random`, `none` and `near-full`
-   * (a fail rate, not a shape), and when no significance level was given.
+   * (a fail rate, not a shape), and when no significance level was given. It is the chance of that shape's own measure; it
+   * does not allow for the classifier having chosen this shape among the others, so it is a little generous.
    */
   pValue?: number;
   /**

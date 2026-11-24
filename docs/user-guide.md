@@ -370,7 +370,7 @@ The gallery control bar applies to all cards simultaneously.
 **Filter…** sits last in the row, as on a single map: one filter for the gallery, a single map and Insights (see
 [Filtering wafers and dies](#filtering-wafers-and-dies)).
 
-Right-click a card anywhere outside its map to chart that wafer on its own — a
+Right-click a card anywhere outside its map for **Charts for this wafer**: a
 histogram, process capability or a sweep (see
 [Charting dies and wafers](#44-charting-dies-and-wafers)).
 
@@ -574,7 +574,7 @@ What you right-click decides the population:
   gallery card anywhere outside its map (its header, the space around the map),
   or one wafer's bar, box or point in an Insights chart (*Yield by wafer*,
   *Test value distribution*, *Test value by wafer order* — their tooltips say
-  "right-click to chart this wafer").
+  "right-click: charts for this wafer").
 - **Dies dragged out of the Correlation scatter** — across any number of wafers.
   The menu then also offers a **Wafers** table, one row per wafer the dies fall on.
 
@@ -911,7 +911,7 @@ of two cards is two columns even with 4 chosen.
 
 Any chart mark that stands for one wafer — a bar in *Yield by wafer*, a box in
 *Test value distribution*, a point in *Test value by wafer order* — can be
-right-clicked to chart that wafer on its own (see
+right-clicked for charts of that wafer on its own (see
 [Charting dies and wafers](#44-charting-dies-and-wafers)); its tooltip says so.
 
 Insights is organised into three chart sub-tabs, a **Data** sub-tab holding the

@@ -106,7 +106,7 @@ ctrl.setOptions({ plotMode: 'softBin' });  // merge — only listed keys change
 
 | Field | Type | Default | Notes |
 |---|---|---|---|
-| `plotMode` | `PlotMode` | `'hardBin'` | `'hardBin'` \| `'softBin'` \| `'value'` \| `'stackedValues'` \| `'stackedBins'` \| `'stackedSoftBins'` \| `'metadata'` |
+| `plotMode` | `PlotMode` | `'hardBin'` | `'hardBin'` \| `'softBin'` \| `'value'` \| `'stackedValues'` \| `'stackedBins'` \| `'stackedSoftBins'` \| `'stackedFails'` \| `'metadata'` |
 | `binColorScheme` | `string` | `'default'` | Bin palette for `hardBin`/`softBin`. Built-in: `'default'`, `'accessible'` (colour-blind safe). Custom palettes via `registerBinColorScheme()` (§10.6). Pass bins take the palette's pass (green) colours and fail bins its fail colours, each chosen by bin number so a bin is the same colour in every lot — see §10.6. |
 | `valueColorScheme` | `string` | `'default'` | Value gradient for `value` and the stacked modes (a stacked-bin map is a value map: each position's occurrence rate). Built-in: `'default'` (Viridis), `'cividis'` (colour-blind safe), `'greyscale'`, `'plasma'`, `'inferno'`, `'mako'`, `'traffic'`, `'jet'`. Every one but `'traffic'` and `'jet'` reads low = dark, high = light. Custom gradients via `registerValueColorScheme()`. Separate from `binColorScheme`, so switching plot mode never resets either. Neither applies in `'metadata'` mode (always the dedicated ordered palette + `MetadataFieldDef.values[].color` overrides — §4.1.12). |
 | `reverseValueScheme` | `boolean` | `false` | Flip the value gradient so high values take its low-end colour. The Colour scheme menu offers it as **Reverse gradient**. Use it for a parameter whose *low* end is the notable one, or for monochrome print where more ink should mean more. Applies to the dies, the colour bar and the mapless summary together — resolve any gradient of your own through `resolveValueColorFn(name, reversed)` so it cannot disagree with them. |
@@ -178,6 +178,7 @@ A pinned number the loaded data does not have is not listed.
 | `stackedValues` | Die (x, y) · test label + method + aggregated value (e.g. `"Idsat (mean): 1.23 mA"` with testDefs, `"Test 1050 (mean): 1.23 mA"` without) |
 | `stackedBins` | Die (x, y) · bin number · bin name · count · percentage (e.g. "1 · Pass: 3 (75%)") |
 | `stackedSoftBins` | Same as `stackedBins` but uses `sbinDefs` for name lookup |
+| `stackedFails` | Die (x, y) · the number of wafers on which the die fails |
 
 The method label and the percentage denominator come from the map: `renderWaferMap` and `renderWaferGallery` set both, and a map built with `lotStack` carries its own lot size.
 
@@ -1190,7 +1191,7 @@ Right-click a population and pick a chart drawn from **just those dies**, opened
 | An unselected die | That die — it is selected first, file-manager style (`onSelect` fires) |
 | Empty map space with nothing selected | The whole wafer |
 | A gallery card outside its map (header, the space around the map) | That card's whole wafer |
-| One wafer's bar in *Yield by wafer*, box in *Test value distribution*, or point in *Wafer-to-wafer trend* (Insights) | That wafer — the tooltip says "right-click to chart this wafer". A pooled group row is not a wafer and does not offer it |
+| One wafer's bar in *Yield by wafer*, box in *Test value distribution*, or point in *Wafer-to-wafer trend* (Insights) | That wafer — the tooltip says "right-click: charts for this wafer". A pooled group row is not a wafer and does not offer it |
 
 The map's **Chart** toolbar button (§5.6), the Menu key and Shift+F10 open the same menu without a mouse. A population is a **snapshot**: the chart keeps its dies if the selection changes afterwards.
 

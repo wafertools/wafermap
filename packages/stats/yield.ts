@@ -146,9 +146,10 @@ export function lotYieldFromSummaries(
 ): LotYield | undefined {
   let passDies = 0, testedDies = 0;
   for (const s of summaries) {
-    if (s.stats.yieldPercent === null) continue;
-    passDies += s.stats.yieldPassDies ?? 0;
-    testedDies += s.stats.yieldTestedDies ?? 0;
+    // A summary without its die counts (kept from an earlier version) says a yield but not how many dies it rests on.
+    if (s.stats.yieldPercent === null || s.stats.yieldPassDies === undefined || s.stats.yieldTestedDies === undefined) continue;
+    passDies += s.stats.yieldPassDies;
+    testedDies += s.stats.yieldTestedDies;
   }
   return testedDies > 0 ? { passDies, testedDies, yieldPercent: (passDies / testedDies) * 100 } : undefined;
 }

@@ -207,6 +207,7 @@ test('RELATED_FAMILIES — an edge-ring pattern names the ring findings it expla
   assert.ok(patternFinding, 'should have a spatial-pattern finding');
   // The ring findings the pattern explains are listed under it, each with its own strength: never marked down for it.
   const ringFindings = summary.findings.filter(f => f.comparison.family === 'ring' && patternFinding.relatedIds?.includes(f.id));
+  assert.ok(ringFindings.length > 0, 'the pattern lists the ring findings it explains');
   for (const rf of ringFindings) assert.notEqual(rf.severity, 'info', `${rf.id} keeps its own strength`);
 });
 
@@ -214,17 +215,19 @@ test('RELATED_FAMILIES — an edge-local pattern names the sector, quadrant and 
   // Edge-local: failures in a localised arc near one edge
   const result = buildResult((i, j) => {
     const norm = Math.hypot(i * pitchX, j * pitchY) / waferRadius;
-    // Upper-right quadrant, outer zone
-    return norm >= 0.70 && i > 0 && j > 0;
+    // An outer arc from the right edge round to the upper left (0 to 120 degrees), a third of the way round
+    const angle = Math.atan2(j * pitchY, i * pitchX) * 180 / Math.PI;
+    return norm >= 0.65 && angle > 0 && angle < 120;
   });
   const summary = analyzeWaferMap(result);
   const patternFinding = summary.findings.find(f => f.comparison.family === 'spatial-pattern');
-  if (!patternFinding || patternFinding.comparison.left !== 'Edge-local') return; // skip if not classified as edge-local
+  assert.ok(patternFinding && patternFinding.comparison.left === 'Edge-local', 'the wafer is classified as edge-local');
   const relatedSet = new Set(patternFinding.relatedIds ?? []);
   const related = summary.findings.filter(f =>
     relatedSet.has(f.id) &&
     ['sector', 'quadrant', 'edge-arc'].includes(f.comparison.family),
   );
+  assert.ok(related.length > 0, 'the pattern lists a sector, quadrant or arc finding it explains');
   for (const rf of related) {
     assert.notEqual(rf.severity, 'info', `${rf.comparison.family} finding related to edge-local keeps its own strength`);
   }

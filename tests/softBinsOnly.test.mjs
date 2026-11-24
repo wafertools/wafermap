@@ -40,6 +40,7 @@ test('the Overview\'s bin charts and tables are of soft bins', () => {
   const text = tab.el.textContent;
   assert.doesNotMatch(text, /Hard bin \d+ holds/);
   const behind = tab.el.querySelector('[data-wmap-chart-title="Tests behind each bin"]');
+  // The card is drawn only when the lot has tests to put behind its bins.
   if (behind) assert.ok([...behind.querySelectorAll('th')].some(th => /^Soft bin \d/.test(th.textContent)), 'its columns are soft bins');
   tab.destroy?.();
 });

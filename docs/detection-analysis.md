@@ -28,8 +28,8 @@ own findings.
 
 Both systems run together when you call `analyzeWaferMap`. When the classifier
 identifies a pattern, correlated regional findings (e.g. the ring finding that
-supports an edge-ring classification) are downgraded to `info` severity to
-avoid visual redundancy — the classifier finding is the headline, the regional
+supports an edge-ring classification) are listed under it (`relatedIds`) and keep
+their own severity — the classifier finding is the headline, the regional
 findings are supporting evidence.
 
 ---
@@ -317,7 +317,7 @@ inadvertently degrading accuracy:
 ### RELATED_FAMILIES mapping
 
 When the classifier identifies a pattern with high/medium confidence, correlated
-regional findings are downgraded to `info` to avoid double-counting. The mapping
+regional findings are listed under it (`relatedIds`) and keep their own severity. The mapping
 was updated to include `sector` and `quadrant` for `edge-local` and `scratch` —
 both patterns can produce a sector or quadrant finding when the failure is
 sufficiently localised.
