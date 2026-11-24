@@ -646,3 +646,26 @@ test('a message-only notice renders no button', () => {
   assert.match(panel.textContent ?? '', /Test-value findings are not included\./);
   assert.equal([...panel.querySelectorAll('button')].some(b => b.textContent === 'Analyse'), false);
 });
+
+test('Failing tests: a functional test row acts like a measured one — it goes through onTestClick and marks itself active', () => {
+  const stats = {
+    totalDies: 6, testsConsidered: [], hardBinsConsidered: [], analyzedDies: 6, excludedDies: 0, yieldPercent: 50,
+    testSpecYield: [{ testNumber: 1, label: 'Iddq', totalDies: 6, passDies: 4, failLowDies: 0, failHighDies: 2, yieldPercent: 66.7 }],
+    functionalYield: [{ testNumber: 2004, label: 'pll_lock', totalDies: 6, passDies: 5, failDies: 1, passRatePercent: 83.3 }],
+  };
+  const statsSummary = { level: 'wafer', hasNotableFindings: false, stats, findings: [] };
+  const clicked = [];
+  const shown = [];
+  const panel = panelDiv();
+  renderWaferSummaryContent(panel, {
+    wafer: wafer(), dies: dualBinDies(), statsSummary, plotMode: 'hardBin',
+    onTestClick: (n) => clicked.push(n), onShowDies: (sel) => shown.push(sel.key), activeTest: 2004,
+  });
+  const fn = panel.querySelector('[data-wmap-glance="test:2004"]');
+  const measured = panel.querySelector('[data-wmap-glance="test:1"]');
+  assert.ok(fn && measured, 'both tests are listed under Failing tests');
+  assert.equal(fn.dataset.on, 'true', 'the active functional test is marked');
+  fn.click(); measured.click();
+  assert.deepEqual(clicked, [2004, 1], 'both rows plot their test');
+  assert.deepEqual(shown, [], 'neither row falls back to outlining dies');
+});
