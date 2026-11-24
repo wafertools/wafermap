@@ -23,6 +23,7 @@ throughout; shared types live in §11.
 | §7 Statistics and findings engine | [Statistics](api/stats.md) |
 | §8 Web Worker | [Web Worker](api/worker.md) |
 | §9–12 Package surface, helpers, types, limitations | [Reference](api/reference.md) |
+| §13 Experimental: charts from your own data | [Experimental charts](api/experimental-charts.md) |
 
 ---
 

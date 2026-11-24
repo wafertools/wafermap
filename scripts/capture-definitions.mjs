@@ -1120,6 +1120,28 @@ export const CAPTURES = [
     selector: '[data-wmap-toolbar="gallery"]',
   },
 
+  // ── Charts from your own data (experimental) ───────────────────────────────────────
+
+  // charts-from-own-data-only: the charts-only example, the charts without the controls around them
+  {
+    file: 'charts-from-own-data-only',
+    group: 'charts-from-own-data',
+    page: '/examples/own-data-charts-only.html',
+    selector: '#drawn',
+    wait: 1500,
+    viewport: { width: 1280, height: 1000 },
+  },
+
+  // charts-from-own-data-build: the builder over a table, with its two starting charts
+  {
+    file: 'charts-from-own-data-build',
+    group: 'charts-from-own-data',
+    page: '/examples/own-data-build-your-own.html',
+    selector: '#tab',
+    wait: 1500,
+    viewport: { width: 1280, height: 900 },
+  },
+
   // ── Misc ─────────────────────────────────────────────────────────────────────
 
   // comparison: run benchmark (bins scenario) and screenshot the result

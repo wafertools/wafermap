@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Charts from your own data: charts only — wafermap guide</title>
+  <meta name="description" content="Experimental: draw chosen charts from your own data on your own page, with no editor around them, and learn which rows a click stands for. Live demo.">
+  <link rel="stylesheet" href="demo.css">
+  <script src="demo-nav.js" defer></script>
+  <script type="importmap">{ "imports": {
+    "wafermap/experimental/charts": "../dist/packages/experimental/charts.js"
+  } }</script>
+  <style>
+    .demo-content { padding: 0; }
+    #stage { width: 100%; padding: 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px; }
+    .block { border: 1px solid var(--border); border-radius: var(--radius-md, 8px); padding: 14px; }
+    .block h2 { font-size: 14px; margin: 0 0 4px; }
+    .block p { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
+    pre.out { margin: 0; padding: 10px; border: 1px solid var(--border); border-radius: 6px; overflow: auto; max-height: 260px; font-size: 12px; }
+    fieldset { border: 1px solid var(--border); border-radius: 6px; margin: 0; padding: 4px 10px 6px; }
+    fieldset label { margin-right: 14px; font-size: 13px; }
+  </style>
+</head>
+<body class="demo-page">
+
+  <header class="demo-header">
+    <span class="demo-logo">wafer<em>map</em></span>
+    <div class="demo-sep"></div>
+    <span class="demo-title">Charts from your own data: charts only</span>
+    <span class="demo-desc">experimental · renderCharts · table · plots · chrome · onSelect · targets</span>
+  </header>
+
+  <div class="demo-intro">
+    <strong>Experimental.</strong> This entry point (<code>@wafertools/wafermap/experimental/charts</code>) may change or be removed without notice.
+    <code>renderCharts</code> draws charts you choose from <strong>your own data</strong>, wherever your application gets it, handed over as a table: one array per column,
+    one value per row. Here a row is a wafer, with how many dies fell in each bin, so there are no dies and no test values to load. The page decides which rows and which bins pass; the library draws the charts.
+    A click on a bar tells the page which rows it stands for (<code>onSelect</code>) and, when the page gives <code>targets</code>, opens a menu of them.
+    The tick boxes switch on the parts of a chart that are off by default (<code>chrome</code>). The data is made up.
+  </div>
+
+  <div class="demo-controls">
+    <div class="ctrl-group">
+      <span class="ctrl-label">Device</span>
+      <select id="device"><option value="">All devices</option></select>
+    </div>
+    <div class="ctrl-sep"></div>
+    <div class="ctrl-group">
+      <span class="ctrl-label">Bins that count as good</span>
+      <select id="good">
+        <option value="1">Bin 1</option>
+        <option value="1,2">Bins 1 and 2</option>
+        <option value="1,2,3">Bins 1, 2 and 3</option>
+      </select>
+    </div>
+    <div class="ctrl-sep"></div>
+    <fieldset>
+      <legend class="ctrl-label">Drawn around each chart</legend>
+      <label><input type="checkbox" data-chrome="title" checked> Title</label>
+      <label><input type="checkbox" data-chrome="legend" checked> Colour legend</label>
+      <label><input type="checkbox" data-chrome="footnote"> Statement under the title</label>
+      <label><input type="checkbox" data-chrome="frame"> Border</label>
+      <label><input type="checkbox" data-chrome="menu"> ⋯ menu</label>
+      <label><input type="checkbox" data-chrome="expand"> Expand button</label>
+    </fieldset>
+  </div>
+
+  <div class="demo-content">
+    <div id="stage">
+      <div id="drawn" style="display:flex;flex-direction:column;gap:18px">
+      <div class="block"><h2>One chart</h2><p>One plot (a chart's definition) is one chart. Click a bar to see what the page is told.</p><div id="one"></div></div>
+      <div class="block"><h2>Two charts, side by side</h2><p>Several plots are drawn as a grid.</p><div id="two"></div></div>
+      </div>
+      <div class="block"><h2>What the page was told</h2><pre class="out" id="click">Click a bar.</pre></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { renderCharts } from 'wafermap/experimental/charts';
+
+    const full = await fetch('data/chart-wafers.json').then(r => r.json());
+
+    // A plot is a small piece of JSON: the chart type, and what goes on each axis and the colour.
+    const yieldByLot = { id: 'yield-by-lot', title: 'Yield by lot', chart: 'bar',
+      fields: { x: { meta: 'lot' }, y: { builtin: 'yield' }, color: { none: true } }, valueLabels: true };
+    const yieldByWafer = { id: 'yield-by-wafer', title: 'Yield by wafer', chart: 'bar',
+      fields: { x: { builtin: 'wafer' }, y: { builtin: 'yield' }, color: { meta: 'lot' } }, axes: { y: { min: 0, max: 100 } } };
+    const binMix = { id: 'bin-mix', title: 'Where the dies went', chart: 'bar',
+      fields: { x: { builtin: 'wafer' }, color: { builtin: 'hbin' } }, aggregate: 'count', stack: 'percent',
+      axes: { y: { label: 'Share of tested dies' } } };
+
+    const $ = (id) => document.getElementById(id);
+    for (const d of [...new Set(full.fields.device)]) $('device').append(new Option(d, d));
+
+    // The page picks the rows and which bins pass; the library only draws what it is given.
+    function tableNow() {
+      const device = $('device').value;
+      const rows = full.fields.wafer.map((_, i) => i).filter(i => !device || full.fields.device[i] === device);
+      const take = (col) => rows.map(i => col[i]);
+      return {
+        labelField: full.labelField,
+        fields: Object.fromEntries(Object.entries(full.fields).map(([k, col]) => [k, take(col)])),
+        outcomes: Object.fromEntries(Object.entries(full.outcomes).map(([k, col]) => [k, take(col)])),
+        goodOutcomes: $('good').value.split(',').map(Number),
+      };
+    }
+
+    const told = (s) => { $('click').textContent = JSON.stringify({ category: s.category, group: s.group, labels: s.labels, rows: s.rows.slice(0, 2) }, null, 2); };
+    // Where else a selection can go. This page only shows where it would send you.
+    const targets = [{ id: 'elsewhere', label: 'Open in another page', run: (s) => { $('click').textContent += '\n\n→ /wafers?names=' + encodeURIComponent(s.labels.join(',')); } }];
+    const chromeNow = () => Object.fromEntries([...document.querySelectorAll('[data-chrome]')].map(c => [c.dataset.chrome, c.checked]));
+
+    let handles = [];
+    function mount() {
+      for (const h of handles) h.destroy();
+      const common = { table: tableNow(), onSelect: told, targets, chrome: chromeNow() };
+      handles = [
+        renderCharts({ ...common, container: $('one'), plots: [yieldByLot], height: '300px' }),
+        renderCharts({ ...common, container: $('two'), plots: [yieldByWafer, binMix], height: '340px' }),
+      ];
+    }
+    // A changed choice of rows or good bins keeps the charts and redraws the numbers; a changed look draws the charts again.
+    const redraw = () => { const t = tableNow(); for (const h of handles) h.setTable(t); };
+    $('device').addEventListener('change', redraw);
+    $('good').addEventListener('change', redraw);
+    for (const c of document.querySelectorAll('[data-chrome]')) c.addEventListener('change', mount);
+    mount();
+  </script>
+</body>
+</html>

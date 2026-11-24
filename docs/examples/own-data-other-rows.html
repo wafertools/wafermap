@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Charts from your own data: rows that are not wafers — wafermap guide</title>
+  <meta name="description" content="Experimental: the same charts over any rows of your own data. Say what the rows are called and name the outcomes, and every title, axis and menu uses your words. Live demo.">
+  <link rel="stylesheet" href="demo.css">
+  <script src="demo-nav.js" defer></script>
+  <script type="importmap">{ "imports": {
+    "wafermap/experimental/charts": "../dist/packages/experimental/charts.js"
+  } }</script>
+  <style>
+    .demo-content { padding: 0; }
+    #stage { width: 100%; padding: 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px; }
+    details { border: 1px solid var(--border); border-radius: var(--radius-md, 8px); padding: 8px 14px; }
+    summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+    pre.out { margin: 8px 0 4px; padding: 10px; border: 1px solid var(--border); border-radius: 6px; overflow: auto; max-height: 300px; font-size: 12px; }
+  </style>
+</head>
+<body class="demo-page">
+
+  <header class="demo-header">
+    <span class="demo-logo">wafer<em>map</em></span>
+    <div class="demo-sep"></div>
+    <span class="demo-title">Charts from your own data: rows that are not wafers</span>
+    <span class="demo-desc">experimental · renderChartsTab · words · outcomeNames · outcomes optional</span>
+  </header>
+
+  <div class="demo-intro">
+    <strong>Experimental.</strong> Nothing in the charts has to say wafer, die or bin. This table has one row for each region and month, with how many orders arrived
+    on time, late or cancelled, and a revenue column. <code>words</code> says what the rows (<code>row</code>), the things counted (<code>item</code>) and the good
+    share (<code>rate</code>) are called, and <code>outcomeNames</code> names the outcomes, so every title, axis, footnote, editor field and menu in the tab uses them.
+    Sums of the revenue column are written in full (the column has no unit), and a date column draws on a date axis. The data is made up.
+  </div>
+
+  <div class="demo-controls">
+    <div class="ctrl-group">
+      <span class="ctrl-label">Region</span>
+      <select id="region"><option value="">All regions</option></select>
+    </div>
+    <div class="ctrl-sep"></div>
+    <div class="ctrl-group">
+      <span class="ctrl-label">Counts as good</span>
+      <select id="good">
+        <option value="1">On time</option>
+        <option value="1,2">On time or late</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="demo-content">
+    <div id="stage">
+      <div id="tab"></div>
+      <details open>
+        <summary>The table's setup (what the page passes besides its columns)</summary>
+        <pre class="out" id="setup"></pre>
+      </details>
+      <details>
+        <summary>What the page is told when you click a mark</summary>
+        <pre class="out" id="click">Click a bar to see what the page gets.</pre>
+      </details>
+    </div>
+  </div>
+
+  <script type="module">
+    import { renderChartsTab } from 'wafermap/experimental/charts';
+
+    const full = await fetch('data/chart-orders.json').then(r => r.json());
+    const $ = (id) => document.getElementById(id);
+    for (const r of [...new Set(full.fields.region)]) $('region').append(new Option(r, r));
+
+    // What the rows are, in the page's words. Without this the tab would say wafer, die and bin.
+    const words = { row: ['region-month', 'region-months'], item: 'order', rate: 'On-time rate', outcome: { field: 'Delivery' } };
+    const outcomeNames = { 1: 'On time', 2: 'Late', 3: 'Cancelled' };
+    $('setup').textContent = JSON.stringify({ labelField: full.labelField, goodOutcomes: [1], words, outcomeNames }, null, 2);
+
+    const STARTER = [
+      { id: 'on-time-by-region', title: 'On-time rate by region', chart: 'bar',
+        fields: { x: { meta: 'region' }, y: { builtin: 'yield' }, color: { none: true } }, valueLabels: true },
+      { id: 'delivery-mix', title: 'How orders were delivered', chart: 'bar',
+        fields: { x: { meta: 'region' }, color: { builtin: 'hbin' } }, aggregate: 'count', stack: 'percent' },
+      { id: 'revenue-by-month', title: 'Revenue by month', chart: 'bar',
+        fields: { x: { meta: 'month' }, y: { meta: 'revenue' }, color: { meta: 'region' } }, aggregate: 'sum' },
+    ];
+
+    function tableNow() {
+      const region = $('region').value;
+      const rows = full.fields.row.map((_, i) => i).filter(i => !region || full.fields.region[i] === region);
+      const take = (col) => rows.map(i => col[i]);
+      return {
+        labelField: full.labelField,
+        fields: Object.fromEntries(Object.entries(full.fields).map(([k, col]) => [k, take(col)])),
+        outcomes: Object.fromEntries(Object.entries(full.outcomes).map(([k, col]) => [k, take(col)])),
+        goodOutcomes: $('good').value.split(',').map(Number),
+        words,
+        outcomeNames,
+      };
+    }
+
+    const handle = renderChartsTab({
+      container: $('tab'),
+      table: tableNow(),
+      plots: STARTER,
+      onSelect: (s) => { $('click').textContent = JSON.stringify({ category: s.category, group: s.group, labels: s.labels.slice(0, 6), rows: s.rows.slice(0, 2) }, null, 2); },
+    });
+    const redraw = () => handle.setTable(tableNow());
+    $('region').addEventListener('change', redraw);
+    $('good').addEventListener('change', redraw);
+  </script>
+</body>
+</html>

@@ -21,6 +21,7 @@ nav = [
     { "Galleries, Insights and reports"  = "guide/galleries.md"  },
     { "Layouts and scale"                = "guide/layouts.md"    },
     { "Recipes"                          = "guide/recipes.md"    },
+    { "Charts from your own data (experimental)" = "guide/charts-from-your-own-data.md" },
   ]},
   { "Integration Guides" = [
     { "SvelteKit" = "sveltekit.md" },
@@ -37,6 +38,7 @@ nav = [
       { "Statistics and findings"       = "api/stats.md"        },
       { "Web Worker"                    = "api/worker.md"       },
       { "Package surface and types"     = "api/reference.md"    },
+      { "Experimental: charts from your own data" = "api/experimental-charts.md" },
     ]},
     { "AI coding agents" = "agents.md"          },
     { "Performance"      = "performance.md"     },
@@ -57,7 +59,7 @@ nav = [
     { "What your users get" = [
       { "Findings, Summary panel and galleries" = "examples/statistics.html" },
       { "Chart gallery"                  = "examples/insights.html"        },
-      { "Plots, tables and attributes"   = "examples/insights-plots.html"  },
+      { "Charts, tables and attributes"  = "examples/insights-plots.html"  },
       { "Filtering wafers and dies"      = "examples/filters.html"         },
       { "Validity limits"                = "examples/validity-limits.html" },
       { "Derived tests and sweeps"       = "examples/derived-tests.html"   },
@@ -84,6 +86,11 @@ nav = [
       { "Interaction API"                = "examples/interaction.html"     },
       { "Web Worker"                     = "examples/worker.html"          },
       { "wafermap vs Plotly.js"          = "examples/comparison.html"      },
+    ]},
+    { "Experimental: charts from your own data" = [
+      { "Charts only"                    = "examples/own-data-charts-only.html"    },
+      { "Build your own"                 = "examples/own-data-build-your-own.html" },
+      { "Rows that are not wafers"       = "examples/own-data-other-rows.html"     },
     ]},
   ]},
   { "For App Users" = [

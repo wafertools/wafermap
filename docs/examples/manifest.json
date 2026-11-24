@@ -450,6 +450,49 @@
       ]
     },
     {
+      "section": "Experimental: charts from your own data",
+      "id": "own-data-charts-only",
+      "file": "own-data-charts-only.html",
+      "title": "Charts only",
+      "blurb": "experimental: charts you choose, drawn from your own data with `renderCharts` and no builder around them, with each part of a chart's chrome to switch on and the rows a click stands for",
+      "guide": {
+        "label": "Guide: Charts from your own data",
+        "href": "../guide/charts-from-your-own-data.md#a-page-of-charts-you-choose"
+      },
+      "dataFiles": [
+        "data/chart-wafers.json"
+      ]
+    },
+    {
+      "section": "Experimental: charts from your own data",
+      "id": "own-data-build-your-own",
+      "file": "own-data-build-your-own.html",
+      "title": "Build your own",
+      "blurb": "experimental: the chart builder over your own data with `renderChartsTab`, the page keeping its readers' charts with `onPlotsChange`, a click menu with the page's own places, and a table of 3,000 wafers",
+      "guide": {
+        "label": "Guide: A builder for your readers",
+        "href": "../guide/charts-from-your-own-data.md#a-builder-for-your-readers"
+      },
+      "dataFiles": [
+        "data/chart-wafers.json",
+        "data/chart-wafers-large.json"
+      ]
+    },
+    {
+      "section": "Experimental: charts from your own data",
+      "id": "own-data-other-rows",
+      "file": "own-data-other-rows.html",
+      "title": "Rows that are not wafers",
+      "blurb": "experimental: the same charts over a table of orders, with `words` and `outcomeNames` so every title, axis and menu uses the page's own words",
+      "guide": {
+        "label": "Guide: Rows that are not wafers",
+        "href": "../guide/charts-from-your-own-data.md#rows-that-are-not-wafers"
+      },
+      "dataFiles": [
+        "data/chart-orders.json"
+      ]
+    },
+    {
       "section": "Unlisted",
       "id": "quickstart-live",
       "file": "quickstart-live.html",

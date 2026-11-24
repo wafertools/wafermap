@@ -35,6 +35,7 @@ await build({
     resolve(distDir, 'packages/stats/index.js'),
     resolve(distDir, 'packages/renderer/index.js'),
     resolve(distDir, 'packages/worker/index.js'),
+    resolve(distDir, 'packages/experimental/charts.js'),
   ],
   bundle:    true,
   minify:    true,

@@ -29,6 +29,7 @@ This page covers installation through geometry. The rest is split by topic:
 | Lot galleries, lot findings, Insights, derived tests, sweeps, reports | [Galleries, Insights and reports](guide/galleries.md) |
 | Reticle overlays, compact layout, multi-site, Web Worker, die layouts | [Layouts and scale](guide/layouts.md) |
 | Worked examples | [Recipes](guide/recipes.md) |
+| Charts from your own data of rows, with no dies (experimental) | [Charts from your own data](guide/charts-from-your-own-data.md) |
 
 ## Architecture at a glance
 

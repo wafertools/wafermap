@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Charts from your own data: build your own — wafermap guide</title>
+  <meta name="description" content="Experimental: give readers a tab where they build, edit and keep their own charts from the columns of your own data, and see what a click on a chart hands your page. Live demo.">
+  <link rel="stylesheet" href="demo.css">
+  <script src="demo-nav.js" defer></script>
+  <script type="importmap">{ "imports": {
+    "wafermap/experimental/charts": "../dist/packages/experimental/charts.js"
+  } }</script>
+  <style>
+    .demo-content { padding: 0; }
+    #stage { width: 100%; padding: 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 18px; }
+    details { border: 1px solid var(--border); border-radius: var(--radius-md, 8px); padding: 8px 14px; }
+    summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+    pre.out { margin: 8px 0 4px; padding: 10px; border: 1px solid var(--border); border-radius: 6px; overflow: auto; max-height: 300px; font-size: 12px; }
+    #stats { color: var(--muted); font-size: 13px; }
+  </style>
+</head>
+<body class="demo-page">
+
+  <header class="demo-header">
+    <span class="demo-logo">wafer<em>map</em></span>
+    <div class="demo-sep"></div>
+    <span class="demo-title">Charts from your own data: build your own</span>
+    <span class="demo-desc">experimental · renderChartsTab · plots · onPlotsChange · onSelect · targets · setTable</span>
+  </header>
+
+  <div class="demo-intro">
+    <strong>Experimental.</strong> This entry point (<code>@wafertools/wafermap/experimental/charts</code>) may change or be removed without notice.
+    <code>renderChartsTab</code> gives readers the chart builder over your own data (here, a table of wafers): <strong>New chart</strong> starts one from the table's columns (type, what goes along the
+    bottom, what the bars measure, colour, and a filter), and each chart has <strong>Edit</strong>, <strong>Duplicate</strong> and <strong>Delete</strong>.
+    The library keeps nothing: the page gives the saved <code>plots</code> in and is told of every change by <code>onPlotsChange</code> (here, in <code>localStorage</code>).
+    Click a bar, box or point for a menu: a chart of just those wafers, each saved chart drawn over them, and the page's own <code>targets</code>. The data is made up.
+  </div>
+
+  <div class="demo-controls">
+    <div class="ctrl-group">
+      <span class="ctrl-label">Device</span>
+      <select id="device"><option value="">All devices</option></select>
+    </div>
+    <div class="ctrl-sep"></div>
+    <div class="ctrl-group">
+      <span class="ctrl-label">Bins that count as good</span>
+      <select id="good">
+        <option value="1">Bin 1</option>
+        <option value="1,2">Bins 1 and 2</option>
+        <option value="1,2,3">Bins 1, 2 and 3</option>
+      </select>
+    </div>
+    <div class="ctrl-sep"></div>
+    <div class="ctrl-group">
+      <span class="ctrl-label">Table</span>
+      <button class="toggle-btn active" data-data="chart-wafers.json">72 wafers</button>
+      <button class="toggle-btn" data-data="chart-wafers-large.json">3,000 wafers</button>
+    </div>
+    <div class="ctrl-sep"></div>
+    <button class="toggle-btn" id="reset" title="Put back the charts this page starts with">Reset saved charts</button>
+    <div class="ctrl-sep"></div>
+    <span id="stats"></span>
+  </div>
+
+  <div class="demo-content">
+    <div id="stage">
+      <div id="tab"></div>
+      <details open>
+        <summary>What the page is told when you click a mark</summary>
+        <pre class="out" id="click">Click a bar to see what the page gets.</pre>
+      </details>
+      <details>
+        <summary>The charts the page keeps (JSON)</summary>
+        <pre class="out" id="saved"></pre>
+      </details>
+    </div>
+  </div>
+
+  <script type="module">
+    import { renderChartsTab } from 'wafermap/experimental/charts';
+
+    const params = new URLSearchParams(location.search);
+    let dataFile = params.get('data') === 'large' ? 'chart-wafers-large.json' : 'chart-wafers.json';
+    const $ = (id) => document.getElementById(id);
+
+    // The charts this page starts with. A reader's own charts are added to them and kept by the page.
+    const STARTER = [
+      { id: 'yield-by-lot', title: 'Yield by lot', chart: 'bar',
+        fields: { x: { meta: 'lot' }, y: { builtin: 'yield' }, color: { none: true } }, valueLabels: true },
+      { id: 'bin-mix', title: 'Where the dies went', chart: 'bar',
+        fields: { x: { meta: 'lot' }, color: { builtin: 'hbin' } }, aggregate: 'count', stack: 'percent',
+        axes: { y: { label: 'Share of tested dies' } } },
+    ];
+
+    // Browser storage can be missing or full, so every use is guarded; the charts still work, they are just not kept.
+    const key = () => `wafermap-example-own-data-charts-${dataFile}`;
+    const load = () => { try { const t = localStorage.getItem(key()); return t ? JSON.parse(t) : null; } catch { return null; } };
+    const save = (plots) => { try { localStorage.setItem(key(), JSON.stringify(plots)); } catch { /* not kept */ } };
+    const forget = () => { try { localStorage.removeItem(key()); } catch { /* nothing to forget */ } };
+
+    let full, handle, saved = STARTER;
+
+    function tableNow() {
+      const device = $('device').value;
+      const rows = full.fields.wafer.map((_, i) => i).filter(i => !device || full.fields.device[i] === device);
+      const take = (col) => rows.map(i => col[i]);
+      return {
+        labelField: full.labelField,
+        fields: Object.fromEntries(Object.entries(full.fields).map(([k, col]) => [k, take(col)])),
+        outcomes: Object.fromEntries(Object.entries(full.outcomes).map(([k, col]) => [k, take(col)])),
+        goodOutcomes: $('good').value.split(',').map(Number),
+      };
+    }
+    const showSaved = () => { $('saved').textContent = JSON.stringify(saved, null, 2); };
+    const count = () => tableNow().fields.wafer.length.toLocaleString('en-GB');
+
+    async function mount() {
+      handle?.destroy();
+      $('tab').replaceChildren();
+      full = await fetch(`data/${dataFile}`).then(r => r.json());
+      const devices = [...new Set(full.fields.device)];
+      $('device').replaceChildren(new Option('All devices', ''), ...devices.map(d => new Option(d, d)));
+      saved = load() ?? STARTER;
+      showSaved();
+      const t0 = performance.now();
+      handle = renderChartsTab({
+        container: $('tab'),
+        table: tableNow(),
+        plots: saved,
+        onPlotsChange: (plots) => { saved = plots; save(plots); showSaved(); },
+        onSelect: (s) => {
+          $('click').textContent = JSON.stringify({ category: s.category, group: s.group, wafers: s.wafers, labels: s.labels,
+            rows: s.rows.slice(0, 3).concat(s.rows.length > 3 ? [`… ${s.rows.length - 3} more`] : []) }, null, 2);
+        },
+        // Where else a selection can go. Each target is told the rows picked; one can say it cannot take this selection.
+        targets: [
+          { id: 'elsewhere', label: 'Open in another page', run: (s) => { $('click').textContent += '\n\n→ /wafers?names=' + encodeURIComponent(s.labels.join(',')); } },
+          { id: 'lot-page', label: 'Open the lot page',
+            unavailable: (s) => (new Set(s.rows.map(r => r.lot)).size === 1 ? null : 'Pick wafers from one lot'),
+            run: (s) => { $('click').textContent += '\n\n→ /lots/' + encodeURIComponent(s.rows[0].lot); } },
+        ],
+      });
+      $('stats').textContent = `${count()} wafers · first draw ${(performance.now() - t0).toFixed(0)} ms`;
+    }
+
+    const redraw = () => { const t0 = performance.now(); handle.setTable(tableNow()); $('stats').textContent = `${count()} wafers · redraw ${(performance.now() - t0).toFixed(0)} ms`; };
+    $('device').addEventListener('change', redraw);
+    $('good').addEventListener('change', redraw);
+    for (const b of document.querySelectorAll('[data-data]')) b.addEventListener('click', () => {
+      dataFile = b.dataset.data;
+      for (const o of document.querySelectorAll('[data-data]')) o.classList.toggle('active', o === b);
+      mount();
+    });
+    $('reset').addEventListener('click', () => { forget(); mount(); });
+    for (const o of document.querySelectorAll('[data-data]')) o.classList.toggle('active', o.dataset.data === dataFile);
+    await mount();
+  </script>
+</body>
+</html>

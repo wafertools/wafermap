@@ -60,6 +60,12 @@ Some pages cover several related topics; those links point at the relevant secti
 - [Web Worker](worker.html) — off-main-thread build for large datasets · [Guide: Processing large datasets with a Web Worker](../guide/layouts.md#processing-large-datasets-with-a-web-worker)
 - [wafermap vs Plotly.js](comparison.html) — side-by-side render timings and feature comparison · [Performance](../performance.md)
 
+## Experimental: charts from your own data
+
+- [Charts only](own-data-charts-only.html) — experimental: charts you choose, drawn from your own data with `renderCharts` and no builder around them, with each part of a chart's chrome to switch on and the rows a click stands for · [Guide: Charts from your own data](../guide/charts-from-your-own-data.md#a-page-of-charts-you-choose)
+- [Build your own](own-data-build-your-own.html) — experimental: the chart builder over your own data with `renderChartsTab`, the page keeping its readers' charts with `onPlotsChange`, a click menu with the page's own places, and a table of 3,000 wafers · [Guide: A builder for your readers](../guide/charts-from-your-own-data.md#a-builder-for-your-readers)
+- [Rows that are not wafers](own-data-other-rows.html) — experimental: the same charts over a table of orders, with `words` and `outcomeNames` so every title, axis and menu uses the page's own words · [Guide: Rows that are not wafers](../guide/charts-from-your-own-data.md#rows-that-are-not-wafers)
+
 ---
 
 [**Quick Start — live**](quickstart-live.html) — the minimal inline-generated example linked from the Quick Start page
