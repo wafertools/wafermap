@@ -25,7 +25,7 @@ dom.window.HTMLCanvasElement.prototype.getContext = () => new Proxy({}, { get: (
 } });
 Object.defineProperty(dom.window.HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return 600; } });
 
-const { renderTablePlots } = await import('../dist/packages/canvas-adapter/tablePlots.js');
+const { renderChartsTab } = await import('../dist/packages/canvas-adapter/tablePlots.js');
 
 const later = (ms) => new Promise(r => setTimeout(r, ms));
 async function waitFor(fn, what, ms = 2500) {
@@ -57,14 +57,14 @@ function mount(over = {}) {
   const container = dom.window.document.getElementById('host');
   container.innerHTML = '';
   const changes = [], picks = [];
-  const handle = renderTablePlots({ container, table: makeTable(), plots: structuredClone(DEFAULTS), onPlotsChange: p => changes.push(p), onSelect: s => picks.push(s), ...over });
+  const handle = renderChartsTab({ container, table: makeTable(), plots: structuredClone(DEFAULTS), onPlotsChange: p => changes.push(p), onSelect: s => picks.push(s), ...over });
   return { container, handle, changes, picks };
 }
 const cards = (c) => [...c.querySelectorAll('[data-wmap-plot-id]')];
 const titles = (c) => cards(c).map(x => x.dataset.wmapChartTitle);
 const hooks = (c) => [...c.querySelectorAll('button')].flatMap(b => Object.keys(b.dataset).filter(k => k.startsWith('wmapPlot')));
 
-test('the host\'s plots are drawn as cards, in order, with Edit, Duplicate and Delete', () => {
+test('the host\'s charts are drawn as cards, in order, with Edit, Duplicate and Delete', () => {
   const { container, handle } = mount();
   assert.deepEqual(handle.issues, []);
   assert.deepEqual(cards(container).map(x => x.dataset.wmapPlotId), ['trend', 'pareto']);
@@ -73,18 +73,18 @@ test('the host\'s plots are drawn as cards, in order, with Edit, Duplicate and D
   handle.destroy();
 });
 
-test('the tab offers New plot, Import and Export but no Examples, and every button explains itself', () => {
+test('the tab offers New chart, Import and Export but no Examples, and every button explains itself', () => {
   const { container, handle } = mount();
   const h = hooks(container);
   for (const k of ['wmapPlotNew', 'wmapPlotImport', 'wmapPlotExport', 'wmapPlotDeleteAll']) assert.ok(h.includes(k), k);
-  assert.ok(!container.querySelector('[data-wmap-plot-views]'), 'no My plots | Examples switch');
+  assert.ok(!container.querySelector('[data-wmap-plot-views]'), 'no My charts | Examples switch');
   for (const b of container.querySelectorAll('button')) {
     if (Object.keys(b.dataset).some(k => k.startsWith('wmapPlot'))) assert.ok((b.dataset.wmapTip ?? '').length > 10, `${b.textContent.trim()} has a hint`);
   }
   handle.destroy();
 });
 
-test('with no plots the tab says how to start, in words about charts and a table, not tests and lots', () => {
+test('with no charts the tab says how to start, in words about charts and a table, not tests and lots', () => {
   const { container, handle } = mount({ plots: [] });
   const text = container.textContent;
   assert.match(text, /No charts yet/);
@@ -92,11 +92,11 @@ test('with no plots the tab says how to start, in words about charts and a table
   handle.destroy();
 });
 
-test('New plot starts a bar of yield by the first column that groups the wafers, and the host is told', async () => {
+test('New chart starts a bar of yield by the first column that groups the wafers, and the host is told', async () => {
   const { container, handle, changes } = mount({ plots: [] });
   container.querySelector('[data-wmap-plot-new]').click();
   const win = await waitFor(() => dom.window.document.querySelector('[data-wmap-plot-window]'), 'the editor window');
-  const list = await waitFor(() => changes.at(-1), 'the host told of the new plot', 3000);
+  const list = await waitFor(() => changes.at(-1), 'the host told of the new chart', 3000);
   assert.equal(list.length, 1);
   assert.equal(list[0].chart, 'bar');
   assert.equal(list[0].fields.y.builtin, 'yield');
@@ -140,7 +140,7 @@ test('Duplicate and Delete change the list the host keeps; Delete can be undone'
   handle.destroy();
 });
 
-test('a plot with a filter shows it on its card, and a filter on a column draws only those wafers', async () => {
+test('a chart with a filter shows it on its card, and a filter on a column draws only those wafers', async () => {
   const filtered = { id: 'f', title: 'Alpha only', chart: 'bar', fields: { x: { meta: 'lot' }, y: { builtin: 'yield' }, color: { none: true } }, where: { conditions: [{ field: { meta: 'product' }, values: ['Alpha'] }] } };
   const { container, handle } = mount({ plots: [filtered] });
   const card = cards(container)[0];
@@ -148,7 +148,7 @@ test('a plot with a filter shows it on its card, and a filter on a column draws 
   handle.destroy();
 });
 
-test('a plot naming a column the table lacks is kept and shown greyed', () => {
+test('a chart naming a column the table lacks is kept and shown greyed', () => {
   const stray = { id: 's', title: 'Other', chart: 'bar', fields: { x: { meta: 'customer' }, y: { builtin: 'yield' } } };
   const { container, handle } = mount({ plots: [stray, ...DEFAULTS] });
   assert.equal(cards(container).length, 3);
@@ -157,7 +157,7 @@ test('a plot naming a column the table lacks is kept and shown greyed', () => {
   handle.destroy();
 });
 
-test('a table that cannot be read is said so, with the reason, and no plots are drawn', () => {
+test('a table that cannot be read is said so, with the reason, and no charts are drawn', () => {
   const bad = makeTable(); bad.goodOutcomes = [];
   const { container, handle } = mount({ table: bad });
   assert.ok(handle.issues.length > 0);
@@ -166,7 +166,7 @@ test('a table that cannot be read is said so, with the reason, and no plots are 
   handle.destroy();
 });
 
-test('a changed table redraws the plots and keeps them', () => {
+test('a changed table redraws the charts and keeps them', () => {
   const { container, handle, changes } = mount();
   const before = cards(container).map(c => c.dataset.wmapPlotId);
   assert.deepEqual(handle.setTable(makeTable([1, 2])), []);
@@ -213,7 +213,7 @@ const menu = () => dom.window.document.querySelector('[data-wmap-table-menu]');
 const menuItem = (label) => [...menu().querySelectorAll('[role=menuitem], button')].find(e => e.textContent.trim() === label);
 const closeMenu = () => dom.window.document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
-test('a click on a bar opens a menu: a chart of those wafers, the saved plots, and the host\'s own targets', () => {
+test('a click on a bar opens a menu: a chart of those wafers, the saved charts, and the host\'s own targets', () => {
   const ran = [];
   const { container, handle } = mount({ plots: [LOTS, ...DEFAULTS], targets: [{ id: 'tsmap', label: 'Open in tsmap', run: s => ran.push(s) }, { id: 'one', label: 'Open the wafer page', section: 'Elsewhere', unavailable: s => (s.wafers.length > 1 ? 'Pick one wafer' : null), run: s => ran.push(s) }] });
   assert.ok(clickABar(container), 'a click landed on a bar and opened the menu');
@@ -240,7 +240,7 @@ test('a click on a bar opens a menu: a chart of those wafers, the saved plots, a
   handle.destroy();
 });
 
-test('a chart of the selected wafers opens the editor over just those wafers, and the saved plot too', async () => {
+test('a chart of the selected wafers opens the editor over just those wafers, and the saved chart too', async () => {
   const { container, handle, changes } = mount({ plots: [LOTS, ...DEFAULTS] });
   assert.ok(clickABar(container));
   menuItem('New chart of 4 wafers…').click();
@@ -273,7 +273,7 @@ test('a table\'s charts say what they show in plain words, and a title in the re
   const { container, handle } = mount({ plots: [stray, ...DEFAULTS] });
   const text = container.textContent;
   assert.match(text, /passing dies ÷ tested dies/);
-  assert.doesNotMatch(text, /judged|pooled|does not name|which this plot shows/i);
+  assert.doesNotMatch(text, /judged|pooled|does not name|which this chart shows/i);
   assert.match(text, /choose what to do with those wafers/);
   handle.destroy();
 });

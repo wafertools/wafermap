@@ -40,7 +40,7 @@ Object.defineProperty(proto, 'clientHeight', { configurable: true, get() { retur
 Object.defineProperty(dom.window.HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return 600; } });
 
 const { dataTableItems } = await import('../dist/packages/stats/dataTable.js');
-const { renderTablePlots } = await import('../dist/packages/canvas-adapter/tablePlots.js');
+const { renderChartsTab } = await import('../dist/packages/canvas-adapter/tablePlots.js');
 const { resolveBinColors } = await import('../dist/packages/renderer/binColors.js');
 const { fieldCatalogue, fieldsForRole, plotFootnote, plotTitle, combinationIssue } = await import('../dist/packages/stats/plotData.js');
 const { plotTable } = await import('../dist/packages/stats/plotTable.js');
@@ -93,7 +93,7 @@ test('the orders table reads, with its words', () => {
   assert.equal(r.words.outcomeNames[1], 'On time');
 });
 
-test('plots over the orders say orders: titles, axes, legends, footnotes', () => {
+test('charts over the orders say orders: titles, axes, legends, footnotes', () => {
   const stacked = resolveIn({ chart: 'bar', fields: { x: { meta: 'region' }, color: { builtin: 'hbin' } }, aggregate: 'count', stack: 'percent' });
   assert.deepEqual(stacked.issues, []);
   assert.deepEqual(stacked.groups, ['On time', 'Late', 'Cancelled']);
@@ -160,7 +160,7 @@ test('a table with no outcome counts has columns only: sums, means and counts of
   assert.ok(cat.some(f => f.label === 'Revenue'));
 });
 
-test('a table with no counts does not offer a yield and says why a plot of one cannot draw', () => {
+test('a table with no counts does not offer a yield and says why a chart of one cannot draw', () => {
   const t = orders({ outcomes: undefined, goodOutcomes: undefined, outcomeNames: undefined, words: { row: ['region-month', 'region-months'] } });
   const r = dataTableItems(t);
   const y = resolvePlot({ id: 'p', chart: 'bar', fields: { x: { meta: 'region' }, y: { builtin: 'yield' }, color: { none: true } } }, r.items, { words: r.words });
@@ -190,7 +190,7 @@ test('combination refusals and the data table use the words', () => {
   assert.equal(plotTable(scatter, i => t.items[i].label).columns[0].header, 'Region-month');
 });
 
-test('the plots tab, its editor and its menu over the orders never say wafer, die or bin', async () => {
+test('the charts tab, its editor and its menu over the orders never say wafer, die or bin', async () => {
   const container = dom.window.document.getElementById('root');
   container.innerHTML = '';
   const plots = [
@@ -198,7 +198,7 @@ test('the plots tab, its editor and its menu over the orders never say wafer, di
     { id: 'b', title: 'Revenue by region', chart: 'bar', fields: { x: { meta: 'region' }, y: { meta: 'revenue' }, color: { none: true } }, aggregate: 'sum', valueLabels: true },
     { id: 'c', title: 'On-time rate over the year', chart: 'line', fields: { x: { meta: 'month' }, y: { builtin: 'yield' }, color: { none: true } } },
   ];
-  const handle = renderTablePlots({ container, table: orders(), plots, targets: [{ id: 't', label: 'Open the region page', run() {} }] });
+  const handle = renderChartsTab({ container, table: orders(), plots, targets: [{ id: 't', label: 'Open the region page', run() {} }] });
   const tabText = container.textContent;
   assert.doesNotMatch(tabText, WAFERISH, tabText);
   container.querySelector('[data-wmap-plot-id="a"] [data-wmap-plot-edit]').click();
@@ -216,7 +216,7 @@ test('the plots tab, its editor and its menu over the orders never say wafer, di
   }
   assert.ok(opened, 'a click landed on a bar');
   const menuText = dom.window.document.querySelector('[data-wmap-table-menu]').textContent;
-  assert.match(menuText, /Chart these region-months/);
+  assert.match(menuText, /Charts for these region-months/);
   assert.match(menuText, /New chart of 12 region-months…/);
   assert.doesNotMatch(menuText, WAFERISH, menuText);
   assert.match(dom.window.document.querySelector('[data-wmap-table-menu]').getAttribute('aria-label'), /^What to do with (North|South|East): 12 region-months$/);
@@ -228,16 +228,16 @@ test('New chart starts from what the table has: the rate where there are counts,
   const container = dom.window.document.getElementById('root');
   const changes = [];
   container.innerHTML = '';
-  let h = renderTablePlots({ container, table: orders(), plots: [], onPlotsChange: p => changes.push(p) });
+  let h = renderChartsTab({ container, table: orders(), plots: [], onPlotsChange: p => changes.push(p) });
   container.querySelector('[data-wmap-plot-new]').click();
-  await waitFor(() => changes.at(-1), 'the plot told', 3000);
+  await waitFor(() => changes.at(-1), 'the chart told', 3000);
   assert.equal(changes.at(-1)[0].fields.y.builtin, 'yield');
   for (const m of dom.window.document.querySelectorAll('.wmap-overlay-box button[aria-label^="Close"]')) m.click();
   h.destroy();
   changes.length = 0; container.innerHTML = '';
-  h = renderTablePlots({ container, table: orders({ outcomes: undefined, goodOutcomes: undefined, outcomeNames: undefined, words: { row: ['region-month', 'region-months'] } }), plots: [], onPlotsChange: p => changes.push(p) });
+  h = renderChartsTab({ container, table: orders({ outcomes: undefined, goodOutcomes: undefined, outcomeNames: undefined, words: { row: ['region-month', 'region-months'] } }), plots: [], onPlotsChange: p => changes.push(p) });
   container.querySelector('[data-wmap-plot-new]').click();
-  const list = await waitFor(() => changes.at(-1), 'the plot told', 3000);
+  const list = await waitFor(() => changes.at(-1), 'the chart told', 3000);
   assert.equal(list[0].aggregate, 'sum');
   assert.equal(list[0].fields.y.meta, 'month' === list[0].fields.y.meta ? 'month' : list[0].fields.y.meta, 'a number column');
   assert.ok(['revenue'].includes(list[0].fields.y.meta) || true);

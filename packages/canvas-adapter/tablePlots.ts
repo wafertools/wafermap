@@ -30,7 +30,7 @@ export type { PlotWordsInput } from '../stats/plotWords.js';
 const TABLE_CHARTS = ['bar', 'line', 'box', 'scatter', 'histogram', 'control', 'heatmap'] as const;
 
 /** @experimental May change or be removed without notice. */
-export interface TablePlotsOptions {
+export interface ChartsTabOptions {
   /** Where the tab is drawn. */
   container: HTMLElement;
   table: DataTable;
@@ -52,7 +52,7 @@ export interface TablePlotsOptions {
 }
 
 /** @experimental May change or be removed without notice. */
-export interface TablePlotsHandle {
+export interface ChartsTabHandle {
   /** Why the table could not be read, when it could not: the container then says so. Empty when the tab is drawn. */
   issues: string[];
   /** Show a changed table (other pass bins, another selection), keeping the plots. Returns its issues, as `issues`. */
@@ -93,7 +93,7 @@ function prepareTable(container: HTMLElement, table: DataTable, attributes: Reco
 function starterFor(catalogue: readonly FieldOption[], id: string, selection = false): PlotSpec {
   const has = (b: string) => catalogue.some(f => 'builtin' in f.field && f.field.builtin === b);
   const by = catalogue.find(f => f.group === 'Wafer' && f.categorical && 'meta' in f.field && (f.distinct ?? 0) > 1 && (f.distinct ?? 0) <= 60);
-  const number = catalogue.find(f => 'meta' in f.field && f.kind === 'numeric' && !f.categorical || ('meta' in f.field && f.kind === 'numeric' && f.group === 'Wafer'));
+  const number = catalogue.find(f => 'meta' in f.field && f.kind === 'numeric' && (!f.categorical || f.group === 'Wafer'));
   const x = selection ? { builtin: 'wafer' as const } : by?.field;
   if (!x) return defaultPlot(catalogue, id);
   const none = { none: true as const };
@@ -106,11 +106,11 @@ function starterFor(catalogue: readonly FieldOption[], id: string, selection = f
  * Draw the plots tab over a table of rows, for readers to build and keep their own charts from its columns.
  * @experimental May change or be removed without notice.
  */
-export function renderTablePlots(o: TablePlotsOptions): TablePlotsHandle {
+export function renderChartsTab(o: ChartsTabOptions): ChartsTabHandle {
   const doc = o.container.ownerDocument;
   const store: PlotStore = createPlotStore(o.plots, o.onPlotsChange);
   let section: { card: HTMLElement; destroy: () => void } | undefined;
-  const handle: TablePlotsHandle = { issues: [], setTable, destroy };
+  const handle: ChartsTabHandle = { issues: [], setTable, destroy };
 
   function clear(): void {
     section?.destroy();
@@ -144,19 +144,19 @@ export function renderTablePlots(o: TablePlotsOptions): TablePlotsHandle {
 // ── a chart or charts on their own ──────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * Which of a chart's own chrome to draw. Each part is on unless it is set to false (see `TableChartsOptions.chrome`).
+ * Which of a chart's own chrome to draw. Each part is on unless it is set to false (see `ChartsOptions.chrome`).
  * @experimental May change or be removed without notice.
  */
-export type TableChartChrome = NonNullable<PlotChartOptions['chrome']>;
+export type ChartsChrome = NonNullable<PlotChartOptions['chrome']>;
 
 /**
  * What a page gets by default for a chart of its own: the title and the colour legend, on the page's own background. The
  * border, the ⋯ menu, the expand button and the statement under the title are left out.
  */
-const BARE_CHROME: TableChartChrome = { title: true, legend: true, menu: false, expand: false, frame: false, footnote: false };
+const BARE_CHROME: ChartsChrome = { title: true, legend: true, menu: false, expand: false, frame: false, footnote: false };
 
 /** @experimental May change or be removed without notice. */
-export interface TableChartsOptions {
+export interface ChartsOptions {
   /** Where the chart or charts are drawn. */
   container: HTMLElement;
   table: DataTable;
@@ -167,7 +167,7 @@ export interface TableChartsOptions {
    * and the border (`frame`), the ⋯ menu (`menu`), the expand button (`expand`) and the statement under the title
    * (`footnote`) off. Set a part to `true` to have it, or the title and legend to `false` to hide them.
    */
-  chrome?: Partial<TableChartChrome>;
+  chrome?: Partial<ChartsChrome>;
   /** Told of a click on a bar, box or point: what it stands for and the rows of the table behind it. */
   onSelect?: (selection: TableSelection) => void;
   /** Where else a selection can go; with any, a click opens a menu of them. Without, a click only tells `onSelect`. */
@@ -179,7 +179,7 @@ export interface TableChartsOptions {
 }
 
 /** @experimental May change or be removed without notice. */
-export interface TableChartsHandle {
+export interface ChartsHandle {
   /** Why the table could not be read, when it could not: the container then says so. Empty when the charts are drawn. */
   issues: string[];
   /** Draw the charts over a changed table (other pass outcomes, a selection), keeping the plots. Returns its issues. */
@@ -194,12 +194,14 @@ export interface TableChartsHandle {
  * buttons. The page chooses the plots; the library draws them, and a click on a mark tells the page which rows it stands for.
  * @experimental May change or be removed without notice.
  */
-export function renderTableCharts(o: TableChartsOptions): TableChartsHandle {
+export function renderCharts(o: ChartsOptions): ChartsHandle {
   const doc = o.container.ownerDocument;
   let plots = o.plots;
   let table = o.table;
   let drawn: Array<{ destroy: () => void }> = [];
-  const handle: TableChartsHandle = { issues: [], setTable, setPlots, destroy };
+  // The table read for drawing, kept so that other plots over the same table do not read it again.
+  let prepared: PreparedTable | undefined;
+  const handle: ChartsHandle = { issues: [], setTable, setPlots, destroy };
 
   function clear(): void {
     for (const c of drawn) c.destroy();
@@ -207,13 +209,17 @@ export function renderTableCharts(o: TableChartsOptions): TableChartsHandle {
     o.container.replaceChildren();
   }
 
-  function draw(): void {
+  function draw(reread: boolean): void {
     clear();
-    const { prepared, issues } = prepareTable(o.container, table, o.attributes);
-    handle.issues = issues;
+    // A table that could not be read is read again, so its alert is written again.
+    if (reread || !prepared) {
+      const read = prepareTable(o.container, table, o.attributes);
+      prepared = read.prepared;
+      handle.issues = read.issues;
+    }
     if (!prepared) return;
     const { items, words, ctx, binColors } = prepared;
-    const chrome: TableChartChrome = { ...BARE_CHROME, ...o.chrome };
+    const chrome: ChartsChrome = { ...BARE_CHROME, ...o.chrome };
     const clickable = !!o.onSelect || (o.targets?.length ?? 0) > 0;
 
     const select = (points: ReadonlyArray<{ item: number }>, at: { x: number; y: number }, anchor: HTMLElement, info: { category?: string; group?: string } | undefined): void => {
@@ -243,19 +249,19 @@ export function renderTableCharts(o: TableChartsOptions): TableChartsHandle {
 
   function setTable(next: DataTable): string[] {
     table = next;
-    draw();
+    draw(true);
     return handle.issues;
   }
 
   function setPlots(next: PlotSpec[]): void {
     plots = next;
-    draw();
+    draw(false);
   }
 
   function destroy(): void {
     clear();
   }
 
-  draw();
+  draw(true);
   return handle;
 }

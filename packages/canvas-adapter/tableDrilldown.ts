@@ -22,7 +22,7 @@ export interface TableMenuOptions {
   ctx: PlotContext;
   /** The words the table says its data in. */
   words: PlotWords;
-  /** The chart rows ("Chart these wafers", the saved plots): absent where the page draws fixed charts and offers none. */
+  /** The chart rows ("Charts for these wafers", the saved charts): absent where the page draws fixed charts and offers none. */
   charts?: {
     /** The saved plots, which can each be drawn over the selection. */
     plots: readonly PlotSpec[];
@@ -46,7 +46,8 @@ export function tableSelection(
   points: ReadonlyArray<{ item: number }>, info: { category?: string; group?: string } | undefined,
   over: readonly PlotItem[], items: readonly PlotItem[], at: { x: number; y: number },
 ): TableSelection | undefined {
-  const wafers = [...new Set(points.map(p => rowIndexOf(p, over)))].sort((a, b) => a - b);
+  // Only rows the table has: a position outside it (a table replaced while a chart was open) names nothing.
+  const wafers = [...new Set(points.map(p => rowIndexOf(p, over)))].filter(i => items[i] !== undefined).sort((a, b) => a - b);
   if (wafers.length === 0) return undefined;
   const picked = wafers.map(i => items[i]);
   return {
@@ -72,7 +73,7 @@ export function openTableMenu(o: TableMenuOptions): () => void {
 
   const charts = o.charts;
   if (charts) {
-    rows.push({ section: `Chart these ${o.words.row.many}` });
+    rows.push({ section: `Charts for these ${o.words.row.many}` });
     row(`New chart of ${counted(subset.length, o.words.row)}…`, () => charts.openChart(charts.newPlotOf(), subset, population, true));
     for (const plot of charts.plots) {
       const drawn = resolvePlot(plot, subset, o.ctx);

@@ -66,9 +66,9 @@
       "types": "./dist/packages/canvas-adapter/index.d.ts",
       "import": "./dist/packages/canvas-adapter/index.js"
     },
-    "./experimental/table-plots": {
-      "types": "./dist/packages/experimental/tablePlots.d.ts",
-      "import": "./dist/packages/experimental/tablePlots.js"
+    "./experimental/charts": {
+      "types": "./dist/packages/experimental/charts.d.ts",
+      "import": "./dist/packages/experimental/charts.js"
     }
   },
   "sideEffects": false,

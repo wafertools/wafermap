@@ -5,7 +5,7 @@ import * as coreApi         from '../dist/packages/core/index.js';
 import * as rendererApi     from '../dist/packages/renderer/index.js';
 import * as statsApi        from '../dist/packages/stats/index.js';
 import * as canvasApi       from '../dist/packages/canvas-adapter/index.js';
-import * as experimentalTablePlots from '../dist/packages/experimental/tablePlots.js';
+import * as experimentalCharts from '../dist/packages/experimental/charts.js';
 
 // Snapshots of the intended public API surface for each subpath.
 // Any addition or removal breaks this test — update deliberately when the surface changes.
@@ -101,9 +101,9 @@ const SNAPSHOTS = {
 // EXPERIMENTAL entries, each on a subpath of its own and in no other: not public API, so not in SNAPSHOTS above and not
 // something the docs list (scripts/check-api-claims.mjs reads only SNAPSHOTS). They are pinned here all the same, so a name
 // cannot join or leave one without a deliberate edit. Plots over a table of rows (a wafer summary, orders by region): the
-// plots tab over it, or chosen charts alone (packages/experimental/tablePlots.ts); it may change or go.
+// plots tab over it, or chosen charts alone (packages/experimental/charts.ts); it may change or go.
 const EXPERIMENTAL_SNAPSHOTS = {
-  './experimental/table-plots': ['renderTablePlots', 'renderTableCharts'],
+  './experimental/charts': ['renderChartsTab', 'renderCharts'],
 };
 
 const MODULES = {
@@ -112,7 +112,7 @@ const MODULES = {
   './renderer' : rendererApi,
   './stats'    : statsApi,
   './render'   : canvasApi,
-  './experimental/table-plots': experimentalTablePlots,
+  './experimental/charts': experimentalCharts,
 };
 
 for (const [subpath, expected] of Object.entries({ ...SNAPSHOTS, ...EXPERIMENTAL_SNAPSHOTS })) {

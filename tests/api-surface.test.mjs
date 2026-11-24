@@ -34,8 +34,8 @@ const ENTRIES = {
   './stats'    : 'dist/packages/stats/index.d.ts',
   './render'   : 'dist/packages/canvas-adapter/index.d.ts',
   './worker'   : 'dist/packages/worker/index.d.ts',
-  // EXPERIMENTAL: on its own subpath only (packages/experimental/tablePlots.ts).
-  './experimental/table-plots': 'dist/packages/experimental/tablePlots.d.ts',
+  // EXPERIMENTAL: on its own subpath only (packages/experimental/charts.ts).
+  './experimental/charts': 'dist/packages/experimental/charts.d.ts',
 };
 
 // The types a host writes into or calls. A path after the name reaches a type

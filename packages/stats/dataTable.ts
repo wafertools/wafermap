@@ -57,7 +57,8 @@ export interface DataTableResult {
   words: PlotWords;
 }
 
-const BIN_KEY = /^\d+$/;
+/** An outcome column's name: its number written plainly (no leading zeros), so the number and the name agree. */
+const BIN_KEY = /^(0|[1-9]\d*)$/;
 
 /** The bins of a table in words, in numeric order, for a message. */
 const binListText = (bins: readonly string[]): string => {
@@ -117,7 +118,7 @@ export function dataTableItems(table: DataTable): DataTableResult {
 
   const good = table.goodOutcomes ?? NO_PASS;
   if (hasBins) {
-    for (const bin of bins) if (!BIN_KEY.test(bin)) issues.push(`${w.outcome.value} "${bin}" is not a ${outcome} number: name each ${outcome} count column by its number (1, 2, 3…)`);
+    for (const bin of bins) if (!BIN_KEY.test(bin)) issues.push(`${w.outcome.value} "${bin}" is not a ${outcome} number: name each ${outcome} count column by its number (1, 2, 3…, with no leading zeros)`);
     if (good.length === 0) issues.push(`Say which ${outcome}s pass: a table has no default pass ${outcome}`);
     else for (const b of good) if (!Number.isInteger(b) || b < 0) issues.push(`Pass ${outcome} ${b} is not a ${outcome} number`);
   }

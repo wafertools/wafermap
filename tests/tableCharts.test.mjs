@@ -1,4 +1,4 @@
-// One chart, or several, over a table with none of the plots tab around them (renderTableCharts): what is drawn, what is
+// One chart, or several, over a table with none of the plots tab around them (renderCharts): what is drawn, what is
 // left out, what a click tells the page, and a redraw. The canvas is stubbed: these tests read the chrome.
 
 import test from 'node:test';
@@ -25,7 +25,7 @@ dom.window.HTMLCanvasElement.prototype.getContext = () => new Proxy({}, { get: (
 } });
 Object.defineProperty(dom.window.HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return 600; } });
 
-const { renderTableCharts } = await import('../dist/packages/canvas-adapter/tablePlots.js');
+const { renderCharts } = await import('../dist/packages/canvas-adapter/tablePlots.js');
 
 const later = (ms) => new Promise(r => setTimeout(r, ms));
 const root = () => { const c = dom.window.document.getElementById('host'); c.innerHTML = ''; return c; };
@@ -64,23 +64,23 @@ function clickABar(container) {
   } };
 }
 
-test('one plot is one chart: its title, and none of the tab around it', () => {
+test('one chart is one chart: its title, and none of the tab around it', () => {
   const container = root();
-  const h = renderTableCharts({ container, table: makeTable(), plots: [YIELD] });
+  const h = renderCharts({ container, table: makeTable(), plots: [YIELD] });
   assert.deepEqual(h.issues, []);
   assert.equal(cards(container).length, 1);
   assert.equal(container.querySelector('[data-wmap-chart-grid]'), null, 'one chart, no grid');
   assert.equal(cards(container)[0].dataset.wmapChartTitle, 'Yield by lot');
   const text = container.textContent;
   assert.match(text, /Yield by lot/);
-  for (const word of ['New plot', 'Import plots', 'Export plots', 'Delete all', 'Edit', 'Duplicate', 'Delete']) assert.ok(!text.includes(word), `no "${word}"`);
+  for (const word of ['New chart', 'Import charts', 'Export charts', 'Delete all', 'Edit', 'Duplicate', 'Delete']) assert.ok(!text.includes(word), `no "${word}"`);
   assert.equal(container.querySelectorAll('[data-wmap-plot-new], [data-wmap-plot-edit], [data-wmap-plot-delete]').length, 0);
   h.destroy();
 });
 
 test('by default the menu, the expand button, the statement and the frame are left out', () => {
   const container = root();
-  renderTableCharts({ container, table: makeTable(), plots: [YIELD] });
+  renderCharts({ container, table: makeTable(), plots: [YIELD] });
   const card = cards(container)[0];
   assert.ok(hidden(card.querySelector('[data-wmap-card-menu]')), 'no ⋯ menu');
   assert.ok(hidden(card.querySelector('[data-wmap-card-expand]')), 'no expand button');
@@ -91,7 +91,7 @@ test('by default the menu, the expand button, the statement and the frame are le
 
 test('each part can be turned on, and the title and legend off', () => {
   const container = root();
-  renderTableCharts({ container, table: makeTable(), plots: [MIX], chrome: { menu: true, expand: true, footnote: true, frame: true } });
+  renderCharts({ container, table: makeTable(), plots: [MIX], chrome: { menu: true, expand: true, footnote: true, frame: true } });
   const card = cards(container)[0];
   assert.ok(!hidden(card.querySelector('[data-wmap-card-menu]')), '⋯ menu on');
   assert.ok(!hidden(card.querySelector('[data-wmap-card-expand]')), 'expand on');
@@ -99,7 +99,7 @@ test('each part can be turned on, and the title and legend off', () => {
   assert.match(container.textContent, /12 wafers/, 'the statement is back');
   assert.ok(container.querySelector('[data-wmap-plot-legend]'), 'the legend');
   const bare = root();
-  renderTableCharts({ container: bare, table: makeTable(), plots: [MIX], chrome: { title: false, legend: false } });
+  renderCharts({ container: bare, table: makeTable(), plots: [MIX], chrome: { title: false, legend: false } });
   const b = cards(bare)[0];
   assert.ok(hidden(b.querySelector('[data-wmap-card-menu]')));
   assert.equal(bare.querySelector('[data-wmap-plot-legend]'), null, 'no legend');
@@ -107,9 +107,9 @@ test('each part can be turned on, and the title and legend off', () => {
   assert.ok(hidden(heading), 'the title is hidden');
 });
 
-test('several plots are several charts in a grid', () => {
+test('several charts are several charts in a grid', () => {
   const container = root();
-  renderTableCharts({ container, table: makeTable(), plots: [YIELD, MIX] });
+  renderCharts({ container, table: makeTable(), plots: [YIELD, MIX] });
   assert.equal(cards(container).length, 2);
   assert.ok(container.querySelector('[data-wmap-chart-grid]'));
   assert.deepEqual(cards(container).map(c => c.dataset.wmapChartTitle), ['Yield by lot', 'Where the dies went']);
@@ -118,7 +118,7 @@ test('several plots are several charts in a grid', () => {
 test('a click tells the page what the mark stands for; with targets, it opens a menu of them and nothing else', () => {
   const container = root();
   const picks = [], ran = [];
-  renderTableCharts({ container, table: makeTable(), plots: [MIX], onSelect: s => picks.push(s), targets: [{ id: 'go', label: 'Open the lot page', run: s => ran.push(s) }, { id: 'one', label: 'Open the wafer', unavailable: s => (s.wafers.length > 1 ? 'Pick one wafer' : null), run: () => ran.push('no') }] });
+  renderCharts({ container, table: makeTable(), plots: [MIX], onSelect: s => picks.push(s), targets: [{ id: 'go', label: 'Open the lot page', run: s => ran.push(s) }, { id: 'one', label: 'Open the wafer', unavailable: s => (s.wafers.length > 1 ? 'Pick one wafer' : null), run: () => ran.push('no') }] });
   const { run } = clickABar(container);
   assert.ok(run(() => !!menu()), 'a click landed on a bar and opened the menu');
   assert.match(picks[0].category, /^Lot \d$/);
@@ -126,7 +126,7 @@ test('a click tells the page what the mark stands for; with targets, it opens a 
   assert.equal(picks[0].rows[0].lot, picks[0].category);
   const text = menu().textContent;
   assert.match(text, /Open the lot page/);
-  assert.doesNotMatch(text, /Chart these|New chart of/, 'no editor, no list of charts');
+  assert.doesNotMatch(text, /Charts for these|New chart of/, 'no editor, no list of charts');
   assert.match(menu().getAttribute('aria-label'), /^What to do with Lot \d: 4 wafers$/);
   const items = [...menu().querySelectorAll('[role=menuitem], button')];
   items.find(e => e.textContent.trim() === 'Open the wafer').click();
@@ -140,7 +140,7 @@ test('a click tells the page what the mark stands for; with targets, it opens a 
 test('with no targets a click only tells the page', () => {
   const container = root();
   const picks = [];
-  renderTableCharts({ container, table: makeTable(), plots: [MIX], onSelect: s => picks.push(s) });
+  renderCharts({ container, table: makeTable(), plots: [MIX], onSelect: s => picks.push(s) });
   const { run } = clickABar(container);
   run(() => picks.length > 0);
   assert.ok(picks.length > 0);
@@ -149,13 +149,13 @@ test('with no targets a click only tells the page', () => {
 
 test('with no handlers there is nothing to click and no hint to click', () => {
   const container = root();
-  renderTableCharts({ container, table: makeTable(), plots: [MIX], chrome: { footnote: true } });
+  renderCharts({ container, table: makeTable(), plots: [MIX], chrome: { footnote: true } });
   assert.doesNotMatch(container.textContent, /click or right-click/);
 });
 
-test('a changed table and other plots redraw the charts', () => {
+test('a changed table and other charts redraw the charts', () => {
   const container = root();
-  const h = renderTableCharts({ container, table: makeTable(), plots: [YIELD] });
+  const h = renderCharts({ container, table: makeTable(), plots: [YIELD] });
   assert.deepEqual(h.setTable(makeTable({ goodOutcomes: [1, 2] })), []);
   assert.equal(cards(container).length, 1);
   h.setPlots([YIELD, MIX]);
@@ -172,7 +172,7 @@ test('a changed table and other plots redraw the charts', () => {
 test('the table\'s words are used: orders, not wafers', () => {
   const container = root();
   const t = makeTable({ words: { row: ['region-month', 'region-months'], item: 'order', rate: 'On-time rate' }, outcomeNames: { 1: 'On time', 2: 'Late' } });
-  renderTableCharts({ container, table: t, plots: [{ ...MIX, title: undefined }, { ...YIELD, title: undefined }], chrome: { footnote: true } });
+  renderCharts({ container, table: t, plots: [{ ...MIX, title: undefined }, { ...YIELD, title: undefined }], chrome: { footnote: true } });
   const text = container.textContent;
   assert.match(text, /Orders by lot/);
   assert.match(text, /On time/);
@@ -182,7 +182,7 @@ test('the table\'s words are used: orders, not wafers', () => {
 
 test('the height can be set, and a chart sits on the page\'s own background', () => {
   const container = root();
-  renderTableCharts({ container, table: makeTable(), plots: [YIELD], height: '240px' });
+  renderCharts({ container, table: makeTable(), plots: [YIELD], height: '240px' });
   const card = cards(container)[0];
   assert.equal(card.style.height, '240px');
   assert.equal(card.style.background, 'transparent');

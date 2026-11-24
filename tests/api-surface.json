@@ -210,15 +210,15 @@
     "./worker": [
       "WafermapWorker"
     ],
-    "./experimental/table-plots": [
+    "./experimental/charts": [
+      "ChartsChrome",
+      "ChartsHandle",
+      "ChartsOptions",
+      "ChartsTabHandle",
+      "ChartsTabOptions",
       "DataTable",
       "PlotSpec",
       "PlotWordsInput",
-      "TableChartChrome",
-      "TableChartsHandle",
-      "TableChartsOptions",
-      "TablePlotsHandle",
-      "TablePlotsOptions",
       "TableSelection",
       "TableTarget"
     ]

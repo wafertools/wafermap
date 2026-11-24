@@ -136,13 +136,13 @@ test('the table reads without issues', () => {
 });
 
 for (const [name, spec] of Object.entries(SPECS)) {
-  test(`a plot over the table draws what it draws over the dies: ${name}`, () => {
+  test(`a chart over the table draws what it draws over the dies: ${name}`, () => {
     const s = { id: 'p', ...spec };
     const fromTable = resolvePlot(s, TABLE_ITEMS, {});
     const fromDies = resolvePlot(s, DIE_ITEMS, {});
     // A plot that cannot be drawn must be refused for the same reason on both.
     if (fromDies.issues.length) { assert.deepEqual(fromTable.issues, fromDies.issues); return; }
-    assert.deepEqual(fromTable.issues, [], 'the table plot is drawn');
+    assert.deepEqual(fromTable.issues, [], 'the table chart is drawn');
     assert.deepEqual(said(fromTable), said(fromDies));
   });
 }
@@ -251,7 +251,7 @@ test('a column of dates is offered where a number is, and a column of names is n
   assert.ok(fieldsForRole(cat, 'bar', 'x').some(f => f.label === 'Date'));
 });
 
-test('a plot of dates is written as dates in its data table', () => {
+test('a chart of dates is written as dates in its data table', () => {
   const r = resolvePlot({ id: 'p', chart: 'line', fields: { x: { meta: 'date' }, y: { builtin: 'yield' }, color: { none: true } } }, TABLE_ITEMS, {});
   const t = plotTable(r, i => TABLE_ITEMS[i].label);
   assert.match(String(t.rows[0][0]), /^2026-01-1\d$/);
@@ -382,4 +382,22 @@ test('counts as a database driver hands them back (text, bigint) are counts', ()
   assert.deepEqual(r.items.map(total), [1050, 7]);
   const p = resolvePlot({ id: 'p', chart: 'bar', fields: { x: { builtin: 'wafer' }, y: { builtin: 'yield' }, color: { none: true } } }, r.items, {});
   assert.ok(Math.abs(p.marks.values[0][0] - (1042 / 1050) * 100) < 1e-9);
+});
+
+test('an outcome column named with a leading zero is reported, never thrown on', () => {
+  const table = { fields: { wafer: ['a', 'b'] }, labelField: 'wafer', outcomes: { '01': [5, 5], 2: [1, 1] }, goodOutcomes: [2] };
+  const read = dataTableItems(table);
+  assert.equal(read.items.length, 0);
+  assert.match(read.issues.join(' '), /"01" is not a .* number/);
+});
+
+test("a control chart of a table's yield gives each wafer's pooled yield", () => {
+  // Wafer w1: 900 pass, 100 fail (90 %); the entries are 100 and 0, which a plain mean would call 50.
+  const n = 5;
+  const wafer = [], b1 = [], b2 = [];
+  for (let i = 0; i < n; i++) { wafer.push(`w${i + 1}`); b1.push(900); b2.push(100); }
+  const items = dataTableItems({ fields: { wafer, slot: Array.from({ length: n }, (_, i) => i + 1) }, labelField: 'wafer', outcomes: { 1: b1, 2: b2 }, goodOutcomes: [1] }).items;
+  const plot = resolvePlot({ id: 'c', chart: 'control', fields: { x: { meta: 'slot' }, y: { builtin: 'yield' } } }, items, { plain: true });
+  assert.equal(plot.issues.length, 0);
+  assert.ok(plot.marks.values.every(v => Math.abs(v - 90) < 1e-9), String(plot.marks.values));
 });
