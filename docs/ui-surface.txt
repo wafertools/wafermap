@@ -537,9 +537,9 @@ Controls:
   · Ioff2278.6%
       hint: Click to show this test on the map, with the dies it fails
   · Continuity2037.7%
-      hint: Click to show it on the map
+      hint: Click to show this test on the map, with the dies it fails
   · † All Steps Pass2037.7%
-      hint: Click to show it on the map
+      hint: Click to show this test on the map, with the dies it fails
   · Idsat983.7%
       hint: Click to show this test on the map, with the dies it fails
   · 3 more tests ▸

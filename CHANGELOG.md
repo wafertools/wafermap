@@ -42,6 +42,7 @@ under `### Breaking`.
 
 ### Changed
 
+- **The difference map keeps its signed colours in any bundle.** The map registers its blue-to-orange gradient by a call it makes itself, so a bundler that drops unused modules (`"sideEffects": false`) cannot leave it out.
 - **A card opened in its own window uses the host's typeface.** When `--wmap-font-family` is not set, the window's text takes the typeface the host page resolves for the gallery, so the Summary panel and header read in the same face as the page.
 
 - **A functional test in the Summary panel plots on the map.** A functional test's row in Failing tests, and in the Functional tests table switches the map to that test's Test pass/fail view and rings the dies that fail it, as a measured test's row does; a second click restores the previous view.

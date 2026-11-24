@@ -76,7 +76,14 @@ export const PLOT_GRADIENTS: ReadonlyArray<{ name: string; label: string }> = [
 // Registered too, so a map of a signed quantity (the difference map) can use it and any map's colour menu lists it.
 // The map has no card colour to hand, so its dark form uses the dark theme's usual card and text.
 const DARK_CARD = { card: '#2a2a2d', text: '#eeeeee' };
-registerValueColorScheme('diverging', { label: PLOT_GRADIENTS[0].label, forValue: divergingColor, forDarkValue: (t) => css(divergingFor(t, DARK_CARD)) });
+const DIVERGING_SCHEME = { label: PLOT_GRADIENTS[0].label, forValue: divergingColor, forDarkValue: (t: number) => css(divergingFor(t, DARK_CARD)) };
+registerValueColorScheme('diverging', DIVERGING_SCHEME);
+
+/**
+ * Registers the `diverging` gradient (a no-op when it already is). A caller that names the scheme calls this, so a
+ * bundler that drops a module with no used exports (`"sideEffects": false`) cannot leave the name unregistered.
+ */
+export function ensureDivergingScheme(): void { registerValueColorScheme('diverging', DIVERGING_SCHEME); }
 
 /**
  * The colour of a value at `t` in [0, 1] of a plot's key. `scheme` is a name from `PLOT_GRADIENTS` or a map gradient;

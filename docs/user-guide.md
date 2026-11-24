@@ -1550,6 +1550,12 @@ wafer. A plain chart names none, as its **About this chart** says all there is. 
 guide is already open, it moves to the section and comes to the front rather than opening again. A saved image or a
 printed page names the section instead.
 
+### Zooming and scrolling a chart
+
+A scatter, line, control, histogram or probability chart zooms: hold **Ctrl** (**Cmd** on a Mac) and turn the wheel, or pinch on a trackpad, to zoom about the pointer, or hold **Shift** and drag a box to zoom to it. A scatter zooms along both axes, the others along X. Once zoomed, swipe or turn the wheel sideways to move along the chart. **Reset zoom** (at the chart's top right, shown only while zoomed), a double click or **Esc** goes back to the whole chart. From the keyboard, give the chart focus, then **+** and **-** zoom, the arrow keys move and **0** resets. A zoom is only a closer look: the chart's data and table do not change.
+
+A vertical bar or box chart with more categories than fit shows a window of them, with a scroll bar under it and a note of which are in view ("21–40 of 120"). Save as PNG holds every category.
+
 ### Exporting a chart
 
 **Save as PNG** in a chart's ⋯ menu saves the current view as a PNG at the displayed resolution. To get a clean

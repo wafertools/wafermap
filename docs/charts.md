@@ -19,6 +19,18 @@ A chart is a small recipe: its chart type and what goes on each axis. Where an e
 
 The test numbers and wafer attributes in the examples (`1060`, `processSplit`) are those of the example lot; use your own. The [Chart gallery](examples/insights.html) supplies one chart of each type this way.
 
+## Zooming and scrolling a chart
+
+Some charts show a part of their data at a time. A zoom is only a closer look: the chart's data, table and settings do not change, and a new chart starts unzoomed.
+
+- **Scatter, line, control, histogram and probability charts zoom.** A scatter zooms along both axes; the others zoom along the X axis, and a line or control chart fits its Y axis to the points in view, so a closer look is never a flat line. A panel of a chart split into panels shares its axes with the other panels and does not zoom.
+    - **Zoom in or out:** hold **Ctrl** (**Cmd** on a Mac) and turn the wheel, or pinch on a trackpad. The chart zooms about the pointer.
+    - **Zoom to a box:** hold **Shift** and drag. A plain drag still selects.
+    - **Move along the chart** once zoomed: swipe or turn the wheel sideways, or hold **Shift** and turn the wheel. A swipe that is mostly up or down still scrolls the page.
+    - **Reset:** the **Reset zoom** button at the top right of the chart (shown only while zoomed), a double click, or **Esc**.
+    - **With the keyboard:** click the chart or move focus to it, then **+** and **-** zoom, the arrow keys move once zoomed, and **0** or **Esc** resets.
+- **A vertical bar or box chart with more categories than fit shows a window of them.** A scroll bar sits under the chart, and a note at the foot of the plot says which are in view ("21–40 of 120"). Move the scroll bar, or scroll sideways, to see the others. Save as PNG and a presentation hold every category.
+
 ---
 
 ## Maps

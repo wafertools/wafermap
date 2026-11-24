@@ -7,7 +7,19 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    # TypeScript 7 has no JavaScript compiler API, which tests/api-surface.test.mjs and the check scripts use. jsdom 31
+    # fails five DOM tests (compact gallery layout, lot summary, Insights keys, chart height). Lift each once it passes.
+    ignore:
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+      - dependency-name: jsdom
+        update-types: [version-update:semver-major]
   - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  # Zensical, the docs site's builder, is pinned in requirements.txt; deploy.yml installs the same pin.
+  - package-ecosystem: pip
     directory: /
     schedule:
       interval: weekly

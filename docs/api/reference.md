@@ -169,7 +169,7 @@ wireMenuA11y(menu: HTMLElement, trigger: HTMLElement | null, close: () => void):
 
 Gives a host's own popup menu the keyboard behaviour of wmap's menus: focus moves to the first item when it opens, the up and down arrow keys move between items (wrapping at the ends), Home and End jump to the first and last, Enter and Space activate the focused item, and Escape or Tab calls `close` and returns focus to `trigger`. The items are the menu's elements with `role="menuitem"`, `"menuitemradio"` or `"menuitemcheckbox"`; give the menu `role="menu"` and the trigger `aria-haspopup="menu"` and `aria-expanded`. Call it once the menu is in the document.
 
-Available subpath exports: `@wafertools/wafermap`, `/core`, `/renderer`, `/render`, `/stats`, `/worker`, `/worker-script`
+Available subpath exports: `@wafertools/wafermap`, `/core`, `/render`, `/stats`, `/worker`, `/worker-script`
 
 > **The Insights tab's canvas chart panels are not a public subpath.** `insights.enabled` (§5.9, §6.10) is the supported way to get charts — the DOM/canvas rendering code behind it is internal to `/render` and not independently importable, so you cannot assemble your own page from wmap's chart panels the way you can compose `/render`'s other pieces. The figures behind them come back from `analyzeWaferMap` and `analyzeWaferLot` (§7.4), if you want to drive your own chart library from the same computations.
 
@@ -511,7 +511,7 @@ exists so the name is discoverable, not to restate the shape.
 | `TestCapability` | `/stats` | One test's Cp/Cpk/Pp/Ppk on `stats.capability` (§7.4.1). |
 | `TestVerdictYield` | `/stats` | One test's pass rate by recorded verdict on `stats.testFlagYield` (§7.4.1). |
 | `ReportMap` | `/stats` | A built map as `renderWaferReportHtml`/`renderLotReportHtml` read it (§7.6). |
-| `BinColorSource` / `MapBinColorOptions` | root, `/renderer` | `binColorsForMaps` input and options (§10.6). |
+| `BinColorSource` / `MapBinColorOptions` | root | `binColorsForMaps` input and options (§10.6). |
 | `FacetItem` | `/stats` | Input to `buildFacetTable` — `{ metadata?, dieCount? }`. |
 | `FacetValue` | `/stats` | One distinct value — `{ value, waferCount, dieCount }`. |
 | `FacetCuration` | `/stats` | One curation entry — `label`, `facet?`, `date?`. |

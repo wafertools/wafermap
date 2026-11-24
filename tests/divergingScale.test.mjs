@@ -141,3 +141,19 @@ test('signed scale: Light keeps the near-white middle, a dark card gets a middle
   assert.equal(resolveValueColorFn('diverging', false, true)(0), 'rgb(0, 114, 178)');
   assert.ok(Math.max(...rgbOf(resolveValueColorFn('diverging', false, true)(0.5))) < 100, 'the map too');
 });
+
+test('ensureDivergingScheme registers the diverging gradient,', async () => {
+  const { ensureDivergingScheme } = await import('../dist/packages/canvas-adapter/charts/divergingScale.js');
+  const { listValueColorSchemes } = await import('../dist/packages/renderer/colorSchemes.js');
+  ensureDivergingScheme();
+  assert.ok(listValueColorSchemes().some((s) => s.name === 'diverging'));
+});
+
+test('a bundle of the difference map alone keeps the diverging gradient registered, with no dropped import', async () => {
+  const { build } = await import('esbuild');
+  const r = await build({
+    entryPoints: ['dist/packages/canvas-adapter/differenceMapPanel.js'], bundle: true, write: false, format: 'esm', logLevel: 'silent',
+  });
+  assert.deepEqual(r.warnings.map((w) => w.text), [], 'esbuild warns when it drops a bare import');
+  assert.match(r.outputFiles[0].text, /registerValueColorScheme\(\s*"diverging"/);
+});
