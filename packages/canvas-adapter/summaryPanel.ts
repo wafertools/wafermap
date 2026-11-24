@@ -2816,7 +2816,6 @@ interface RefWafer {
   passBins: readonly number[];
   yieldPercent: number | null;
   metadata?: Record<string, unknown>;
-  testFailures?: Record<number, { dieKeys: string[] }>;
 }
 
 /**
@@ -2990,7 +2989,7 @@ function referenceViews(o: {
     views.push({
       id: 'ref:functional', title: 'Functional tests',
       headline: `${func.length} test${func.length === 1 ? '' : 's'}; lowest ${plainBinTerms(low.label)} ${pct(low.passRatePercent)}`,
-      note: 'Pass rate of each functional test. Click a test to show the dies that fail it.',
+      note: 'Pass rate of each functional test. Click a test to show it on the map, with the dies that fail it.',
       fullTable: o.openDataTables,
       build: (content, rerender) => content.appendChild(buildPanelTable({
         columns: [
@@ -2998,9 +2997,8 @@ function referenceViews(o: {
           { key: 'failed', label: 'Failing dies', numeric: true, value: t => t.failDies, text: t => t.failDies.toLocaleString('en-GB'), bar: {} },
           { key: 'rate', label: 'Pass rate', numeric: true, value: t => t.passRatePercent ?? undefined, text: t => pct(t.passRatePercent) },
         ],
-        rows: func, sort: sortOf('functional', 'rate', 1), rowKey: t => `functional:${t.testNumber}`, activeKey: activeSelection,
-        onRow: t => show({ key: `functional:${t.testNumber}`, label: `${plainBinTerms(t.label)}: failing dies`,
-          dieKeysByWafer: Object.fromEntries(o.wafers.map(w => [w.index, w.testFailures?.[t.testNumber]?.dieKeys ?? []]).filter(([, k]) => (k as string[]).length)) }),
+        rows: func, sort: sortOf('functional', 'rate', 1), rowKey: t => `test:${t.testNumber}`, activeKey: activeTest !== null ? `test:${activeTest}` : null,
+        onRow: t => (onTestClick ? () => onTestClick(t.testNumber) : undefined),
         rerender, ownerDocument: content.ownerDocument,
       })),
     });
@@ -3008,10 +3006,10 @@ function referenceViews(o: {
 
   // Failing tests: parametric and functional together, by failing dies (the glance's Failing tests, in full).
   if (spec.length || func.length) {
-    type Row = { n: number; label: string; kind: string; dies: number; rate: number | null; functional: boolean };
+    type Row = { n: number; label: string; kind: string; dies: number; rate: number | null };
     const rows: Row[] = [
-      ...spec.map(t => ({ n: t.testNumber, label: t.label, kind: 'Limits', dies: t.failLowDies + t.failHighDies, rate: t.yieldPercent ?? null, functional: false })),
-      ...func.map(t => ({ n: t.testNumber, label: t.label, kind: 'Functional', dies: t.failDies, rate: t.passRatePercent ?? null, functional: true })),
+      ...spec.map(t => ({ n: t.testNumber, label: t.label, kind: 'Limits', dies: t.failLowDies + t.failHighDies, rate: t.yieldPercent ?? null })),
+      ...func.map(t => ({ n: t.testNumber, label: t.label, kind: 'Functional', dies: t.failDies, rate: t.passRatePercent ?? null })),
     ];
     views.push({
       id: 'ref:failing', title: 'Failing tests', headline: '',
@@ -3024,12 +3022,9 @@ function referenceViews(o: {
           { key: 'dies', label: 'Failing dies', numeric: true, value: t => t.dies, text: t => t.dies.toLocaleString('en-GB'), bar: {} },
           { key: 'rate', label: 'Pass rate', numeric: true, value: t => t.rate ?? undefined, text: t => pct(t.rate) },
         ],
-        rows, sort: sortOf('failing', 'dies', -1), rowKey: t => (t.functional ? `functional:${t.n}` : `test:${t.n}`),
-        activeKey: activeTest !== null ? `test:${activeTest}` : activeSelection,
-        onRow: t => t.functional
-          ? show({ key: `functional:${t.n}`, label: `${plainBinTerms(t.label)}: failing dies`,
-              dieKeysByWafer: Object.fromEntries(o.wafers.map(w => [w.index, w.testFailures?.[t.n]?.dieKeys ?? []]).filter(([, k]) => (k as string[]).length)) })
-          : (onTestClick ? () => onTestClick(t.n) : undefined),
+        rows, sort: sortOf('failing', 'dies', -1), rowKey: t => `test:${t.n}`,
+        activeKey: activeTest !== null ? `test:${activeTest}` : null,
+        onRow: t => (onTestClick ? () => onTestClick(t.n) : undefined),
         rerender, ownerDocument: content.ownerDocument,
       })),
     });
@@ -3203,10 +3198,10 @@ function glanceSections(o: GlanceInput, openView: (id: string) => void, synthesi
   }
 
   // ── Failing tests: parametric (outside limits) and functional (failing) together, by failing dies ────────────────
-  type TestRow = { n: number; label: string; dies: number; total: number; functional: boolean };
+  type TestRow = { n: number; label: string; dies: number; total: number };
   const tests: TestRow[] = [
-    ...(o.testSpecYield ?? []).filter(t => t.totalDies > 0).map(t => ({ n: t.testNumber, label: t.label, dies: t.failLowDies + t.failHighDies, total: t.totalDies, functional: false })),
-    ...(o.functionalYield ?? []).filter(t => t.totalDies > 0).map(t => ({ n: t.testNumber, label: t.label, dies: t.failDies, total: t.totalDies, functional: true })),
+    ...(o.testSpecYield ?? []).filter(t => t.totalDies > 0).map(t => ({ n: t.testNumber, label: t.label, dies: t.failLowDies + t.failHighDies, total: t.totalDies })),
+    ...(o.functionalYield ?? []).filter(t => t.totalDies > 0).map(t => ({ n: t.testNumber, label: t.label, dies: t.failDies, total: t.totalDies })),
   ].filter(t => t.dies > 0).sort((a, b) => b.dies - a.dies);
   if (tests.length) {
     const box = el('div', {});
@@ -3216,13 +3211,7 @@ function glanceSections(o: GlanceInput, openView: (id: string) => void, synthesi
       const label = plainBinTerms(t.label);
       const name = el('span', { flex: '1', minWidth: '0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, label);
       const cells = [name, bar(t.dies / tests[0].dies, QUANTITY_BAR, '44px'), el('span', { width: '44px', textAlign: 'right' }, count(t.dies)), el('span', { width: '40px', textAlign: 'right', color: LABEL_COLOR }, pct(100 * t.dies / t.total))];
-      if (t.functional) {
-        const key = `functional:${t.n}`;
-        box.appendChild(glanceRow(cells, show({ key, label: `${label}: failing dies`,
-          dieKeysByWafer: Object.fromEntries(o.wafers.map(w => [w.index, w.testFailures?.[t.n]?.dieKeys ?? []]).filter(([, k]) => (k as string[]).length)) }), key, activeSelection === key));
-      } else {
-        box.appendChild(glanceRow(cells, onTestClick ? () => onTestClick(t.n) : undefined, `test:${t.n}`, activeTest === t.n, 'Click to show this test on the map, with the dies it fails'));
-      }
+      box.appendChild(glanceRow(cells, onTestClick ? () => onTestClick(t.n) : undefined, `test:${t.n}`, activeTest === t.n, 'Click to show this test on the map, with the dies it fails'));
     }
     if (tests.length > GLANCE_ROWS) {
       const more = textLink(`${tests.length - GLANCE_ROWS} more tests ▸`, () => openView('ref:failing'));
@@ -3457,7 +3446,7 @@ export function* renderWaferSummaryContentSteps(
   const refInput: GlanceInput = {
     panel, lot: false, ringCount: () => ringCount, hbinDefs, sbinDefs, binColors: colours, plotMode, binsAreData,
     wafers: [{ index: 0, label: wafer.metadata?.waferId !== undefined ? String(wafer.metadata.waferId) : 'This wafer', wafer, dies, passBins,
-      yieldPercent: statsSummary.stats.yieldPercent ?? null, metadata: wafer.metadata ?? undefined, testFailures: statsSummary.stats.testFailures }],
+      yieldPercent: statsSummary.stats.yieldPercent ?? null, metadata: wafer.metadata ?? undefined }],
     testSpecYield: statsSummary.stats.testSpecYield, functionalYield: statsSummary.stats.functionalYield,
     actions, openDataTables: dieListBtn ? () => dieListBtn.click() : undefined,
     details: {
@@ -3723,7 +3712,7 @@ export function* renderLotSummaryContentSteps(
     wafers: present.map(({ it, i }) => ({
       index: i, label: waferDisplayLabel(it, i), wafer: it.wafer, dies: it.dies ?? [], passBins: itemPassBins(it, passBins),
       yieldPercent: lotSummary.perWafer.find(pw => pw.waferIndex === i)?.summary.stats.yieldPercent ?? it.statsSummary?.stats.yieldPercent ?? null,
-      metadata: it.wafer?.metadata ?? undefined, testFailures: it.statsSummary?.stats.testFailures,
+      metadata: it.wafer?.metadata ?? undefined,
     })),
     testSpecYield: lotSummary.stats.testSpecYield, functionalYield: lotSummary.stats.functionalYield,
     actions, onOpenWafer: onWaferClick, openDataTables: dieListBtn ? () => dieListBtn.click() : undefined,
