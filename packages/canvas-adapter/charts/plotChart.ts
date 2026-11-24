@@ -1930,16 +1930,33 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     cv.addEventListener('wheel', e => {
       const at = frac(e);
       if (!at) return;
-      const unit = e.deltaMode === 1 ? 16 : 1;
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1;
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault();
-        zoomAbout(Math.min(1.6, Math.max(0.6, Math.exp(e.deltaY * unit * 0.002))), at.fx, at.fy);
+        // A pinch on a trackpad arrives as many small steps (a few units each), a mouse wheel as a few large ones (about 100
+        // each): the small steps count for more, or a whole pinch would hardly move the axis.
+        const dy = e.deltaY * unit;
+        const gain = Math.abs(dy) < 40 ? 0.012 : 0.002;
+        zoomAbout(Math.min(1.6, Math.max(0.6, Math.exp(dy * gain))), at.fx, at.fy);
         return;
       }
-      // Zoomed in, a sideways wheel (or Shift + wheel) moves along X; otherwise the wheel is the page's.
-      const d = e.deltaX || (e.shiftKey ? e.deltaY : 0);
-      if (zoom.x && d) { e.preventDefault(); panBy((d * unit) / geometry!.plotW, 0); }
+      // Zoomed in, a sideways swipe (or Shift + wheel) moves along X. A swipe that is mostly up or down is the page's, even
+      // when a trackpad adds a little sideways drift to it.
+      const dx = e.deltaX * unit, dy = e.deltaY * unit;
+      const d = e.shiftKey ? (dx || dy) : Math.abs(dx) > Math.abs(dy) ? dx : 0;
+      if (zoom.x && d) { e.preventDefault(); panBy(d / geometry!.plotW, 0); }
     }, { passive: false });
+    // Safari sends a pinch as gesture events, not as a wheel with Ctrl held.
+    let pinchScale = 1;
+    cv.addEventListener('gesturestart', (e: Event) => { e.preventDefault(); pinchScale = 1; });
+    cv.addEventListener('gesturechange', (e: Event) => {
+      e.preventDefault();
+      const g = e as Event & { scale?: number; clientX?: number; clientY?: number };
+      const at = frac({ clientX: g.clientX ?? 0, clientY: g.clientY ?? 0 });
+      if (!at || !g.scale || !(g.scale > 0)) return;
+      zoomAbout(Math.min(1.6, Math.max(0.6, pinchScale / g.scale)), at.fx, at.fy);
+      pinchScale = g.scale;
+    });
     cv.addEventListener('dblclick', () => resetZoom());
     cv.addEventListener('mousedown', down => {
       cv.focus({ preventScroll: true });

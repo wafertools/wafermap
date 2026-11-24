@@ -259,3 +259,28 @@ test('a panel of a faceted chart has no zoom of its own: its axes are shared', (
   for (const c of canvases) { const e = wheel(c, { ctrlKey: true, deltaY: -400 }); assert.equal(e.defaultPrevented, false); }
   assert.equal(m.host.querySelectorAll('[data-wmap-zoom-reset]').length, 0);
 });
+
+test('a trackpad pinch (many small Ctrl+wheel steps) zooms by a useful amount', () => {
+  const m = mount(LINE);
+  const before = ticksOf().join('|');
+  for (let i = 0; i < 12; i++) wheel(m.canvas, { ctrlKey: true, deltaY: -8 });
+  assert.ok(shown(m.reset()), 'a pinch of twelve small steps zooms');
+  redraw(m);
+  assert.notEqual(ticksOf().join('|'), before, 'the axis moved');
+  assert.ok(ticksOf().length >= 2);
+});
+
+test('a swipe that is mostly up or down is the page\'s, even with a little sideways drift', () => {
+  const m = mount(LINE);
+  for (let i = 0; i < 3; i++) wheel(m.canvas, { ctrlKey: true, deltaY: -600 });
+  redraw(m);
+  const here = ticksOf().join('|');
+  const e = wheel(m.canvas, { deltaX: 1, deltaY: 40 });
+  assert.equal(e.defaultPrevented, false, 'the page scrolls');
+  const e2 = wheel(m.canvas, { deltaX: -3, deltaY: -60 });
+  assert.equal(e2.defaultPrevented, false, 'also upwards');
+  redraw(m);
+  assert.equal(ticksOf().join('|'), here, 'and nothing moved along the axis');
+  const side = wheel(m.canvas, { deltaX: 40, deltaY: 6 });
+  assert.equal(side.defaultPrevented, true, 'a mostly sideways swipe still moves along the axis');
+});
