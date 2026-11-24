@@ -21,19 +21,19 @@ test('ids are unique, lower-case words joined by hyphens, and each entry says so
   }
 });
 
-test('every plot chart type has an entry', () => {
+test('every chart type has an entry', () => {
   for (const chart of PLOT_CHARTS) {
     assert.equal(CHART_CATALOGUE.filter(e => e.chart === chart).length, 1, `${chart} has exactly one entry`);
   }
 });
 
-test('every built-in card that is not a plot has an entry', () => {
+test('every built-in card that is not a chart has an entry', () => {
   const kinds = [...src('stats/chartCatalogue.ts').match(/export type CardKind =([^;]+);/)[1].matchAll(/'([a-z-]+)'/g)].map(m => m[1]);
   assert.ok(kinds.length >= 9, kinds.join(','));
   for (const k of kinds) assert.equal(CHART_CATALOGUE.filter(e => e.card === k).length, 1, `card ${k}`);
 });
 
-test('every built-in plot card id the Insights tab and drilldown draw has an entry', () => {
+test('every built-in chart card id the Insights tab and drilldown draw has an entry', () => {
   const code = ['insightsTab.ts', 'drilldown.ts'].map(f => src(`canvas-adapter/${f}`)).join('\n');
   const ids = [...code.matchAll(/id: [`']((?:card|drill)-[a-z-]+)(\$\{[a-z]+\})?[`']/g)].map(m => (m[2] ? m[1].replace(/-$/, '') : m[1])); // card-pass-rate-<kind> is the pass-rate card
   assert.ok(ids.length >= 7, ids.join(','));
@@ -75,12 +75,12 @@ test('the Chart gallery page lists the catalogue as it is: nothing to regenerate
   assert.equal(block, await renderIndex(), 'the chart index is out of date: run node scripts/build-chart-index.mjs');
 });
 
-test('every plot the Chart gallery supplies is a catalogue chart, and each catalogue chart a plot can be is supplied once', () => {
+test('every chart the Chart gallery supplies is a catalogue chart, and each catalogue chart a chart can be is supplied once', () => {
   const html = readFileSync(new URL('../docs/examples/insights.html', import.meta.url), 'utf8');
   const ids = [...html.matchAll(/id: 'gallery-([a-z]+)'/g)].map(m => m[1]);
   const plotEntries = CHART_CATALOGUE.filter(e => e.tab === 'plots' && e.id !== 'sweep');
   // The gallery's plot ids follow the entries' ids in catalogue order, apart from a few spelt shorter.
-  assert.equal(ids.length, plotEntries.length, 'one plot per catalogue chart (a sweep has its own page)');
+  assert.equal(ids.length, plotEntries.length, 'one chart per catalogue chart (a sweep has its own page)');
 });
 
 test('every chart and table on the Chart gallery has a thumbnail (node scripts/capture-screenshots.mjs --only chart-gallery)', async () => {

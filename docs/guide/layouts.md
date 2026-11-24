@@ -47,7 +47,7 @@ A reticle gives every die two coordinates, and they answer different questions:
 - **Reticle shot** `(column, row)` is where on the wafer the mask was placed for the die (`getReticleShot(die, config)`). A shot is one place on the wafer, so a
   shot that fails points at something that varies across the wafer, such as focus or a tilt.
 
-With a `reticleConfig` both join ring and quadrant as die fields in Insights: categories to colour a plot by, to put on a bar or box's axis and to split yield by,
+With a `reticleConfig` both join ring and quadrant as die fields in Insights: categories to colour a chart by, to put on a bar or box's axis and to split yield by,
 columns of the Dies table, and **Reticle cell** is a third choice beside Ring and Quadrant in the Summary panel's region yield (one row per cell). The Overview
 also gains a **Reticle cell yield** card: a grid of the stepper field, one cell per position in it, filled from the same ramp as the ring and quadrant cards. A cell
 pools every field on every wafer, so a low one points at the mask and not the wafer. Hover a cell for which it is and its dies; click it to chart or tabulate them.

@@ -34,7 +34,7 @@ test('panels by a wafer field: whole wafers per panel, units naming the populati
   const [ff, tt] = r.facets.map(f => f.plot);
   assert.deepEqual(ff.marks.categories, ['W2']);
   assert.deepEqual(tt.marks.categories, ['W1', 'W3']);
-  assert.deepEqual(ff.groups, r.groups, 'every panel on the whole plot’s colours');
+  assert.deepEqual(ff.groups, r.groups, 'every panel on the whole chart’s colours');
   assert.deepEqual(ff.marks.categoryItems, [1], 'W2 is wafer 1 of the population, not wafer 0 of its panel');
   const u = ff.marks.cellUnits.flat(2)[0];
   assert.equal(ff.marks.unit(u).item, 1);
@@ -54,7 +54,7 @@ test('panels by a die field: each panel the dies in that region, together every 
   assert.equal(total, 108);
   assert.ok(r.facets.every(f => f.plot.x.extent[0] === r.facets[0].plot.x.extent[0]));
   assert.match(resolvePlot(spec('bar', { x: { meta: 'split' }, y: { test: 1050 }, facet: { builtin: 'ring' } }, { level: 'wafer' }), lot(), ctx).issues.join(),
-    /Ring is per die, so it cannot divide a plot with one mark per wafer into panels/);
+    /Ring is per die, so it cannot divide a chart with one mark per wafer into panels/);
 });
 
 test('Test panels: one panel per test of a set, rescaled over the whole population', () => {
@@ -65,7 +65,7 @@ test('Test panels: one panel per test of a set, rescaled over the whole populati
   assert.match(resolvePlot(spec('box', { y: { test: 1050 }, facet: { builtin: 'test' } }), lot(), ctx).issues.join(), /Test panels need several tests/);
 });
 
-test('rescaling in panels is the whole plot’s: a split’s panel is not re-centred on itself', () => {
+test('rescaling in panels is the whole chart’s: a split’s panel is not re-centred on itself', () => {
   const r = resolvePlot(spec('histogram', { y: { test: 1050 }, color: { none: true }, facet: { meta: 'split' } }, { normalize: 'zscore' }), lot(), ctx);
   const ff = r.facets.find(f => f.label === 'FF').plot.marks.values.flat();
   const mean = ff.reduce((a, b) => a + b, 0) / ff.length;
@@ -80,7 +80,7 @@ test('rescaling in panels is the whole plot’s: a split’s panel is not re-cen
 test('a facet field already on X or the colour, or with too many values, is refused with the reason', () => {
   assert.match(resolvePlot(spec('box', { x: { meta: 'split' }, y: { test: 1050 }, facet: { meta: 'split' } }), lot(), ctx).issues.join(), /Split divides the panels/);
   const many = Array.from({ length: 25 }, (_, i) => wafer(`W${i}`));
-  assert.match(resolvePlot(spec('histogram', { y: { test: 1050 }, facet: { builtin: 'wafer' } }), many, ctx).issues.join(), /Wafer has 25 values, and a plot draws at most 24 panels/);
+  assert.match(resolvePlot(spec('histogram', { y: { test: 1050 }, facet: { builtin: 'wafer' } }), many, ctx).issues.join(), /Wafer has 25 values, and a chart draws at most 24 panels/);
 });
 
 test('a wafer with no value for the facet field is in no panel, and said to be', () => {

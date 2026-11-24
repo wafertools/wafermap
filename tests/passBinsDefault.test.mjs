@@ -45,7 +45,7 @@ test('buildWaferMap states the default once, on the result, and keeps what the i
 });
 
 test('downstream, pass bins that are missing are refused with a message that says where', () => {
-  assert.throws(() => requirePassBins({}, 'the Plot tab'), /the Plot tab: no pass bins/);
+  assert.throws(() => requirePassBins({}, 'the My charts tab'), /the My charts tab: no pass bins/);
   assert.throws(() => requirePassBins(undefined, 'x'), /no pass bins/);
   assert.throws(() => itemPassBins({}), /no pass bins/, 'no built-in fallback inside itemPassBins');
   assert.deepEqual([...requirePassBins({ passBins: [3, 5] }, 'x')], [3, 5]);
@@ -131,7 +131,7 @@ test('the ring count default applies once, in buildWaferMap, and is refused when
   });
   assert.equal(build({}).ringCount, defaultRingCount());
   assert.equal(build({ ringCount: 6 }).ringCount, 6, 'a stated ring count is kept');
-  assert.throws(() => requireRingCount({}, 'the ring plot'), /the ring plot: no ring count/);
+  assert.throws(() => requireRingCount({}, 'the ring chart'), /the ring chart: no ring count/);
   assert.throws(() => itemRingCount({}), /no ring count/);
   assert.equal(itemRingCount({}, 3), 3, 'a fallback only from a caller who holds one');
   assert.equal(itemRingCount({ ringCount: 6 }, 3), 6, 'the item\'s own wins');

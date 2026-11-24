@@ -102,7 +102,7 @@ test('the menu names its population and lists the distribution charts and each s
   const src = selectionPopulation(wafer().dies.slice(0, 5), facts);
   const close = openDrilldownMenu({ x: 10, y: 10 }, anchor(), src, { plots: sweepPlots(SWEEP) });
   assert.equal(menus()[0].getAttribute('aria-label'), 'Open a chart or table of 5 dies selected on W07');
-  assert.deepEqual(rows().map(i => i.textContent), ['Value histogram', 'Process capability', 'Drive sweep', 'New plot…', 'New sweep…', 'Test statistics', 'Dies']);
+  assert.deepEqual(rows().map(i => i.textContent), ['Value histogram', 'Process capability', 'Drive sweep', 'New chart…', 'New sweep…', 'Test statistics', 'Dies']);
   assert.ok(rows().every(i => i.getAttribute('aria-disabled') === null));
   close();
   assert.equal(menus().length, 0);
@@ -176,21 +176,21 @@ test('a histogram opens on the test that was on screen, with its population stat
   closeModal();
 });
 
-test('the value histogram offers Edit as plot: the same test as a draft plot over the same dies', async () => {
+test('the value histogram offers Edit as chart: the same test as a draft chart over the same dies', async () => {
   const store = sweepPlots(SWEEP);
   openDrilldownMenu({ x: 10, y: 10 }, anchor(), waferPopulation(wafer().dies, { ...facts, activeTest: 2000 }), { plots: store });
   rows().find(r => r.textContent === 'Value histogram').click();
   const card = document.querySelector('.wmap-overlay-box [data-wmap-chart-card]');
-  assert.ok(cardMenuLabels(card).includes('Edit as plot'), 'Edit as plot in the card’s menu');
+  assert.ok(cardMenuLabels(card).includes('Edit as chart'), 'Edit as chart in the card’s menu');
   assert.equal(card.querySelector('[data-wmap-card-expand]').style.display, 'none', 'a card in its window does not offer to expand again');
   assert.equal(document.querySelector('.wmap-overlay-box [data-wmap-population]').textContent, 'Population: 24 dies on W07', 'the population line');
   const before = store.get().length;
-  cardMenuAction(card, 'Edit as plot');
-  await waitFor(() => document.querySelector('[data-wmap-plot-window]'), 'the plot editor opened');
+  cardMenuAction(card, 'Edit as chart');
+  await waitFor(() => document.querySelector('[data-wmap-plot-window]'), 'the chart editor opened');
   const win = document.querySelector('[data-wmap-plot-window]');
   assert.ok(!card.isConnected || !card.closest('.wmap-overlay-box'), 'the histogram window closed');
   assert.match(win.textContent, /This is a draft/);
-  assert.match(document.querySelector('.wmap-overlay-box').textContent, /New plot — 24 dies on W07/);
+  assert.match(document.querySelector('.wmap-overlay-box').textContent, /New chart — 24 dies on W07/);
   assert.equal(store.get().length, before, 'a draft: nothing is saved until it is added');
   win.querySelector('[data-wmap-plot-add]').click();
   const added = store.get().at(-1);
@@ -199,10 +199,10 @@ test('the value histogram offers Edit as plot: the same test as a draft plot ove
   document.querySelector('.wmap-overlay-box button[aria-label^="Close"]')?.click();
 });
 
-test('without a plot store there is no Edit as plot', () => {
+test('without a chart store there is no Edit as chart', () => {
   openDrilldownMenu({ x: 10, y: 10 }, anchor(), waferPopulation(wafer().dies, { ...facts, activeTest: 2000 }), {});
   rows().find(r => r.textContent === 'Value histogram').click();
-  assert.ok(!cardMenuLabels(document.querySelector('.wmap-overlay-box [data-wmap-chart-card]')).includes('Edit as plot'));
+  assert.ok(!cardMenuLabels(document.querySelector('.wmap-overlay-box [data-wmap-chart-card]')).includes('Edit as chart'));
   closeModal();
 });
 
@@ -352,7 +352,7 @@ test('right-click on a gallery card outside the map charts that wafer', async ()
   gallery.destroy();
 });
 
-test("a gallery's saved plots are in the right-click menu on each card's own map, not only on the header", async () => {
+test("a gallery's saved charts are in the right-click menu on each card's own map, not only on the header", async () => {
   const host = document.getElementById('root');
   host.innerHTML = '';
   const plot = { id: 'p', title: 'Step 0 vs Step 1', chart: 'scatter', fields: { x: { test: 1000 }, y: { test: 1001 }, color: { none: true } } };
@@ -360,12 +360,12 @@ test("a gallery's saved plots are in the right-click menu on each card's own map
   assert.equal(rightClick(host.querySelector('canvas')), true);
   await tick(); await tick();
   assert.ok(rows().some(r => r.textContent === 'Step 0 vs Step 1'), rows().map(r => r.textContent).join(' | '));
-  assert.ok(rows().some(r => r.textContent === 'New plot…'));
+  assert.ok(rows().some(r => r.textContent === 'New chart…'));
   menus()[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   gallery.destroy();
 });
 
-test("a plot's wafer bar hands its wafer to the right-click handler; a group's bar does not", () => {
+test("a chart's wafer bar hands its wafer to the right-click handler; a group's bar does not", () => {
   const items = [0, 1, 2].map(i => {
     const r = wafer();
     return { label: `W0${i + 1}`, dies: r.dies, metadata: { split: i ? 'B' : 'A' }, passBins: [1], ringCount: r.ringCount, wafer: r.wafer, waferIndex: i };
@@ -386,7 +386,7 @@ test("a plot's wafer bar hands its wafer to the right-click handler; a group's b
   assert.deepEqual(rightClicks({ x: { builtin: 'wafer' } }, 'horizontal'), [0, 1, 2], 'horizontal bars are found down the left');
 });
 
-test("a sweep's title states the dies it plots, not the dies it was given", async () => {
+test("a sweep's title states the dies it charts, not the dies it was given", async () => {
   const picked = wafer().dies.slice(0, 4).map((d, i) => i === 0 ? { ...d, edgeExcluded: true } : d);
   openDrilldownMenu({ x: 10, y: 10 }, anchor(), selectionPopulation(picked, facts), { plots: sweepPlots(SWEEP) });
   rows().find(r => r.textContent === 'Drive sweep').click();

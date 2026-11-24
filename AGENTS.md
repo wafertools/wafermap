@@ -5,7 +5,7 @@ Guidance for AI tools (Claude Code, Codex, Copilot, Cursor, …) writing code th
 agent config so they are loaded whenever the agent works on wafer map code.
 
 This library renders semiconductor wafer maps. Its output drives yield calls, lot
-dispositions and process changes, so a plot that is *plausibly but silently wrong*
+dispositions and process changes, so a chart that is *plausibly but silently wrong*
 is the expensive failure — worse than one that throws. Most rules here exist
 because the obvious-looking code produces exactly that.
 
@@ -112,12 +112,12 @@ worth reporting, not a pattern to build on.
 - **The analysis surfaces are already built — do not reimplement them.** Pass
   `statsSummary` to `renderWaferMap` and it mounts the Summary panel. The
   chart suite (Insights) is on by default (`insights: { enabled: false }` removes it): yield, bin pareto,
-  boxplot, histogram, correlation, scatter, capability, and a My plots tab where the reader's own plots
+  boxplot, histogram, correlation, scatter, capability, and a My charts tab where the reader's own charts
   and sweeps (`chart: 'sweep'`, in `insights.plots`) are cards. `renderWaferGallery` takes the same option across a whole
   lot. Supply or replace the analysis later with `setStatsSummary()`. There is no
   chart-data API to hand-build them from. Charting a selection or one wafer (right-click → histogram, capability,
-  saved plots and sweeps) is built in too, with no wiring.
-- **Keep the reader's plots in the host, hand them back in.** The library stores nothing: supply `insights.plots` and keep
+  saved charts and sweeps) is built in too, with no wiring.
+- **Keep the reader's charts in the host, hand them back in.** The library stores nothing: supply `insights.plots` and keep
   it current from `insights.onPlotsChange` (the whole list, after every change). Wafer attribute names (`attributes`) and the
   Data tab need no wiring beyond that.
 - **A value that is not a measurement is excluded by limits, not by editing the data.** A tester clamp or open-circuit reading is
@@ -129,7 +129,7 @@ worth reporting, not a pattern to build on.
   measured. Computing it in the host and injecting it into `testValues` loses that
   mark, the missing-input rule (absent, never 0) and the collision check. A boolean
   expression must be declared `testType: 'F'`.
-- **A sweep's x values are data, not guesses.** In a sweep plot's `sweep.series`, give `xValues`, or `xFromName` (a
+- **A sweep's x values are data, not guesses.** In a sweep chart's `sweep.series`, give `xValues`, or `xFromName` (a
   `{x}` placeholder pattern, not a regex) when the swept value is only in the test
   name. Never derive x from test numbers: they are identifiers, not a scale.
 - **Click-to-highlight is wired, not hand-rolled.** `onSelect` reports what the user

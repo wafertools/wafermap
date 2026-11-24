@@ -117,7 +117,7 @@ const UNDO_MS = 10_000;
 export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; destroy: () => void } {
   const { doc, store } = d;
   const table = d.prepared !== undefined;
-  const items = d.prepared ?? toPlotItems(d.items.map(it => ({ label: it.identity ?? it.label, dies: it.dies, waferIndex: it.waferIndex, wafer: it.wafer, passBins: it.passBins, ringCount: requireRingCount(d, 'the plot tab') })));
+  const items = d.prepared ?? toPlotItems(d.items.map(it => ({ label: it.identity ?? it.label, dies: it.dies, waferIndex: it.waferIndex, wafer: it.wafer, passBins: it.passBins, ringCount: requireRingCount(d, 'the My charts tab') })));
   const ctx: PlotContext = { testDefs: d.testDefs, groupBy: d.groupBy, curation: d.attributes, ...(table ? { plain: true } : {}), ...(d.words ? { words: d.words } : {}) };
   const resolve = (p: PlotSpec) => resolvePlot(p, items, ctx);
   const catalogue = fieldCatalogue(items, ctx);
@@ -140,24 +140,24 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
     b.addEventListener('click', onClick);
     return b;
   };
-  const deleteAllBtn = button('Delete all plots…', 'wmapPlotDeleteAll', 'Remove every plot and sweep. You are asked first, and Undo brings them back for ten seconds', () => { void deleteAll(); });
+  const deleteAllBtn = button('Delete all charts…', 'wmapPlotDeleteAll', 'Remove every saved chart, sweeps included. You are asked first, and Undo brings them back for ten seconds', () => { void deleteAll(); });
   // One grid at a time: the reader's own plots, or examples drawn from this lot. Examples are not saved, so they are never
   // mixed into the list; adding one puts it in My plots.
   let view: 'plots' | 'examples' = 'plots';
   const switcher = makeSegmented(
-    [['plots', 'My plots', 'Your own plots, kept for the next lot'], ['examples', 'Examples', 'Starter plots drawn from this lot’s own tests, grouped by question. They are not your plots until you add them']],
+    [['plots', 'My charts', 'Your own charts, kept for the next lot'], ['examples', 'Examples', 'Starter charts drawn from this lot’s own tests, grouped by question. They are not your charts until you add them']],
     view, v => showView(v as 'plots' | 'examples'), doc,
   );
   switcher.dataset.wmapPlotViews = '1';
-  switcher.setAttribute('aria-label', 'Plots shown');
+  switcher.setAttribute('aria-label', 'Charts shown');
   for (const label of Array.from(switcher.querySelectorAll('label'))) {
     if (label.querySelector('input')?.value === 'examples') label.dataset.wmapPlotExamples = '1';
   }
   bar.append(
     ...(table ? [] : [switcher]),
-    button('+ New plot', 'wmapPlotNew', table ? 'Start a chart of your own: choose its type, what goes on each axis and how it is coloured' : 'Start a chart of your own: choose its type (a sweep reads runs of tests as response curves), what goes on each axis and how it is coloured', () => newPlot()),
-    button('Import plots…', 'wmapPlotImport', 'Add the plots from a file written by Export plots…', () => { void importPlots(); }),
-    button('Export plots…', 'wmapPlotExport', 'Save all your plots to a file, to share or to keep a copy', () => exportPlots()),
+    button('+ New chart', 'wmapPlotNew', table ? 'Start a chart of your own: choose its type, what goes on each axis and how it is coloured' : 'Start a chart of your own: choose its type (a sweep reads runs of tests as response curves), what goes on each axis and how it is coloured', () => newPlot()),
+    button('Import charts…', 'wmapPlotImport', 'Add the charts from a file written by Export charts…', () => { void importPlots(); }),
+    button('Export charts…', 'wmapPlotExport', 'Save all your charts to a file, to share or to keep a copy', () => exportPlots()),
     deleteAllBtn,
   );
   markNoPrint(bar);   // New, Import, Export and Delete all mean nothing on paper
@@ -212,7 +212,7 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
 
   // ── the list ──
   const empty = doc.createElement('div');
-  empty.textContent = table ? 'No charts yet. New plot starts a chart of your own: choose its type, what goes on each axis and how it is coloured. It is kept for next time.' : 'No plots yet. A plot is any measured value against another, or a distribution, that you choose: New plot starts one, and it is kept for the next lot. Examples has starter plots from this lot, grouped by question (yield and bins, limits, on the wafer, tester, relationships), to look at and to add the ones you want.';
+  empty.textContent = table ? 'No charts yet. New chart starts a chart of your own: choose its type, what goes on each axis and how it is coloured. It is kept for next time.' : 'No charts yet. A chart is any measured value against another, or a distribution, that you choose: New chart starts one, and it is kept for the next lot. Examples has starter charts from this lot, grouped by question (yield and bins, limits, on the wafer, tester, relationships), to look at and to add the ones you want.';
   Object.assign(empty.style, { color: CLR.label, fontSize: FONT.body, padding: `${SPACE.lg} 0` } as Partial<CSSStyleDeclaration>);
   const grid = makeChartGridWrap(doc);
   root.append(empty, grid);
@@ -326,11 +326,11 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
     const title = doc.createElement('div');
     Object.assign(title.style, { color: CLR.text, fontSize: FONT.body, flex: '1 1 auto' } as Partial<CSSStyleDeclaration>);
     const addButtons: Array<{ example: PlotSpec; add: () => string | undefined }> = [];
-    const addAll = button('Add all', 'wmapPlotExamplesAddAll', 'Add every example you do not have yet to My plots', () => {
+    const addAll = button('Add all', 'wmapPlotExamplesAddAll', 'Add every example you do not have yet to My charts', () => {
       const added = addButtons.map(b => b.add()).filter((id): id is string => id !== undefined);
       if (added.length === 0) return;
       setView('plots');
-      say(`Added ${added.length} plot${added.length === 1 ? '' : 's'} to My plots.`, { label: 'Undo', run: () => {
+      say(`Added ${added.length} chart${added.length === 1 ? '' : 's'} to My charts.`, { label: 'Undo', run: () => {
         const gone = new Set(added);
         store.replaceAll(store.get().filter(p => !gone.has(p.id)));
       } });
@@ -341,7 +341,7 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
     const syncAll: Array<() => void> = [];
     const retitle = (): void => {
       const have = addButtons.filter(b => store.get().some(p => exampleKey(p) === exampleKey(b.example))).length;
-      title.textContent = `${examples.length} starter plots from this lot, by question. They are not your plots until you add them${have ? ` (${have} added)` : ''}; edit them under My plots.`;
+      title.textContent = `${examples.length} starter charts from this lot, by question. They are not your charts until you add them${have ? ` (${have} added)` : ''}; edit them under My charts.`;
       addAll.disabled = have === examples.length;
       addAll.style.opacity = have === examples.length ? '0.6' : '1';
     };
@@ -382,11 +382,11 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
       badge.textContent = 'Example';
       badge.dataset.wmapPlotExampleBadge = '1';
       Object.assign(badge.style, { fontSize: FONT.sub, color: CLR.label, border: `1px dashed ${CLR.menuBorder}`, borderRadius: RADIUS.control, padding: `0 ${SPACE.sm}` } as Partial<CSSStyleDeclaration>);
-      const addBtn = button('Add to my plots', 'wmapPlotExampleAdd', 'Add this example to My plots, where you can edit it', () => {});
+      const addBtn = button('Add to my charts', 'wmapPlotExampleAdd', 'Add this example to My charts, where you can edit it', () => {});
       const have = (): boolean => store.get().some(p => exampleKey(p) === exampleKey(example));
       const sync2 = (): void => {
         const there = have();
-        addBtn.textContent = there ? 'In your plots' : 'Add to my plots';
+        addBtn.textContent = there ? 'In your charts' : 'Add to my charts';
         addBtn.disabled = there;
         addBtn.style.opacity = there ? '0.6' : '1';
       };
@@ -414,11 +414,11 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
   /** Edit, Duplicate and Delete on a card's button row: the same three for every kind of plot. */
   function addActions(actions: HTMLElement, plot: PlotSpec): void {
     const act = (text: string, hook: string, hint: string, run: () => void) => actions.appendChild(button(text, hook, hint, run));
-    act('Edit', 'wmapPlotEdit', 'Change this plot’s type, fields, titles, limits and axes', () => { const p = store.get().find(x => x.id === plot.id); if (p) edit(p); });
-    act('Duplicate', 'wmapPlotDuplicate', 'Make a copy of this plot to vary', () => { store.duplicate(plot.id); });
-    act('Delete', 'wmapPlotDelete', 'Remove this plot. Undo brings it back for ten seconds', () => {
+    act('Edit', 'wmapPlotEdit', 'Change this chart’s type, fields, titles, limits and axes', () => { const p = store.get().find(x => x.id === plot.id); if (p) edit(p); });
+    act('Duplicate', 'wmapPlotDuplicate', 'Make a copy of this chart to vary', () => { store.duplicate(plot.id); });
+    act('Delete', 'wmapPlotDelete', 'Remove this chart. Undo brings it back for ten seconds', () => {
       const gone = store.remove(plot.id);
-      if (gone) say(`Deleted “${gone.plot.title ?? 'plot'}”.`, { label: 'Undo', run: () => store.insertAt(gone.index, gone.plot) });
+      if (gone) say(`Deleted “${gone.plot.title ?? 'chart'}”.`, { label: 'Undo', run: () => store.insertAt(gone.index, gone.plot) });
     });
   }
 
@@ -508,7 +508,7 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
     if (!text) return;
     const t = doc.createElement('span');
     t.textContent = text;
-    el.append(t, button('Use the automatic title', 'wmapPlotAutoTitle', 'Replace the title you typed with the one written from the plot’s settings', () => {
+    el.append(t, button('Use the automatic title', 'wmapPlotAutoTitle', 'Replace the title you typed with the one written from the chart’s settings', () => {
       const cur = store.get().find(x => x.id === plot.id);
       if (!cur) return;
       const next = { ...cur };
@@ -555,26 +555,26 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
     const n = had.length;
     const sure = await confirmDialog({
       doc, anchor: root,
-      title: 'Delete all plots',
+      title: 'Delete all charts',
       message: table
-        ? (n === 1 ? 'Delete your 1 saved chart? Export plots… first to keep a copy.' : `Delete all ${n} saved charts? Export plots… first to keep a copy.`)
+        ? (n === 1 ? 'Delete your 1 saved chart? Export charts… first to keep a copy.' : `Delete all ${n} saved charts? Export charts… first to keep a copy.`)
         : n === 1
-        ? 'Delete your 1 saved plot? It is kept on this computer for the next lot, so it will not be there for the next file either. Export plots… first to keep a copy.'
-        : `Delete all ${n} saved plots, sweeps included? They are kept on this computer for the next lot, so they will not be there for the next file either. Export plots… first to keep a copy.`,
-      confirmLabel: n === 1 ? 'Delete 1 plot' : `Delete ${n} plots`,
+        ? 'Delete your 1 saved chart? It is kept on this computer for the next lot, so it will not be there for the next file either. Export charts… first to keep a copy.'
+        : `Delete all ${n} saved charts, sweeps included? They are kept on this computer for the next lot, so they will not be there for the next file either. Export charts… first to keep a copy.`,
+      confirmLabel: n === 1 ? 'Delete 1 chart' : `Delete ${n} charts`,
     });
     if (!sure) return;
     // The list may have changed while the question was open; delete what is there now, and Undo restores exactly that.
     const removed = store.get().slice();
     if (removed.length === 0) return;
     store.replaceAll([]);
-    say(`Deleted ${removed.length === 1 ? '1 plot' : `all ${removed.length} plots`}.`, { label: 'Undo', run: () => store.replaceAll(removed) });
+    say(`Deleted ${removed.length === 1 ? '1 chart' : `all ${removed.length} charts`}.`, { label: 'Undo', run: () => store.replaceAll(removed) });
   }
 
   // ── files ──
   function exportPlots(): void {
     const plots = store.get();
-    if (plots.length === 0) { say('There are no plots to export yet.'); return; }
+    if (plots.length === 0) { say('There are no charts to export yet.'); return; }
     saveTextFile(writePlotsFile(plots), 'wafermap-plots.json', 'application/json', d.onSaveText);
   }
 
@@ -602,8 +602,8 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
     const { plots, copies } = addPlots(store.get(), read.plots);
     store.replaceAll(plots);
     setView('plots');
-    const lines = [...read.warnings, ...(copies.length ? [`Kept as copies, since a plot with the same id already existed: ${copies.join(', ')}`] : [])];
-    say(`Imported ${read.plots.length} plot${read.plots.length === 1 ? '' : 's'}.`, undefined, lines);
+    const lines = [...read.warnings, ...(copies.length ? [`Kept as copies, since a chart with the same id already existed: ${copies.join(', ')}`] : [])];
+    say(`Imported ${read.plots.length} chart${read.plots.length === 1 ? '' : 's'}.`, undefined, lines);
   }
 
   return {

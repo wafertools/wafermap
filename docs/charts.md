@@ -10,14 +10,14 @@ Every chart, table and map the library draws, with what it shows, why you would 
 
 A **chart** here is anything drawn with marks and axes, whether the library draws it or a reader builds and keeps it on the **My charts** tab; each entry says how to make its chart there. In the API a saved chart's definition is called a *plot* (`PlotSpec`, the `plots` option). A **card** is the frame a chart sits in on the Insights grid.
 
-## Using a plot's JSON
+## Using a chart's JSON
 
-A plot is a small recipe: its chart type and what goes on each axis. Where an entry shows one as JSON, it is the same plot the **My plots** editor builds, which has no box to type JSON into. There are two ways to use it:
+A chart is a small recipe: its chart type and what goes on each axis. Where an entry shows one as JSON, it is the same chart the **My charts** editor builds, which has no box to type JSON into. There are two ways to use it:
 
-- **In an application:** the developer passes it in the `insights.plots` list, and it is drawn on the **My plots** tab of every map and gallery.
-- **In a file:** save plots as a list in a text file, `[ { … }, { … } ]`, and bring them in with **My plots ▸ Import plots…**. A plot without an `id` is given one, and the import says so. **Export plots…** writes the same format, so a plot you have built shows what its JSON looks like.
+- **In an application:** the developer passes it in the `insights.plots` list, and it is drawn on the **My charts** tab of every map and gallery.
+- **In a file:** save charts as a list in a text file, `[ { … }, { … } ]`, and bring them in with **My charts ▸ Import charts…**. A chart without an `id` is given one, and the import says so. **Export charts…** writes the same format, so a chart you have built shows what its JSON looks like.
 
-The test numbers and wafer attributes in the examples (`1060`, `processSplit`) are those of the example lot; use your own. The [Chart gallery](examples/insights.html) supplies one plot of each chart type this way.
+The test numbers and wafer attributes in the examples (`1060`, `processSplit`) are those of the example lot; use your own. The [Chart gallery](examples/insights.html) supplies one chart of each type this way.
 
 ---
 
@@ -204,12 +204,12 @@ The test numbers and wafer attributes in the examples (`1060`, `processSplit`) a
 - **Each wafer is judged by its own pass bins.** Wafers from different programs can have different ones; the title names them when they agree.
 - **Yield says how much was lost, not where.** Follow a low bar to its map, the ring and quadrant yield charts, or the bin pareto.
 
-**Where to find it.** **Insights ▸ Overview**, first card of the Yield section. To build it yourself, choose **+ New plot** on **My plots** and set **Chart type** to Bar, **Categories (X axis)** to Wafer and **Values (Y axis)** to Yield. Put a wafer attribute (a split, a lot) on the categories instead of the wafer to compare groups.
+**Where to find it.** **Insights ▸ Overview**, first card of the Yield section. To build it yourself, choose **+ New chart** on **My charts** and set **Chart type** to Bar, **Categories (X axis)** to Wafer and **Values (Y axis)** to Yield. Put a wafer attribute (a split, a lot) on the categories instead of the wafer to compare groups.
 
 <details markdown="1">
-<summary>The plot as JSON</summary>
+<summary>The chart as JSON</summary>
 
-See [Using a plot's JSON](#using-a-plots-json).
+See [Using a chart's JSON](#using-a-charts-json).
 
 ```json
 { "chart": "bar", "fields": { "x": { "builtin": "wafer" }, "y": { "builtin": "yield" } } }
@@ -275,7 +275,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **A test judges only the dies it has a result for**, so two tests can be judging different numbers of dies.
 - **With nothing to judge** (no limits and no recorded verdicts) the card is left out.
 
-**Where to find it.** **Insights ▸ Overview**, in the Tests section. As a plot: a [bar chart](#bar-chart) with **Read as** set to Pass rates.
+**Where to find it.** **Insights ▸ Overview**, in the Tests section. As a chart: a [bar chart](#bar-chart) with **Read as** set to Pass rates.
 
 **See also.** [Process capability](#process-capability), [Bin pareto](#bin-pareto).
 
@@ -295,7 +295,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **Tested dies only.** Partial dies, edge-excluded dies and dies a filter drops are not in a ring's yield.
 - **Wafers built with different ring counts are named by a warning**, and the lot's ring figures follow the first wafer's rings.
 
-**Where to find it.** **Insights ▸ Overview**, in the Where section: on a single wafer it is the ring card, and on a lot it is the **Diagram** view of [Ring yield by wafer](#ring-yield-by-wafer). As a plot, put **Ring** on the categories of a [bar chart](#bar-chart) of yield.
+**Where to find it.** **Insights ▸ Overview**, in the Where section: on a single wafer it is the ring card, and on a lot it is the **Diagram** view of [Ring yield by wafer](#ring-yield-by-wafer). As a chart, put **Ring** on the categories of a [bar chart](#bar-chart) of yield.
 
 **See also.** [Ring yield by wafer](#ring-yield-by-wafer), [Quadrant yield](#quadrant-yield), [Bin map](#bin-map).
 
@@ -314,7 +314,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **Tested dies only**, as in every yield here, each wafer judged by its own pass bins.
 - **Only for two wafers or more**; one wafer has the ring diagram alone.
 
-**Where to find it.** **Insights ▸ Overview**, in the Where section, with several wafers; **Diagram** shows the rings instead. To build your own, choose **+ New plot** on **My plots**, set **Chart type** to Heatmap, **Columns (X axis)** to Wafer, **Rows** to Ring and **Values (Y axis)** to Yield.
+**Where to find it.** **Insights ▸ Overview**, in the Where section, with several wafers; **Diagram** shows the rings instead. To build your own, choose **+ New chart** on **My charts**, set **Chart type** to Heatmap, **Columns (X axis)** to Wafer, **Rows** to Ring and **Values (Y axis)** to Yield.
 
 **See also.** [Ring yield](#ring-yield), [Heatmap](#heatmap).
 
@@ -334,7 +334,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **Four quarters are coarse.** A diagonal or narrow sector shows better in the findings, which also scan compass sectors (8 by default).
 - **Tested dies only**, as in every yield here.
 
-**Where to find it.** **Insights ▸ Overview**, in the Where section under **More charts**: on a lot it is the **Diagram** view of [Quadrant yield by wafer](#quadrant-yield-by-wafer). As a plot, put **Quadrant** on the categories of a [bar chart](#bar-chart) of yield.
+**Where to find it.** **Insights ▸ Overview**, in the Where section under **More charts**: on a lot it is the **Diagram** view of [Quadrant yield by wafer](#quadrant-yield-by-wafer). As a chart, put **Quadrant** on the categories of a [bar chart](#bar-chart) of yield.
 
 **See also.** [Quadrant yield by wafer](#quadrant-yield-by-wafer), [Ring yield](#ring-yield), [Bin map](#bin-map).
 
@@ -353,7 +353,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **Tested dies only**, each wafer judged by its own pass bins.
 - **Only for two wafers or more**; one wafer has the quadrant diagram alone.
 
-**Where to find it.** **Insights ▸ Overview**, in the Where section under **More charts**. To build your own, choose **+ New plot** on **My plots**, set **Chart type** to Heatmap, **Columns (X axis)** to Wafer, **Rows** to Quadrant and **Values (Y axis)** to Yield.
+**Where to find it.** **Insights ▸ Overview**, in the Where section under **More charts**. To build your own, choose **+ New chart** on **My charts**, set **Chart type** to Heatmap, **Columns (X axis)** to Wafer, **Rows** to Quadrant and **Values (Y axis)** to Yield.
 
 **See also.** [Quadrant yield](#quadrant-yield), [Ring yield by wafer](#ring-yield-by-wafer), [Heatmap](#heatmap).
 
@@ -373,7 +373,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **It pools the lot.** One cell is every die at that position across the wafers shown, so a single bad wafer moves it only a little.
 - **Tested dies only.**
 
-**Where to find it.** **Insights ▸ Overview**, in the Where section under **More charts**, when a reticle is set. As a plot, put **Reticle cell** on the categories of a [bar chart](#bar-chart) of yield.
+**Where to find it.** **Insights ▸ Overview**, in the Where section under **More charts**, when a reticle is set. As a chart, put **Reticle cell** on the categories of a [bar chart](#bar-chart) of yield.
 
 **See also.** [Stacked map](#stacked-map), [Ring yield](#ring-yield).
 
@@ -395,7 +395,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **Only with re-probed dies.** A lot probed once has no such dies, and the card is not drawn.
 - **The final yield, not the first-pass yield.** The library keeps the die's last result under the retest policy, so the yield elsewhere includes the recovered dies. How many re-probes recovered a die is not shown here.
 
-**Where to find it.** **Insights ▸ Overview**, in the Where section under **More charts**, when some dies were probed more than once. **Edit as plot** opens it as a heatmap of the Re-probed field by ring.
+**Where to find it.** **Insights ▸ Overview**, in the Where section under **More charts**, when some dies were probed more than once. **Edit as chart** opens it as a heatmap of the Re-probed field by ring.
 
 **See also.** [Yield by site](#yield-by-site), [Ring yield by wafer](#ring-yield-by-wafer), [Heatmap](#heatmap).
 
@@ -413,7 +413,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **Counted over the wafers in view**, with the same tested dies and pass bins as the yield cards. Group by does not split it: the question is about the probe, not the wafer.
 - **A low site is a lead, not a cause.** Check that the site is low on several wafers, and that it does not simply test the edge, before blaming the card.
 
-**Where to find it.** **Insights ▸ Overview**, in the Where section under **More charts**, on a lot whose dies come from two test sites or more. **Edit as plot** opens it as a bar of yield by the Site field.
+**Where to find it.** **Insights ▸ Overview**, in the Where section under **More charts**, on a lot whose dies come from two test sites or more. **Edit as chart** opens it as a bar of yield by the Site field.
 
 **See also.** [Yield by wafer](#yield-by-wafer), [Reticle cell yield](#reticle-cell-yield).
 
@@ -430,7 +430,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **Up to twelve tests**, ranked by the share of each test's variance that lies between wafers. A test that is the same on every wafer is not shown however many there are.
 - **A z-score is relative to the wafers in view**, so it changes when you narrow them. A z-score always rescales a test's own spread, so a test that barely varies can still show strong colours: check the test's own chart before reading a difference as meaningful.
 
-**Where to find it.** **Insights ▸ Distributions**, under **All tests**, after process capability; with several wafers or groups and two tests that vary. **Edit as plot** opens it as a heatmap of the tests by the Group by field (or by wafer).
+**Where to find it.** **Insights ▸ Distributions**, under **All tests**, after process capability; with several wafers or groups and two tests that vary. **Edit as chart** opens it as a heatmap of the tests by the Group by field (or by wafer).
 
 **See also.** [Heatmap](#heatmap), [Test value distribution](#test-value-distribution), [Comparison by group](#comparison-by-group).
 
@@ -448,7 +448,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 - **The same notes as the box plot apply**: the count is dies, not wafers, and one outlier sets a whisker. Whether groups differ is for the [comparison](#comparison-by-group).
 - **By radius.** The card's view choice also offers a box for each ring, from the centre to the edge, over every die in view: a test that drifts across the wafer shows as a trend of boxes.
-- **It is a plot.** **Edit as plot** in the card's ⋯ menu opens it as one of your own.
+- **It is a chart.** **Edit as chart** in the card's ⋯ menu opens it as one of your own.
 
 **Where to find it.** **Insights ▸ Distributions**, under **Test by test**.
 
@@ -467,7 +467,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 **Notes.**
 
 - **Shown when there are two sites or more.** A single-site program has no card.
-- **It is a plot.** **Edit as plot** in the card's ⋯ menu opens it as one of your own.
+- **It is a chart.** **Edit as chart** in the card's ⋯ menu opens it as one of your own.
 
 **Where to find it.** **Insights ▸ Distributions**, under **Test by test**, when the dies come from two test sites or more.
 
@@ -486,7 +486,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 **Notes.**
 
 - **Dies from several groups together can bend the line.** Two splits on one line make an S shape; colour by the split to see two straight lines.
-- **It is a plot.** **Edit as plot** opens it as one of your own.
+- **It is a chart.** **Edit as chart** opens it as one of your own.
 
 **Where to find it.** **Insights ▸ Distributions**, under **Test by test**.
 
@@ -500,14 +500,14 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 **Why it is useful.** A mean and a spread hide the shape. A histogram shows a second population, a long tail, a clamp at a rail or a distribution pushed against a limit, all of which change what to do about a test.
 
-**How to read it.** Bars count the dies in each range of values, and the test's limits are marked. Read the shape: one hump, two humps (two populations, often two splits), a tail on one side, a spike at one value. With **Group by** on there is one series per group, each drawn as a share of its own dies so groups of different sizes compare (choose **Counts** for the number of dies), and a click on a group in the legend shows only that group in this plot. Choose all wafers or one at a time, and pick the test at the top.
+**How to read it.** Bars count the dies in each range of values, and the test's limits are marked. Read the shape: one hump, two humps (two populations, often two splits), a tail on one side, a spike at one value. With **Group by** on there is one series per group, each drawn as a share of its own dies so groups of different sizes compare (choose **Counts** for the number of dies), and a click on a group in the legend shows only that group in this chart. Choose all wafers or one at a time, and pick the test at the top.
 
 **Notes.**
 
-- **Pooling can make two humps.** A histogram of every die in a lot mixes its splits and wafers; use Group by, or colour a plot by the split, to see whether one hump is really two groups.
+- **Pooling can make two humps.** A histogram of every die in a lot mixes its splits and wafers; use Group by, or colour a chart by the split, to see whether one hump is really two groups.
 - **Probability plot.** The [probability plot of a test](#probability-plot-of-a-test) beside it draws the same values as one curve per group or site, which overlap more readably than bars.
-- **A limit shows where the values lie, not what the limit should be.** For "what if the limit moved" use a plot with what-if limits (see the [histogram](#histogram)).
-- **It is a plot.** **Edit as plot** opens it as one of your own, and the right-click [histogram of the dies picked](#histogram-of-the-dies-picked) is the same chart for a selection.
+- **A limit shows where the values lie, not what the limit should be.** For "what if the limit moved" use a chart with what-if limits (see the [histogram](#histogram)).
+- **It is a chart.** **Edit as chart** opens it as one of your own, and the right-click [histogram of the dies picked](#histogram-of-the-dies-picked) is the same chart for a selection.
 
 **Where to find it.** **Insights ▸ Distributions**, first chart under **Test by test**.
 
@@ -521,7 +521,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 **Why it is useful.** Most questions about a wafer are about some of its dies: the cluster, the edge, one bin, one wafer out of a lot. Right-click them and ask how a test behaves *there*, not across the whole wafer.
 
-**How to read it.** It is the [value histogram](#value-histogram) drawn from exactly the dies you picked. Its title and the line above the plot state the population ("21 dies selected on W01"), so it cannot be mistaken for the whole wafer. The same menu offers process capability, your saved plots and sweeps, and the Dies and Test statistics tables over those dies.
+**How to read it.** It is the [value histogram](#value-histogram) drawn from exactly the dies you picked. Its title and the line above the chart state the population ("21 dies selected on W01"), so it cannot be mistaken for the whole wafer. The same menu offers process capability, your saved charts and sweeps, and the Dies and Test statistics tables over those dies.
 
 **Notes.**
 
@@ -548,14 +548,14 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **The count is dies, not wafers.** Thousands of dies make a box look certain, but dies on one wafer are not independent: a shift between two groups of wafers is judged on the wafers, as the [comparison by group](user-guide.md#102-comparing-groups-of-wafers) does. Use a box to see a difference and the comparison to decide whether it is one.
 - **One outlier sets a whisker.** Switch on **Clip outliers** to draw the bulk of the data at a readable scale; the chart says how many values lie outside the clipped axis, and they are still counted.
 - **A box of a few dies is not a distribution.** With only a handful of values the quartiles move with each die.
-- **Units and limits belong to one test.** Boxes of several tests share an axis only when they are rescaled (a plot's **Rescale values** option), which hides the units; the chart states how it rescaled them under the plot.
+- **Units and limits belong to one test.** Boxes of several tests share an axis only when they are rescaled (a chart's **Rescale values** option), which hides the units; the chart states how it rescaled them under the chart.
 
-**Where to find it.** **Insights ▸ Distributions** draws *Test value distribution*, a box per wafer (or per group with Group by on) for the test you pick. To build your own, choose **+ New plot** on **My plots**, set **Chart type** to Box, **Categories (X axis)** to Wafer (or a wafer attribute), **Values (Y axis)** to a test, and **Colour** to a field such as the process split.
+**Where to find it.** **Insights ▸ Distributions** draws *Test value distribution*, a box per wafer (or per group with Group by on) for the test you pick. To build your own, choose **+ New chart** on **My charts**, set **Chart type** to Box, **Categories (X axis)** to Wafer (or a wafer attribute), **Values (Y axis)** to a test, and **Colour** to a field such as the process split.
 
 <details markdown="1">
-<summary>The plot as JSON</summary>
+<summary>The chart as JSON</summary>
 
-See [Using a plot's JSON](#using-a-plots-json).
+See [Using a chart's JSON](#using-a-charts-json).
 
 ```json
 { "chart": "box", "fields": { "x": { "builtin": "wafer" }, "y": { "test": 1060, "name": "Vth" }, "color": { "meta": "processSplit" } } }
@@ -581,12 +581,12 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **What-if limits give the test's pass rate, not the yield.** The yield depends on every test and bin; treat the figure as an aid to a limit discussion.
 - **Colour and panels split what is combined.** A histogram of every die in a lot can show two humps that are really two splits.
 
-**Where to find it.** On **My plots**, choose **+ New plot** and set **Chart type** to Histogram and **Values** to a test; **Colour** and **Panels** split it, and **Bars as**, **Normal curve** and **What-if limits** are further down.
+**Where to find it.** On **My charts**, choose **+ New chart** and set **Chart type** to Histogram and **Values** to a test; **Colour** and **Panels** split it, and **Bars as**, **Normal curve** and **What-if limits** are further down.
 
 <details markdown="1">
-<summary>The plot as JSON</summary>
+<summary>The chart as JSON</summary>
 
-See [Using a plot's JSON](#using-a-plots-json).
+See [Using a chart's JSON](#using-a-charts-json).
 
 ```json
 { "chart": "histogram", "fields": { "y": { "test": 1060, "name": "Vth" }, "color": { "meta": "processSplit" } }, "normalCurve": true }
@@ -612,12 +612,12 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **Hover a point** for its die, its rank in its group and where that rank is plotted; click it to open its wafer, or drag a box to send the dies inside to the drilldown menu.
 - **What-if limits** work as on the [histogram](#histogram).
 
-**Where to find it.** On **My plots**, choose **+ New plot** and set **Chart type** to Probability and **Values (X axis)** to a test; **Colour** gives a curve per group.
+**Where to find it.** On **My charts**, choose **+ New chart** and set **Chart type** to Probability and **Values (X axis)** to a test; **Colour** gives a curve per group.
 
 <details markdown="1">
-<summary>The plot as JSON</summary>
+<summary>The chart as JSON</summary>
 
-See [Using a plot's JSON](#using-a-plots-json).
+See [Using a chart's JSON](#using-a-charts-json).
 
 ```json
 { "chart": "probability", "fields": { "y": { "test": 1060, "name": "Vth" }, "color": { "meta": "processSplit" } } }
@@ -647,7 +647,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **Groups combined can invent a trend.** When the points pool several values of a split or lot that neither the colour nor the panels divide by, a trend across them may be the groups' offset (Simpson's paradox), and the card warns. Colour by the split, or use panels, to see the relationship inside each group.
 - **A correlation is not a cause.** Two tests can move together because the same step moves both.
 
-**Where to find it.** **Insights ▸ Correlation**, below the matrix, or from a cell of the [correlation matrix](#test-correlation-matrix). It is a plot: **Edit as plot** opens it as one of your own.
+**Where to find it.** **Insights ▸ Correlation**, below the matrix, or from a cell of the [correlation matrix](#test-correlation-matrix). It is a chart: **Edit as chart** opens it as one of your own.
 
 **See also.** [Test correlation matrix](#test-correlation-matrix), [Scatter plot](#scatter-plot).
 
@@ -689,12 +689,12 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **Colour can be a measured value**, on a gradient with a colour bar under the title stating its range.
 - **Pooling can hide or invent a trend** when a split is not divided by colour or panels, as for the [test scatter](#test-scatter).
 
-**Where to find it.** On **My plots**, choose **+ New plot**, set **Chart type** to Scatter and the **X axis** and **Y axis**; **Fit line** is below.
+**Where to find it.** On **My charts**, choose **+ New chart**, set **Chart type** to Scatter and the **X axis** and **Y axis**; **Fit line** is below.
 
 <details markdown="1">
-<summary>The plot as JSON</summary>
+<summary>The chart as JSON</summary>
 
-See [Using a plot's JSON](#using-a-plots-json).
+See [Using a chart's JSON](#using-a-charts-json).
 
 ```json
 { "chart": "scatter", "fields": { "x": { "test": 1050, "name": "Idsat" }, "y": { "test": 1060, "name": "Vth" }, "color": { "meta": "processSplit" } }, "fit": "linear" }
@@ -720,12 +720,12 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **A z-score is relative to the population in view**, so it changes when you narrow the wafers; rescaling to limits does not.
 - **Colour differences are the only cue**, so read the numbers in the cells for exact values.
 
-**Where to find it.** On **My plots**, choose **+ New plot**, set **Chart type** to Heatmap, **Columns (X axis)**, **Rows** and **Values (colour)**.
+**Where to find it.** On **My charts**, choose **+ New chart**, set **Chart type** to Heatmap, **Columns (X axis)**, **Rows** and **Values (colour)**.
 
 <details markdown="1">
-<summary>The plot as JSON</summary>
+<summary>The chart as JSON</summary>
 
-See [Using a plot's JSON](#using-a-plots-json).
+See [Using a chart's JSON](#using-a-charts-json).
 
 ```json
 { "chart": "heatmap", "fields": { "x": { "builtin": "wafer" }, "y": { "tests": [1050, 1060, 1070], "names": { "1050": "Idsat", "1060": "Vth", "1070": "Ioff" } } }, "aggregate": "mean", "normalize": "zscore" }
@@ -747,13 +747,13 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 **Why it is useful.** A lot is run in an order, and a slow drift across a cassette only reads in that order. The trend shows each wafer's mean in sequence, so a climb, a step or a sawtooth is visible.
 
-**How to read it.** One point per wafer at its mean of the test, in the order the wafers were loaded, with a band of one standard deviation either side. A line marks the mean of all wafers (the "lot mean" when they all come from one lot), and the test's limits are drawn. Drag across the plot to pick a run of wafers.
+**How to read it.** One point per wafer at its mean of the test, in the order the wafers were loaded, with a band of one standard deviation either side. A line marks the mean of all wafers (the "lot mean" when they all come from one lot), and the test's limits are drawn. Drag across the chart to pick a run of wafers.
 
 **Notes.**
 
 - **The order is the data's.** There is deliberately no sort control, because sorting would destroy the drift; it needs at least two wafers.
 - **The control chart is one click away.** Choose **Control chart** (from three wafers) for each wafer's mean against control limits, with the points that break a rule marked; see the [control chart](#control-chart).
-- **It is a plot.** **Edit as plot** opens it as one of your own.
+- **It is a chart.** **Edit as chart** opens it as one of your own.
 
 **Where to find it.** **Insights ▸ Distributions**, under **Test by test**, with two wafers or more.
 
@@ -777,12 +777,12 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **Colour the points by a wafer field.** Choosing a colour (or, in Insights, Group by) colours each point by its wafer's value, so a pattern that belongs to a group (both low wafers are SS) shows as a colour; the line and the limits stay one series over every wafer, and a click on a group in the legend dims the others.
 - **It needs a baseline.** **Limits from the first** sets the centre and sigma from earlier wafers and judges the later ones against them; it needs at least three points.
 
-**Where to find it.** Choose **+ New plot** on **My plots**, set **Chart type** to Control, **Along (X axis)** to wafer order and **Values (Y axis)** to a test; **Limits from the first** is optional. The Overview draws one when Worth a look finds a trend across the wafers.
+**Where to find it.** Choose **+ New chart** on **My charts**, set **Chart type** to Control, **Along (X axis)** to wafer order and **Values (Y axis)** to a test; **Limits from the first** is optional. The Overview draws one when Worth a look finds a trend across the wafers.
 
 <details markdown="1">
-<summary>The plot as JSON</summary>
+<summary>The chart as JSON</summary>
 
-See [Using a plot's JSON](#using-a-plots-json).
+See [Using a chart's JSON](#using-a-charts-json).
 
 ```json
 { "chart": "control", "fields": { "x": { "builtin": "waferOrder" }, "y": { "test": 1060, "name": "Vth" } } }
@@ -798,7 +798,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 *A summary value in order along the X axis (wafer order, a test, a condition), to show a trend.*
 
-**Why it is useful.** A summary value in order shows a trend: a test across wafers, a measurement across a condition. It is the plot behind the trend by wafer order, for any X and Y you choose.
+**Why it is useful.** A summary value in order shows a trend: a test across wafers, a measurement across a condition. It is the chart behind the trend by wafer order, for any X and Y you choose.
 
 **How to read it.** A line joins the combined value (mean, median or another, chosen with **Combine values by**) at each X. A **Band** shows the spread of the values combined at each X: *±1 SD* (mean plus and minus one standard deviation), *95% CI* (the range that would contain the true mean 95% of the time, from Student's t, so it narrows with more dies and says nothing about how spread out they are), *Quartiles* (Q1 to Q3) or *Range* (smallest to largest). Use SD or quartiles to see how much the values vary, the interval to see how well the mean is pinned down.
 
@@ -808,12 +808,12 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **A mean can hide the shape.** Compare with the [box plot](#box-plot) of the same values.
 - **A field put in ranges can be the X.** A measured value or a distance from the centre in ranges is drawn along the middle of each range, so a profile across the wafer, one line per colour, reads at a glance where boxes would crowd.
 
-**Where to find it.** On **My plots**, choose **+ New plot**, set **Chart type** to Line, the **X axis** and **Y axis**; **Band** and **Combine values by** are below.
+**Where to find it.** On **My charts**, choose **+ New chart**, set **Chart type** to Line, the **X axis** and **Y axis**; **Band** and **Combine values by** are below.
 
 <details markdown="1">
-<summary>The plot as JSON</summary>
+<summary>The chart as JSON</summary>
 
-See [Using a plot's JSON](#using-a-plots-json).
+See [Using a chart's JSON](#using-a-charts-json).
 
 ```json
 { "chart": "line", "fields": { "x": { "builtin": "waferOrder" }, "y": { "test": 1060, "name": "Vth" }, "color": { "none": true } }, "aggregate": "mean", "spread": "sd" }
@@ -836,10 +836,10 @@ See [Using a plot's JSON](#using-a-plots-json).
 **Notes.**
 
 - **The band is the spread across the dies now in scope**, so it changes with Group by, the wafer picker and any filter.
-- **A sweep is a plot.** It is kept, duplicated, deleted, exported and imported like any other, and is offered in the right-click menu's **Plots** section.
+- **A sweep is a chart.** It is kept, duplicated, deleted, exported and imported like any other, and is offered in the right-click menu's **Charts** section.
 - **A sweep of tests this lot lacks is kept, and greyed**, with the reason.
 
-**Where to find it.** On **My plots**, **+ New plot** with the **Sweep** chart type starts one on the first tests of the lot, and **Edit** opens it beside a live copy. **→ [Demo: Parametric sweeps](examples/sweeps.html)**; the user guide's [Sweep cards](user-guide.md#sweep-cards) has the detail.
+**Where to find it.** On **My charts**, **+ New chart** with the **Sweep** chart type starts one on the first tests of the lot, and **Edit** opens it beside a live copy. **→ [Demo: Parametric sweeps](examples/sweeps.html)**; the user guide's [Sweep cards](user-guide.md#sweep-cards) has the detail.
 
 **See also.** [Line chart](#line-chart).
 
@@ -885,12 +885,12 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **1.33 is a common target; yours may differ.** The triangles are a reading aid, not a statement of what is acceptable.
 - **Only tests with both limits appear**; **Tests** narrows it to a set.
 
-**Where to find it.** On **My plots**, choose **+ New plot** and set **Chart type** to Goal; with no tests chosen it draws every test with both limits.
+**Where to find it.** On **My charts**, choose **+ New chart** and set **Chart type** to Goal; with no tests chosen it draws every test with both limits.
 
 <details markdown="1">
-<summary>The plot as JSON</summary>
+<summary>The chart as JSON</summary>
 
-See [Using a plot's JSON](#using-a-plots-json).
+See [Using a chart's JSON](#using-a-charts-json).
 
 ```json
 { "chart": "goal", "fields": { "color": { "meta": "processSplit" } } }
@@ -917,7 +917,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **Every test with both limits is judged.** The card does not check whether a test's distribution suits outlier analysis, and a lopsided test gets the same symmetric limits; the card lists the tests whose middle half of values is lopsided, without changing their limits.
 - **Neighbourhood screens** (a good die in a bad neighbourhood) are not part of the guideline and are not in this card.
 
-**Where to find it.** **Insights ▸ Overview**, at the foot of the tab: click **Part average testing** to open the card. As a plot, **PAT** is a field for colour, categories and panels, and a wafer's PAT limits can be drawn as dotted lines. The method and its differences from the guideline are in the user guide's [Part average testing (PAT)](user-guide.md#1012-part-average-testing-pat).
+**Where to find it.** **Insights ▸ Overview**, at the foot of the tab: click **Part average testing** to open the card. As a chart, **PAT** is a field for colour, categories and panels, and a wafer's PAT limits can be drawn as dotted lines. The method and its differences from the guideline are in the user guide's [Part average testing (PAT)](user-guide.md#1012-part-average-testing-pat).
 
 **See also.** [PAT verdict map](#pat-verdict-map), [Process capability](#process-capability), [Scatter plot](#scatter-plot).
 
@@ -970,7 +970,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 ---
 
-## Ways a plot is built
+## Ways a chart is built
 
 ### Bar chart
 
@@ -978,7 +978,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 *A count, a share or a summary value for each category, side by side.*
 
-**Why it is useful.** One number per category, side by side: yield by wafer, split or lot, a count of dies by bin, a pass rate by test. It is the workhorse of the plots, and the shape behind the yield and bin cards.
+**Why it is useful.** One number per category, side by side: yield by wafer, split or lot, a count of dies by bin, a pass rate by test. It is the workhorse of the charts, and the shape behind the yield and bin cards.
 
 **How to read it.** One bar per category, its height the combined value (chosen with **Combine values by**) or a count when no value is chosen. A category can be a wafer attribute (a lot, a split), which separates whole wafers, or a die region (a ring, a reticle cell, a bin), which separates the dies within each wafer. **Colour** splits each category further. **Colours** chooses how the colours sit: side by side, each colour as a share of its own total (so groups of different sizes compare), stacked, or as 100% of the category. **Values on the bars** writes each value at the bar's end.
 
@@ -989,12 +989,12 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **Shares and stacking add values**, so they need a count or a sum.
 - **A bar chart does not say whether bars differ.** For groups of wafers, the [comparison by group](#comparison-by-group) judges it.
 
-**Where to find it.** On **My plots**, choose **+ New plot**, set **Chart type** to Bar, **Categories (X axis)** and **Values (Y axis)**.
+**Where to find it.** On **My charts**, choose **+ New chart**, set **Chart type** to Bar, **Categories (X axis)** and **Values (Y axis)**.
 
 <details markdown="1">
-<summary>The plot as JSON</summary>
+<summary>The chart as JSON</summary>
 
-See [Using a plot's JSON](#using-a-plots-json).
+See [Using a chart's JSON](#using-a-charts-json).
 
 ```json
 { "chart": "bar", "fields": { "x": { "meta": "processSplit" }, "y": { "builtin": "yield" }, "color": { "meta": "processSplit" } } }
@@ -1020,12 +1020,12 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **Show the first** limits the chart to the top categories and counts the rest in a note.
 - **Largest first by value**, not alphabetically: a pareto answers a ranking question.
 
-**Where to find it.** On **My plots**, make a bar chart, set **Order** to Largest first and switch on **Cumulative line (pareto)**. The Insights [bin pareto](#bin-pareto) is this chart.
+**Where to find it.** On **My charts**, make a bar chart, set **Order** to Largest first and switch on **Cumulative line (pareto)**. The Insights [bin pareto](#bin-pareto) is this chart.
 
 <details markdown="1">
-<summary>The plot as JSON</summary>
+<summary>The chart as JSON</summary>
 
-See [Using a plot's JSON](#using-a-plots-json).
+See [Using a chart's JSON](#using-a-charts-json).
 
 ```json
 { "chart": "bar", "fields": { "x": { "builtin": "hbin" }, "color": { "none": true } }, "sort": "value", "cumulative": true }
@@ -1051,12 +1051,12 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **Compare composition with 100%, size with stacked.** A 100% bar hides how many dies a category has.
 - **Many colours need many hues.** A field with dozens of values is hard to read stacked; filter or order it first.
 
-**Where to find it.** On **My plots**, make a bar chart and put the field to split by in **Colour**, then choose **Colours**.
+**Where to find it.** On **My charts**, make a bar chart and put the field to split by in **Colour**, then choose **Colours**.
 
 <details markdown="1">
-<summary>The plot as JSON</summary>
+<summary>The chart as JSON</summary>
 
-See [Using a plot's JSON](#using-a-plots-json).
+See [Using a chart's JSON](#using-a-charts-json).
 
 ```json
 { "chart": "bar", "fields": { "x": { "builtin": "wafer" }, "color": { "builtin": "hbin" } }, "stack": "percent" }
@@ -1081,12 +1081,12 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **Each box is dies.** Wafers inside a split are the units that count when judging whether the splits differ; use the [comparison by group](#comparison-by-group) for that, which counts each wafer once.
 - **More levels mean thinner boxes.** With few dies in an inner category, the boxes are noisy.
 
-**Where to find it.** On **My plots**, make a box or bar chart and use **+ Add a level** under **Categories (X axis)** to nest a second field.
+**Where to find it.** On **My charts**, make a box or bar chart and use **+ Add a level** under **Categories (X axis)** to nest a second field.
 
 <details markdown="1">
-<summary>The plot as JSON</summary>
+<summary>The chart as JSON</summary>
 
-See [Using a plot's JSON](#using-a-plots-json).
+See [Using a chart's JSON](#using-a-charts-json).
 
 ```json
 { "chart": "box", "fields": { "x": [ { "meta": "processSplit" }, { "builtin": "wafer" } ], "y": { "test": 1060, "name": "Vth" }, "color": { "meta": "processSplit" } } }
@@ -1112,12 +1112,12 @@ See [Using a plot's JSON](#using-a-plots-json).
 - **Shared axes can squash a small panel.** A group with few values draws small against a group with many; that is the cost of comparing like with like.
 - **Many values make many panels.** A field with dozens of values is better as colours or categories.
 
-**Where to find it.** On **My plots**, choose a field in **Panels** in the plot's settings.
+**Where to find it.** On **My charts**, choose a field in **Panels** in the chart's settings.
 
 <details markdown="1">
-<summary>The plot as JSON</summary>
+<summary>The chart as JSON</summary>
 
-See [Using a plot's JSON](#using-a-plots-json).
+See [Using a chart's JSON](#using-a-charts-json).
 
 ```json
 { "chart": "histogram", "fields": { "y": { "test": 1060, "name": "Vth" }, "color": { "meta": "processSplit" }, "facet": { "builtin": "ring" } } }
@@ -1185,7 +1185,7 @@ See [Using a plot's JSON](#using-a-plots-json).
 
 - **Yield here is the wafer's own**, passing dies over tested dies, the figure the yield chart draws.
 - **Only the first 50 tests have a mean column**; the Dies table has them all.
-- **Attributes are named as your application names them**, in the same words as Group by and the plots.
+- **Attributes are named as your application names them**, in the same words as Group by and the charts.
 
 **Where to find it.** **Insights ▸ Data**, with **Wafers** chosen.
 

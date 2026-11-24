@@ -311,7 +311,7 @@ function logTicks(lo: number, hi: number, lengthPx: number, minSpacing: (step: n
 export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
   const doc = options.ownerDocument ?? document;
   // A panel is saved as part of its grid, so it offers no PNG of its own.
-  const { card, heading, body, controlsRow, setPngDecor, setPngCanvas, setAbout, setCardId, setMenuRows: setShellMenuRows } = cardShell(options.panel?.title ?? 'Plot', options.onSaveImage, doc, { png: !options.panel, chrome: options.chrome });
+  const { card, heading, body, controlsRow, setPngDecor, setPngCanvas, setAbout, setCardId, setMenuRows: setShellMenuRows } = cardShell(options.panel?.title ?? 'Chart', options.onSaveImage, doc, { png: !options.panel, chrome: options.chrome });
   if (options.chrome) controlsRow.style.display = 'none';
   if (options.panel) card.dataset.wmapPlotPanel = '1';
   /** A faceted plot's panels, each its own chart. */
@@ -2145,7 +2145,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
       : r.marks.type === 'histogram' && options.onSelectPoints ? ` · click or right-click a bar to chart or tabulate its ${unitMany(r.level)}`
       : r.marks.type === 'heatmap' && options.onSelectPoints ? ` · click or right-click a cell to chart or tabulate its ${unitMany(r.level)}`
       : r.marks.type === 'probability' ? (options.onOpenWafer ? ` · click a point to ${open}` : '') + (options.onSelectPoints ? ` · drag to select ${unitMany(r.level)}` : '')
-      : r.marks.type === 'line' && options.onSelectPoints ? ` · click a point to ${options.selectActionLabel ?? 'chart or tabulate what it averages'} · drag across the plot to select ${options.selectRangeLabel ?? 'a run of points'}`
+      : r.marks.type === 'line' && options.onSelectPoints ? ` · click a point to ${options.selectActionLabel ?? 'chart or tabulate what it averages'} · drag across the chart to select ${options.selectRangeLabel ?? 'a run of points'}`
       : '';
     // A panel says only how much of the population it holds; the grid's statement covers the rest.
     hint.textContent = options.panel
@@ -2182,7 +2182,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
       Object.assign(n.style, { color: CLR.warnText, fontSize: FONT.body, marginBottom: SPACE.xs } as Partial<CSSStyleDeclaration>);
       above.appendChild(n);
     }
-    if (r.plotted === 0) { renderEmptyState(body, 'Nothing to plot: no mark has every value this plot needs.'); return; }
+    if (r.plotted === 0) { renderEmptyState(body, 'Nothing to plot: no mark has every value this chart needs.'); return; }
 
     // A panel keeps its legend out of sight in the grid, where the card's own filters every panel; expanded alone, it shows.
     if (r.groups.length > 1 && !r.colorRepeatsX) {
@@ -2232,7 +2232,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
         [{ value: 'auto', label: 'Auto' }, ...[1, 2, 3, 4, 5].map(n => ({ value: String(n), label: String(n) }))],
         panelColumns ? String(panelColumns) : 'auto',
         v => { panelColumns = v === 'auto' ? undefined : Number(v); fitColumns(); },
-        { hook: 'panel-columns', maxWidth: '90px', ownerDocument: doc, hint: 'The most panels that sit side by side; while the pointer is over this plot, the keys 1 to 5 set it and 0 returns to Auto' },
+        { hook: 'panel-columns', maxWidth: '90px', ownerDocument: doc, hint: 'The most panels that sit side by side; while the pointer is over this chart, the keys 1 to 5 set it and 0 returns to Auto' },
       );
       Object.assign(columnsLabel.style, { justifyContent: 'flex-end', marginBottom: SPACE.sm } as Partial<CSSStyleDeclaration>);
       const columnsTrigger = columnsLabel.querySelector('button') as (HTMLElement & { value: string }) | null;

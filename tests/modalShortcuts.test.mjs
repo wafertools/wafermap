@@ -22,7 +22,7 @@ test('a letter typed into a text box in a modal does not close it, but E elsewhe
   const anchor = document.createElement('button');
   document.getElementById('root').appendChild(anchor);
   let closed = 0;
-  const handle = openModal({ title: 'Edit plot', anchor, ownerDocument: document, onClose: () => { closed++; } });
+  const handle = openModal({ title: 'Edit chart', anchor, ownerDocument: document, onClose: () => { closed++; } });
   const input = document.createElement('input');
   input.type = 'text';
   handle.contentWrap.appendChild(input);

@@ -48,7 +48,7 @@ test('a space, a comma or a new line ends a step, and a change of direction star
   assert.equal(area.value, 'hello', 'the two deletions are one step');
 });
 
-test('a paste, an accepted suggestion or a chosen plot is a step of its own, however the text was set', () => {
+test('a paste, an accepted suggestion or a chosen chart is a step of its own, however the text was set', () => {
   const { h } = fresh('before');
   replace('pasted text', 'insertFromPaste');
   replace('pasted text, accepted', 'insertText');

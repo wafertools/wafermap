@@ -89,7 +89,7 @@ export function renderPlotCard(o: PlotCardOptions): PlotCardHandle {
     const edit = o.editAsPlot;
     chart.setMenuRows(() => {
       const frozen = freezeCard(current(), { ...slotValues(), waferCount: o.items.length }, newPlotId());
-      return [{ label: 'Edit as plot', disabledHint: 'issue' in frozen ? frozen.issue : undefined, onClick: () => { if ('spec' in frozen) edit(frozen.spec, { items: o.items, ctx: o.ctx }); } }];
+      return [{ label: 'Edit as chart', disabledHint: 'issue' in frozen ? frozen.issue : undefined, onClick: () => { if ('spec' in frozen) edit(frozen.spec, { items: o.items, ctx: o.ctx }); } }];
     });
   }
 

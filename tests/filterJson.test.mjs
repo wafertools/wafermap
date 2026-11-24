@@ -176,7 +176,7 @@ test('suggestions name the lot\'s own wafer fields and the values a field takes'
   at('{ "conditions": [ { "field": { "meta": "split" }, "values": [ "|" ] } ] }');
   assert.deepEqual(options().sort(), ['A', 'B'], 'the values the split field takes in this lot');
   at('{ "|" }');
-  assert.deepEqual(options().sort(), ['conditions', 'off'], 'a filter\'s own keys, not a plot\'s');
+  assert.deepEqual(options().sort(), ['conditions', 'off'], 'a filter\'s own keys, not a chart\'s');
   closeEditor();
   g.destroy();
 });

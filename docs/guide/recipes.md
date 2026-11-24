@@ -86,7 +86,7 @@ for (const r of waferResults) {
 // Use the test-keyed `{ test, range }` form: the range is bound to the test it was
 // computed from. If the active test is ever something other than TEST, the library
 // ignores the range and auto-scales rather than colouring the wrong test's data
-// against 1050's scale — you cannot accidentally produce a mis-scaled plot.
+// against 1050's scale — you cannot accidentally produce a mis-scaled chart.
 const items = waferResults.map((r, i) => ({
   ...r,
   label: waferIds[i],

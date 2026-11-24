@@ -108,7 +108,7 @@ test('a missing input makes the derived value ABSENT, not zero', () => {
   assert.equal(dieAt(r, 0, 0).testValues[900001], 5);
   assert.equal(
     900001 in (dieAt(r, 1, 0).testValues ?? {}), false,
-    'an unknown operand must leave NO entry — a 0 here would plot as a real measurement and drag the mean',
+    'an unknown operand must leave NO entry — a 0 here would chart as a real measurement and drag the mean',
   );
 });
 

@@ -733,7 +733,7 @@ export function unwrapListFile(text: string, o: {
  */
 export function readPlotsFile(text: string): ReadPlotsResult {
   const file = unwrapListFile(text, {
-    format: PLOTS_FORMAT, noun: 'plots', key: 'plots', version: PLOTS_VERSION,
+    format: PLOTS_FORMAT, noun: 'charts', key: 'plots', version: PLOTS_VERSION,
     // A sweeps file from before sweeps were plots: each sweep is a plot with the sweep chart.
     legacy: json => {
       if (json.format !== SWEEPS_FORMAT) return undefined;
@@ -745,10 +745,10 @@ export function readPlotsFile(text: string): ReadPlotsResult {
   const { list, warnings } = file;
 
   const plots = readIdentified<PlotSpec>(list, warnings, {
-    labelOf: (raw, i) => (isObject(raw) && typeof raw.title === 'string' && raw.title ? `"${raw.title}"` : `plot ${i + 1}`),
+    labelOf: (raw, i) => (isObject(raw) && typeof raw.title === 'string' && raw.title ? `"${raw.title}"` : `chart ${i + 1}`),
     read: readPlot, newId: newPlotId,
   });
-  if (plots.length === 0 && list.length > 0) return { plots, warnings, error: 'No plot in the file could be read' };
+  if (plots.length === 0 && list.length > 0) return { plots, warnings, error: 'No chart in the file could be read' };
   return { plots, warnings };
 }
 
@@ -790,7 +790,7 @@ export function addIdentified<T extends { id: string }>(
  * (A test that is missing from the open lot is a data question, answered by the resolver, not a version one.)
  */
 export function plotIssue(plot: PlotSpec): string | undefined {
-  const newer = 'a plot from a newer version may use one this version does not';
+  const newer = 'a chart from a newer version may use one this version does not';
   if (!(PLOT_CHARTS as readonly unknown[]).includes(plot.chart)) {
     return `The chart "${String(plot.chart)}" is not one this version draws (${PLOT_CHARTS.join(', ')}; ${newer}).${didYouMean(plot.chart, PLOT_CHARTS)}`;
   }

@@ -44,7 +44,7 @@ export function contentsOf(maps: readonly WaferMapResult[], scope: ReportScope, 
       .sort((a, b) => a.testNumber - b.testNumber),
     maxTests: MAX_REPORT_TESTS,
     groups: OVERVIEW_GROUPS.map((id) => ({ id, label: OVERVIEW_GROUP_LABELS[id] })),
-    charts: [...reportChartsFor(scope), ...plots.map((p) => ({ id: p.id, title: p.title?.trim() || 'Untitled plot', tab: 'plots' as const, section: 'my-plots' as const }))],
+    charts: [...reportChartsFor(scope), ...plots.map((p) => ({ id: p.id, title: p.title?.trim() || 'Untitled chart', tab: 'plots' as const, section: 'my-plots' as const }))],
   };
 }
 
@@ -85,7 +85,7 @@ export async function slidesOf(maps: readonly WaferMapResult[], asked: ReportDec
   }, doc);
   abortIf(request.signal);
   if (charts) say('Writing the slides…');
-  const titles = new Map([...REPORT_CHARTS.map((c) => [c.id, c.title] as const), ...(request.gallery?.insights?.plots ?? []).map((p) => [p.id, p.title?.trim() || 'Untitled plot'] as const)]);
+  const titles = new Map([...REPORT_CHARTS.map((c) => [c.id, c.title] as const), ...(request.gallery?.insights?.plots ?? []).map((p) => [p.id, p.title?.trim() || 'Untitled chart'] as const)]);
   return layoutReportSlides(report, {
     now: new Date().toLocaleString('en-GB', { dateStyle: 'long', timeStyle: 'short' }),
     libraryVersion: WMAP_VERSION,

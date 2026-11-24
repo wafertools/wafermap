@@ -39,7 +39,7 @@ const CORRELATION = S('correlation', 'Test correlation', 'charts only', 'tests')
 const REGIONS = S('regions', 'Ring and quadrant yield', 'the dies carry no bins', 'where');
 const SITES = P(S('sites', 'Test sites', 'one test site', 'where'));
 const COMPARED = P(S('compared', 'What was compared', 'the data was not analysed'));
-const MY_PLOTS = S('my-plots', 'My plots', 'charts only');
+const MY_PLOTS = S('my-plots', 'My charts', 'charts only');
 const INFO = S('wafer-info', 'Wafer info', 'the wafers record no fields');
 const FINDINGS = S('findings', 'Findings', 'nothing was found');
 

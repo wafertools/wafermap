@@ -112,7 +112,7 @@ test('the Insights column keys leave modified keys, other digits and text boxes 
 const { resolvePlot } = await import('../dist/packages/stats/plotData.js');
 const { renderPlotChart } = await import('../dist/packages/canvas-adapter/charts/plotChart.js');
 
-test('over a plot of panels, the number keys set its columns, and not the tab\'s', async () => {
+test('over a chart of panels, the number keys set its columns, and not the tab\'s', async () => {
   const DEFS = [{ testNumber: 1050, name: 'Vth', unit: 'V' }];
   const w = (label, split) => {
     const r = buildWaferMap({
@@ -137,7 +137,7 @@ test('over a plot of panels, the number keys set its columns, and not the tab\'s
   assert.match(grid.style.gridTemplateColumns, /auto-fill/);
 
   plot.card.dispatchEvent(new dom.window.Event('pointerenter'));
-  assert.ok(document.querySelector('[data-wmap-panels-hover]'), 'the plot marks that the pointer is over it');
+  assert.ok(document.querySelector('[data-wmap-panels-hover]'), 'the chart marks that the pointer is over it');
   press(document.body, '2');
   assert.equal(grid.style.gridTemplateColumns, 'repeat(2, minmax(0, 1fr))');
   press(document.body, '0');
@@ -149,11 +149,11 @@ test('over a plot of panels, the number keys set its columns, and not the tab\'s
   plot.destroy();
   plot.card.dispatchEvent(new dom.window.Event('pointerenter'));
   press(document.body, '4');
-  assert.match(grid.style.gridTemplateColumns, /auto-fill/, 'a destroyed plot no longer answers');
+  assert.match(grid.style.gridTemplateColumns, /auto-fill/, 'a destroyed chart no longer answers');
   host.remove();
 });
 
-test('the Insights tab\'s keys stand down while the pointer is over a plot of panels', async () => {
+test('the Insights tab\'s keys stand down while the pointer is over a chart of panels', async () => {
   const { ctrl, grid } = await openInsights();
   const marker = document.createElement('div');
   marker.dataset.wmapPanelsHover = '1';

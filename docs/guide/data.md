@@ -288,7 +288,7 @@ the limit set. Bins and each die's recorded verdict are the tester's own and are
 
 The count is never hidden. `result.valueFilter` gives the limit set and, per test, how many values were excluded; the build's
 `warnings` carry a `values-excluded` line; and the Summary panel (a total beside N and an **Excl.** column), the histogram and boxplot
-captions, the capability chart, the Plot footnote, the report and the CSV exports state it.
+captions, the capability chart, the Chart footnote, the report and the CSV exports state it.
 
 `valueFilter` chooses which limit set a value must lie inside: `'validity'` (the default, which only affects tests that define
 validity limits), `'spec'` or `'test'` to keep only values inside the specification or test limits, or `'none'`. See

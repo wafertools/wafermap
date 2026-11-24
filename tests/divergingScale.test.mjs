@@ -42,12 +42,12 @@ test('dark text on the light cells, white on the dark ones', () => {
   assert.equal(darkTextOn(divergingRgb(1)), true, 'vermillion is light enough that dark text has the better contrast');
 });
 
-test('a plot offers two gradients of its own, a signed scale and a rating, beside the map\'s', () => {
+test('a chart offers two gradients of its own, a signed scale and a rating, beside the map\'s', () => {
   assert.deepEqual(PLOT_GRADIENTS.map(g => g.name), ['diverging', 'rating']);
   assert.match(PLOT_GRADIENTS.find(g => g.name === 'rating').label, /pale green/);
 });
 
-test('a plot\'s gradient: its own setting first, blue to orange for a rescaled value, a rating scale for a yield, the map\'s default otherwise, and reversible', () => {
+test('a chart\'s gradient: its own setting first, blue to orange for a rescaled value, a rating scale for a yield, the map\'s default otherwise, and reversible', () => {
   assert.equal(plotGradient(undefined, undefined, true)(0.5), 'rgb(247, 247, 247)', 'rescaled around zero: blue to red');
   assert.equal(plotGradient(undefined, undefined, false)(0.5), plotGradient('default', undefined, false)(0.5), 'else the map\'s default');
   assert.notEqual(plotGradient(undefined, undefined, false)(0.5), 'rgb(247, 247, 247)');

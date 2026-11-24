@@ -37,7 +37,7 @@ Controls:
 Menu — Charts and tables for this wafer (or right-click):
     · Value histogram
     · Process capability
-    · New plot…
+    · New chart…
     · New sweep…
     · Test statistics
     · Dies
@@ -194,7 +194,7 @@ Menu — Columns:
 Menu — Charts and tables for this wafer (or right-click):
     · Value histogram
     · Process capability
-    · New plot…
+    · New chart…
     · New sweep…
     · Test statistics
     · Dies
@@ -221,8 +221,8 @@ Controls:
       hint: How tests move together
   · Data
       hint: The same scope as tables, with CSV exports
-  · My plots
-      hint: Plots you have built and saved
+  · My charts
+      hint: Charts you have built and saved
   · None▾  [aria="Group by", opens menu]
   · Auto▾  [aria="Columns", opens menu]
   · Yield
@@ -277,7 +277,7 @@ Menu — Chart actions:
     · Save as PNG
     · Save data as CSV
     · Copy data
-    · Edit as plot
+    · Edit as chart
     · ✓About this chart  [unchecked]
 
 ## Insights tab › Distributions
@@ -298,8 +298,8 @@ Controls:
       hint: How tests move together
   · Data
       hint: The same scope as tables, with CSV exports
-  · My plots
-      hint: Plots you have built and saved
+  · My charts
+      hint: Charts you have built and saved
   · None▾  [aria="Group by", opens menu]
   · Auto▾  [aria="Columns", opens menu]
   · Ioff▾  [aria="Test", opens menu]
@@ -360,8 +360,8 @@ Controls:
       hint: How tests move together
   · Data
       hint: The same scope as tables, with CSV exports
-  · My plots
-      hint: Plots you have built and saved
+  · My charts
+      hint: Charts you have built and saved
   · None▾  [aria="Group by", opens menu]
   · Auto▾  [aria="Columns", opens menu]
   · Expand   (×2)
@@ -408,8 +408,8 @@ Controls:
       hint: How tests move together
   · Data
       hint: The same scope as tables, with CSV exports
-  · My plots
-      hint: Plots you have built and saved
+  · My charts
+      hint: Charts you have built and saved
   · None▾  [aria="Group by", opens menu]
   · Auto▾  [aria="Columns", opens menu]
   · Statistics  [checked]
@@ -431,15 +431,15 @@ Menu — By:
     · Probe Card
     · Process Split
 
-## Insights tab › Plot
+## Insights tab › Chart
 
-    (view not reachable: no visible "Plot" button)
+    (view not reachable: no visible "Chart" button)
 
-## Insights tab › Plot › + New plot editor
+## Insights tab › Chart › + New chart editor
 
-    (view not reachable: no visible "+ New plot" button)
+    (view not reachable: no visible "+ New chart" button)
 
-## Insights tab › Plot › + New plot editor › Customise
+## Insights tab › Chart › + New chart editor › Customise
 
     (view not reachable: no visible "Customise" button)
 
@@ -461,28 +461,28 @@ Controls:
       hint: How tests move together
   · Data
       hint: The same scope as tables, with CSV exports
-  · My plots
-      hint: Plots you have built and saved
+  · My charts
+      hint: Charts you have built and saved
   · None▾  [aria="Group by", opens menu]
   · Auto▾  [aria="Columns", opens menu]
-  · My plots  [radio, checked]
+  · My charts  [radio, checked]
   · Examples  [radio, unchecked]
-  · + New plot
+  · + New chart
       hint: Start a chart of your own: choose its type (a sweep reads runs of tests as response curves), what goes on each axis and how it is coloured
-  · Import plots…
-      hint: Add the plots from a file written by Export plots…
-  · Export plots…
-      hint: Save all your plots to a file, to share or to keep a copy
-  · Delete all plots…
-      hint: Remove every plot and sweep. You are asked first, and Undo brings them back for ten seconds
+  · Import charts…
+      hint: Add the charts from a file written by Export charts…
+  · Export charts…
+      hint: Save all your charts to a file, to share or to keep a copy
+  · Delete all charts…
+      hint: Remove every saved chart, sweeps included. You are asked first, and Undo brings them back for ten seconds
   · Expand   (×5)
   · Chart actions  [opens menu]   (×5)
   · Edit
-      hint: Change this plot’s type, fields, titles, limits and axes   (×5)
+      hint: Change this chart’s type, fields, titles, limits and axes   (×5)
   · Duplicate
-      hint: Make a copy of this plot to vary   (×5)
+      hint: Make a copy of this chart to vary   (×5)
   · Delete
-      hint: Remove this plot. Undo brings it back for ten seconds   (×5)
+      hint: Remove this chart. Undo brings it back for ten seconds   (×5)
 
 ## Derived tests
 

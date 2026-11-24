@@ -152,7 +152,7 @@ export function openPlotEditor(o: PlotEditorWindowOptions): void {
   footer.appendChild(note);
   const addBtn = doc.createElement('button');
   addBtn.type = 'button';
-  addBtn.textContent = 'Add to my plots';
+  addBtn.textContent = 'Add to my charts';
   addBtn.dataset.wmapPlotAdd = '1';
   Object.assign(addBtn.style, { ...controlStyle('outlined'), alignSelf: 'flex-start' } as Partial<CSSStyleDeclaration>);
   wireControlHover(addBtn);
@@ -189,7 +189,7 @@ export function openPlotEditor(o: PlotEditorWindowOptions): void {
   function syncFooter(): void {
     note.textContent = saved
       ? `Changes are saved to “${current.chart === 'sweep' ? (current.title ?? 'Sweep') : plotTitle(resolve(current))}”.`
-      : 'This is a draft: it is not kept until you add it to your plots.';
+      : 'This is a draft: it is not kept until you add it to your charts.';
     addBtn.style.display = saved ? 'none' : '';
     resetBtn.disabled = !changed();
     resetBtn.style.opacity = resetBtn.disabled ? '0.5' : '1';
@@ -213,7 +213,7 @@ export function openPlotEditor(o: PlotEditorWindowOptions): void {
   });
 
   const handle = openReparentedModal([layout], {
-    title: o.title ?? (saved ? 'Edit plot' : 'New plot'),
+    title: o.title ?? (saved ? 'Edit chart' : 'New chart'),
     anchor: o.anchor, ownerDocument: doc,
     boxSize: { width: 'min(96vw, 1180px)', height: 'min(92vh, 800px)' },
     onClosed: () => { unsubscribe(); chart.destroy(); o.onClosed?.(); },

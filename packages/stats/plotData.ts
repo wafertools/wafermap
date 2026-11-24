@@ -941,9 +941,9 @@ export function combinationIssue(
   if (mark === 'bar' && !f.y && dieOnly.length) level = 'die';   // counting dies per wafer and ring is a count of dies
   if (f.color?.level === 'die' && level === 'wafer' && !o.continuousColor && !(yieldY && (mark === 'bar' || mark === 'line'))) {
     return {
-      long: `${f.color.label} is per ${item.one}, so it cannot colour a plot with one mark per ${w.row.one}. `
+      long: `${f.color.label} is per ${item.one}, so it cannot colour a chart with one mark per ${w.row.one}. `
         + `Plot a measured value (one mark per ${item.one}), or make a bar chart of ${rate}, which can be split by ${f.color.label.toLowerCase()}`,
-      short: `${f.color.label} is per ${item.one}: this plot has one mark per ${w.row.one}`,
+      short: `${f.color.label} is per ${item.one}: this chart has one mark per ${w.row.one}`,
     };
   }
   return undefined;
@@ -955,7 +955,7 @@ export function combinationIssue(
  * words say which side each name is from and what to do.
  */
 function testNameChanged(tn: number, saved: string, now: string): string {
-  return `Test ${tn} was "${saved}" when this plot was saved; in these dies it is "${now}". Choose the test again to plot "${now}"`;
+  return `Test ${tn} was "${saved}" when this chart was saved; in these dies it is "${now}". Choose the test again to plot "${now}"`;
 }
 
 // ── rescaling a test ──────────────────────────────────────────────────────────────────────────────────────
@@ -1336,11 +1336,11 @@ function resolveFacets(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCont
     const col = resolveField(facetField, { items, rows, ctx });
     if (col.issue) return fail(col.issue);
     if (!col.cat) return fail(`${label} is continuous: panels need a category, such as split, ring or site`);
-    if (col.level === 'die' && whole.level === 'wafer') return fail(`${label} is per ${(wordsOf(ctx).item ?? WAFER_WORDS.item!).one}, so it cannot divide a plot with one mark per ${wordsOf(ctx).row.one} into panels`);
+    if (col.level === 'die' && whole.level === 'wafer') return fail(`${label} is per ${(wordsOf(ctx).item ?? WAFER_WORDS.item!).one}, so it cannot divide a chart with one mark per ${wordsOf(ctx).row.one} into panels`);
     const seen: string[] = [];
     for (const v of col.cat) if (v !== undefined && !seen.includes(v)) seen.push(v);
     const order = categoryOrder(facetField, seen, numericCategories(col), wordsOf(ctx));
-    if (order.length > PLOT_FACET_LIMIT) return fail(`${label} has ${order.length} values, and a plot draws at most ${PLOT_FACET_LIMIT} panels: choose a field with fewer, or narrow Show`);
+    if (order.length > PLOT_FACET_LIMIT) return fail(`${label} has ${order.length} values, and a chart draws at most ${PLOT_FACET_LIMIT} panels: choose a field with fewer, or narrow Show`);
     const missing = col.cat.filter(v => v === undefined).length;
     if (missing) notes.push(`${missing.toLocaleString('en-GB')} ${col.level === 'die' ? (wordsOf(ctx).item ?? WAFER_WORDS.item!).many : wordsOf(ctx).row.many} with no ${label} value are in no panel`);
     panels = order.map(value => {
@@ -1649,9 +1649,9 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
   // A set of tests on Y: the population is read once per test (see `Resolver.melt`), after the set is checked against
   // this population and, when the values are rescaled, after each test's scale is read from it.
   const setField = isTestSet(enc.y) ? enc.y : undefined;
-  if (isTestSet(enc.x) || isTestSet(enc.color)) return fail('A set of tests can only be the values (Y) of a plot');
+  if (isTestSet(enc.x) || isTestSet(enc.color)) return fail('A set of tests can only be the values (Y) of a chart');
   if (spec.normalize && mark === 'scatter') return fail('Rescaling applies to the values of a box, bar, line or histogram, not to a scatter');
-  if (setField && mark === 'scatter') return fail('A scatter plots one value against another: choose one test for each axis, or a box, bar, line or histogram to show several tests');
+  if (setField && mark === 'scatter') return fail('A scatter chart draws one value against another: choose one test for each axis, or a box, bar, line or histogram to show several tests');
   const nameOfTest = (tn: number) => defs.find(d => d.testNumber === tn)?.name || setField?.names?.[String(tn)] || `Test ${tn}`;
   let melt: Resolver['melt'];
   let scales: Map<number, TestScale> | undefined;
@@ -1682,7 +1682,7 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
     if (setField.passRate && spec.normalize) return fail('A pass rate is a share of dies, not a measured value: it cannot be rescaled');
     if (tests.length * origDies.length > TEST_SET_VALUE_LIMIT) {
       const most = Math.max(1, Math.floor(TEST_SET_VALUE_LIMIT / Math.max(1, origDies.length)));
-      return fail(`${tests.length} tests over ${origDies.length.toLocaleString('en-GB')} dies is ${(tests.length * origDies.length).toLocaleString('en-GB')} values, more than one plot draws (${TEST_SET_VALUE_LIMIT.toLocaleString('en-GB')}): choose at most ${most} tests, or show fewer wafers`);
+      return fail(`${tests.length} tests over ${origDies.length.toLocaleString('en-GB')} dies is ${(tests.length * origDies.length).toLocaleString('en-GB')} values, more than one chart draws (${TEST_SET_VALUE_LIMIT.toLocaleString('en-GB')}): choose at most ${most} tests, or show fewer wafers`);
     }
     if (absent.length) notes.push(`Left out, with no values here: ${absent.join(', ')}`);
     if (spec.normalize) {
@@ -2593,8 +2593,8 @@ export function titleDrift(spec: PlotSpec, catalogue: readonly FieldOption[]): T
 /** `titleDrift` in a sentence for the reader, or null when the title is fine. */
 export function describeTitleDrift(d: TitleDrift): string | null {
   const parts: string[] = [];
-  if (d.names.length) parts.push(`The title names ${list(d.names)}, which this plot does not show.`);
-  if (d.omits.length) parts.push(`It does not name ${list(d.omits)}, which this plot shows.`);
+  if (d.names.length) parts.push(`The title names ${list(d.names)}, which this chart does not show.`);
+  if (d.omits.length) parts.push(`It does not name ${list(d.omits)}, which this chart shows.`);
   return parts.length ? parts.join(' ') : null;
 }
 

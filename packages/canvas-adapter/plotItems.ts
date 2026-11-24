@@ -42,7 +42,7 @@ export function sourceFromPoints(
   }
   const picked = [...byWafer].map(([i, dies]) => ({ label: items[i].label, dies: dies === 'all' ? [...items[i].dies] : dies, waferIndex: items[i].waferIndex, wafer: items[i].wafer, passBins: items[i].passBins, ringCount: items[i].ringCount }));
   if (picked.length === 0) return null;
-  const population = picked.length === 1 ? `selected on ${picked[0].label} in the plot` : `selected in the plot, across ${picked.length} wafers`;
+  const population = picked.length === 1 ? `selected on ${picked[0].label} in the chart` : `selected in the chart, across ${picked.length} wafers`;
   return { items: picked, population, testDefs: testDefs ? [...testDefs] : undefined };
 }
 

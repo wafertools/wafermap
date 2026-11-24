@@ -51,7 +51,7 @@ test('a die\'s cell is its place in the mask, and its shot is where on the wafer
   assert.deepEqual(getReticleShot({ x: 1, y: 1 }, anchored), { column: -1, row: 0 });
 });
 
-test('the plot builder offers reticle cell and shot when there is a reticle, as categories', () => {
+test('the chart builder offers reticle cell and shot when there is a reticle, as categories', () => {
   const cat = fieldCatalogue([item({ width: 3, height: 2 })], {});
   for (const name of ['Reticle cell', 'Reticle shot']) {
     const f = cat.find(o => o.label === name);
@@ -73,7 +73,7 @@ test('a bar by reticle cell has one bar per cell, and by reticle shot one per sh
   assert.ok(fields.length > 1);
 });
 
-test('a plot of a reticle shot says why it cannot be drawn when the wafer has no reticle', () => {
+test('a chart of a reticle shot says why it cannot be drawn when the wafer has no reticle', () => {
   const r = resolvePlot(spec({ builtin: 'reticleCell' }), [item(undefined)], {});
   assert.ok(r.issues.length > 0 || (r.marks.categories ?? []).length === 0, 'nothing is drawn from no reticle');
 });
@@ -102,7 +102,7 @@ test('reticle cells come out in numeric order, so cell (2, 0) precedes cell (10,
   assert.deepEqual(regions.map(r => r.label), ['Reticle cell (0, 0)', 'Reticle cell (2, 0)', 'Reticle cell (10, 0)']);
 });
 
-test('findings and plots place a die in the same region: same cell text, and a ring that is Ring N in both', async () => {
+test('findings and charts place a die in the same region: same cell text, and a ring that is Ring N in both', async () => {
   const { buildRingRegions, buildReticlePositionRegions } = await import('../dist/packages/stats/regions.js');
   const it = item({ width: 3, height: 2 });
   const positioned = it.dies.filter(d => d.physX !== undefined);

@@ -101,7 +101,7 @@ function plotItems(name) {
   });
 }
 
-test('example plots: the fields that divide yield are offered, a tied handler beside its tester', () => {
+test('example charts: the fields that divide yield are offered, a tied handler beside its tester', () => {
   const picks = (name) => pickExamples(plotItems(name), [1001, 1002, 1003], FIELDS);
   assert.deepEqual(picks('edge-ring').yieldKeys, ['probe_card', 'split']);
   assert.deepEqual(picks('cluster').yieldKeys.slice(0, 2).sort(), ['handler', 'tester']);

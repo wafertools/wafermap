@@ -27,12 +27,12 @@ test('no test chosen, or one the lot lacks, is named rather than drawn', () => {
   assert.deepEqual(fillCard(box, { test: 99, testDefs: DEFS }), { issue: 'Test 99 is not in this data' });
 });
 
-test('a card without slots is its own plot, and a followed colour keeps following', () => {
+test('a card without slots is its own chart, and a followed colour keeps following', () => {
   const pareto = { id: 'card-pareto', chart: 'bar', fields: { x: { builtin: 'hbin' }, color: { follow: 'groupBy' } }, sort: 'value', cumulative: true };
   assert.deepEqual(fillCard(pareto, {}).spec, pareto);
 });
 
-test('Edit as plot freezes every slot and the followed colour, under a new id', () => {
+test('Edit as chart freezes every slot and the followed colour, under a new id', () => {
   const grouped = freezeCard(box, { test: 7, groupBy: 'split', testDefs: DEFS, waferCount: 6 }, 'new');
   assert.equal(grouped.spec.id, 'new');
   assert.deepEqual(grouped.spec.fields, { x: { meta: 'split' }, y: { test: 7, name: 'Vth' }, color: { meta: 'split' } });

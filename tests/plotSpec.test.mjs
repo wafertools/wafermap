@@ -28,15 +28,15 @@ test('a written file reads back unchanged', () => {
   assert.equal(wrapper.version, PLOTS_VERSION);
 });
 
-test('a bare array of plots is accepted', () => {
+test('a bare array of charts is accepted', () => {
   const r = readPlotsFile(JSON.stringify([scatter()]));
   assert.equal(r.plots.length, 1);
 });
 
-test('a file that is not a plots file is refused by name, not by shape', () => {
-  assert.match(readPlotsFile('{"wafers": []}').error, /not a plots file/);
-  assert.match(readPlotsFile('{"format":"someone-elses","plots":[]}').error, /not a plots file/);
-  assert.match(readPlotsFile('42').error, /not a plots file/);
+test('a file that is not a charts file is refused by name, not by shape', () => {
+  assert.match(readPlotsFile('{"wafers": []}').error, /not a charts file/);
+  assert.match(readPlotsFile('{"format":"someone-elses","plots":[]}').error, /not a charts file/);
+  assert.match(readPlotsFile('42').error, /not a charts file/);
 });
 
 test('a syntax error is reported as one', () => {
@@ -44,7 +44,7 @@ test('a syntax error is reported as one', () => {
   assert.match(r.error, /Not valid JSON/);
 });
 
-test('every good plot is kept and each bad setting is named', () => {
+test('every good chart is kept and each bad setting is named', () => {
   const r = readPlotsFile(file([
     scatter({ title: 'Good' }),
     scatter({ id: 'p2', title: 'Odd', level: 'galaxy', bins: 0, aggregate: 'mode', axes: { x: { scale: 'sqrt', min: 'low' } } }),
@@ -64,13 +64,13 @@ test('every good plot is kept and each bad setting is named', () => {
   assert.match(w, /"Odd"\.bins/);
   assert.match(w, /"Odd"\.aggregate/);
   assert.match(w, /axes\.x\.scale/);
-  assert.match(w, /plot 3: no chart/);
-  assert.match(w, /plot 4: not an object/);
+  assert.match(w, /chart 3: no chart/);
+  assert.match(w, /chart 4: not an object/);
 });
 
-test('a file with plots but none readable is an error', () => {
+test('a file with charts but none readable is an error', () => {
   const r = readPlotsFile(file([{ fields: {} }, 5]));
-  assert.match(r.error, /No plot in the file could be read/);
+  assert.match(r.error, /No chart in the file could be read/);
 });
 
 test('an empty list is a valid, empty file', () => {
@@ -137,7 +137,7 @@ test('a missing or repeated id is replaced; an empty title is dropped', () => {
   assert.match(r.warnings.join(), /no id/);
 });
 
-test('importing adds plots as copies and never replaces one with the same id', () => {
+test('importing adds charts as copies and never replaces one with the same id', () => {
   const mine = [scatter({ title: 'Mine', level: 'wafer' })];
   const theirs = [scatter({ title: 'Theirs' }), scatter({ id: 'other', title: 'New' })];
   const { plots, copies } = addPlots(mine, theirs);
@@ -163,14 +163,14 @@ test('sameField compares by kind and key', () => {
 
 // ── the names: chart and fields ──────────────────────────────────────────────
 
-test('a plot with no fields gets an empty object, so a reader of the list can rely on it; a sweep stays without', () => {
+test('a chart with no fields gets an empty object, so a reader of the list can rely on it; a sweep stays without', () => {
   const r = readPlotsFile(JSON.stringify([{ id: 'h', chart: 'histogram' }, { id: 's', chart: 'sweep', sweep: { series: [] } }]));
   assert.deepEqual(r.plots[0].fields, {});
   assert.ok(!('fields' in r.plots[1]));
   assert.ok(!/fields/.test(writePlotsFile([r.plots[1]])));
 });
 
-test('a plot without a chart is skipped by name', () => {
+test('a chart without a chart is skipped by name', () => {
   const r = readPlotsFile(JSON.stringify([{ id: 'n', fields: {} }, { id: 'ok', chart: 'histogram' }]));
   assert.equal(r.plots.length, 1);
   assert.match(r.warnings.join(), /no chart, skipped/);
@@ -200,25 +200,25 @@ test('a field keeps the settings this build does not know, so a round trip throu
 
 test('a setting or field role this version does not use is kept, and the reader is told it does nothing', () => {
   const w = [];
-  const p = readPlot({ id: 'a', chart: 'box', normalise: 'zscore', fields: { x: { builtin: 'wafer' }, y: { test: 1 }, colour: { meta: 'split' } } }, 'plot', w);
+  const p = readPlot({ id: 'a', chart: 'box', normalise: 'zscore', fields: { x: { builtin: 'wafer' }, y: { test: 1 }, colour: { meta: 'split' } } }, 'chart', w);
   assert.equal(p.normalise, 'zscore', 'kept, so a newer version\'s setting survives a round trip');
   assert.deepEqual(w, [
-    'plot.normalise: not a setting this version uses, kept. Did you mean "normalize"?',
-    'plot.fields.colour: not a field role this version uses (x, y, color, rows, facet), kept. Did you mean "color"?',
+    'chart.normalise: not a setting this version uses, kept. Did you mean "normalize"?',
+    'chart.fields.colour: not a field role this version uses (x, y, color, rows, facet), kept. Did you mean "color"?',
   ]);
   const clean = [];
-  readPlot({ id: 'a', chart: 'box', normalize: 'zscore', fields: { x: { builtin: 'wafer' }, y: { test: 1 } } }, 'plot', clean);
-  assert.deepEqual(clean, [], 'a plot of known settings has no warnings');
+  readPlot({ id: 'a', chart: 'box', normalize: 'zscore', fields: { x: { builtin: 'wafer' }, y: { test: 1 } } }, 'chart', clean);
+  assert.deepEqual(clean, [], 'a chart of known settings has no warnings');
 });
 
 test('a field that is not an object says what a field looks like, and a quoted test number says to drop the quotes', () => {
   const w = [];
-  readPlot({ id: 'a', chart: 'box', fields: { x: 'wafer', y: { test: '1050' } } }, 'plot', w);
-  assert.match(w[0], /^plot\.fields\.x: not a field, left out\. A field is written like \{ "test": 1050 \}/);
+  readPlot({ id: 'a', chart: 'box', fields: { x: 'wafer', y: { test: '1050' } } }, 'chart', w);
+  assert.match(w[0], /^chart\.fields\.x: not a field, left out\. A field is written like \{ "test": 1050 \}/);
   assert.match(w[1], /\(write the number without quotes\)$/);
 });
 
-test('a plot written with the earlier names mark and encoding is read as chart and fields, without a warning', () => {
+test('a chart written with the earlier names mark and encoding is read as chart and fields, without a warning', () => {
   const r = readPlotsFile(file([
     { id: 'old', mark: 'box', encoding: { y: { test: 1060, name: 'Vth' }, x: { builtin: 'wafer' }, color: { meta: 'split' } }, aggregate: 'median' },
   ]));
@@ -230,14 +230,14 @@ test('a plot written with the earlier names mark and encoding is read as chart a
 
 test('colorGradient and colorReverse are read, and a bad value is left out with a reason', () => {
   const w = [];
-  const ok = readPlot({ id: 'a', chart: 'heatmap', colorGradient: 'traffic', colorReverse: true, fields: { x: { builtin: 'wafer' }, rows: { builtin: 'test' }, y: { tests: [1, 2] } } }, 'plot', w);
+  const ok = readPlot({ id: 'a', chart: 'heatmap', colorGradient: 'traffic', colorReverse: true, fields: { x: { builtin: 'wafer' }, rows: { builtin: 'test' }, y: { tests: [1, 2] } } }, 'chart', w);
   assert.deepEqual(w, []);
   assert.equal(ok.colorGradient, 'traffic');
   assert.equal(ok.colorReverse, true);
   const bad = [];
-  const p = readPlot({ id: 'a', chart: 'scatter', colorGradient: 5, colorReverse: 'yes', fields: { x: { test: 1 }, y: { test: 2 } } }, 'plot', bad);
+  const p = readPlot({ id: 'a', chart: 'scatter', colorGradient: 5, colorReverse: 'yes', fields: { x: { test: 1 }, y: { test: 2 } } }, 'chart', bad);
   assert.equal('colorGradient' in p, false);
   assert.equal('colorReverse' in p, false);
-  assert.match(bad.join('\n'), /plot\.colorGradient: not the name of a gradient/);
-  assert.match(bad.join('\n'), /plot\.colorReverse: not true or false/);
+  assert.match(bad.join('\n'), /chart\.colorGradient: not the name of a gradient/);
+  assert.match(bad.join('\n'), /chart\.colorReverse: not true or false/);
 });

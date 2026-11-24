@@ -31,7 +31,7 @@ test('an attribute is named by the host first, then the defaults, then spelled o
   assert.equal(attributeLabel('lot', { lot: { label: 'Lot ID' } }), 'Lot ID');
 });
 
-test('the plot fields offer an attribute under the same name and leave out one the host marks not groupable', () => {
+test('the chart fields offer an attribute under the same name and leave out one the host marks not groupable', () => {
   const ws = wafers();
   assert.deepEqual(fieldLabels(ws, {}).sort(), ['Job Rev', 'Lot', 'Test Date', 'Test Program'], 'defaults');
   const curation = { jobRev: { label: 'Program rev', facet: false }, lot: { label: 'Lot ID' } };
@@ -41,7 +41,7 @@ test('the plot fields offer an attribute under the same name and leave out one t
   assert.ok(!labels.includes('Wafer Id'), 'a per-wafer identity is not a field: the Wafer field already is that');
 });
 
-test('Group by and a plot field are the same list: the facet table is what both read', () => {
+test('Group by and a chart field are the same list: the facet table is what both read', () => {
   const ws = wafers();
   const curation = { jobRev: { label: 'Program rev', facet: false }, lot: { label: 'Lot ID' } };
   const table = buildFacetTable(ws.map(w => ({ metadata: w.metadata })), { facetableOnly: true, curation }).map(f => f.label).sort();
@@ -64,7 +64,7 @@ test('the report names an attribute the way Group by does', () => {
   assert.ok(labels.includes('Test Program') && labels.includes('Lot'), `got ${labels}`);
 });
 
-test('a plot, its filter and its title name an attribute the way the field list does', () => {
+test('a chart, its filter and its title name an attribute the way the field list does', () => {
   const curation = { jobRev: { label: 'Program rev' } };
   const ctx = { curation };
   assert.equal(fieldLabel({ meta: 'jobRev' }, undefined, curation), 'Program rev');

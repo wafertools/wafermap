@@ -82,7 +82,7 @@ test('rescaled to limits: each test by its own limits, spec limits first, and on
   assert.deepEqual(same.y.limits, { limitLow: 0, limitHigh: 1 }, 'tests placed by test limits share the lines at 0 and 1');
 });
 
-test('a test that cannot be rescaled is left out and said to be; when none can, the plot says why', () => {
+test('a test that cannot be rescaled is left out and said to be; when none can, the chart says why', () => {
   const r = resolvePlot(spec('box', { y: set(1050, 1070), color: { none: true } }, { normalize: 'limits' }), lot(), ctx);
   assert.deepEqual(r.marks.categories, ['Vth']);
   assert.match(r.notes.join(), /Ioff has no low and high limit/);
@@ -111,7 +111,7 @@ test('a missing value is counted against its own test', () => {
   assert.match(plotFootnote(r), /4 dies without Idsat not plotted/);
 });
 
-test('every unit of a set plot names a real wafer of the population', () => {
+test('every unit of a set chart names a real wafer of the population', () => {
   const items = lot();
   const r = resolvePlot(spec('box', { y: set(1050, 1055), color: { none: true } }), items, ctx);
   for (const units of r.marks.cellUnits.flat()) {
@@ -146,7 +146,7 @@ test('ranges expand to the declared tests between their ends', () => {
 
 test('a set made against other tests is reported, not drawn against the wrong measurement', () => {
   const r = resolvePlot(spec('box', { y: { tests: [1050], names: { 1050: 'Leak' } } }), lot(), ctx);
-  assert.match(r.issues.join(), /Test 1050 was "Leak" when this plot was saved; in these dies it is "Vth"/);
+  assert.match(r.issues.join(), /Test 1050 was "Leak" when this chart was saved; in these dies it is "Vth"/);
   assert.deepEqual(withTestSetNames({ tests: ['1050..1055'] }, DEFS), { tests: ['1050..1055'], names: { 1050: 'Vth', 1055: 'Vth2' } });
 });
 
@@ -157,7 +157,7 @@ test('a test the dies do not hold is left out with a note', () => {
 });
 
 test('a scatter takes neither a set nor rescaling; Test means nothing without a set', () => {
-  assert.match(resolvePlot(spec('scatter', { x: { test: 1050 }, y: set(1050, 1055) }), lot(), ctx).issues.join(), /A scatter plots one value against another/);
+  assert.match(resolvePlot(spec('scatter', { x: { test: 1050 }, y: set(1050, 1055) }), lot(), ctx).issues.join(), /A scatter chart draws one value against another/);
   assert.match(resolvePlot(spec('scatter', { x: { test: 1050 }, y: { test: 1055 } }, { normalize: 'zscore' }), lot(), ctx).issues.join(), /not to a scatter/);
   assert.match(resolvePlot(spec('box', { x: { builtin: 'test' }, y: { test: 1050 } }), lot(), ctx).issues.join(), /Test divides a set of tests/);
   assert.match(resolvePlot(spec('box', { x: set(1050, 1055), y: { test: 1050 } }), lot(), ctx).issues.join(), /only be the values/);
@@ -179,7 +179,7 @@ test('the catalogue offers Test when the lot has tests to make a set of, and not
   assert.equal(plotTestNumber(spec('box', { y: set('1055..1060') })), 1055);
 });
 
-test('a plot of a set reads and writes back, and a bad setting is dropped with a reason', () => {
+test('a chart of a set reads and writes back, and a bad setting is dropped with a reason', () => {
   const plots = [spec('box', { x: { builtin: 'test' }, y: { tests: [1050, '1055..1060'], names: { 1050: 'Vth' } } }, { normalize: 'robust' })];
   const text = JSON.stringify({ format: PLOTS_FORMAT, version: PLOTS_VERSION, plots });
   const back = readPlotsFile(writePlotsFile(readPlotsFile(text).plots));
@@ -254,7 +254,7 @@ test('nested X reads and writes back; a level that cannot be read is dropped and
   assert.match(plotIssue(spec('box', { x: [{ builtin: 'ring' }, { builtin: 'reticleRow' }], y: { test: 1050 } })), /newer version/);
 });
 
-test('a wafer opened from a plot of yield or bins opens on its bins; one from a plot of a test, on that test', () => {
+test('a wafer opened from a chart of yield or bins opens on its bins; one from a chart of a test, on that test', () => {
   const yieldByWafer = spec('bar', { x: { builtin: 'wafer' }, y: { builtin: 'yield' } });
   assert.equal(plotTestNumber(yieldByWafer), undefined);
   assert.equal(plotOpensBins(yieldByWafer), true);

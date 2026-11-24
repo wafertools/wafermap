@@ -81,7 +81,7 @@ test('the tooltip says why a die is grey, with the excluded value and the limit 
   assert.match(buildHoverText(dieAt(spec, 1), 'value', { testDefs: spec.testDefs, activeTest: 1 }), /outside specification limits, excluded/);
 });
 
-test('a plot footnote and the capability data state the excluded count', async () => {
+test('a chart footnote and the capability data state the excluded count', async () => {
   const { resolvePlot, plotFootnote } = await import('../dist/packages/stats/plotData.js');
   const { buildCapabilityData } = await import('../dist/packages/stats/capability.js');
   const r = build();

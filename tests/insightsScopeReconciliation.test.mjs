@@ -158,7 +158,7 @@ test('the withheld note tells the reader how to get the tests back', () => {
   tab.destroy();
 });
 
-test('a group clicked in the value histogram’s legend filters that plot only; Show narrows the section, and Back widens it', () => {
+test('a group clicked in the value histogram’s legend filters that chart only; Show narrows the section, and Back widens it', () => {
   const tab = mount('distributions');
   pickFrom(tab, 'Group by', 'Lot');
   const card = () => tab.el.querySelector('[data-wmap-chart-title="Value histogram"]');

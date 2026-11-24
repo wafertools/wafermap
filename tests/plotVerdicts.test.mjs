@@ -41,7 +41,7 @@ test('a verdict is a Colour or Categories choice and never an axis value', () =>
   const names = (role, mark) => fieldsForRole(cat, mark, role).map(f => f.name);
   assert.ok(names('color', 'scatter').includes('Scan Chain'));
   assert.ok(names('x', 'bar').includes('Scan Chain'));
-  assert.ok(!names('y', 'scatter').includes('Scan Chain'), 'no value to plot');
+  assert.ok(!names('y', 'scatter').includes('Scan Chain'), 'no value to chart');
   assert.ok(!names('x', 'scatter').includes('Scan Chain'));
 });
 
@@ -63,7 +63,7 @@ test('a measured test can be compared by a verdict: a box of Vth for each outcom
   assert.deepEqual(r.marks.cells[0].map(values => values.length), [4, 7]);
 });
 
-test('the starting plot is still two measured tests, not a verdict', () => {
+test('the starting chart is still two measured tests, not a verdict', () => {
   const p = defaultPlot(fieldCatalogue([item()], ctx), 'id');
   assert.equal(p.chart, 'histogram', 'one measured test makes a histogram of it');
   assert.equal(p.fields.y.test, 1050);

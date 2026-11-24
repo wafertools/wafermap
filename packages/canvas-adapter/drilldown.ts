@@ -238,7 +238,7 @@ function plotOpener(source: DrilldownSource, ctx: DrilldownContext, anchor: Elem
     void import('./plotModal.js').then(({ openPlotEditor }) => openPlotEditor({
       doc, anchor: anchor as HTMLElement, store, plot, draft, items, ctx: plotCtx, population: shown, rawPopulation: source.population,
       // Not the plot's own title: that follows its fields, and a window heading fixed at open would go on naming the old ones.
-      title: `${draft ? (isSweep ? 'New sweep' : 'New plot') : (isSweep ? 'Sweep' : 'Plot')} — ${shown}`,
+      title: `${draft ? (isSweep ? 'New sweep' : 'New chart') : (isSweep ? 'Sweep' : 'Chart')} — ${shown}`,
       chart: {
         onSaveImage: ctx.onSaveImage,
         binColors: ctx.getBinColors?.(),
@@ -264,25 +264,25 @@ function plotTargets(source: DrilldownSource, ctx: DrilldownContext, anchor: Ele
   const saved: Target[] = store.get().map(plot => {
     // A sweep is a plot of its own kind: its editor draws it over the dies picked, and an edit is an edit of the saved sweep.
     const sweep = plotToSweep(plot);
-    if (sweep) return { section: 'Plots', label: sweep.title, unavailable: sweepUnavailable(sweep, source), open: open(plot, false) };
+    if (sweep) return { section: 'Charts', label: sweep.title, unavailable: sweepUnavailable(sweep, source), open: open(plot, false) };
     const r = resolvePlot(plot, items, plotCtx);
     return {
-      section: 'Plots', label: plotTitle(r) || 'Plot',
-      unavailable: none ?? r.issues[0] ?? (r.plotted === 0 ? 'No die here has the values this plot needs' : null),
+      section: 'Charts', label: plotTitle(r) || 'Chart',
+      unavailable: none ?? r.issues[0] ?? (r.plotted === 0 ? 'No die here has the values this chart needs' : null),
       open: open(plot, false),
     };
   });
   const catalogue = fieldCatalogue(items, plotCtx);
   const hasTests = catalogue.some(f => f.group === 'Tests');
   saved.push({
-    section: 'Plots', label: 'New plot…',
+    section: 'Charts', label: 'New chart…',
     unavailable: none ?? (hasTests ? null : 'These dies have no parametric test values'),
     open: open(defaultPlot(catalogue, newPlotId()), true),
   });
   // A sweep starts on the first tests the dies hold, in test order, and is kept only if the reader adds it.
   const sweepTests = (source.testDefs ?? []).filter(d => isParametricTest(d));
   saved.push({
-    section: 'Plots', label: 'New sweep…',
+    section: 'Charts', label: 'New sweep…',
     unavailable: none ?? (sweepTests.length > 0 ? null : 'These dies have no parametric test values'),
     open: open(defaultSweep(source.testDefs ?? [], newPlotId()), true),
   });

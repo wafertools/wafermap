@@ -84,7 +84,7 @@ A statistical measure of how well a parametric test's values fit within its limi
 
 ## Welch test, Kruskal–Wallis and q-value
 
-How Insights asks whether groups of wafers (the splits of a lot) really differ. Each wafer is one value, the mean of its dies, so n is wafers. **Welch's t / ANOVA** compares group means without assuming equal spreads; **Kruskal–Wallis** asks the same of ranks, so one odd wafer cannot drive it; the **q-value** is the Welch p adjusted (Benjamini–Hochberg) for how many tests were compared. A small p or q says a difference is unlikely to be chance, not that it matters or why it exists. See the user guide, section 10.2. *Library mapping: `stats/groupCompare.ts` (internal); shown in the Distributions comparison table and in plot footnotes.*
+How Insights asks whether groups of wafers (the splits of a lot) really differ. Each wafer is one value, the mean of its dies, so n is wafers. **Welch's t / ANOVA** compares group means without assuming equal spreads; **Kruskal–Wallis** asks the same of ranks, so one odd wafer cannot drive it; the **q-value** is the Welch p adjusted (Benjamini–Hochberg) for how many tests were compared. A small p or q says a difference is unlikely to be chance, not that it matters or why it exists. See the user guide, section 10.2. *Library mapping: `stats/groupCompare.ts` (internal); shown in the Distributions comparison table and in chart footnotes.*
 
 ## Robust sigma
 
@@ -92,11 +92,15 @@ A spread estimate that outliers cannot inflate: the interquartile range divided 
 
 ## Part average testing (PAT)
 
-Screening that flags a die whose value on a test is far from the rest of its wafer even though it passes the test limits. Here the limits are dynamic, per wafer and test: the median ± 6 robust sigma of the passing dies, never wider than the test's own limits. A **PAT outlier** passes its bin and every test limit but is outside the PAT limits of at least one test. This is analysis of collected data, not a production screen, and it does not claim compliance with AEC-Q001 Rev D, whose method it follows (no static limits, no check for non-normal data). See the user guide, section 10.12. *Library mapping: `waferPatLimits`, `waferPatVerdicts` (internal), the plot field `{ builtin: 'pat' }`.*
+Screening that flags a die whose value on a test is far from the rest of its wafer even though it passes the test limits. Here the limits are dynamic, per wafer and test: the median ± 6 robust sigma of the passing dies, never wider than the test's own limits. A **PAT outlier** passes its bin and every test limit but is outside the PAT limits of at least one test. This is analysis of collected data, not a production screen, and it does not claim compliance with AEC-Q001 Rev D, whose method it follows (no static limits, no check for non-normal data). See the user guide, section 10.12. *Library mapping: `waferPatLimits`, `waferPatVerdicts` (internal), the chart field `{ builtin: 'pat' }`.*
 
 ## Western Electric rules
 
 Four tests for a control chart that say a run of points is unlikely to be chance: one point beyond 3σ; two of three beyond 2σ on one side; four of five beyond 1σ on one side; eight in a row on one side of the centre. Each is flagged at the point that completes it. See the user guide, section 10.7. *Library mapping: `chart: 'control'`.*
+
+## Chart
+
+Anything the library draws with marks and axes: the built-in charts on the Insights tabs, and the charts a reader builds and keeps on the **My charts** tab. Named kinds keep their usual names (box plot, probability plot, scatter plot, control chart). *Library mapping:* a kept chart is a `PlotSpec` in the `plots` option, so the API says "plot" where the screen says "chart". "Plot mode" is a different thing: it is how a map colours its dies.
 
 ## Probability plot
 
@@ -142,7 +146,7 @@ A category a die falls into from where it sits, calculated rather than recorded:
 
 ## Verdict
 
-The outcome of a go/no-go: a functional test's pass or fail, or a derived test that gives a yes/no. A verdict has no value to plot, so the plot builder offers it as a category (**Verdicts**, shown as `Scan Chain (pass/fail)`) to colour or compare by. *Library mapping: `getTestPassStatus`, `DieResult.testPass`.*
+The outcome of a go/no-go: a functional test's pass or fail, or a derived test that gives a yes/no. A verdict has no value to plot, so the chart builder offers it as a category (**Verdicts**, shown as `Scan Chain (pass/fail)`) to colour or compare by. *Library mapping: `getTestPassStatus`, `DieResult.testPass`.*
 
 ## Group by
 
@@ -150,7 +154,7 @@ Pools whole *wafers* by a wafer attribute (lot, split, temperature) for every ch
 
 ## Compare by
 
-What a single plot separates its marks by: its **Colour**, and on a bar or box its **Categories**. It takes a wafer attribute or a die region, a bin, a site or a verdict. Where **Group by** pools wafers for the whole tab, Compare by acts on one plot.
+What a single chart separates its marks by: its **Colour**, and on a bar or box its **Categories**. It takes a wafer attribute or a die region, a bin, a site or a verdict. Where **Group by** pools wafers for the whole tab, Compare by acts on one chart.
 
 ## Lot stack
 

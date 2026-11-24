@@ -96,7 +96,7 @@ function mountPlot(extra = {}) {
   tab.render();
   return { tab, store, changes, items };
 }
-const section = (tab) => until(() => tab.el.querySelector('[data-wmap-plot-tab]'), 'the Plot tab');
+const section = (tab) => until(() => tab.el.querySelector('[data-wmap-plot-tab]'), 'the Chart tab');
 const cards = (tab) => [...tab.el.querySelectorAll('[data-wmap-plot-id]')];
 const button = (root, hook) => root.querySelector(`[data-${hook}]`);
 
@@ -302,9 +302,9 @@ test('titles are automatic until typed in, and clearing brings the automatic one
   click(tabButton(e.el, 'Customise'));
   const title = e.el.querySelector('[data-wmap-plot-title]');
   assert.equal(title.placeholder, 'Idsat vs Vth');
-  title.value = 'My plot';
+  title.value = 'My chart';
   title.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-  assert.equal(emitted.at(-1).title, 'My plot');
+  assert.equal(emitted.at(-1).title, 'My chart');
   title.value = '  ';
   title.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
   assert.equal('title' in emitted.at(-1), false);
@@ -328,31 +328,31 @@ test('axis settings are written only when set, and removed when cleared', () => 
   assert.equal(x.scale, 'log');
 });
 
-test('a saved field the lot lacks stays selectable, marked, so the plot can still be read', () => {
+test('a saved field the lot lacks stays selectable, marked, so the chart can still be read', () => {
   const { e } = editor(MISSING);
   assert.match(e.el.querySelector('[data-wmap-select="plot-x"]').textContent, /Leak \(not in this lot\)/);
 });
 
 // ── the Plot tab ─────────────────────────────────────────────────────────────
 
-test('with no plots the tab says what a plot is, and offers New plot', async () => {
+test('with no charts the tab says what a chart is, and offers New chart', async () => {
   const { tab } = mountPlot();
   const s = await section(tab);
-  assert.match(s.textContent, /No plots yet/);
+  assert.match(s.textContent, /No charts yet/);
   assert.ok(button(s, 'wmap-plot-new'));
   assert.equal(cards(tab).length, 0);
 });
 
-test('saved plots are drawn as cards in their saved order, with the population stated', async () => {
+test('saved charts are drawn as cards in their saved order, with the population stated', async () => {
   const { tab } = mountPlot({ plots: [HIST, SCATTER] });
   await section(tab);
   assert.deepEqual(cards(tab).map(c => c.dataset.wmapPlotId), ['p2', 'p1']);
   assert.match(tab.el.textContent, /3 wafers · 72 dies/);
   assert.equal(cards(tab)[1].dataset.wmapChartTitle, 'Vth vs Idsat');
-  assert.equal(cards(tab)[0].dataset.wmapChartTitle, 'Vth', 'a plot without a title shows the automatic one');
+  assert.equal(cards(tab)[0].dataset.wmapChartTitle, 'Vth', 'a chart without a title shows the automatic one');
 });
 
-test('New plot adds a first plot from the lot and opens its editor; the host is told', async () => {
+test('New chart adds a first chart from the lot and opens its editor; the host is told', async () => {
   const { tab, store, changes } = mountPlot();
   const s = await section(tab);
   click(button(s, 'wmap-plot-new'));
@@ -368,7 +368,7 @@ test('New plot adds a first plot from the lot and opens its editor; the host is 
   document.querySelector('.wmap-overlay-box button[aria-label^="Close"]')?.click();
 });
 
-test('editing in the window edits the saved plot and the card follows', async () => {
+test('editing in the window edits the saved chart and the card follows', async () => {
   const { tab, store } = mountPlot({ plots: [SCATTER] });
   const s = await section(tab);
   click(button(s, 'wmap-plot-edit'));
@@ -380,7 +380,7 @@ test('editing in the window edits the saved plot and the card follows', async ()
   document.querySelector('.wmap-overlay-box button[aria-label^="Close"]')?.click();
 });
 
-test('Duplicate places a copy after the plot', async () => {
+test('Duplicate places a copy after the chart', async () => {
   const { tab, store } = mountPlot({ plots: [SCATTER, HIST] });
   const s = await section(tab);
   click(button(cards(tab)[0], 'wmap-plot-duplicate'));
@@ -388,7 +388,7 @@ test('Duplicate places a copy after the plot', async () => {
   assert.equal(store.get()[1].title, 'Vth vs Idsat (copy)');
   assert.deepEqual(cards(tab).map(c => c.dataset.wmapPlotId), [store.get()[0].id, store.get()[1].id, 'p2']);
   click(button(cards(tab)[2], 'wmap-plot-duplicate'));
-  assert.equal('title' in store.get()[3], false, 'an untitled plot stays untitled, so its title keeps following its fields');
+  assert.equal('title' in store.get()[3], false, 'an untitled chart stays untitled, so its title keeps following its fields');
   void s;
 });
 
@@ -421,7 +421,7 @@ test('a title the reader typed stays as typed when the fields change', async () 
   document.querySelector('.wmap-overlay-box button[aria-label^="Close"]')?.click();
 });
 
-test('Delete removes a plot at once and Undo puts it back where it was', async () => {
+test('Delete removes a chart at once and Undo puts it back where it was', async () => {
   const { tab, store } = mountPlot({ plots: [SCATTER, HIST] });
   const s = await section(tab);
   click(button(cards(tab)[0], 'wmap-plot-delete'));
@@ -438,20 +438,20 @@ test('Delete removes a plot at once and Undo puts it back where it was', async (
 const confirmBox = () => document.querySelector('[data-wmap-confirm]');
 const closeConfirm = () => document.querySelectorAll('.wmap-overlay-box button[aria-label^="Close"]').forEach(b => b.click());
 
-test('Delete all plots is offered, and is disabled while there is nothing to delete', async () => {
+test('Delete all charts is offered, and is disabled while there is nothing to delete', async () => {
   const { tab, store } = mountPlot({ plots: [] });
   const s = await section(tab);
   const btn = button(s, 'wmap-plot-delete-all');
   assert.ok(btn, 'the button is on the toolbar');
-  assert.equal(btn.textContent, 'Delete all plots…', 'the ellipsis says a question follows');
+  assert.equal(btn.textContent, 'Delete all charts…', 'the ellipsis says a question follows');
   assert.equal(btn.disabled, true, 'nothing to delete');
   store.upsert(SCATTER);
-  assert.equal(btn.disabled, false, 'enabled as soon as there is a plot');
+  assert.equal(btn.disabled, false, 'enabled as soon as there is a chart');
   store.remove('p1');
   assert.equal(btn.disabled, true);
 });
 
-test('Delete all plots asks first, says how many, and Cancel, Escape and the close button keep every plot', async () => {
+test('Delete all charts asks first, says how many, and Cancel, Escape and the close button keep every chart', async () => {
   const { tab, store, changes } = mountPlot({ plots: [SCATTER, HIST, MISSING] });
   const s = await section(tab);
   for (const answer of ['cancel', 'escape', 'close']) {
@@ -461,11 +461,11 @@ test('Delete all plots asks first, says how many, and Cancel, Escape and the clo
     const box = confirmBox();
     assert.equal(box.getAttribute('role'), 'dialog');
     assert.equal(box.getAttribute('aria-modal'), 'true');
-    assert.match(box.textContent, /Delete all 3 saved plots, sweeps included\? They are kept .* so they will not be there for the next file either\./, 'it says how many, with "they" throughout');
-    assert.ok(!/\bit\b/i.test(box.querySelector('p').textContent.replace(/Export plots…[^.]*/, '')), 'no singular pronoun for several plots');
-    assert.match(box.textContent, /Export plots… first to keep a copy/, 'and how to keep them');
+    assert.match(box.textContent, /Delete all 3 saved charts, sweeps included\? They are kept .* so they will not be there for the next file either\./, 'it says how many, with "they" throughout');
+    assert.ok(!/\bit\b/i.test(box.querySelector('p').textContent.replace(/Export charts…[^.]*/, '')), 'no singular pronoun for several charts');
+    assert.match(box.textContent, /Export charts… first to keep a copy/, 'and how to keep them');
     assert.equal(box.querySelector('[data-wmap-confirm-cancel]'), document.activeElement, 'focus starts on Cancel, not on the destructive button');
-    assert.match(box.querySelector('[data-wmap-confirm-ok]').textContent, /^Delete 3 plots$/, 'the button names the action');
+    assert.match(box.querySelector('[data-wmap-confirm-ok]').textContent, /^Delete 3 charts$/, 'the button names the action');
     assert.equal(store.get().length, 3, 'still there while the question is open');
     if (answer === 'cancel') click(box.querySelector('[data-wmap-confirm-cancel]'));
     else if (answer === 'escape') document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -483,24 +483,24 @@ test('the dialog has no Maximize button, and F does not maximize it', async () =
   const s = await section(tab);
   click(button(s, 'wmap-plot-delete-all'));
   await until(confirmBox, 'opened');
-  assert.match(confirmBox().textContent, /Delete your 1 saved plot\? It is kept .* so it will not be there for the next file either\./, 'one plot is said as one, with "it" throughout');
-  assert.match(confirmBox().querySelector('[data-wmap-confirm-ok]').textContent, /^Delete 1 plot$/);
+  assert.match(confirmBox().textContent, /Delete your 1 saved chart\? It is kept .* so it will not be there for the next file either\./, 'one chart is said as one, with "it" throughout');
+  assert.match(confirmBox().querySelector('[data-wmap-confirm-ok]').textContent, /^Delete 1 chart$/);
   assert.equal(confirmBox().querySelector('button[aria-label^="Maximize"]'), null);
   document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'f', bubbles: true }));
   assert.ok(!/maximized/i.test(confirmBox().className), 'F leaves it alone');
   closeConfirm();
 });
 
-test('confirming deletes every plot at once, tells the host, and Undo puts the whole list back in order', async () => {
+test('confirming deletes every chart at once, tells the host, and Undo puts the whole list back in order', async () => {
   const { tab, store, changes } = mountPlot({ plots: [SCATTER, HIST, MISSING] });
   const s = await section(tab);
   click(button(s, 'wmap-plot-delete-all'));
   await until(confirmBox, 'the confirmation opened');
   click(confirmBox().querySelector('[data-wmap-confirm-ok]'));
-  await until(() => store.get().length === 0, 'every plot deleted');
+  await until(() => store.get().length === 0, 'every chart deleted');
   assert.equal(cards(tab).length, 0, 'the cards are gone');
-  assert.match(s.textContent, /Deleted all 3 plots/);
-  assert.match(s.textContent, /No plots yet/, 'the empty state is back');
+  assert.match(s.textContent, /Deleted all 3 charts/);
+  assert.match(s.textContent, /No charts yet/, 'the empty state is back');
   await tick(10);
   assert.deepEqual(changes.at(-1), [], 'the host is told the list is empty');
   click(button(s, 'wmap-plot-notice-action'));
@@ -510,7 +510,7 @@ test('confirming deletes every plot at once, tells the host, and Undo puts the w
   assert.deepEqual(changes.at(-1).map(p => p.id), ['p1', 'p2', 'p3'], 'and tells the host so');
 });
 
-test('plots added while the question was open are deleted too, and Undo brings back exactly what was deleted', async () => {
+test('charts added while the question was open are deleted too, and Undo brings back exactly what was deleted', async () => {
   const { tab, store } = mountPlot({ plots: [SCATTER] });
   const s = await section(tab);
   click(button(s, 'wmap-plot-delete-all'));
@@ -522,7 +522,7 @@ test('plots added while the question was open are deleted too, and Undo brings b
   assert.deepEqual(store.get().map(p => p.id), ['p1', 'p2']);
 });
 
-test('a plot the lot cannot draw is kept, greyed, and says why', async () => {
+test('a chart the lot cannot draw is kept, greyed, and says why', async () => {
   const { tab, store } = mountPlot({ plots: [MISSING, SCATTER] });
   await section(tab);
   const card = cards(tab).find(c => c.dataset.wmapPlotId === 'p3');
@@ -532,7 +532,7 @@ test('a plot the lot cannot draw is kept, greyed, and says why', async () => {
   assert.equal(store.get().length, 2, 'it is still in the list');
 });
 
-test('Export writes the plots file through the host hook; with nothing to export it says so', async () => {
+test('Export writes the charts file through the host hook; with nothing to export it says so', async () => {
   const saved = [];
   const { tab } = mountPlot({ plots: [SCATTER], deps: { onSaveText: (text, name, mime) => saved.push({ text, name, mime }) } });
   const s = await section(tab);
@@ -543,23 +543,23 @@ test('Export writes the plots file through the host hook; with nothing to export
   assert.deepEqual(readPlotsFile(saved[0].text).plots, [SCATTER]);
   const empty = mountPlot({ deps: { onSaveText: () => assert.fail('nothing to save') } });
   click(button(await section(empty.tab), 'wmap-plot-export'));
-  assert.match(empty.tab.el.textContent, /no plots to export/);
+  assert.match(empty.tab.el.textContent, /no charts to export/);
 });
 
-test('Import adds the file\'s plots, keeps copies for an id already used, and names what it could not read', async () => {
+test('Import adds the file\'s charts, keeps copies for an id already used, and names what it could not read', async () => {
   const file = writePlotsFile([SCATTER, { ...HIST, id: 'p9' }]).replace('"chart": "histogram"', '"chart": "histogram", "level": "galaxy"');
   const { tab, store } = mountPlot({ plots: [SCATTER], deps: { onPickPlotsFile: async () => file } });
   const s = await section(tab);
   click(button(s, 'wmap-plot-import'));
   await until(() => store.get().length === 3, 'the import');
   assert.equal(new Set(store.get().map(p => p.id)).size, 3);
-  assert.equal(store.get()[0].id, 'p1', 'the existing plot is untouched');
-  assert.match(s.textContent, /Imported 2 plots/);
+  assert.equal(store.get()[0].id, 'p1', 'the existing chart is untouched');
+  assert.match(s.textContent, /Imported 2 charts/);
   assert.match(s.textContent, /Kept as copies/);
   assert.match(s.textContent, /level/);
 });
 
-test('Import refuses a file that is not a plots file, and changes nothing', async () => {
+test('Import refuses a file that is not a charts file, and changes nothing', async () => {
   const { tab, store } = mountPlot({ plots: [SCATTER], deps: { onPickPlotsFile: async () => '{"wafers": []}' } });
   const s = await section(tab);
   click(button(s, 'wmap-plot-import'));
@@ -576,49 +576,49 @@ function anchor() {
 }
 const menuRows = () => [...document.querySelector('[data-wmap-drilldown-menu]').querySelectorAll('[role="menuitem"]')];
 
-test('each saved plot is a row of the drilldown menu, with "New plot…", between the charts and the tables', () => {
+test('each saved chart is a row of the drilldown menu, with "New chart…", between the charts and the tables', () => {
   const { items } = lotItems(1);
   const src = selectionPopulation(items[0].dies.slice(0, 8), { waferLabel: 'W1', testDefs: DEFS });
   const store = createPlotStore([SCATTER, MISSING], undefined, 0);
   const close = openDrilldownMenu({ x: 1, y: 1 }, anchor(), src, { plots: store });
-  assert.deepEqual(menuRows().map(r => r.textContent), ['Value histogram', 'Process capability', 'Vth vs Idsat', 'Leak', 'New plot…', 'New sweep…', 'Test statistics', 'Dies']);
+  assert.deepEqual(menuRows().map(r => r.textContent), ['Value histogram', 'Process capability', 'Vth vs Idsat', 'Leak', 'New chart…', 'New sweep…', 'Test statistics', 'Dies']);
   const state = Object.fromEntries(menuRows().map(r => [r.textContent, r.getAttribute('aria-disabled')]));
   assert.equal(state['Vth vs Idsat'], null);
-  assert.equal(state['Leak'], 'true', 'a plot the dies cannot draw is listed, disabled');
+  assert.equal(state['Leak'], 'true', 'a chart the dies cannot draw is listed, disabled');
   close();
 });
 
-test('without a store there are no plot rows', () => {
+test('without a store there are no chart rows', () => {
   const { items } = lotItems(1);
   const src = selectionPopulation(items[0].dies.slice(0, 8), { waferLabel: 'W1', testDefs: DEFS });
   const close = openDrilldownMenu({ x: 1, y: 1 }, anchor(), src, {});
-  assert.ok(!menuRows().some(r => /New plot/.test(r.textContent)));
+  assert.ok(!menuRows().some(r => /New chart/.test(r.textContent)));
   close();
 });
 
-test('a saved plot opens in the editor window over the selection, naming it', async () => {
+test('a saved chart opens in the editor window over the selection, naming it', async () => {
   const { items } = lotItems(1);
   const src = selectionPopulation(items[0].dies.slice(0, 8), { waferLabel: 'W1', testDefs: DEFS });
   const store = createPlotStore([SCATTER], undefined, 0);
   openDrilldownMenu({ x: 1, y: 1 }, anchor(), src, { plots: store });
   click(menuRows().find(r => r.textContent === 'Vth vs Idsat'));
-  const win = await until(() => document.querySelector('[data-wmap-plot-window]'), 'the plot window');
+  const win = await until(() => document.querySelector('[data-wmap-plot-window]'), 'the chart window');
   assert.match(win.textContent, /Population: 8 dies selected on W1/);
   assert.match(win.textContent, /8 dies|1 wafer · 8 dies/);
   assert.match(win.textContent, /Changes are saved to “Vth vs Idsat”/);
   document.querySelector('.wmap-overlay-box button[aria-label^="Close"]')?.click();
 });
 
-test('a plot opened from the menu keeps an accurate heading as its fields change', async () => {
+test('a chart opened from the menu keeps an accurate heading as its fields change', async () => {
   const { items } = lotItems(1);
   const src = selectionPopulation(items[0].dies.slice(0, 8), { waferLabel: 'W1', testDefs: DEFS });
   const untitled = { id: 'u', chart: 'scatter', fields: { x: { test: 1050 }, y: { test: 1060 }, color: { none: true } } };
   const store = createPlotStore([untitled], undefined, 0);
   openDrilldownMenu({ x: 1, y: 1 }, anchor(), src, { plots: store });
   click(menuRows().find(r => r.textContent === 'Idsat vs Vth'));
-  const win = await until(() => document.querySelector('[data-wmap-plot-window]'), 'the plot window');
+  const win = await until(() => document.querySelector('[data-wmap-plot-window]'), 'the chart window');
   const windowTitle = () => win.closest('.wmap-overlay-box').firstElementChild.textContent;
-  assert.match(windowTitle(), /^Plot — 8 dies selected on W1/);
+  assert.match(windowTitle(), /^Chart — 8 dies selected on W1/);
   pick(win, 'plot-y', 'Vth · 1050');
   assert.equal(win.querySelector('[data-wmap-chart-title]').dataset.wmapChartTitle, 'Vth vs Vth');
   assert.doesNotMatch(windowTitle(), /Idsat|Vth/, 'the window heading does not name fields that may since have changed');
@@ -626,12 +626,12 @@ test('a plot opened from the menu keeps an accurate heading as its fields change
   document.querySelector('.wmap-overlay-box button[aria-label^="Close"]')?.click();
 });
 
-test('"New plot…" opens a draft that is kept only when added', async () => {
+test('"New chart…" opens a draft that is kept only when added', async () => {
   const { items } = lotItems(1);
   const src = selectionPopulation(items[0].dies.slice(0, 8), { waferLabel: 'W1', testDefs: DEFS });
   const store = createPlotStore([], undefined, 0);
   openDrilldownMenu({ x: 1, y: 1 }, anchor(), src, { plots: store });
-  click(menuRows().find(r => r.textContent === 'New plot…'));
+  click(menuRows().find(r => r.textContent === 'New chart…'));
   const win = await until(() => document.querySelector('[data-wmap-plot-window]'), 'the draft window');
   assert.match(win.textContent, /This is a draft/);
   assert.equal(store.get().length, 0, 'not saved yet');
@@ -651,7 +651,7 @@ test('"New sweep…" opens a sweep draft on the first tests of the selection, ke
   openDrilldownMenu({ x: 1, y: 1 }, anchor(), src, { plots: store });
   click(menuRows().find(r => r.textContent === 'New sweep…'));
   const win = await until(() => document.querySelector('[data-wmap-plot-window]'), 'the draft window');
-  assert.ok(win.querySelector('[data-wmap-sweep-editor]'), 'the sweep form, in the plot editor');
+  assert.ok(win.querySelector('[data-wmap-sweep-editor]'), 'the sweep form, in the chart editor');
   assert.match(win.textContent, /This is a draft/);
   assert.equal(store.get().length, 0, 'not saved yet');
   click(win.querySelector('[data-wmap-plot-add]'));
@@ -666,13 +666,13 @@ test('closing a draft without adding it leaves the saved list alone', async () =
   const src = selectionPopulation(items[0].dies.slice(0, 8), { waferLabel: 'W1', testDefs: DEFS });
   const store = createPlotStore([], undefined, 0);
   openDrilldownMenu({ x: 1, y: 1 }, anchor(), src, { plots: store });
-  click(menuRows().find(r => r.textContent === 'New plot…'));
+  click(menuRows().find(r => r.textContent === 'New chart…'));
   await until(() => document.querySelector('[data-wmap-plot-window]'), 'the draft window');
   document.querySelector('.wmap-overlay-box button[aria-label^="Close"]')?.click();
   assert.equal(store.get().length, 0);
 });
 
-test('"New plot…" is unavailable for dies with no parametric values', () => {
+test('"New chart…" is unavailable for dies with no parametric values', () => {
   const bins = buildWaferMap({
     results: Array.from({ length: 10 }, (_, k) => ({ x: k, y: 0, hbin: 1 })),
     waferConfig: { diameter: 80 }, dieConfig: { width: 10, height: 10 }, passBins: [1],
@@ -680,7 +680,7 @@ test('"New plot…" is unavailable for dies with no parametric values', () => {
   const src = selectionPopulation(bins.dies.slice(0, 5), { waferLabel: 'B' });
   const close = openDrilldownMenu({ x: 1, y: 1 }, anchor(), src, { plots: createPlotStore([SCATTER], undefined, 0) });
   const state = Object.fromEntries(menuRows().map(r => [r.textContent, r.getAttribute('aria-disabled')]));
-  assert.equal(state['New plot…'], 'true');
+  assert.equal(state['New chart…'], 'true');
   assert.equal(state['New sweep…'], 'true');
   assert.equal(state['Vth vs Idsat'], 'true');
   close();
@@ -694,7 +694,7 @@ const LINE = { id: 'b3', chart: 'line', fields: { x: { builtin: 'waferOrder' }, 
 const tip = (card) => [...card.querySelectorAll('div')].find(d => d.style.display === 'block' && /rgba\(30, 32, 40/.test(d.style.background));
 const hover = (card, x) => card.querySelector('canvas').dispatchEvent(new dom.window.MouseEvent('mousemove', { bubbles: true, clientX: x, clientY: 20 }));
 
-test('box, bar and line plots draw with their population stated and no issue shown', async () => {
+test('box, bar and line charts draw with their population stated and no issue shown', async () => {
   const { tab } = mountPlot({ plots: [BOX, BAR, LINE] });
   await section(tab);
   const [box, bar, line] = cards(tab);
@@ -749,7 +749,7 @@ test('hovering a line names the x and each series\' value there', async () => {
   assert.match(t.textContent, /\(1 wafers\)/);
 });
 
-test('a plot that cannot be drawn still has a name in its heading', async () => {
+test('a chart that cannot be drawn still has a name in its heading', async () => {
   const bad = { id: 'x', chart: 'box', fields: { x: { builtin: 'hbin' }, y: { builtin: 'yield' }, color: { none: true } } };
   const { tab } = mountPlot({ plots: [bad] });
   await section(tab);
@@ -771,14 +771,14 @@ test('a scatter coloured by a measured value shows a colourbar instead of a lege
 
 // ── titles that drift, and examples ──
 
-test('a typed title that no longer matches its plot is flagged on the card, with a way back to the automatic one', async () => {
+test('a typed title that no longer matches its chart is flagged on the card, with a way back to the automatic one', async () => {
   const stale = { ...SCATTER, fields: { ...SCATTER.fields, y: { test: 1050, name: 'Vth' } } };   // title still says Idsat
   const { tab, store } = mountPlot({ plots: [stale, HIST] });
   await section(tab);
   const [card, other] = cards(tab);
   const note = card.querySelector('[data-wmap-plot-title-drift]');
   assert.equal(note.style.display, 'flex');
-  assert.match(note.textContent, /The title names Idsat, which this plot does not show/);
+  assert.match(note.textContent, /The title names Idsat, which this chart does not show/);
   assert.equal(other.querySelector('[data-wmap-plot-title-drift]').style.display, 'none');
   click(button(card, 'wmap-plot-auto-title'));
   assert.equal('title' in store.get()[0], false);
@@ -810,7 +810,7 @@ const exampleCards = s => [...gallery(s).querySelectorAll('[data-wmap-plot-examp
 /** The My plots | Examples switch: a click on a segment's label, as a reader's click is. */
 const showView = (s, view) => click(s.querySelector(`[data-wmap-plot-views] input[value="${view}"]`).closest('label'));
 
-test('Examples shows starter plots from the lot, grouped by question, without saving any, and My plots brings the list back', async () => {
+test('Examples shows starter charts from the lot, grouped by question, without saving any, and My charts brings the list back', async () => {
   const { tab, store } = mountPlot({ plots: [SCATTER] });
   const s = await section(tab);
   assert.equal(gallery(s).style.display, 'none');
@@ -825,35 +825,35 @@ test('Examples shows starter plots from the lot, grouped by question, without sa
     assert.match(c.querySelector('[data-wmap-example-purpose]')?.textContent ?? '', /^Use it to /, 'with what it is for');
   }
   assert.equal(store.get().length, 1, 'looking at them saves nothing');
-  assert.match(gallery(s).textContent, /5 starter plots from this lot, by question\. They are not your plots until you add them/);
+  assert.match(gallery(s).textContent, /5 starter charts from this lot, by question\. They are not your charts until you add them/);
   showView(s, 'plots');
   assert.equal(gallery(s).style.display, 'none');
   assert.equal(exampleCards(s).length, 0, 'the cards are gone');
   assert.equal(cards(tab)[0].parentElement.style.display, 'grid', 'and the list is back');
 });
 
-test('Add to my plots adds that one example, and the card then says it is in the list', async () => {
+test('Add to my charts adds that one example, and the card then says it is in the list', async () => {
   const { tab, store, changes } = mountPlot();
   const s = await section(tab);
   click(button(s, 'wmap-plot-examples'));
   const first = exampleCards(s)[0];
   click(first.querySelector('[data-wmap-plot-example-add]'));
   assert.deepEqual(store.get().map(p => p.chart), [EXAMPLE_CHARTS[0]]);
-  assert.equal(first.querySelector('[data-wmap-plot-example-add]').textContent, 'In your plots');
+  assert.equal(first.querySelector('[data-wmap-plot-example-add]').textContent, 'In your charts');
   assert.equal(first.querySelector('[data-wmap-plot-example-add]').disabled, true);
   await tick(10);
   assert.ok(changes.length >= 1, 'the host is told');
 });
 
-test('Add all adds every example once, then shows My plots with an Undo, and keeps what the reader already has', async () => {
+test('Add all adds every example once, then shows My charts with an Undo, and keeps what the reader already has', async () => {
   const { tab, store } = mountPlot();
   const s = await section(tab);
   click(button(s, 'wmap-plot-examples'));
   click(button(s, 'wmap-plot-examples-add-all'));
   assert.deepEqual(store.get().map(p => p.chart), EXAMPLE_CHARTS);
-  assert.equal(gallery(s).style.display, 'none', 'the reader is taken to the plots they now have');
+  assert.equal(gallery(s).style.display, 'none', 'the reader is taken to the charts they now have');
   assert.equal(exampleCards(s).length, 0);
-  assert.match(s.querySelector('[role="status"]').textContent, /Added 5 plots to My plots\./);
+  assert.match(s.querySelector('[role="status"]').textContent, /Added 5 charts to My charts\./);
   click(button(s, 'wmap-plot-examples'));
   assert.equal(button(s, 'wmap-plot-examples-add-all').disabled, true, 'nothing left to add');
   click(button(s, 'wmap-plot-examples-add-all'));
@@ -873,12 +873,12 @@ test('Undo after Add all removes exactly what it added', async () => {
   click(button(s, 'wmap-plot-examples-add-all'));
   assert.ok(store.get().length > 1);
   click(button(s, 'wmap-plot-notice-action'));
-  assert.deepEqual(store.get().map(p => p.id), ['p1'], 'the plot the reader had is kept');
+  assert.deepEqual(store.get().map(p => p.id), ['p1'], 'the chart the reader had is kept');
 });
 
 // ── saving and printing ──
 
-test('the Plot tab\'s controls are left off a printed page, and the chart keeps its key', async () => {
+test('the Chart tab\'s controls are left off a printed page, and the chart keeps its key', async () => {
   const { tab } = mountPlot({ plots: [SCATTER] });
   const s = await section(tab);
   const noprint = (el) => el.hasAttribute('data-wmap-noprint');
@@ -889,7 +889,7 @@ test('the Plot tab\'s controls are left off a printed page, and the chart keeps 
   assert.ok(noprint(s.querySelector('[role="status"]')), 'and the undo notice');
 });
 
-test('a plot saved as a PNG carries its title, its population and its colour key', async () => {
+test('a chart saved as a PNG carries its title, its population and its colour key', async () => {
   const flats = [];
   dom.window.HTMLCanvasElement.prototype.toBlob = function toBlob(cb) { flats.push(this); cb(new dom.window.Blob(['x'])); };
   const saved = [];
@@ -910,7 +910,7 @@ const FOREIGN_SWEEP = { id: 'sw2', title: 'Other program', chart: 'sweep', sweep
 const SWEEP_TEXT = (win, hook, i) => win.querySelector(`[data-${hook}="${i}"]`);
 const type = (input, text) => { input.value = text; input.dispatchEvent(new dom.window.Event('input', { bubbles: true })); };
 
-test('a sweep is a card on the Plot tab, drawn by the sweep panel, with the same buttons as any plot', async () => {
+test('a sweep is a card on the Chart tab, drawn by the sweep panel, with the same buttons as any chart', async () => {
   const { tab } = mountPlot({ plots: [SWEEP, SCATTER] });
   await section(tab);
   const card = cards(tab).find(c => c.dataset.wmapPlotId === 'sw1');
@@ -918,7 +918,7 @@ test('a sweep is a card on the Plot tab, drawn by the sweep panel, with the same
   assert.equal(card.dataset.wmapChartTitle, 'Two-test sweep');
   for (const hook of ['wmap-plot-edit', 'wmap-plot-duplicate', 'wmap-plot-delete']) assert.ok(button(card, hook), hook);
   assert.match(card.textContent, /median across 72 dies/);
-  assert.deepEqual(cards(tab).map(c => c.dataset.wmapPlotId), ['sw1', 'p1'], 'plots and sweeps share one list and order');
+  assert.deepEqual(cards(tab).map(c => c.dataset.wmapPlotId), ['sw1', 'p1'], 'charts and sweeps share one list and order');
 });
 
 test('a sweep whose tests are not in the lot is kept, greyed, and says so', async () => {
@@ -930,28 +930,28 @@ test('a sweep whose tests are not in the lot is kept, greyed, and says so', asyn
   assert.equal(store.get().length, 1);
 });
 
-test('there is no Sweeps tab: the My plots tab holds them, and the old default view opens it', async () => {
+test('there is no Sweeps tab: the My charts tab holds them, and the old default view opens it', async () => {
   const { tab } = mountPlot({ plots: [SWEEP], deps: { defaultView: 'sweeps' } });
   await section(tab);
   const labels = [...tab.el.querySelectorAll('[role="tab"]')].map(t => t.textContent);
   assert.ok(!labels.includes('Sweeps'), labels.join(','));
-  assert.ok(labels.includes('My plots'));
+  assert.ok(labels.includes('My charts'));
   assert.equal(cards(tab).length, 1);
 });
 
-test('a sweep is a chart type of the one editor: New plot, then Sweep, swaps the chart for the curve and shows the series form', async () => {
+test('a sweep is a chart type of the one editor: New chart, then Sweep, swaps the chart for the curve and shows the series form', async () => {
   const { tab, store } = mountPlot();
   const s = await section(tab);
   assert.ok(!button(s, 'wmap-plot-new-sweep'), 'there is no separate button');
   click(button(s, 'wmap-plot-new'));
-  const win = await until(() => document.querySelector('[data-wmap-plot-window]'), 'the plot window');
+  const win = await until(() => document.querySelector('[data-wmap-plot-window]'), 'the chart window');
   assert.ok(!win.querySelector('[data-wmap-sweep-editor]'));
   chooseMark({ el: win }, 'sweep');
   assert.equal(store.get().length, 1);
   assert.equal(store.get()[0].chart, 'sweep');
   assert.deepEqual(store.get()[0].sweep.series[0].tests, [1050], 'on the lot\'s first tests in the first test\'s unit: Idsat is in A, not V');
   assert.equal('fields' in store.get()[0], false, 'a sweep has no fields');
-  assert.ok(win.querySelector('[data-wmap-sweep-editor]'), 'the series form, inside the one plot editor');
+  assert.ok(win.querySelector('[data-wmap-sweep-editor]'), 'the series form, inside the one chart editor');
   assert.ok(win.querySelector('[data-wmap-plot-editor]'));
   assert.deepEqual([...win.querySelectorAll('[role="tab"]')].map(t => t.textContent), ['Setup', 'JSON'], 'its title and axes are in the form, so no Customise');
   await until(() => tab.el.querySelector('[data-wmap-sweep-plot]'), 'a sweep card on the tab');
@@ -967,7 +967,7 @@ test('a sweep is a chart type of the one editor: New plot, then Sweep, swaps the
   assert.ok(store.get()[0].fields.x && store.get()[0].fields.y, 'the fields it had');
   assert.equal('sweep' in store.get()[0], false);
   assert.ok(!win.querySelector('[data-wmap-sweep-editor]'));
-  await until(() => !tab.el.querySelector('[data-wmap-sweep-plot]') && tab.el.querySelector('[data-wmap-plot-id]'), 'a plot card on the tab');
+  await until(() => !tab.el.querySelector('[data-wmap-sweep-plot]') && tab.el.querySelector('[data-wmap-plot-id]'), 'a chart card on the tab');
   document.querySelector('.wmap-overlay-box button[aria-label^="Close"]')?.click();
 });
 
@@ -1037,7 +1037,7 @@ test('crossing and widths are offered only with two series', async () => {
   document.querySelector('.wmap-overlay-box button[aria-label^="Close"]')?.click();
 });
 
-test('Duplicate and Delete work on a sweep like any plot', async () => {
+test('Duplicate and Delete work on a sweep like any chart', async () => {
   const { tab, store } = mountPlot({ plots: [SWEEP] });
   const s = await section(tab);
   click(button(cards(tab)[0], 'wmap-plot-duplicate'));
@@ -1049,19 +1049,19 @@ test('Duplicate and Delete work on a sweep like any plot', async () => {
   assert.equal(store.get().length, 2);
 });
 
-test('a sweep is a row of the drilldown menu under Plots, and unavailable when the dies lack its tests', () => {
+test('a sweep is a row of the drilldown menu under Charts, and unavailable when the dies lack its tests', () => {
   const { items } = lotItems(1);
   const src = selectionPopulation(items[0].dies.slice(0, 8), { waferLabel: 'W1', testDefs: DEFS });
   const store = createPlotStore([SWEEP, FOREIGN_SWEEP, SCATTER], undefined, 0);
   const close = openDrilldownMenu({ x: 1, y: 1 }, anchor(), src, { plots: store });
-  assert.deepEqual(menuRows().map(r => r.textContent), ['Value histogram', 'Process capability', 'Two-test sweep', 'Other program', 'Vth vs Idsat', 'New plot…', 'New sweep…', 'Test statistics', 'Dies']);
+  assert.deepEqual(menuRows().map(r => r.textContent), ['Value histogram', 'Process capability', 'Two-test sweep', 'Other program', 'Vth vs Idsat', 'New chart…', 'New sweep…', 'Test statistics', 'Dies']);
   const state = Object.fromEntries(menuRows().map(r => [r.textContent, r.getAttribute('aria-disabled')]));
   assert.equal(state['Two-test sweep'], null);
   assert.equal(state['Other program'], 'true');
   close();
 });
 
-test('the old sweeps option still draws: each entry is a sweep plot under its own id, and a saved plot of that id wins', () => {
+test('the old sweeps option still draws: each entry is a sweep chart under its own id, and a saved chart of that id wins', () => {
   const legacy = { id: 'sw1', title: 'From the host', series: [{ label: 'Run', tests: [1050] }] };
   const other = { id: 'sw9', title: 'Only legacy', series: [{ label: 'Run', tests: [1060] }] };
   const store = createPlotStore([{ ...SWEEP, title: 'Edited by the reader' }], undefined, 0, { sweeps: [legacy, other] });
@@ -1072,7 +1072,7 @@ test('deleting a sweep the host supplies tells the host, so its next render does
   const removed = [];
   const store = createPlotStore([SCATTER], undefined, 0, { sweeps: [{ id: 'sw9', title: 'Legacy', series: [{ label: 'Run', tests: [1060] }] }], onRemove: ids => removed.push(...ids) });
   store.remove('p1');
-  assert.deepEqual(removed, [], 'a plot that was never a host sweep is not reported');
+  assert.deepEqual(removed, [], 'a chart that was never a host sweep is not reported');
   store.remove('sw9');
   assert.deepEqual(removed, ['sw9']);
 });
@@ -1081,7 +1081,7 @@ test('deleting a sweep the host supplies tells the host, so its next render does
 
 const closeWindow = () => document.querySelector('.wmap-overlay-box button[aria-label^="Close"]')?.click();
 
-test('Reset puts a plot back as it was when the window opened, and is disabled until something changed', async () => {
+test('Reset puts a chart back as it was when the window opened, and is disabled until something changed', async () => {
   const { tab, store } = mountPlot({ plots: [SCATTER] });
   const s = await section(tab);
   click(button(s, 'wmap-plot-edit'));
@@ -1092,7 +1092,7 @@ test('Reset puts a plot back as it was when the window opened, and is disabled u
   assert.deepEqual(store.get()[0].fields.y, { test: 1050, name: 'Vth' });
   assert.ok(!reset.disabled);
   click(reset);
-  assert.deepEqual(store.get()[0], SCATTER, 'the saved plot is as it was');
+  assert.deepEqual(store.get()[0], SCATTER, 'the saved chart is as it was');
   assert.ok(reset.disabled);
   assert.ok(document.querySelector('[data-wmap-plot-window]'), 'the window stays open');
   closeWindow();
@@ -1136,7 +1136,7 @@ test('cancelling a draft leaves the saved list alone', async () => {
   const src = selectionPopulation(items[0].dies.slice(0, 8), { waferLabel: 'W1', testDefs: DEFS });
   const store = createPlotStore([], undefined, 0);
   openDrilldownMenu({ x: 1, y: 1 }, anchor(), src, { plots: store });
-  click(menuRows().find(r => r.textContent === 'New plot…'));
+  click(menuRows().find(r => r.textContent === 'New chart…'));
   const win = await until(() => document.querySelector('[data-wmap-plot-window]'), 'the draft window');
   click(button(win, 'wmap-plot-cancel'));
   assert.ok(!document.querySelector('[data-wmap-plot-window]'));
@@ -1219,7 +1219,7 @@ test('with Yield as Y in a box, the X list greys the fields that belong to dies,
   document.body.click();
 });
 
-test('the Y list greys Yield when the X is per die, and the colour list greys a per-die field on a per-wafer plot', () => {
+test('the Y list greys Yield when the X is per die, and the colour list greys a per-die field on a per-wafer chart', () => {
   const { e } = editor({ id: 'b', chart: 'box', fields: { x: { builtin: 'ring' }, y: { test: 1050, name: 'Vth' }, color: { none: true } } });
   click(e.el.querySelector('[data-wmap-select="plot-y"]'));
   const y = optionRows().find(r => r.textContent.startsWith('Yield'));
@@ -1237,7 +1237,7 @@ test('a set of tests is values per die, so its colour list offers a per-die fiel
   document.body.click();
 });
 
-test('the JSON tab shows the plot, applies an edit through the plots-file reader and keeps the id', () => {
+test('the JSON tab shows the chart, applies an edit through the plots-file reader and keeps the id', () => {
   const { e, emitted } = editor({ id: 'j', chart: 'box', fields: { x: { builtin: 'wafer' }, y: { test: 1050, name: 'Vth' }, color: { none: true } } });
   click(tabButton(e.el, 'JSON'));
   const area = e.el.querySelector('[data-wmap-plot-json]');
@@ -1255,10 +1255,10 @@ test('the JSON tab shows the plot, applies an edit through the plots-file reader
   assert.equal(next.chart, 'heatmap');
   assert.equal(next.normalize, 'zscore');
   assert.equal('aggregate' in next, false, 'the unknown aggregate is left out, as on import');
-  assert.equal(JSON.parse(e.el.querySelector('[data-wmap-plot-json]').value).chart, 'heatmap', 'the text is rebuilt from the applied plot');
+  assert.equal(JSON.parse(e.el.querySelector('[data-wmap-plot-json]').value).chart, 'heatmap', 'the text is rebuilt from the applied chart');
 });
 
-test('the JSON tab says where a syntax error is, and warns before Apply of a plot that could not be drawn', () => {
+test('the JSON tab says where a syntax error is, and warns before Apply of a chart that could not be drawn', () => {
   const { e } = editor({ id: 'j', chart: 'box', fields: { x: { builtin: 'wafer' }, y: { test: 1050 } } });
   click(tabButton(e.el, 'JSON'));
   const area = e.el.querySelector('[data-wmap-plot-json]');
@@ -1270,10 +1270,10 @@ test('the JSON tab says where a syntax error is, and warns before Apply of a plo
   assert.match(status(), /It could not be drawn: The chart "heatmaps" is not one this version draws.*Did you mean "heatmap"\?/s);
   assert.equal(e.el.querySelector('[data-wmap-plot-json-apply]').disabled, false, 'still applicable: a newer version may draw it');
   type(JSON.stringify({ fields: {} }));
-  assert.match(status(), /^plot: no chart$/, 'no "skipped" wording in an editor');
+  assert.match(status(), /^chart: no chart$/, 'no "skipped" wording in an editor');
 });
 
-test('the JSON tab accepts a whole plots file and uses its first plot, under the plot\'s own id', () => {
+test('the JSON tab accepts a whole charts file and uses its first chart, under the chart\'s own id', () => {
   const { e, emitted } = editor({ id: 'j', chart: 'box', fields: { x: { builtin: 'wafer' }, y: { test: 1050 } } });
   click(tabButton(e.el, 'JSON'));
   const area = e.el.querySelector('[data-wmap-plot-json]');
@@ -1312,10 +1312,10 @@ test('Ctrl+Z in the JSON tab undoes the typed text first, then an Apply; Ctrl+Sh
   press({ shiftKey: true });
   assert.equal(emitted.at(-1).chart, 'histogram', 'redone');
   press(); press();
-  assert.equal(emitted.at(-1).chart, 'box', 'nothing earlier to undo: the plot is left as it was');
+  assert.equal(emitted.at(-1).chart, 'box', 'nothing earlier to undo: the chart is left as it was');
 });
 
-test('Ctrl+Z undoes an accepted suggestion, a chosen plot and Discard edits, whatever the browser keeps in its own undo stack', () => {
+test('Ctrl+Z undoes an accepted suggestion, a chosen chart and Discard edits, whatever the browser keeps in its own undo stack', () => {
   const { e } = editor({ id: 'j', chart: 'box', fields: { x: { builtin: 'wafer' }, y: { test: 1050 } } });
   click(tabButton(e.el, 'JSON'));
   const area = () => e.el.querySelector('[data-wmap-plot-json]');
@@ -1345,12 +1345,12 @@ test('Ctrl+Z undoes an accepted suggestion, a chosen plot and Discard edits, wha
   const discarded = '{ "chart": "line", "note": "typed" }';
   area().value = discarded; area().dispatchEvent(new dom.window.InputEvent('input', { bubbles: true, inputType: 'insertFromPaste', data: discarded }));
   click(e.el.querySelector('[data-wmap-plot-json-discard]'));
-  assert.equal(JSON.parse(area().value).chart, 'box', 'the plot as it stands');
+  assert.equal(JSON.parse(area().value).chart, 'box', 'the chart as it stands');
   undo();
   assert.equal(area().value, discarded, 'the discarded text is back');
 });
 
-test('the JSON tab leaves out a test\'s old name when its number was edited, so the plot is not refused as another test\'s', () => {
+test('the JSON tab leaves out a test\'s old name when its number was edited, so the chart is not refused as another test\'s', () => {
   const { e, emitted } = editor({ id: 'j', chart: 'box', fields: { x: { builtin: 'wafer' }, y: { test: 1050, name: 'Vth' } } });
   click(tabButton(e.el, 'JSON'));
   const area = e.el.querySelector('[data-wmap-plot-json]');
@@ -1370,7 +1370,7 @@ test('the JSON tab leaves out a test\'s old name when its number was edited, so 
   assert.deepEqual(emitted.at(-1).fields.y, { test: 1050, name: 'Leak' });
 });
 
-test('pasting a plots file of several plots, here written with the earlier names, offers each to choose from', () => {
+test('pasting a charts file of several charts, here written with the earlier names, offers each to choose from', () => {
   const { e, emitted } = editor({ id: 'j', chart: 'box', fields: { x: { builtin: 'wafer' }, y: { test: 1050 } } });
   click(tabButton(e.el, 'JSON'));
   const area = () => e.el.querySelector('[data-wmap-plot-json]');
@@ -1382,16 +1382,16 @@ test('pasting a plots file of several plots, here written with the earlier names
   ] });
   area().dispatchEvent(new dom.window.Event('input', { bubbles: true }));
   const status = e.el.querySelector('[role="status"]').textContent;
-  assert.match(status, /^This is a plots file with 3 plots, and this editor holds one plot\. Choose the one to use:/);
+  assert.match(status, /^This is a charts file with 3 charts, and this editor holds one chart\. Choose the one to use:/);
   assert.doesNotMatch(status, /no chart/, 'the earlier names are read, not reported');
   const choices = [...e.el.querySelectorAll('[data-wmap-plot-json-choice]')];
-  assert.deepEqual(choices.map(b => b.textContent), ['1. Bar plot', '2. Vth by Wafer (copy)', '3. Histogram plot']);
+  assert.deepEqual(choices.map(b => b.textContent), ['1. Bar chart', '2. Vth by Wafer (copy)', '3. Histogram chart']);
   assert.equal(e.el.querySelector('[data-wmap-plot-json-apply]').disabled, true, 'nothing to apply until one is chosen');
   click(choices[1]);
-  assert.equal(JSON.parse(area().value).chart, 'box', 'the chosen plot is in the text, ready to apply');
+  assert.equal(JSON.parse(area().value).chart, 'box', 'the chosen chart is in the text, ready to apply');
   click(e.el.querySelector('[data-wmap-plot-json-apply]'));
   assert.equal(emitted.at(-1).chart, 'box');
-  assert.equal(emitted.at(-1).id, 'j', 'under this plot\'s own id');
+  assert.equal(emitted.at(-1).id, 'j', 'under this chart\'s own id');
   assert.equal(emitted.at(-1).title, 'Vth by Wafer (copy)');
 });
 
@@ -1536,7 +1536,7 @@ test('Customise offers the colours of a heatmap or a scatter coloured by a numbe
   assert.equal(box.e.el.querySelector('[data-wmap-select="plot-colours"]'), null, 'a box has no gradient to choose');
 });
 
-test('the JSON tab refuses text that is not a plot and leaves the plot as it was', () => {
+test('the JSON tab refuses text that is not a chart and leaves the chart as it was', () => {
   const { e, emitted } = editor({ id: 'j', chart: 'box', fields: { x: { builtin: 'wafer' }, y: { test: 1050 } } });
   click(tabButton(e.el, 'JSON'));
   const area = e.el.querySelector('[data-wmap-plot-json]');
@@ -1667,7 +1667,7 @@ test('the group comparison panel: tests ranked, a row picks the test, a control 
   assert.match(lone.card.textContent, /Needs two or more split groups/);
 });
 
-test('a faceted plot draws a panel per value under one statement and legend; Panels in the editor sets the field', async () => {
+test('a faceted chart draws a panel per value under one statement and legend; Panels in the editor sets the field', async () => {
   const { renderPlotChart } = await import('../dist/packages/canvas-adapter/charts/plotChart.js');
   const { resolvePlot } = await import('../dist/packages/stats/plotData.js');
   const { items } = lotItems();
@@ -1699,7 +1699,7 @@ test('a faceted plot draws a panel per value under one statement and legend; Pan
   document.body.click();
   pick(e.el, 'plot-facet', 'Ring');
   assert.deepEqual(emitted.at(-1).fields.facet, { builtin: 'ring' });
-  pick(e.el, 'plot-facet', 'None: one plot');
+  pick(e.el, 'plot-facet', 'None: one chart');
   assert.equal('facet' in emitted.at(-1).fields, false);
 });
 
@@ -1718,7 +1718,7 @@ test('replacing the list tells the host which sweeps it still supplies were drop
   assert.deepEqual(removed, ['s1', 's2'], 'each reported once');
 });
 
-test('a plot with reference lines and a band draws, and the editor offers them on a value axis only', async () => {
+test('a chart with reference lines and a band draws, and the editor offers them on a value axis only', async () => {
   const plot = { ...SCATTER, axes: { y: { references: [{ at: 5, label: 'Target' }, { at: 2, to: 6, label: 'Window' }] } } };
   const { tab } = mountPlot({ plots: [plot] });
   const s = await section(tab);

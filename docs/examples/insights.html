@@ -50,8 +50,8 @@
 
   <div class="demo-intro">
     Every chart and table the library draws, on one lot. Pick a tile to open it live below. A <em>chart</em> is anything drawn with
-    marks and axes; a <em>plot</em> is a chart you build and keep, and <strong>My plots</strong> holds one of each, supplied here
-    through <code>insights.plots</code> (<a href="insights-plots.html">Plots, tables and attributes</a> shows how a host keeps them).
+    marks and axes, and <strong>My charts</strong> holds one of each, supplied here
+    through <code>insights.plots</code> (<a href="insights-plots.html">Charts, tables and attributes</a> shows how a host keeps them).
     Every map and gallery gets this tab with a <strong>Maps | Insights</strong> switch; <code>insights: { enabled: false }</code> removes it.
   </div>
 
@@ -117,8 +117,8 @@
       </div>
     </section>
     <section>
-      <h3>My plots &mdash; 13 charts</h3>
-      <p>One of each chart a plot can be. New plot builds your own, and a saved plot draws on the next lot.</p>
+      <h3>My charts &mdash; 13 charts</h3>
+      <p>One of each chart a chart can be. New chart builds your own, and a saved chart draws on the next lot.</p>
       <div class="tiles">
         <a class="tile" href="#live" data-tab="plot" data-id="scatter-plot" title="One field against another, a point per die or per wafer, to show whether they move together."><img src="thumbs/scatter-plot.webp" alt="" loading="lazy"><strong>Scatter plot</strong><span>One field against another, a point per die or per wafer, to show whether they move together.</span></a>
         <a class="tile" href="#live" data-tab="plot" data-id="histogram" title="How a value is distributed: the number of dies or wafers in each value range."><img src="thumbs/histogram.webp" alt="" loading="lazy"><strong>Histogram</strong><span>How a value is distributed: the number of dies or wafers in each value range.</span></a>
@@ -213,7 +213,7 @@
       computePerTestStats: true,
     });
 
-    // My plots: one of each chart a plot can be, as a host supplies them (insights.plots). Each is a recipe with no lot in it:
+    // My charts: one of each chart type, as a host supplies them (insights.plots). Each is a recipe with no lot in it:
     // the tests are named by number, the split by its metadata key. Order follows the index above.
     const VTH = { test: 1060, name: 'Vth' };
     const SPLIT = { meta: 'processSplit' };

@@ -19,7 +19,7 @@ const SWEEP = {
   xLabel: 'Power', xUnit: 'dBm', xScale: 'linear', crossing: true, separationAt: [1.2],
 };
 
-test('a sweep becomes a plot with its id and title on the envelope, and back', () => {
+test('a sweep becomes a chart with its id and title on the envelope, and back', () => {
   const plot = sweepToPlot(SWEEP);
   assert.equal(plot.chart, 'sweep');
   assert.equal(plot.id, 'power');
@@ -29,7 +29,7 @@ test('a sweep becomes a plot with its id and title on the envelope, and back', (
   assert.equal(plotToSweep({ id: 'x', chart: 'scatter', fields: {} }), undefined);
 });
 
-test('a sweep plot round-trips through the plots file, settings and all', () => {
+test('a sweep chart round-trips through the charts file, settings and all', () => {
   const plots = [sweepToPlot(SWEEP)];
   const back = readPlotsFile(writePlotsFile(plots));
   assert.equal(back.error, undefined);
@@ -37,11 +37,11 @@ test('a sweep plot round-trips through the plots file, settings and all', () => 
   assert.deepEqual(back.plots, plots);
 });
 
-test('a sweep plot is a chart this build knows, so it is drawn and not "needs a newer version"', () => {
+test('a sweep chart is a chart this build knows, so it is drawn and not "needs a newer version"', () => {
   assert.equal(plotIssue(sweepToPlot(SWEEP)), undefined);
 });
 
-test('a sweeps file from before sweeps were plots is read as sweep plots', () => {
+test('a sweeps file from before sweeps were charts is read as sweep charts', () => {
   const text = JSON.stringify({ format: SWEEPS_FORMAT, version: 1, sweeps: [SWEEP, { ...SWEEP, id: 'second', title: 'Two' }] });
   const r = readPlotsFile(text);
   assert.equal(r.error, undefined);

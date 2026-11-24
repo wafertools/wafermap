@@ -276,7 +276,7 @@ getReticleShot(
 
 Which **shot** a die was exposed in: the `(column, row)` of that placement of the reticle on the wafer, `floor((die − anchorDie) / field size)`, so the field containing `anchorDie` is `(0, 0)` and shots to its left or below it are negative. Where `getReticleCell` says where a die sits *inside* the mask, this says *where on the wafer* the mask was placed for it. Together they identify a die by exposure and by position in the exposure.
 
-It is the same index arithmetic as `getReticleCell` and is unaffected by any display convention. It is what **Reticle shot** is in the plot builder and the Dies table.
+It is the same index arithmetic as `getReticleCell` and is unaffected by any display convention. It is what **Reticle shot** is in the chart builder and the Dies table.
 
 `ReticleConfig` → §4.1.4
 
@@ -410,7 +410,7 @@ A registered scheme appears in the matching toolbar menu automatically. Register
   orientation: number
   metadata?:   WaferMetadata
   reticle?:    { width: number; height: number; anchorDie?: { x: number; y: number } }
-               // the stepper field passed as `reticleConfig`, kept on the wafer so a plot, a table or a
+               // the stepper field passed as `reticleConfig`, kept on the wafer so a chart, a table or a
                // region yield can place a die in its reticle cell and field
 }
 ```
@@ -496,7 +496,7 @@ exists so the name is discoverable, not to restate the shape.
 | --- | --- | --- |
 | `DieEligibilityOptions` | `/core` | `isYieldEligibleDie` options — `includeEdgeExcluded?`. |
 | `ViewportTransform` | `/render` | Pan/zoom state — `{ originX, originY, ppm, snapDist }`. Usable as `renderWaferMap`'s initial viewport. |
-| `InsightsView` | `/render` | `'overview' \| 'distributions' \| 'correlation' \| 'sweeps' \| 'data' \| 'plot'`. `'sweeps'` opens the My plots tab. |
+| `InsightsView` | `/render` | `'overview' \| 'distributions' \| 'correlation' \| 'sweeps' \| 'data' \| 'plot'`. `'sweeps'` opens the My charts tab. |
 | `DetachWindowOpener` | `/render` | `(label) => Window \| null` — `setDetachWindowOpener`, for hosts where `window.open` is blocked. |
 | `DieListDisplayOptions` | `/render` | `RenderOptions.dieList` / `GalleryOptions.dieList` — §5.4.4. |
 | `AnalyzeWaferMapInput` | `/stats` | `WaferMapInput \| WaferMapResult`. |

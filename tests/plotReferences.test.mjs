@@ -24,7 +24,7 @@ test('formatting is the inverse of parsing', () => {
   assert.deepEqual(parseReferences(formatReferences(refs)).value, refs);
 });
 
-test('references round-trip through a plots file; a bad entry is dropped with a reason and the file version stays', () => {
+test('references round-trip through a charts file; a bad entry is dropped with a reason and the file version stays', () => {
   const plot = { id: 'p', chart: 'scatter', fields: { x: { test: 1 }, y: { test: 2 } }, axes: { y: { references: [{ at: 1, label: 'Target' }, { at: 2, to: 3 }] } } };
   const back = readPlotsFile(writePlotsFile([plot]));
   assert.deepEqual(back.warnings, []);
@@ -35,7 +35,7 @@ test('references round-trip through a plots file; a bad entry is dropped with a 
   assert.equal(PLOTS_VERSION, 1);
 });
 
-test('median and mean: written, read back and kept in a plots file', () => {
+test('median and mean: written, read back and kept in a charts file', () => {
   const refs = parseReferences('median, mean Lot mean, 0.4').value;
   assert.deepEqual(refs, [{ stat: 'median' }, { stat: 'mean', label: 'Lot mean' }, { at: 0.4 }]);
   assert.equal(formatReferences(refs), 'median, mean Lot mean, 0.4');
@@ -45,7 +45,7 @@ test('median and mean: written, read back and kept in a plots file', () => {
   assert.match(back.warnings.join(' '), /or median or mean, left out/);
 });
 
-test('a median or mean line is worked out over what the plot draws, the same on every panel', async () => {
+test('a median or mean line is worked out over what the chart draws, the same on every panel', async () => {
   const { resolvePlot } = await import('../dist/packages/stats/plotData.js');
   const { buildWaferMap } = await import('../dist/index.js');
   const item = (label, shift, split) => {
@@ -59,10 +59,10 @@ test('a median or mean line is worked out over what the plot draws, the same on 
   // Wafer means 9.5, 19.5, 49.5: median 19.5, mean 26.17.
   assert.deepEqual(r.y.references.map(x => [x.label, +x.at.toFixed(2)]), [['median', 19.5], ['avg', 26.17], [undefined, 5]]);
   const faceted = resolvePlot({ ...bar, fields: { ...bar.fields, facet: { meta: 'split' } } }, items, { testDefs: [{ testNumber: 1, name: 'V' }] });
-  for (const f of faceted.facets) assert.equal(f.plot.y.references[0].at, 19.5, 'the whole plot\'s median on each panel');
+  for (const f of faceted.facets) assert.equal(f.plot.y.references[0].at, 19.5, 'the whole chart\'s median on each panel');
 });
 
-test('bar value labels are a plot setting that survives a round trip', () => {
+test('bar value labels are a chart setting that survives a round trip', () => {
   const back = readPlotsFile(writePlotsFile([{ id: 'p', chart: 'bar', fields: {}, valueLabels: true }, { id: 'q', chart: 'bar', fields: {}, valueLabels: 'yes' }]));
   assert.equal(back.plots[0].valueLabels, true);
   assert.equal(back.plots[1].valueLabels, undefined);
@@ -75,7 +75,7 @@ test('orientation is a box or bar setting that survives a round trip', () => {
   assert.match(back.warnings.join(' '), /orientation: "sideways" is not vertical or horizontal/);
 });
 
-test('a clipped axis draws the robust range over the whole plot, counts what lies outside, and keeps every value in the statistics', async () => {
+test('a clipped axis draws the robust range over the whole chart, counts what lies outside, and keeps every value in the statistics', async () => {
   const { resolvePlot } = await import('../dist/packages/stats/plotData.js');
   const { buildWaferMap } = await import('../dist/index.js');
   const values = Array.from({ length: 40 }, (_, k) => (k === 39 ? 1000 : 10 + (k % 10) * 0.1));

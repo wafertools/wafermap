@@ -42,7 +42,7 @@ test('metadata mode renders a die with no value for the active key as no-data gr
   assert.notEqual(noDataFill, metadataValueColor(1));
 });
 
-test('metadata mode with no activeMetadataKey renders every die as no-data (nothing to plot)', () => {
+test('metadata mode with no activeMetadataKey renders every die as no-data (nothing to chart)', () => {
   const { wafer, dies } = buildWaferMap({ results, waferConfig, dieConfig });
   const view = buildView(wafer, dies, { plotMode: 'metadata' });
   const fills = new Set(view.dies.filter(d => !d.partial).map((d, i) => rectFillAt(view, d.x, d.y)));

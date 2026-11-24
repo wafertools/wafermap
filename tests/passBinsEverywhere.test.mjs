@@ -92,7 +92,7 @@ async function openSavedPlot(title) {
   assert.ok(row, `"${title}" is a row of the menu: ${menuRows().map(r => r.textContent)}`);
   assert.equal(row.getAttribute('aria-disabled'), null, `"${title}" is available`);
   row.click();
-  await waitFor(() => document.querySelector('[data-wmap-plot-window] [data-wmap-plot-card]'), 'the plot window opened');
+  await waitFor(() => document.querySelector('[data-wmap-plot-window] [data-wmap-plot-card]'), 'the chart window opened');
   return document.querySelector('[data-wmap-plot-window] [data-wmap-plot-card]');
 }
 
@@ -107,7 +107,7 @@ function barYield(card) {
 
 // ── A single map ─────────────────────────────────────────────────────────────
 
-test('a single map: a saved yield plot opened by right-click uses the map\'s pass bins', async () => {
+test('a single map: a saved yield chart opened by right-click uses the map\'s pass bins', async () => {
   const host = document.getElementById('root');
   const div = document.createElement('div'); div.style.height = '600px'; host.appendChild(div);
   const ctrl = renderWaferMap(div, wafer(), { insights: { enabled: false, plots: [YIELD_BAR] } });
@@ -143,7 +143,7 @@ test('a single map: a yield split by hard bin (the per-die path) judges each bin
 
 // ── A gallery card ───────────────────────────────────────────────────────────
 
-test('a gallery card: a saved yield plot opened by right-click uses that wafer\'s pass bins', async () => {
+test('a gallery card: a saved yield chart opened by right-click uses that wafer\'s pass bins', async () => {
   const host = document.getElementById('root');
   const div = document.createElement('div'); host.appendChild(div);
   const items = [{ ...wafer('W01'), label: 'W01' }, { ...wafer('W02'), label: 'W02' }];

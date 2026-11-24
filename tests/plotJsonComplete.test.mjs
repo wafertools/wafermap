@@ -39,7 +39,7 @@ test('nothing is offered once the word is complete', () => {
   assert.equal(at('{ "chart": "box|" }').c, undefined);
 });
 
-test('a key of the plot is offered, with its colon, and a key already written is not', () => {
+test('a key of the chart is offered, with its colon, and a key already written is not', () => {
   const { text, c } = at('{ "chart": "box", "n|" }');
   assert.deepEqual(labels(c).slice(0, 2), ['normalize', 'normalCurve'], 'the keys that start with it come first');
   assert.ok(labels(c).slice(2).every(k => k.toLowerCase().includes('n')), 'then the ones that contain it');

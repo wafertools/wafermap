@@ -219,7 +219,7 @@ test('a bar chart has no zoom: nothing is prevented and there is no button', () 
   assert.equal(e.defaultPrevented, false);
 });
 
-test('a new plot starts whole', () => {
+test('a new chart starts whole', () => {
   const m = mount(LINE);
   wheel(m.canvas, { ctrlKey: true, deltaY: -400 });
   assert.ok(shown(m.reset()));
@@ -227,7 +227,7 @@ test('a new plot starts whole', () => {
   assert.ok(!shown(m.host.querySelector('[data-wmap-zoom-reset]')));
 });
 
-test('a zoom is a view: the data table of the plot still holds every point', () => {
+test('a zoom is a view: the data table of the chart still holds every point', () => {
   const r = resolvePlot(LINE, weekly, {});
   const m = mount(LINE);
   wheel(m.canvas, { ctrlKey: true, deltaY: -600 });
@@ -252,7 +252,7 @@ test('the keys are reachable: the canvas can take focus and says what the keys d
   assert.notEqual(b.canvas.getAttribute('aria-label'), null === 1 ? '' : undefined, 'sanity');
 });
 
-test('a panel of a faceted plot has no zoom of its own: its axes are shared', () => {
+test('a panel of a faceted chart has no zoom of its own: its axes are shared', () => {
   const m = mount({ ...SCATTER, fields: { ...SCATTER.fields, facet: { meta: 'lot' } } });
   const canvases = [...m.host.querySelectorAll('canvas')];
   assert.ok(canvases.length >= 1);

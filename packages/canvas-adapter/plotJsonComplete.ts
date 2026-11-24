@@ -56,7 +56,7 @@ interface Frame {
 
 const FIELD_ROLES = ['x', 'y', 'color', 'rows', 'facet'];
 const FIELD_KEYS: Array<[string, string]> = [
-  ['test', 'A measured test, by number'], ['name', 'The test’s name when the plot was made'], ['builtin', 'A built-in field: wafer, ring, bin…'],
+  ['test', 'A measured test, by number'], ['name', 'The test’s name when the chart was made'], ['builtin', 'A built-in field: wafer, ring, bin…'],
   ['meta', 'A wafer field of the lot: a split, a lot'], ['passRate', 'A test’s pass rate, by number'], ['judge', 'Judge a pass rate by limits or by the tester flag'],
   ['tests', 'A set of tests, as numbers or ranges'], ['names', 'The names of the tests of a set'], ['binned', 'Put a value into ranges'],
   ['bins', 'How many ranges'], ['by', 'Ranges of equal count or equal width'],

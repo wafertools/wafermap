@@ -186,7 +186,7 @@ test('withAlpha — scales the opacity of every colour form a computed token hol
 
 // ── limitLabelPlacement ──────────────────────────────────────────────────────
 
-test('limitLabelPlacement — a narrow plot shortens a label before flipping it across the in-spec region', () => {
+test('limitLabelPlacement — a narrow chart shortens a label before flipping it across the in-spec region', () => {
   const measure = (t) => t.length * 6;
   const full = 'Lo limit 260 mV', short = 'Lo 260 mV', word = 'Lo';
   // Lo line at x=70 with the left edge at 0: the full label (90px) does not fit on its outside, the short one (54px) does.

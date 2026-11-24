@@ -718,7 +718,7 @@ import { buildFacetTable, facetValueOf, attributeLabel, FACET_NONE_VALUE, mergeT
 | Function | Returns | Notes |
 | --- | --- | --- |
 | `buildFacetTable(items, options?)` | `FacetField[]` | The distinct-values table over `wafer.metadata` — the *wafer attributes* a chart can group wafers by ("what can I group by?") One entry per metadata key present on at least one item, curated by default (`lot`, `product`, `testProgram`, `temperature`, `split`, `operator`, `testDate`; `waferId` is curated `facet: false` — present but not offered, since it's unique per item by definition), with `options.curation` layered over the defaults. `options.facetableOnly` (default `true`) restricts to curated-`facet:true`-or-uncurated keys; pass `false` to include `waferId` too. |
-| `attributeLabel(key, curation?)` | `string` | A wafer attribute's name: the host's `attributes` entry, else the default, else the key spelled out. The one name Group by, the plot fields, the Wafers table, the header strip and reports give it. |
+| `attributeLabel(key, curation?)` | `string` | A wafer attribute's name: the host's `attributes` entry, else the default, else the key spelled out. The one name Group by, the chart fields, the Wafers table, the header strip and reports give it. |
 | `facetValueOf(metadata, key, curation?)` | `string \| undefined` | The faceting value of one metadata key for one item — date-curated fields (`testDate`) truncate to date-only. |
 | `mergeTestDefs(items)` | `{ defs, conflicts, warnings }` | The ONE test list for a population of wafers. `TestDef.testNumber` identifies a test *within a test program*, so taking any single wafer's `testDefs` as the namespace for a multi-program load pools unrelated measurements under one number and normalises them against the wrong limits. This unions every test number across `items` and reconciles the defs describing each. **An absent field is "not stated", never a disagreement** — mixing a file that states limits with one that does not merges silently, the stated value winning. Only two *stated and different* values conflict, in two tiers. **Hard** (distinct names, distinct units, or `testType` `'P'` vs `'F'`): different measurements sharing a number, so the test is withheld from `defs` entirely — `warnings` carries code `test-def-collision`, severity `error`. **Soft** (same name and unit, both limits stated but different): the same measurement under different specs, so the test stays and its values still pool, but the merged def drops **both** limits — no Cp/Cpk/Pp/Ppk, no spec yield, no limit lines — with code `test-limit-conflict`, severity `warning`. Limits compare on a relative tolerance, not `===`, so a float32 STDF limit and a float64 CSV one cannot manufacture a conflict; names compare trimmed and case-insensitively. Hand `warnings` straight to `collectWarnings` (§5.10) to surface both through the toolbar indicator and Summary banner. `renderWaferGallery` and the Insights tab call this internally — hosts need it only when building their own cross-wafer surface. |
 
@@ -736,15 +736,15 @@ missing one, which is the one case where this bucket is ambiguous.
 
 ### 7.14 `readPlotsFile` / `writePlotsFile`
 
-The saved recipes behind the Insights **My plots** tab, and the file they travel in. Pure and DOM-free, so a host can keep
-a user's plots in any store and a Node tool can read the same file.
+The saved recipes behind the Insights **My charts** tab, and the file they travel in. Pure and DOM-free, so a host can keep
+a user's charts in any store and a Node tool can read the same file.
 
 ```ts
 readPlotsFile(text: string): { plots: PlotSpec[]; warnings: string[]; error?: string }
 writePlotsFile(plots: readonly PlotSpec[]): string        // { "format": "wafermap-plots", "version": 1, "plots": [...] }
 ```
 
-`readPlotsFile` accepts the wrapped file or a bare array. It keeps every plot it can read and names each setting it
-dropped; `error` is set only for text that is not JSON, is not a plots file, or holds no usable plot. Unknown settings
-survive a read and a write. The shape of `PlotSpec`, what a plot guarantees, and how the host stores the list are in
-[Render → Insights → The My plots tab](render-map.md#the-my-plots-tab-saved-plots).
+`readPlotsFile` accepts the wrapped file or a bare array. It keeps every chart it can read and names each setting it
+dropped; `error` is set only for text that is not JSON, is not a charts file, or holds no usable chart. Unknown settings
+survive a read and a write. The shape of `PlotSpec`, what a chart guarantees, and how the host stores the list are in
+[Render → Insights → The My charts tab](render-map.md#the-my-charts-tab-saved-charts).

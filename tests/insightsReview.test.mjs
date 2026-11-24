@@ -158,7 +158,7 @@ test('Distributions carries a trend by wafer order, explained', () => {
   // assumes the x axis is sorted reads drift backwards.
   assert.match(body, /mean of \S+ per Wafer order/);
   assert.match(body, /band: ± 1 standard deviation of the dies at each wafer order/);
-  assert.match(body, /drag across the plot to select wafers/);
+  assert.match(body, /drag across the chart to select wafers/);
   tab.destroy();
 });
 
@@ -674,7 +674,7 @@ const selectedTab = (tab) => tab.el.querySelector('button[role="tab"][aria-selec
 
 test('there is no Sweeps tab, whether or not sweeps are defined', () => {
   const { items, lot } = lotItems(2);
-  const expected = ['Overview', 'Distributions', 'Correlation', 'Data', 'My plots'];
+  const expected = ['Overview', 'Distributions', 'Correlation', 'Data', 'My charts'];
   assert.deepEqual(tabLabels(mountWithSweeps(items, lot, undefined, undefined)), expected);
   assert.deepEqual(tabLabels(mountWithSweeps(items, lot, undefined, [])), expected);
   assert.deepEqual(tabLabels(mountWithSweeps(items, lot, undefined, [SWEEP])), expected);
@@ -686,20 +686,20 @@ async function waitFor(fn, what) {
   for (;;) { const v = fn(); if (v) return v; if (Date.now() > end) throw new Error(`timed out waiting for ${what}`); await later(5); }
 }
 
-test('sweeps from the old option are cards on the Plot tab, not in Distributions', async () => {
+test('sweeps from the old option are cards on the Chart tab, not in Distributions', async () => {
   const { items, lot } = lotItems(2);
   const plotTab = mountWithSweeps(items, lot, 'plot', [SWEEP]);
-  assert.equal(selectedTab(plotTab), 'My plots');
+  assert.equal(selectedTab(plotTab), 'My charts');
   await waitFor(() => chartTitleAttrs(plotTab).includes('Vth sweep card'), 'the sweep card');
 
   const distTab = mountWithSweeps(items, lot, 'distributions', [SWEEP]);
   assert.ok(!chartTitleAttrs(distTab).includes('Vth sweep card'), 'no sweep card in Distributions');
 });
 
-test("defaultView 'sweeps' opens the Plot tab, where sweeps are", () => {
+test("defaultView 'sweeps' opens the Chart tab, where sweeps are", () => {
   const { items, lot } = lotItems(2);
-  assert.equal(selectedTab(mountWithSweeps(items, lot, 'sweeps', undefined)), 'My plots');
-  assert.equal(selectedTab(mountWithSweeps(items, lot, 'sweeps', [SWEEP])), 'My plots');
+  assert.equal(selectedTab(mountWithSweeps(items, lot, 'sweeps', undefined)), 'My charts');
+  assert.equal(selectedTab(mountWithSweeps(items, lot, 'sweeps', [SWEEP])), 'My charts');
 });
 
 test('a sweep naming no test of this data is kept and says so on its card; deleting one the host supplies tells the host', async () => {
@@ -719,7 +719,7 @@ test('a sweep naming no test of this data is kept and says so on its card; delet
 // The Plot tab's buttons carry a hover hint: "Add examples", "Import plots…" and the rest do not explain
 // themselves, and a card's Edit / Duplicate / Delete are bare words. The hint's text is recorded on the
 // button, so this reads it rather than simulating a hover.
-test('every button on the Plot tab has a hover hint', async () => {
+test('every button on the Chart tab has a hover hint', async () => {
   const { items, lot } = lotItems(2);
   const plotTab = mountWithSweeps(items, lot, 'plot', [SWEEP]);
   await waitFor(() => chartTitleAttrs(plotTab).includes('Vth sweep card'), 'the sweep card');
@@ -731,12 +731,12 @@ test('every button on the Plot tab has a hover hint', async () => {
   for (const b of buttons) assert.ok((b.dataset.wmapTip ?? '').length > 10, `${b.textContent.trim()} has a hint`);
   // My plots | Examples is a switch, not a button: each segment explains itself.
   const views = [...plotTab.el.querySelectorAll('[data-wmap-plot-views] label')];
-  assert.deepEqual(views.map(l => l.textContent), ['My plots', 'Examples']);
+  assert.deepEqual(views.map(l => l.textContent), ['My charts', 'Examples']);
   for (const l of views) assert.ok((l.dataset.wmapTip ?? '').length > 10, `${l.textContent} has a hint`);
 });
 
 // A segmented control's option can carry a hint; the ones whose labels do not explain themselves do.
-test('the Data tab\'s table switcher and the Plot editor\'s tabs explain themselves on hover', async () => {
+test('the Data tab\'s table switcher and the Chart editor\'s tabs explain themselves on hover', async () => {
   const { items, lot } = lotItems(2);
   const tab = mountWithSweeps(items, lot, 'data', undefined);
   const labels = [...tab.el.querySelectorAll('[role=radiogroup][aria-label=Table] button')];
@@ -787,25 +787,25 @@ test('the test scatter card names X and Y, states r and n, and prints its settin
   tab.destroy();
 });
 
-test('Edit as plot on an Insights card opens it as a draft plot with its test filled in, kept only when added', async () => {
+test('Edit as chart on an Insights card opens it as a draft chart with its test filled in, kept only when added', async () => {
   const { items, lot } = lotItems(3);
   let saved;
   const tab = mountInsightsWith(items, lot, { onPlotsChange: p => { saved = p; } });
   const card = boxplotCard(tab);
-  assert.deepEqual(cardMenuLabels(card), ['Save as PNG', 'Save data as CSV', 'Copy data', 'Edit as plot', 'About this chart']);
-  cardMenuAction(card, 'Edit as plot');
-  const win = await waitFor(() => dom.window.document.querySelector('[data-wmap-plot-window]'), 'the plot editor');
+  assert.deepEqual(cardMenuLabels(card), ['Save as PNG', 'Save data as CSV', 'Copy data', 'Edit as chart', 'About this chart']);
+  cardMenuAction(card, 'Edit as chart');
+  const win = await waitFor(() => dom.window.document.querySelector('[data-wmap-plot-window]'), 'the chart editor');
   assert.match(win.textContent, /This is a draft/);
   assert.equal(saved, undefined, 'nothing kept yet');
   win.querySelector('[data-wmap-plot-add]').click();
-  const plot = (await waitFor(() => saved, 'the host told of the added plot')).at(-1);
+  const plot = (await waitFor(() => saved, 'the host told of the added chart')).at(-1);
   assert.equal(plot.chart, 'box');
-  assert.equal(plot.fields.y.test, 1050, 'the section’s test, as the plot’s own field');
-  assert.ok(!JSON.stringify(plot).includes('"slot"'), 'a plot of its own follows nothing');
+  assert.equal(plot.fields.y.test, 1050, 'the section’s test, as the chart’s own field');
+  assert.ok(!JSON.stringify(plot).includes('"slot"'), 'a chart of its own follows nothing');
   dom.window.document.querySelector('.wmap-overlay-box button[aria-label^="Close"]')?.click();
 });
 
-test('a plot card\'s menu saves and copies the data behind the chart', async () => {
+test('a chart card\'s menu saves and copies the data behind the chart', async () => {
   const { items, lot } = lotItems(3);
   const saved = [];
   const tab = mountInsightsWith(items, lot, { onSaveText: (text, name, mime) => { saved.push({ text: String(text), name, mime }); } });

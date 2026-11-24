@@ -89,7 +89,7 @@ test('a line, a control chart, a heatmap and a goal plot each give their own col
   assert.ok(heat.rows.length >= 3 && heat.rows.every(r => typeof r[2] === 'number'));
 });
 
-test('a plot of panels gives each panel\'s rows under a Panel column; nothing drawn gives no table', () => {
+test('a chart of panels gives each panel\'s rows under a Panel column; nothing drawn gives no table', () => {
   const t = table(spec('histogram', { y: T(1050, 'Vth'), color: { none: true }, facet: { meta: 'split' } }));
   assert.equal(headers(t)[0], 'Split');
   assert.deepEqual([...new Set(t.rows.map(r => r[0]))].sort(), ['FF', 'TT']);

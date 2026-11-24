@@ -48,7 +48,7 @@ test('the normal quantile inverts the normal tail, deep into both tails', () => 
   assert.ok(Number.isNaN(normalQuantile(1.5)));
 });
 
-test('plotting positions are (k + ½) / n: inside (0, 1), the median of an odd count at 50%', () => {
+test('charting positions are (k + ½) / n: inside (0, 1), the median of an odd count at 50%', () => {
   assert.equal(probabilityPosition(0, 10), 0.05);
   assert.equal(probabilityPosition(9, 10), 0.95);
   assert.equal(probabilityPosition(2, 5), 0.5);

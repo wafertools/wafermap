@@ -93,7 +93,7 @@ test('PAT as a colour: within, outlier, fails in that order, and the statement s
   assert.equal(r.x.limits.patLow, undefined, 'two wafers have two sets of PAT limits: no line');
 });
 
-test('a plot of one wafer draws its PAT limits; panels by wafer each draw their own', () => {
+test('a chart of one wafer draws its PAT limits; panels by wafer each draw their own', () => {
   const one = resolvePlot({ id: 'h', chart: 'histogram', fields: { y: { test: 1 } } }, [wafer('W1')], ctx);
   const own = waferPatLimits(one.marks ? wafer('W1').dies : [], DEFS, [1]).limits.get(1);
   assert.ok(Math.abs(one.x.limits.patLow - own.lo) < 1e-12);

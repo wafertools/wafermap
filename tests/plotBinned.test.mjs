@@ -49,7 +49,7 @@ test('a line over a binned X says it is ranges: in its title and its note, with 
   assert.match(plain.aggregation, /at each wafer order/, 'a plain heading is lower case in the sentence');
 });
 
-test('a binned field is one series with its unbinned field, and round-trips through the plots file', () => {
+test('a binned field is one series with its unbinned field, and round-trips through the charts file', () => {
   const spec = plot('bar', { x: binned({ builtin: 'radius' }, 6, 'width'), y: { test: 1 } });
   const back = readPlotsFile(writePlotsFile([spec]));
   assert.deepEqual(back.warnings, []);

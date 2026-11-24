@@ -32,7 +32,7 @@ const wafer = (i) => {
 const root = () => document.getElementById('root');
 const px = (v) => parseFloat(v) || 0;
 
-test('a horizontal plot of hundreds of tests asks for a card of the usual size, and scrolls its rows', () => {
+test('a horizontal chart of hundreds of tests asks for a card of the usual size, and scrolls its rows', () => {
   const items = [wafer(0)];
   const r = resolvePlot({ id: 'p', chart: 'bar', orientation: 'horizontal', fields: { x: { builtin: 'test' }, y: { tests: DEFS.map(d => d.testNumber), passRate: true }, color: { none: true } } }, items, { testDefs: DEFS });
   assert.deepEqual(r.issues, []);
@@ -57,7 +57,7 @@ test('a horizontal plot of hundreds of tests asks for a card of the usual size, 
   chart.destroy();
 });
 
-test('the picture of a plot whose rows scroll (Save as PNG, a presentation) holds every row, and the chart stays as it was', () => {
+test('the picture of a chart whose rows scroll (Save as PNG, a presentation) holds every row, and the chart stays as it was', () => {
   const r = resolvePlot({ id: 'p', chart: 'bar', orientation: 'horizontal', fields: { x: { builtin: 'test' }, y: { tests: DEFS.map(d => d.testNumber), passRate: true }, color: { none: true } } }, [wafer(0)], { testDefs: DEFS });
   const chart = renderPlotChart({ ownerDocument: document, waferLabel: () => 'W1' });
   root().replaceChildren(chart.card);
@@ -73,7 +73,7 @@ test('the picture of a plot whose rows scroll (Save as PNG, a presentation) hold
   chart.destroy();
 });
 
-test('a horizontal plot with few rows has no scrollbar', () => {
+test('a horizontal chart with few rows has no scrollbar', () => {
   const few = DEFS.slice(0, 4);
   const r = resolvePlot({ id: 'p', chart: 'bar', orientation: 'horizontal', fields: { x: { builtin: 'test' }, y: { tests: few.map(d => d.testNumber), passRate: true }, color: { none: true } } }, [wafer(0)], { testDefs: DEFS });
   const chart = renderPlotChart({ ownerDocument: document, waferLabel: () => 'W1' });

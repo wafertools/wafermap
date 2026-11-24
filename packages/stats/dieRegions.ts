@@ -81,8 +81,8 @@ export const DIE_REGIONS: Record<DieRegionKey, DieRegionDef> = {
   ring: {
     key: 'ring', label: 'Ring',
     available: (ctx, anyPositioned) => !!ctx.wafer && anyPositioned,
-    valueOf: (d, ctx) => { const c = classify(d, ctx, 'a ring of a plot'); return c ? ringPlotValue(c.ring) : undefined; },
-    rawOf: (d, ctx) => { const c = classify(d, ctx, 'a ring of a plot'); return c ? String(c.ring) : undefined; },
+    valueOf: (d, ctx) => { const c = classify(d, ctx, 'a ring of a chart'); return c ? ringPlotValue(c.ring) : undefined; },
+    rawOf: (d, ctx) => { const c = classify(d, ctx, 'a ring of a chart'); return c ? String(c.ring) : undefined; },
     grouping: {
       family: 'ring',
       // Findings say where the ring is as well as which: "Ring 1 (core)", "Ring 4 (edge)".
@@ -93,7 +93,7 @@ export const DIE_REGIONS: Record<DieRegionKey, DieRegionDef> = {
   quadrant: {
     key: 'quadrant', label: 'Quadrant',
     available: (ctx, anyPositioned) => !!ctx.wafer && anyPositioned,
-    valueOf: (d, ctx) => classify(d, ctx, 'a quadrant of a plot')?.quadrant,
+    valueOf: (d, ctx) => classify(d, ctx, 'a quadrant of a chart')?.quadrant,
     grouping: {
       family: 'quadrant',
       place: (d, ctx) => { const c = classify(d, ctx, 'a quadrant'); return c ? { key: `quadrant:${c.quadrant}`, label: c.quadrant } : undefined; },

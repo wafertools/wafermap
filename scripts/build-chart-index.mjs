@@ -24,7 +24,7 @@ const GROUPS = [
   { tab: 'overview', title: 'Overview', unit: 'card', blurb: 'Where the yield went, and which wafers differ.' },
   { tab: 'distributions', title: 'Distributions', unit: 'card', blurb: 'The shape of each measurement, not just its map colour. The comparison and the difference map appear once Group by is on.' },
   { tab: 'correlation', title: 'Correlation', unit: 'card', blurb: 'Which measurements move together — the question a wafer map cannot answer.' },
-  { tab: 'plots', title: 'My plots', unit: 'chart', blurb: 'One of each chart a plot can be. New plot builds your own, and a saved plot draws on the next lot.' },
+  { tab: 'plots', title: 'My charts', unit: 'chart', blurb: 'One of each chart a chart can be. New chart builds your own, and a saved chart draws on the next lot.' },
   { tab: 'data', title: 'Data', unit: 'table', blurb: 'The numbers behind the charts, to read, copy or export.' },
 ];
 

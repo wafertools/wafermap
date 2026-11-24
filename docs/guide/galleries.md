@@ -286,7 +286,7 @@ Either way, a **Maps | Insights** switch appears at the far right of the toolbar
 
 The toolbar itself adapts: mode, palette, overlay, orientation, Expand, and Summary controls (and, in a gallery, columns/download) are hidden while the Insights tab is open — none of them apply to the chart suite, and Summary specifically toggles the map/gallery summary panel, which sits behind (or inside the now-hidden grid body of) the Insights view with no visible effect. Only Insights and User guide stay visible. Expand has no single view left to enlarge once Insights owns the screen — each chart panel inside Insights has its own Expand, in its ⋯ menu, for enlarging just that chart.
 
-The tab lays out three chart sub-tabs, then **Data** and **My plots**. Sweeps are cards on the My plots tab (see [Derived tests and sweeps](#derived-tests-and-sweeps)):
+The tab lays out three chart sub-tabs, then **Data** and **My charts**. Sweeps are cards on the My charts tab (see [Derived tests and sweeps](#derived-tests-and-sweeps)):
 
 - **Overview** — headline tiles naming the population (wafers, dies analysed and excluded, and for a lot the mean wafer yield), a **per-test pass rate** chart (worst test first, one sub-bar per group when grouping is active), a yield bar labelled with the actual pass bins in use and marked with a dashed median reference, and a hard/soft bin pareto.
 - **Distributions** — process capability, a test-value box plot, a value histogram, and a **wafer-to-wafer trend** (one point per wafer at its mean, ±1σ whiskers, the die-weighted lot mean as a centre line, and the test's limits where it has them). The trend is always in slot order and has no sort control by design — drift only reads in the population's own sequence.
@@ -321,11 +321,11 @@ Clicking a leaf row in the yield bar or the box plot — or a point on the trend
 
 **→ [Demo: Your first wafer map](../examples/first-map.html)** and **[Demo: Building a lot gallery](../examples/statistics.html#lot-gallery)** both have the Insights tab enabled — click the toolbar's Insights button in either to try it. **[Demo: Chart gallery](../examples/insights.html)** opens on it and lists every chart and table the tab holds.
 
-### Saved plots: the My plots tab, kept by the host
+### Saved charts: the My charts tab, kept by the host
 
-The **My plots** tab is a chart builder: **+ New plot** opens a scatter, histogram, box, bar or line over any parametric test, a die's position,
+The **My charts** tab is a chart builder: **+ New chart** opens a scatter, histogram, box, bar or line over any parametric test, a die's position,
 ring, quadrant, bin, site, reticle cell or shot, a pass/fail test (under **Verdicts**), or a wafer or lot attribute, and the **Sweep** chart type draws a
-response curve. The library stores nothing itself. A plot is a recipe with no lot in it (`PlotSpec`), so you keep the list wherever you keep settings
+response curve. The library stores nothing itself. A chart is a recipe with no lot in it (`PlotSpec`), so you keep the list wherever you keep settings
 and hand it back on the next render:
 
 ```ts
@@ -334,16 +334,16 @@ import { readPlotsFile, writePlotsFile } from '@wafertools/wafermap';
 renderWaferGallery(container, items, {
   insights: {
     enabled: true,
-    plots: JSON.parse(localStorage.getItem('plots') ?? '[]'),          // the reader's saved plots
+    plots: JSON.parse(localStorage.getItem('plots') ?? '[]'),          // the reader's saved charts
     onPlotsChange: plots => localStorage.setItem('plots', JSON.stringify(plots)),   // the whole list, after every change
   },
 });
 ```
 
-`onPlotsChange` is called once for a burst of typing. A plot that needs a test the open lot lacks is kept, greyed with the reason, and draws again on a lot that has
-it; a test is matched by number and checked by name, so a plot saved against another test program is reported instead of being drawn against the wrong measurement.
-**Export plots…** and **Import plots…** move a set of plots between machines as a `wafermap-plots` file (`writePlotsFile` / `readPlotsFile`; a desktop host passes
-its native dialog as `onPickPlotsFile`). The reader is lenient: it keeps every readable plot, names each setting it dropped, and keeps settings a newer version wrote.
+`onPlotsChange` is called once for a burst of typing. A chart that needs a test the open lot lacks is kept, greyed with the reason, and draws again on a lot that has
+it; a test is matched by number and checked by name, so a chart saved against another test program is reported instead of being drawn against the wrong measurement.
+**Export charts…** and **Import charts…** move a set of charts between machines as a `wafermap-plots` file (`writePlotsFile` / `readPlotsFile`; a desktop host passes
+its native dialog as `onPickPlotsFile`). The reader is lenient: it keeps every readable chart, names each setting it dropped, and keeps settings a newer version wrote.
 
 ### The filter
 
@@ -355,7 +355,7 @@ on the maps and counts them nowhere. The analysis is run again over the wafers a
 Summary panel and its findings, each wafer's own summary, the report and the tables all describe what is shown; removing the
 filter (or switching it off) brings back the analysis you passed in (`lotStatsSummary`, `statsSummary`). Only an analysis
 you passed in is run again: with none, there is no Summary panel to follow the filter. It is view state, like Group by: it is
-never written into a plots file. Keep it if you want it
+never written into a charts file. Keep it if you want it
 restored (`insights.filter` starts it on a gallery or a map alike):
 
 ```js
@@ -371,7 +371,7 @@ renderWaferGallery(el, items, {
 
 ![The Filter window with a condition, what it would keep, and the saved filters](../images/guide-filter-editor.png)
 
-A filter is `{ conditions, off? }`, the same shape as a plot's own `where`: each condition names a `field` and either
+A filter is `{ conditions, off? }`, the same shape as a chart's own `where`: each condition names a `field` and either
 `values` to keep (a category) or `min`/`max` (a number, either end open), with `not: true` to keep the rest.
 
 #### Saved filters
@@ -379,7 +379,7 @@ A filter is `{ conditions, off? }`, the same shape as a plot's own `where`: each
 The Filter window keeps **Saved filters**: type a name and **Save** to keep the conditions in the editor under it (saving
 a name already used updates that filter), **Load** to put a saved filter's conditions in the editor (nothing is applied
 until **Apply**), **Delete** to remove it. A saved filter naming a field the open lot lacks says so beside its name. The
-host keeps the list, as it keeps plots:
+host keeps the list, as it keeps charts:
 
 ```js
 import { readFiltersFile, writeFiltersFile } from '@wafertools/wafermap';
@@ -411,18 +411,18 @@ renderWaferGallery(el, items, {
 ```
 
 A filter is `id`, `name` and `conditions` (the conditions above; `off` belongs to the filter in force and is not kept). The
-reader is lenient, like the plots file's: it keeps every filter it can read and names each condition it dropped, accepts a
+reader is lenient, like the charts file's: it keeps every filter it can read and names each condition it dropped, accepts a
 bare list of filters, reads a condition written without its list as a list of one, gives a missing `id` or `name` a
 value, and keeps settings a newer version wrote. An import never replaces: a filter whose `id` is already saved is added
 as a copy.
 
 **→ [Demo: Filtering wafers and dies](../examples/filters.html)**: a wafer filter and a die filter to start from, filters saved by name, and a hand-written filters file read by **Import…**.
 
-`insights.sweeps` and `onRemoveSweeps` are deprecated: give sweeps in `plots` as `chart: 'sweep'` plots.
+`insights.sweeps` and `onRemoveSweeps` are deprecated: give sweeps in `plots` as `chart: 'sweep'` charts.
 
-The plot editor refuses a combination that cannot be drawn, with the reason: in the field lists such a field is dimmed ("Yield is per wafer: use a bar or line
-chart"). A plot of a test that has limits draws them as dashed lines (`limits`: `both`, `test`, `spec` or `none`), and every plot states its wafers and dies, how
-values were combined, and how many dies were left out for a missing value. **→ [Demo: Plots, tables and attributes](../examples/insights-plots.html)**
+The chart editor refuses a combination that cannot be drawn, with the reason: in the field lists such a field is dimmed ("Yield is per wafer: use a bar or line
+chart"). A chart of a test that has limits draws them as dashed lines (`limits`: `both`, `test`, `spec` or `none`), and every chart states its wafers and dies, how
+values were combined, and how many dies were left out for a missing value. **→ [Demo: Charts, tables and attributes](../examples/insights-plots.html)**
 
 ### The Data tab and drilldown
 
@@ -430,14 +430,14 @@ The **Data** tab is the scope as tables: **Statistics**, **Dies** (one row per d
 **Wafers**. Open it first with `insights: { defaultView: 'data' }`. The Dies export is **Wide** or **Long**. A die row shows that die on its map. The Summary panel's
 **Data tables** button opens the same tables in a modal even with Insights off.
 
-Right-clicking a map, a gallery card, a finding, a bin in a legend or a chart mark opens the **drilldown** menu on exactly the dies it counts: the charts, the saved plots
+Right-clicking a map, a gallery card, a finding, a bin in a legend or a chart mark opens the **drilldown** menu on exactly the dies it counts: the charts, the saved charts
 and **Dies**, **Test statistics** and, over several wafers, **Wafers**. In a gallery, Ctrl/Cmd+click a card's header to pick whole wafers, or turn on the toolbar's
 **Select on every wafer** to apply a box or click made on one card at the same die positions on all of them, so a region (the edge ring, a scratch zone, a reticle
 corner) is read lot-wide. Neither needs any wiring; every table's **Export CSV** goes through `onSaveText`.
 
 ### Naming wafer attributes
 
-Group by, the plot fields, the header strip, the Wafers table and the reports all name a wafer attribute through one table. Extend it with `attributes`, one entry per
+Group by, the chart fields, the header strip, the Wafers table and the reports all name a wafer attribute through one table. Extend it with `attributes`, one entry per
 metadata key:
 
 ```ts
@@ -493,7 +493,7 @@ Two behaviours worth designing around:
 - **Missing input means missing output, never a zero.** If any test the expression needs is absent on a die, the derived value is absent for that die: no-data grey on the map, excluded from every statistic. A non-finite result (`0/0`, `ln(-1)`) is treated the same way. Reducers are the deliberate exception — they skip unknown elements and reduce what is there, which is why `countKnown` exists to let you state the denominator.
 - **They are computed on raw probe records** — before lot stacking and before retest resolution — so every derived value comes from one real touchdown. Deriving after a stack would subtract one aggregate from another; deriving after a retest collapse could pair a value from one touchdown with a verdict from another.
 
-A derived test may read another (`t[900001]`), and evaluation follows dependency order rather than declaration order, so you can list them either way round. Anything the library can check statically it checks at build: a parse or type error, a `testNumber` colliding with measured data, `t[n]` on a functional test, an undeclared test number, a cycle. The offending test is **dropped whole** with a `derived-test-invalid` warning naming the character position — never half-applied, because a half-working expression plots wrong numbers rather than no numbers. Read `result.warnings`; the toolbar's advisory indicator surfaces it too.
+A derived test may read another (`t[900001]`), and evaluation follows dependency order rather than declaration order, so you can list them either way round. Anything the library can check statically it checks at build: a parse or type error, a `testNumber` colliding with measured data, `t[n]` on a functional test, an undeclared test number, a cycle. The offending test is **dropped whole** with a `derived-test-invalid` warning naming the character position — never half-applied, because a half-working expression charts wrong numbers rather than no numbers. Read `result.warnings`; the toolbar's advisory indicator surfaces it too.
 
 There is no `eval` and no expression engine behind this — the string is tokenised and walked as a typed tree, with no member access and no way to name a host object, so a set of derived tests is safe to share between teams as plain JSON.
 
@@ -522,7 +522,7 @@ renderWaferGallery(container, items, {
 });
 ```
 
-A sweep is a plot with `chart: 'sweep'`, so it is a card on the **My plots** sub-tab, kept and shared like any other plot (`plots`, `onPlotsChange`, Export and Import) — on a single map or a gallery alike. **+ New sweep** starts one in the app and **Edit** opens a sweep editor beside the curve; pass `defaultView: 'plot'` to open on the tab. `insights.sweeps` still works but is deprecated: each entry is drawn as a sweep plot under its own `id`, and `readPlotsFile` reads a `tsmap-sweeps` file.
+A sweep is a chart with `chart: 'sweep'`, so it is a card on the **My charts** sub-tab, kept and shared like any other chart (`plots`, `onPlotsChange`, Export and Import) — on a single map or a gallery alike. **+ New sweep** starts one in the app and **Edit** opens a sweep editor beside the curve; pass `defaultView: 'plot'` to open on the tab. `insights.sweeps` still works but is deprecated: each entry is drawn as a sweep chart under its own `id`, and `readPlotsFile` reads a `tsmap-sweeps` file.
 
 **→ [Example: Parametric sweeps](../examples/sweeps.html)** — five characterisation sweeps: temperature inversion, DIBL, data retention, output drive, and a resistance distribution read from test names on a log axis.
 
@@ -604,7 +604,7 @@ Each line is the population **median with a p10–p90 band**, never one trace pe
 
 A sweep carries **no population scope of its own**. It names which tests form the curve and nothing about which dies, so one definition stays valid for any lot and portable between hosts — the dies it aggregates are whatever the Insights view is currently scoped to, including the group or wafer picked in the panel above it.
 
-The same plots reach **drilldown**: a user who selects dies on a map, or right-clicks a wafer, gets a menu drawn from just that population — a value histogram, process capability, each saved plot and sweep, and two tables (**Dies** and **Test statistics**, the Data tab's views over those dies; their Export CSV goes through `onSaveText`) — opened in a modal that states how many dies it plots and from which wafer. There is nothing to wire; a single map offers the saved plots and sweeps even with `insights.enabled` off. The menu is always offered, because there are always dies to list: a bins-only map gets **Dies**, with the charts and **Test statistics** greyed and explained. A host that needs its own context menu on a map must handle it before it reaches the canvas. The user guide (§4.4) describes it from the user's side.
+The same charts reach **drilldown**: a user who selects dies on a map, or right-clicks a wafer, gets a menu drawn from just that population — a value histogram, process capability, each saved chart and sweep, and two tables (**Dies** and **Test statistics**, the Data tab's views over those dies; their Export CSV goes through `onSaveText`) — opened in a modal that states how many dies it charts and from which wafer. There is nothing to wire; a single map offers the saved charts and sweeps even with `insights.enabled` off. The menu is always offered, because there are always dies to list: a bins-only map gets **Dies**, with the charts and **Test statistics** greyed and explained. A host that needs its own context menu on a map must handle it before it reaches the canvas. The user guide (§4.4) describes it from the user's side.
 
 The card is explicit about what it cannot measure rather than quietly rounding it off: a crossing that happens more than once says so instead of presenting the first as the only one, a separation level that either curve never reaches reads "not measurable" and names which series rather than reporting `0`, and tests missing from `testDefs`, functional tests inside a sweep, and series carrying different units are all listed in the card footer.
 

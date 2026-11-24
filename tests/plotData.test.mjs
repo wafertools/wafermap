@@ -82,7 +82,7 @@ test('colour follows the wafer when there is more than one and no tab grouping',
   assert.deepEqual(one.groups, ['']);
 });
 
-test("colour follows the tab's Group by when there is one, and a plot's own field beats it", () => {
+test("colour follows the tab's Group by when there is one, and a chart's own field beats it", () => {
   const follow = resolvePlot(spec('scatter', { x: T(1050), y: T(1060) }), lot(), { ...ctx, groupBy: 'split' });
   assert.deepEqual(follow.groups, ['FF', 'TT']);
   const own = resolvePlot(spec('scatter', { x: T(1050), y: T(1060), color: { meta: 'temperature' } }), lot(), { ...ctx, groupBy: 'split' });
@@ -100,7 +100,7 @@ test('a followed Group by that no wafer has is quietly absent, a named one is an
   assert.match(named.issues[0], /No wafer has a "Nope" value/);
 });
 
-test('level wafer: die-level values are aggregated per wafer, and the plot says so', () => {
+test('level wafer: die-level values are aggregated per wafer, and the chart says so', () => {
   const r = resolvePlot(spec('scatter', { x: T(1050), y: T(1060), color: { none: true } }, { level: 'wafer', aggregate: 'median' }), lot(), ctx);
   assert.equal(r.level, 'wafer');
   assert.equal(r.marks.points.length, 3);
@@ -275,24 +275,24 @@ test('a test the dies do not have is an issue naming it', () => {
   assert.match(r.issues[0], /Needs test 3001 \(Leak\), which is not in these dies/);
 });
 
-test('a test number that names another test here is refused, not plotted', () => {
+test('a test number that names another test here is refused, not drawn', () => {
   const r = resolvePlot(spec('scatter', { x: T(1050, 'Leakage'), y: T(1060) }), lot(), ctx);
   assert.equal(r.marks, undefined);
-  assert.match(r.issues[0], /Test 1050 was "Leakage" when this plot was saved; in these dies it is "Vth"/);
+  assert.match(r.issues[0], /Test 1050 was "Leakage" when this chart was saved; in these dies it is "Vth"/);
   const same = resolvePlot(spec('scatter', { x: T(1050, ' vth '), y: T(1060), color: { none: true } }), lot(), ctx);
   assert.deepEqual(same.issues, []);
 });
 
-test('a test present in the dies but not in the list is plotted under its number', () => {
+test('a test present in the dies but not in the list is drawn under its number', () => {
   const r = resolvePlot(spec('histogram', { y: { test: 1050 }, color: { none: true } }), lot(), {});
   assert.deepEqual(r.issues, []);
   assert.equal(r.x.label, 'Test 1050');
 });
 
 
-test('a plot from a newer version, or with a role missing, says so', () => {
+test('a chart from a newer version, or with a role missing, says so', () => {
   assert.match(resolvePlot({ id: 'p', chart: 'ripple', fields: {} }, lot(), ctx).issues[0], /newer version/);
-  assert.match(resolvePlot({ id: 'p', chart: 'sweep', sweep: { series: [] } }, lot(), ctx).issues[0], /drawn by the sweep panel/, 'a sweep is not a field plot');
+  assert.match(resolvePlot({ id: 'p', chart: 'sweep', sweep: { series: [] } }, lot(), ctx).issues[0], /drawn by the sweep panel/, 'a sweep is not a field chart');
   assert.match(resolvePlot(spec('scatter', { x: T(1050) }), lot(), ctx).issues[0], /Choose a field for Y/);
   assert.match(resolvePlot(spec('scatter', { y: T(1050) }), lot(), ctx).issues[0], /Choose a field for X/);
   assert.match(resolvePlot(spec('histogram', {}), lot(), ctx).issues[0], /Choose a field/);
@@ -307,8 +307,8 @@ test('a log axis falls back to linear when a value is not above zero, and says s
 
 test('axis settings and the title the user typed override the automatic ones', () => {
   const r = resolvePlot(spec('scatter', { x: T(1050), y: T(1060), color: { none: true } },
-    { title: 'My plot', axes: { x: { label: 'Threshold', min: 0.3, max: 0.9, reverse: true } } }), lot(), ctx);
-  assert.equal(plotTitle(r), 'My plot');
+    { title: 'My chart', axes: { x: { label: 'Threshold', min: 0.3, max: 0.9, reverse: true } } }), lot(), ctx);
+  assert.equal(plotTitle(r), 'My chart');
   assert.equal(r.autoTitle, 'Idsat vs Vth');
   assert.equal(r.x.label, 'Threshold');
   assert.equal(r.x.min, 0.3);
@@ -378,7 +378,7 @@ test('each role is offered only what it can use', () => {
   assert.ok(!labels('bar', 'x').includes('Vth · 1050'), 'a bar groups by a category, not a measurement');
 });
 
-test('a first plot is never empty: two tests, one test, or neither', () => {
+test('a first chart is never empty: two tests, one test, or neither', () => {
   const cat = fieldCatalogue(lot(), ctx);
   assert.deepEqual(defaultPlot(cat, 'a'), { id: 'a', chart: 'scatter', fields: { x: { test: 1050, name: 'Vth' }, y: { test: 1060, name: 'Idsat' } } });
   const one = fieldCatalogue(lot(), { testDefs: [DEFS[0]] }).filter(f => f.group !== 'Tests' || f.field.test === 1050);
@@ -439,18 +439,18 @@ test('an automatic title is never checked', () => {
   assert.deepEqual(titleDrift(spec('scatter', { x: T(1050), y: T(1060) }), cat), { names: [], omits: [] });
 });
 
-test('a title naming a test the plot does not use is reported', () => {
+test('a title naming a test the chart does not use is reported', () => {
   const cat = fieldCatalogue(lot(), ctx);
   const d = titleDrift(spec('scatter', { x: T(1050), y: T(1050) }, { title: 'Vth vs Idsat' }), cat);
   assert.deepEqual(d.names, ['Idsat']);
-  assert.match(describeTitleDrift(d), /The title names Idsat, which this plot does not show\./);
+  assert.match(describeTitleDrift(d), /The title names Idsat, which this chart does not show\./);
 });
 
 test('a title that names one of the two fields but not the other is half a description', () => {
   const cat = fieldCatalogue(lot(), ctx);
   const d = titleDrift(spec('scatter', { x: T(1050), y: T(1060) }, { title: 'Vth over the lot' }), cat);
   assert.deepEqual(d, { names: [], omits: ['Idsat'] });
-  assert.match(describeTitleDrift(d), /does not name Idsat, which this plot shows/);
+  assert.match(describeTitleDrift(d), /does not name Idsat, which this chart shows/);
 });
 
 test('free text that names none of the fields is left alone, and so is a title that is right', () => {
@@ -467,7 +467,7 @@ test('a test cut into ranges is still that test to its title', () => {
   assert.deepEqual(titleDrift({ ...ranged, title: 'Idsat across ranges of Ioff' }, cat).names.length > 0 || titleDrift({ ...ranged, title: 'Idsat across ranges of Ioff' }, cat).omits.includes('Vth'), true);
 });
 
-test('a short test name the plot shows is found in its title; one it does not show is not looked for', () => {
+test('a short test name the chart shows is found in its title; one it does not show is not looked for', () => {
   const defs = [{ testNumber: 1, name: 'VT' }, { testNumber: 2, name: 'IDSAT' }, { testNumber: 3, name: 'ID' }];
   const items = [wafer('a')].map(w => ({ ...w, dies: w.dies.map(d => ({ ...d, testValues: { 1: 1, 2: 2, 3: 3 } })) }));
   const cat = fieldCatalogue(items, { testDefs: defs });
@@ -475,7 +475,7 @@ test('a short test name the plot shows is found in its title; one it does not sh
   assert.deepEqual(titleDrift(spec('scatter', { x: { test: 1 }, y: { test: 2 } }, { title: 'IDSAT against VT, ID' }), cat).names, [], 'ID is too short to be taken for a test it names');
 });
 
-test('no example plot is warned of its own title', () => {
+test('no example chart is warned of its own title', () => {
   for (const split of [false, true]) {
     const items = Array.from({ length: 6 }, (_, i) => wafer(`W${i + 1}`, { vth0: 0.4 + i * 0.01, ...(split ? { meta: { split: i % 2 ? 'FF' : 'TT' } } : {}) }));
     const cat = fieldCatalogue(items, ctx);
@@ -487,7 +487,7 @@ test('a name must match as a word: Vth does not match vth_n_mV, case does not ma
   const defs = [{ testNumber: 1, name: 'vth' }, { testNumber: 2, name: 'vth_n_mV' }];
   const items = [wafer('a')].map(w => ({ ...w, dies: w.dies.map(d => ({ ...d, testValues: { 1: 1, 2: 2 } })) }));
   const cat = fieldCatalogue(items, { testDefs: defs });
-  assert.deepEqual(titleDrift(spec('histogram', { y: { test: 2 } }, { title: 'VTH_N_MV spread' }), cat).names, [], 'the title names the plotted test, in other case');
+  assert.deepEqual(titleDrift(spec('histogram', { y: { test: 2 } }, { title: 'VTH_N_MV spread' }), cat).names, [], 'the title names the drawn test, in other case');
   assert.deepEqual(titleDrift(spec('histogram', { y: { test: 2 } }, { title: 'vth_n_mV spread' }), cat).names, [], 'vth is not found inside vth_n_mV');
   assert.deepEqual(titleDrift(spec('histogram', { y: { test: 1 } }, { title: 'vth_n_mV spread' }), cat).names, ['vth_n_mV']);
 });
@@ -500,7 +500,7 @@ test('generic words and lot fields in a title are not mistaken for fields', () =
 
 // ── examples ──
 
-test('examples: about a dozen starter plots grouped by question, each titled with a line on what it is for, and each resolves', () => {
+test('examples: about a dozen starter charts grouped by question, each titled with a line on what it is for, and each resolves', () => {
   const cat = fieldCatalogue(lot(), ctx);
   let n = 0;
   const groups = exampleGroups(cat, 3, () => `e${n++}`);
@@ -648,7 +648,7 @@ test('a lot field is a number only when every value is written as a plain decima
   assert.equal(kindOf('12', '1E3'), 'categorical', 'one name among numbers makes the field a category');
 });
 
-test('a ring or quadrant of a plot is the wafer\'s own ring, whatever the default is', () => {
+test('a ring or quadrant of a chart is the wafer\'s own ring, whatever the default is', () => {
   const grid = [];
   for (let x = -4; x <= 4; x++) for (let y = -4; y <= 4; y++) grid.push({ x, y, hbin: 1 });
   const item = (ringCount) => {

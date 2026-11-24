@@ -34,12 +34,12 @@ test('every file that builds a card sets its id', () => {
   assert.ok(cards >= 9, `found the chart cards (${cards})`);
 });
 
-test('the ids of built-in cards that are not plots are unique and never a plot card’s id', () => {
+test('the ids of built-in cards that are not charts are unique and never a chart card’s id', () => {
   const kinds = [...new Set(CHART_CATALOGUE.flatMap((e) => (e.card ? [e.card] : [])))];
   const kindIds = kinds.map(cardKindId);
   assert.equal(new Set(kindIds).size, kindIds.length);
   const plotIds = new Set(CHART_CATALOGUE.flatMap((e) => e.cards ?? []));
-  for (const id of kindIds) assert.ok(!plotIds.has(id), `${id} is also a plot card's id`);
+  for (const id of kindIds) assert.ok(!plotIds.has(id), `${id} is also a chart card's id`);
   assert.equal(cardKindId('capability'), 'card-capability');
 });
 
@@ -50,7 +50,7 @@ test('a card states the id it is given', () => {
   assert.equal(shell.card.dataset.wmapCardId, 'card-capability');
 });
 
-test('a plot card takes its plot’s id, and a new plot’s when it is given one', () => {
+test('a chart card takes its chart’s id, and a new chart’s when it is given one', () => {
   const DEFS = [{ testNumber: 1, name: 'Vt', unit: 'V' }];
   const r = buildWaferMap({
     results: Array.from({ length: 9 }, (_, k) => ({ x: k % 3, y: Math.floor(k / 3), hbin: 1, testValues: { 1: k / 10 } })),

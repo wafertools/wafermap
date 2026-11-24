@@ -180,10 +180,10 @@ test('the Wafers table: a row opens that wafer, on the test whose mean was click
   assert.equal(opened.at(-1)[3], undefined);
 });
 
-test('the Plot tab: a point opens its wafer on the test the plot is about', async () => {
+test('the Chart tab: a point opens its wafer on the test the chart is about', async () => {
   const plots = [{ id: 'p', chart: 'scatter', fields: { x: { test: 1050, name: 'Vth' }, y: { test: 1060 }, color: { none: true } } }];
   const { tab, opened } = mount('plot', { plotStore: createPlotStore(plots, undefined, 0) });
-  const c = await until(() => tab.el.querySelector('[data-wmap-plot-id]'), 'the plot');
+  const c = await until(() => tab.el.querySelector('[data-wmap-plot-id]'), 'the chart');
   c.querySelector('canvas').dispatchEvent(new dom.window.MouseEvent('mousemove', { bubbles: true, clientX: 70, clientY: 30 }));
   for (const x of range(66, 80, 1)) {
     c.querySelector('canvas').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, clientX: x, clientY: 30 }));
@@ -197,24 +197,24 @@ test('the Plot tab: a point opens its wafer on the test the plot is about', asyn
     }
   }
   assert.ok(opened.length >= 1, 'a wafer opened');
-  assert.equal(opened[0][2], 1050, 'on Vth, the plot\'s X test, so the map shows its values and not the bins');
+  assert.equal(opened[0][2], 1050, 'on Vth, the chart\'s X test, so the map shows its values and not the bins');
 });
 
-test('a plot with no test in it opens the wafer\'s default map', async () => {
+test('a chart with no test in it opens the wafer\'s default map', async () => {
   const plots = [{ id: 'p', chart: 'bar', fields: { x: { builtin: 'wafer' }, y: { builtin: 'yield' }, color: { none: true } } }];
   const { tab, opened } = mount('plot', { plotStore: createPlotStore(plots, undefined, 0) });
-  const c = await until(() => tab.el.querySelector('[data-wmap-plot-id]'), 'the plot');
+  const c = await until(() => tab.el.querySelector('[data-wmap-plot-id]'), 'the chart');
   c.querySelector('canvas').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, clientX: 66, clientY: 20 }));
   assert.equal(opened.length, 1);
   assert.equal(opened[0][2], undefined);
 });
 
-test('a single-wafer host shows the plot\'s test on its own map', async () => {
+test('a single-wafer host shows the chart\'s test on its own map', async () => {
   const shown = [];
   const plots = [{ id: 'p', chart: 'histogram', fields: { y: { test: 1060 }, color: { none: true } } },
     { id: 'q', chart: 'scatter', fields: { x: { test: 1050 }, y: { test: 1060 }, color: { none: true } } }];
   const { tab } = mount('plot', { plotStore: createPlotStore(plots, undefined, 0), openWafer: undefined, focusTest: (n) => shown.push(n) }, 1);
-  const c = await until(() => tab.el.querySelector('[data-wmap-plot-id="q"]'), 'the plot');
+  const c = await until(() => tab.el.querySelector('[data-wmap-plot-id="q"]'), 'the chart');
   assert.match(c.textContent, /click a point to show this test on the map/);
   for (const y of range(5, 300, 3)) for (const x of range(60, 140, 4)) {
     c.querySelector('canvas').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
@@ -223,14 +223,14 @@ test('a single-wafer host shows the plot\'s test on its own map', async () => {
   assert.deepEqual(shown.slice(0, 1), [1050]);
 });
 
-test('plot bars, boxes and lines open what they count when they are not a wafer', async () => {
+test('chart bars, boxes and lines open what they count when they are not a wafer', async () => {
   const plots = [
     { id: 'b', chart: 'bar', fields: { x: { meta: 'split' }, y: { test: 1050 }, color: { none: true } }, aggregate: 'mean' },
     { id: 'h', chart: 'histogram', fields: { y: { test: 1050 }, color: { none: true } } },
     { id: 'l', chart: 'line', fields: { x: { builtin: 'waferOrder' }, y: { test: 1050 }, color: { none: true } }, aggregate: 'mean' },
   ];
   const { tab, opened } = mount('plot', { plotStore: createPlotStore(plots, undefined, 0) });
-  await until(() => tab.el.querySelectorAll('[data-wmap-plot-id]').length === 3, 'the plots');
+  await until(() => tab.el.querySelectorAll('[data-wmap-plot-id]').length === 3, 'the charts');
   const byId = id => tab.el.querySelector(`[data-wmap-plot-id="${id}"]`);
   const bar = clickUntilMenu(byId('b').querySelector('canvas'), range(60, 80, 1), [20]);
   assert.ok(bar, 'a bar of a lot field');
@@ -282,7 +282,7 @@ test('a sweep: a level of the curve opens the dies measured there', async () => 
   assert.match(m.getAttribute('aria-label'), /dies measured at .+, across 3 wafers$/);
 });
 
-test('a line plot: a drag across it picks the run of X values between its ends, with every unit each averages', async () => {
+test('a line chart: a drag across it picks the run of X values between its ends, with every unit each averages', async () => {
   const { renderPlotChart } = await import('../dist/packages/canvas-adapter/charts/plotChart.js');
   const { resolvePlot } = await import('../dist/packages/stats/plotData.js');
   const { items } = lotItems(5);
@@ -293,7 +293,7 @@ test('a line plot: a drag across it picks the run of X values between its ends, 
   chart.setPlot(resolvePlot({ id: 't', chart: 'line', aggregate: 'mean', fields: { x: { builtin: 'waferOrder' }, y: { test: 1060 }, color: { none: true } } }, plotItems, { testDefs: DEFS }));
   const canvas = chart.card.querySelector('canvas');
   canvas.getBoundingClientRect = () => ({ left: 0, top: 0, right: 700, bottom: 300, width: 700, height: 300, x: 0, y: 0 });
-  assert.match(chart.card.textContent, /drag across the plot to select a run of points/);
+  assert.match(chart.card.textContent, /drag across the chart to select a run of points/);
   canvas.dispatchEvent(new dom.window.MouseEvent('mousedown', { bubbles: true, button: 0, clientX: 0, clientY: 50 }));
   document.dispatchEvent(new dom.window.MouseEvent('mouseup', { bubbles: true, clientX: 2000, clientY: 150 }));
   assert.equal(picked.length, 1, 'a selection');
@@ -306,5 +306,5 @@ test('a selection of wafers on the trend opens the menu on those wafers', () => 
   // end to end through the Insights tab: the trend's host wiring names the selection
   const { tab } = mount('distributions');
   const c = card(tab, 'Test value by wafer order');
-  assert.match(c.textContent, /drag across the plot to select wafers/);
+  assert.match(c.textContent, /drag across the chart to select wafers/);
 });

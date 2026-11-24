@@ -52,7 +52,7 @@ there; **Reset orientation** leaves it as it is.
 
 | Appearance              | Meaning                                                                            |
 | ----------------------- | ---------------------------------------------------------------------------------- |
-| Solid colour            | Active plot value — bin category or test measurement                               |
+| Solid colour            | Active chart value — bin category or test measurement                               |
 | Neutral grey (interior) | No data — die has no bin or test result in the loaded dataset                      |
 | Dimmed fill (interior)  | Edge-excluded die — falls within the edge exclusion band configured for this wafer |
 | Faded grey              | Die the **Filter…** drops — it does not meet the filter's conditions (see [Filtering wafers and dies](#filtering-wafers-and-dies)) |
@@ -189,7 +189,7 @@ affect tests that have them; a host can instead keep only values inside the spec
 
 Nothing is hidden. Hover a grey die and the tooltip names the excluded value and the limit set. The Summary panel's Test values table shows the
 total beside **N** and an **Excl.** column, and the same count appears in the histogram and box plot captions, the capability tooltip and caption,
-the My plots tab's footnote, the report and the CSV exports. The build also lists it among the data warnings. The bin map and each die's pass/fail are
+the My charts tab's footnote, the report and the CSV exports. The build also lists it among the data warnings. The bin map and each die's pass/fail are
 the tester's own and do not change, so yield is the same with the filter on or off.
 
 <div data-wmap-demo="value-heatmap" class="wmap-demo"></div>
@@ -343,7 +343,7 @@ it as a file and send it to whoever supports this software.
 | **Ctrl / Cmd + `0`**     | Reset zoom to the fitted view                           |
 | **Arrow keys**           | Pan the map                                             |
 | **Space (hold) + drag**  | Temporarily pan without leaving the current tool        |
-| **1** to **5**, **0**    | Over a gallery (or with focus in it) or on the Insights tab: set that many columns of cards; over a plot of panels: that plot's columns. **0** is Auto (same as the Columns control) |
+| **1** to **5**, **0**    | Over a gallery (or with focus in it) or on the Insights tab: set that many columns of cards; over a chart of panels: that chart's columns. **0** is Auto (same as the Columns control) |
 
 ![Legend style dropdown open](images/guide-display-legend-style-menu.png)
 
@@ -425,7 +425,7 @@ back the analysis you started with. In a stacked view, the wafers dropped are no
 losing it, and the line stays, saying the filter is off, until you remove it. A filter that names a field these wafers do
 not have (a test this lot lacks) filters nothing, and the line says so.
 
-The filter is view state, like **Group by**: it is not part of any plot or plots file, and a host application can remember
+The filter is view state, like **Group by**: it is not part of any chart or charts file, and a host application can remember
 it for the next lot.
 
 #### Filter as JSON
@@ -565,8 +565,8 @@ What you right-click decides the population:
   bin's dies (on this wafer, or on every wafer for the lot legend), and nothing is selected: the legend only filters what
   is drawn. With several bins filtered in, right-clicking one of them opens on all of them, with an **Only bin N** row to
   narrow it (and **All filtered bins** to go back). On the lot legend the Menu key or Shift + F10 works on a focused entry.
-- **Plots and sweeps you have saved** — they open in their editor over just those dies, so you can change one there; the
-  change is saved to the plot.
+- **Charts and sweeps you have saved** — they open in their editor over just those dies, so you can change one there; the
+  change is saved to the chart.
 - **A finding** — right-click it in the Summary panel. If it is not already shown, its dies are selected first, then
   the menu opens on them: on all the wafers of a gallery that the finding selects dies on. A finding that is about
   whole wafers and selects no dies (a wafer's yield) opens the menu on those wafers.
@@ -585,13 +585,13 @@ wafer otherwise.
 The menu offers:
 
 - **Value histogram** — one test's distribution, opening on the test the map
-  is showing. **Edit as plot** in its ⋯ menu closes it and
-  opens the same test as a draft plot over the same dies, to change its axes, colour or limits and keep it if you want.
+  is showing. **Edit as chart** in its ⋯ menu closes it and
+  opens the same test as a draft chart over the same dies, to change its axes, colour or limits and keep it if you want.
 - **Process capability** — every test normalised to its spec limits, or its
   test limits when it has none, with its
   Ppk. Tests beyond the card's width scroll sideways, with the scrollbar under their names or a sideways wheel. Below 30 dies the chart says each Ppk is a rough estimate: a Ppk from a
   handful of dies can be far from the process's real capability.
-- **Plots** you have saved, sweeps included (see [Plots](#plots) and [Sweep cards](#sweep-cards)), and **New plot…** and **New sweep…**.
+- **Charts** you have saved, sweeps included (see [Charts](#charts) and [Sweep cards](#sweep-cards)), and **New chart…** and **New sweep…**.
 - **Dies** and **Test statistics** — the same tables as Insights' Data tab (see
   [Data tables](#data-tables)), over just these dies: every die as a row, or the
   Test values and Functional Tests tables. Each has Export CSV and Copy, and a
@@ -601,7 +601,7 @@ The menu offers:
 What every chart opened this way does:
 
 - It states its population — how many dies and which wafer they came from — in
-  its title and above the plot, so it cannot be mistaken for a chart of the
+  its title and above the chart, so it cannot be mistaken for a chart of the
   whole lot. Partial and edge-excluded dies are left out, as they are
   everywhere else, and the chart says how many that was.
 - It is a **snapshot**: changing the selection afterwards does not change a
@@ -901,7 +901,7 @@ toolbar. Choose **Maps** to return to the map; the switch stays where it is. Whi
 buttons that act on the map, the **Summary** button among them, are hidden, since there is no map for the
 [Summary panel](#6-summary-panel) to highlight; **Maps** brings them back.
 
-The [Chart reference](https://wafertools.github.io/wafermap/charts/) describes every chart, plot and table: what it
+The [Chart reference](https://wafertools.github.io/wafermap/charts/) describes every chart, chart and table: what it
 shows, how to read it, when to reach for it and where to find it. This section covers how the tab works.
 
 The **Columns** control beside **Group by** and **Show**, or the keys **1** to **5** (and **0** for Auto), sets how many columns of
@@ -915,8 +915,8 @@ right-clicked for charts of that wafer on its own (see
 [Charting dies and wafers](#44-charting-dies-and-wafers)); its tooltip says so.
 
 Insights is organised into three chart sub-tabs, a **Data** sub-tab holding the
-same numbers as tables (see *Data tables* below), and a **My plots** sub-tab for your
-own charts and sweeps (see *Plots* and *Sweep cards* below):
+same numbers as tables (see *Data tables* below), and a **My charts** sub-tab for your
+own charts and sweeps (see *Charts* and *Sweep cards* below):
 
 - **Overview** — how the lot yielded and why. Headline tiles state the population (wafers, mean per-wafer
   yield, dies analysed); under them, **Sections:** links to the tab's five sections, **Yield**, **Bins**,
@@ -963,7 +963,7 @@ own charts and sweeps (see *Plots* and *Sweep cards* below):
 
   Test value by wafer order is always in wafer order, deliberately: drift across a cassette only reads in the
   physical sequence, so there is no sort control to destroy it, and it needs at least two wafers; drag across it
-  to pick a run of wafers. The histogram, the box plot and the wafer-order chart are plots: each has the test
+  to pick a run of wafers. The histogram, the box plot and the wafer-order chart are charts: each has the test
   picker and the axis settings (*Axis includes limits*, *Clip outliers*, and which limits to draw), and a change
   in one reaches the others. Clicking a capability box drives them onto that same test. In a lot with hundreds
   of tests, click the ☆ at the end of a row in any test picker (or press **P** on the focused row) to **pin**
@@ -1008,7 +1008,7 @@ own charts and sweeps (see *Plots* and *Sweep cards* below):
   wafer's mean taken off every test, so a difference between wafers or splits is not read as a relationship); **Between
   wafers** (from five wafers) and **All dies together** are the other two choices. **Max tests** (5 to 100, 20 by default) sets how many tests the
   matrix shows, and **Correlation CSV** saves it as a table. Clicking a matrix cell drives the scatter onto that pair. Hover a
-  point to see which wafer and die it is; **click** it to open that wafer on the X test. **Drag** a rectangle over the plot to
+  point to see which wafer and die it is; **click** it to open that wafer on the X test. **Drag** a rectangle over the chart to
   select the dies inside it — across as many wafers as they fall on — and a menu opens with charts and tables of just those dies
   (see [Charting dies and wafers](#44-charting-dies-and-wafers)). The selection stays ringed until you change the X or Y test or
   click empty space.
@@ -1026,8 +1026,8 @@ In a gallery with more than one wafer, a **Group by** control appears whenever
 a *wafer attribute* (lot, product, test program, temperature, split, or a custom
 field) actually varies across the loaded wafers — grouping pools or restricts
 each panel differently depending on what makes sense for that chart type. Group by
-separates whole wafers; to separate the dies within each wafer, a plot's own
-**Compare by** choices (see [Plots](#plots)) take die regions, bins, sites and
+separates whole wafers; to separate the dies within each wafer, a chart's own
+**Compare by** choices (see [Charts](#charts)) take die regions, bins, sites and
 pass/fail tests as well.
 The **Filter…** button, at the right of the toolbar row, narrows every Insights tab at once, the maps and the gallery with
 them (see [Filtering wafers and dies](#filtering-wafers-and-dies)). The line that states the filter sits above the tabs,
@@ -1043,7 +1043,7 @@ directly on the test you were looking at.
 
 *Insights tab open on a single wafer, Overview sub-tab: its sections of yield, bins,
 tests and regions — all computed from this wafer's own dies. The Distributions sub-tab has process capability, a test-value box
-plot and histogram; Correlation has a correlation matrix with scatter plot.
+chart and histogram; Correlation has a correlation matrix with scatter plot.
 In a gallery, Overview also gains a "Group by" control and per-wafer
 yield/box-plot rows.*
 
@@ -1056,7 +1056,7 @@ Bins. The **Maps | Insights** switch at the top left (it does not move between t
 ![Gallery Insights — Distributions sub-tab](images/guide-insights-distributions.png)
 
 *Distributions sub-tab: **Test by test** first (the value histogram, the box
-plot by wafer, by site when there are several sites, the probability plot and
+chart by wafer, by site when there are several sites, the probability plot and
 Test value by wafer order, all on one test, which opens on the test the analysis
 points at), then **All tests**: process capability (coloured by Ppk — green
 capable, orange marginal, red poor; tests without limits are muted and dashed)
@@ -1067,7 +1067,7 @@ that test.*
 
 *Correlation sub-tab: test-to-test Pearson correlation matrix (orange =
 positive, blue = negative; intensity = strength) and a die-level scatter
-plot coloured by hard bin. Clicking a matrix cell drives the scatter plot
+chart coloured by hard bin. Clicking a matrix cell drives the scatter plot
 onto that pair.*
 
 ### What a click does
@@ -1079,7 +1079,7 @@ are in.
 
 | Click | Opens |
 | --- | --- |
-| A wafer's bar, box or point (Yield by wafer, the box plot, Test value by wafer order, the scatter, a My plots chart) | that wafer's map, on the test the chart is about (the bins, for Yield by wafer) |
+| A wafer's bar, box or point (Yield by wafer, the box plot, Test value by wafer order, the scatter, a chart on the My charts tab) | that wafer's map, on the test the chart is about (the bins, for Yield by wafer) |
 | A **bin** in the bin pareto (with Group by on, one group's bar in it) | the right-click menu on the dies in that bin |
 | A **test** in a pass-rate chart | the menu on the dies that fail that test, judged as the card is |
 | A bar of the **value histogram** (with Group by on, a column of it) | the menu on the dies whose values fall in that bar, across the groups, or in the one group **Show** has narrowed to (or the one a legend click has left showing) |
@@ -1093,7 +1093,7 @@ are in.
 | A row of the **Wafers** table | that wafer's map, on the test whose mean column you clicked, or on its bins from its yield |
 | A row of the **Dies** table | that die's wafer in a window of its own, the die ringed, on the test whose column you clicked (from the Maps view's tables, the die is ringed on its card) |
 
-The menu offers the charts and tables for just those dies (and your own plots), and its heading names
+The menu offers the charts and tables for just those dies (and your own charts), and its heading names
 them, for example "412 dies in hard bin 3, across 13 wafers". A mark that has no dies behind it does nothing.
 Right-click on any wafer's bar, box or point opens the same menu for the whole wafer. The exceptions only move within Insights and have no menu: a test in the process-capability chart and a cell of the correlation matrix.
 
@@ -1149,31 +1149,31 @@ test (a die with no result for a test has no row), the shape statistics tools
 prefer. The note under the buttons says how many rows the file will have, and
 warns when that is more than a spreadsheet can open (1,048,576).
 
-### Plots
+### Charts
 
-The **My plots** sub-tab is where you build your own charts. **+ New plot** starts one,
+The **My charts** sub-tab is where you build your own charts. **+ New chart** starts one,
 already filled in with the first two tests of the lot, and opens it beside a large
-copy of the chart. **Edit as plot**, in the ⋯ menu of an Insights chart, opens that chart as a plot of your own (see
-*A chart's buttons* below). The **My plots | Examples** switch above the list shows one or the other, never both: **Examples** shows plots to start from, or to see what each chart and
+copy of the chart. **Edit as chart**, in the ⋯ menu of an Insights chart, opens that chart as a chart of your own (see
+*A chart's buttons* below). The **My charts | Examples** switch above the list shows one or the other, never both: **Examples** shows charts to start from, or to see what each chart and
 setting is for, each marked as an example; none is saved until you add it. They are chosen from the lot in view: the *lead* test is the one that varies most from wafer to
 wafer (for a single wafer, the one that follows distance from the centre most), its partner the test that tracks it
-best, and the split is the lot field that best explains the lead test. The examples are about a dozen starter plots,
+best, and the split is the lot field that best explains the lead test. The examples are about a dozen starter charts,
 grouped by the question each answers: **Yield and bins** (bin share by the split, the hard bins largest first),
 **Limits and capability** (where each test sits in its limits by the split, what wider limits of the most-failing test
 would pass, and how close each test runs to its limits), **On the wafer** (the lead test from the centre to the edge, and
 in each ring), **Tester** (bin share and each test's pass rate by test site, when there are several sites),
 **Relationships** (the lead test against its partner, and across ranges of it) and **Sweep** (only when the program has
 a run of tests in one unit whose names differ only in the swept value). Each has a plain title and one line on what it is
-for, and none repeats a chart the Overview or Distributions already draws. Each example has **Add to my plots**, and **Add all** adds the ones you do not have yet and shows My plots, with an **Undo**; edit a plot to see how it is set. Every change you make there is drawn at once; there is no Apply
-button, and the plot is kept as you go.
+for, and none repeats a chart the Overview or Distributions already draws. Each example has **Add to my charts**, and **Add all** adds the ones you do not have yet and shows My charts, with an **Undo**; edit a chart to see how it is set. Every change you make there is drawn at once; there is no Apply
+button, and the chart is kept as you go.
 
-![The My plots tab: example plots, one card each](images/guide-plot-tab.png)
+![The My charts tab: example charts, one card each](images/guide-plot-tab.png)
 
-*The My plots tab after the examples are added: each card is a plot, with Edit, Duplicate and Delete.*
+*The My charts tab after the examples are added: each card is a chart, with Edit, Duplicate and Delete.*
 
-![The plot editor: the chart beside its Setup tab](images/guide-plot-editor.png)
+![The chart editor: the chart beside its Setup tab](images/guide-plot-editor.png)
 
-*Edit opens the plot large, beside its settings. Every change is drawn at once.*
+*Edit opens the chart large, beside its settings. Every change is drawn at once.*
 
 In **Setup**, choose the **chart type**, then the field for each role:
 
@@ -1200,7 +1200,7 @@ In **Setup**, choose the **chart type**, then the field for each role:
 - **Compare by.** Two controls pick what a chart compares: **Colour** and, on a bar or box, **Categories**. Either takes a
   **wafer attribute** (lot, split, temperature: it separates whole wafers) or a **die region or field** (ring, quadrant, reticle
   cell, reticle shot, bin, site: it separates the dies within each wafer). **Group by**, above the charts, is the other way to
-  separate wafers: it pools whole wafers by a wafer attribute for every chart on the tab, and a plot's Colour can follow it. A
+  separate wafers: it pools whole wafers by a wafer attribute for every chart on the tab, and a chart's Colour can follow it. A
   die region is never a Group by choice, because a wafer is in one lot but a die is in a ring and a reticle cell at once.
   A **pass/fail test** (a functional test, or a derived one that gives a verdict) is a category too, listed under **Verdicts** as
   `Scan Chain (pass/fail)`: it separates the dies that passed from those that failed, for Colour and Categories and for splitting
@@ -1208,19 +1208,19 @@ In **Setup**, choose the **chart type**, then the field for each role:
 - **Colour**: a category such as wafer, split, hard bin, site, ring or, with a reticle set, reticle cell or reticle shot, or, on a
   scatter, a measured value or wafer figure drawn on a gradient (a colour bar under
   the title states its range). **Follow Group by** (the default) takes the colours from
-  the Group by control above, so changing it recolours every plot that follows it;
+  the Group by control above, so changing it recolours every chart that follows it;
   **None** draws one colour.
 - **Several tests** (box, bar, line and histogram): choose **Several tests…** at the top of the values list, then type
   the tests in the **Tests** box beneath it, as numbers or ranges (`1050, 1060..1080`, a range taking the tests declared
   between its ends). A box or bar puts one box per test along X; with wafer, split or ring as the categories instead,
   the colour tells the tests apart. This is how the Process capability chart's view, every test side by side, is made
   for your own choice of tests, by split or by wafer. Tests in different units cannot share an axis as measured, so the
-  plot asks you to rescale them. On a bar or line, **Read as → Pass rates** draws each test's pass rate instead of its
-  values: the Overview's pass-rate card is this plot, horizontal and smallest first.
+  chart asks you to rescale them. On a bar or line, **Read as → Pass rates** draws each test's pass rate instead of its
+  values: the Overview's pass-rate card is this chart, horizontal and smallest first.
 - **Judged by** (a pass rate, one test's or several): *Test limits* judges a parametric test's value against its
   limits, *Tester flag* reads the pass or fail the tester recorded. A functional test is judged by its verdict either
   way.
-- **Probability** plots each group's values in order against the share of the group at or below them, at
+- **Probability** charts each group's values in order against the share of the group at or below them, at
   (rank − ½) / n, so 50% is the median. On the default **normal-probability** axis a normal distribution is a
   straight line and the tails are spread out: a shifted split is a curve moved sideways, a wider one a flatter curve,
   and outliers or a second population show as a bend or a kink at the ends. Choose **Linear** under Customise ›
@@ -1255,7 +1255,7 @@ In **Setup**, choose the **chart type**, then the field for each role:
   three wafers and one of thirty can be compared by shape. **Normal curve** overlays each colour's normal distribution
   at its mean and standard deviation, scaled to its bars (not on a log axis).
 - **What-if limits** (histogram or probability plot of one test, not rescaled): a proposed low and high limit in the
-  test's own unit, drawn as their own lines (*What-if lo* / *What-if hi*). The line under the plot gives the test's
+  test's own unit, drawn as their own lines (*What-if lo* / *What-if hi*). The line under the chart gives the test's
   pass rate over the dies it judges by its current test limits and with the proposed ones, and how many dies change.
   It is the test's pass rate, not the yield: a die's bin depends on every test.
 - **Pass rates**, listed under *Pass rates* in the values list: a test's pass rate, each die 100 when it passes and 0
@@ -1276,7 +1276,7 @@ In **Setup**, choose the **chart type**, then the field for each role:
   is judged on the whole wafer, so *Yield at most 70%* means the wafer's own yield; the die conditions then keep dies
   inside those wafers. A die with no value for a condition's field (no bin, no reading) meets no condition. The filter
   applies before everything else, panels included. Its line on the card states each condition, and its switch turns
-  the filter off and back on without losing it; the line under the plot says what was kept while it is on. PAT limits
+  the filter off and back on without losing it; the line under the chart says what was kept while it is on. PAT limits
   stay the whole wafer's.
 - **Band** (line): round a line of means or medians, *±1 SD* (the standard deviation of the values combined at each
   X), *95% CI* (the mean's confidence interval, with Student's t for the number of dies or wafers there), *Quartiles*
@@ -1308,8 +1308,8 @@ In **Setup**, choose the **chart type**, then the field for each role:
   **Within PAT limits**, a **PAT outlier** (it passes every limit but is outside PAT limits on at least one test: the
   dies PAT would reject), or **Fails (bin or limits)** (already rejected, so not counted as a PAT outlier). A test with
   fewer than 30 passing values on a wafer, or no spread, does not judge that wafer's dies. Use it as the colour, the
-  categories (a bar counts outliers per wafer) or the panels. A plot of one wafer, a panel per wafer included, also
-  draws that wafer's PAT limits as dotted lines labelled *PAT lo* / *PAT hi*; a plot of several wafers has several sets
+  categories (a bar counts outliers per wafer) or the panels. A chart of one wafer, a panel per wafer included, also
+  draws that wafer's PAT limits as dotted lines labelled *PAT lo* / *PAT hi*; a chart of several wafers has several sets
   and draws none. The limits are always the whole wafer's, even in a panel of one ring.
   [Part average testing (PAT)](#1012-part-average-testing-pat) explains how the limits are set and what this does and does not cover.
   The Overview shows the same verdicts as a **Part average testing (PAT)** card: for each wafer, the dies within the PAT
@@ -1321,16 +1321,16 @@ In **Setup**, choose the **chart type**, then the field for each role:
   in blue, outlier in amber, fails anyway in red, so the legend and value toggles show where the outliers are on each
   wafer. The dies keep their bins and measurements, so the tooltip shows them beside the verdict. With a filter on, the
   verdicts are judged over the dies the filter keeps, as on the card.
-- **Panels**: one small plot per value of a category field, laid out like the gallery's cards, on shared axes and
+- **Panels**: one small chart per value of a category field, laid out like the gallery's cards, on shared axes and
   colours with one legend and one statement above them. A wafer field (split, lot) gives each panel its whole wafers; a
   die field (ring, site, bin) the dies with that value from every wafer; **Test**, with several tests as the values,
-  one test a panel. So "one scatter per split" or "a histogram per ring" is one plot. Rescaled values are measured over
+  one test a panel. So "one scatter per split" or "a histogram per ring" is one chart. Rescaled values are measured over
   the whole population, so a panel is not re-centred on itself and panels compare. Each panel has its own expand button, and
-  the plot's Save as PNG saves the whole grid. At most 24 panels; a field on the X axis or the colour cannot also make
+  the chart's Save as PNG saves the whole grid. At most 24 panels; a field on the X axis or the colour cannot also make
   the panels. The **Columns** control above the panels, or the keys **1** to **5** (and **0** for Auto) while the pointer is
-  over the plot, sets how many panels sit side by side; Auto fits as many as the width holds at 260 px or more.
+  over the chart, sets how many panels sit side by side; Auto fits as many as the width holds at 260 px or more.
 - **Wafer-level comparison** (box and bar of one measured test): when the categories or the colour are a wafer field
-  such as split or lot, the line under the plot adds the comparison of those groups with each wafer as one value, as
+  such as split or lot, the line under the chart adds the comparison of those groups with each wafer as one value, as
   the Distributions table does: the wafers in each group, Welch p and rank p.
 - **Nested categories** (box and bar): **+ Add a level** under Categories divides each category by another field, so
   Test then Ring gives one box per ring within each test, and the colour is still free for split. The first level is
@@ -1341,8 +1341,8 @@ In **Setup**, choose the **chart type**, then the field for each role:
   capability), so a value near 0 or 1 is near a limit whatever the test measures; **z-score** counts standard deviations
   from the mean of the values in view; **Robust z** does the same from the median, with the spread taken from the median
   absolute deviation, so a few outliers do not set the scale. A test that cannot be rescaled (no limits, or every value
-  the same) is left out and named under the plot. The footnote says how the values were rescaled.
-- **Combine values by** (bar and line, and any plot with one mark per wafer): mean,
+  the same) is left out and named under the chart. The footnote says how the values were rescaled.
+- **Combine values by** (bar and line, and any chart with one mark per wafer): mean,
   median, minimum, maximum, sum or count. **Yield (passing dies ÷ tested dies)** is offered for Yield: it is
   the passing dies over the tested dies of all the wafers in a bar, not an average of
   their percentages (the plain mean of Yield is the mean of per-wafer yields, and is
@@ -1353,20 +1353,20 @@ In **Setup**, choose the **chart type**, then the field for each role:
   (ring, quadrant, bin, die position) in a **bar** (yield per ring) or a **line**, which take the pass verdict of each die; a box,
   scatter or histogram of yield cannot, and says why.
 
-When fields do not go together, the list says so before you choose: a field that would leave a plot that cannot be
-drawn is dimmed in the **X**, **Y** and **Colour** lists with the reason after it, and does nothing when picked. A plot
+When fields do not go together, the list says so before you choose: a field that would leave a chart that cannot be
+drawn is dimmed in the **X**, **Y** and **Colour** lists with the reason after it, and does nothing when picked. A chart
 that cannot be drawn says in words what is wrong and what to use instead.
 
-The **JSON** tab shows the plot as text, in the format of a saved plots file, for when a plot is easier to copy, share or
-paste in than to rebuild with the controls. Edit the text and choose **Apply**; the plot changes only then, and the tab says
-beforehand if a setting would be left out or the text is not a plot. Suggestions appear as you type inside a key or a string and after a comma, brace, colon or bracket, or on demand from the **Suggest** button or **Ctrl/Cmd+Space**: the plot's settings, the words a setting can take, your lot's test numbers and wafer fields. Use **Up** and **Down**, then **Tab** or **Enter** to accept, or **Esc** to close the list. A list that opened by itself leaves **Enter** as a new line until you type a letter or use the arrow keys; **Tab** always accepts. **Discard edits** drops text not yet applied;
-**Ctrl/Cmd+Z** (and **Shift+Ctrl/Cmd+Z**) step back and forward through the text you have typed, accepted or discarded and then through what you have applied, and the window's **Reset** and **Cancel** go back to the plot as it was when the window opened. **Copy** puts the text on the clipboard. The id is not part of the text, and a plots file can be pasted too, and when it holds several plots the tab lists them to choose one.
+The **JSON** tab shows the chart as text, in the format of a saved charts file, for when a chart is easier to copy, share or
+paste in than to rebuild with the controls. Edit the text and choose **Apply**; the chart changes only then, and the tab says
+beforehand if a setting would be left out or the text is not a chart. Suggestions appear as you type inside a key or a string and after a comma, brace, colon or bracket, or on demand from the **Suggest** button or **Ctrl/Cmd+Space**: the chart's settings, the words a setting can take, your lot's test numbers and wafer fields. Use **Up** and **Down**, then **Tab** or **Enter** to accept, or **Esc** to close the list. A list that opened by itself leaves **Enter** as a new line until you type a letter or use the arrow keys; **Tab** always accepts. **Discard edits** drops text not yet applied;
+**Ctrl/Cmd+Z** (and **Shift+Ctrl/Cmd+Z**) step back and forward through the text you have typed, accepted or discarded and then through what you have applied, and the window's **Reset** and **Cancel** go back to the chart as it was when the window opened. **Copy** puts the text on the clipboard. The id is not part of the text, and a charts file can be pasted too, and when it holds several charts the tab lists them to choose one.
 
-A heatmap, or a scatter coloured by a number, also has **Colours** in Customise: blue to orange around zero (the automatic choice for values rescaled to a z-score), vermillion to pale green for a yield or pass rate (bad to good), warm for counts, or any of the map's gradients (Viridis, Cividis, Plasma, Traffic and the rest), with **Reverse colours** to flip the direction. Blue to orange, vermillion to pale green and Cividis stay distinguishable for the common kinds of colour blindness; Traffic and Jet do not, so they are offered by choice and never the automatic one. A gradient is stretched over the plot's own lowest and highest values, so it says "relative to this plot", not "above a target".
+A heatmap, or a scatter coloured by a number, also has **Colours** in Customise: blue to orange around zero (the automatic choice for values rescaled to a z-score), vermillion to pale green for a yield or pass rate (bad to good), warm for counts, or any of the map's gradients (Viridis, Cividis, Plasma, Traffic and the rest), with **Reverse colours** to flip the direction. Blue to orange, vermillion to pale green and Cividis stay distinguishable for the common kinds of colour blindness; Traffic and Jet do not, so they are offered by choice and never the automatic one. A gradient is stretched over the chart's own lowest and highest values, so it says "relative to this chart", not "above a target".
 
 In **Customise**, the **title** and each **axis title** are written for you until
 you type your own (the box shows what it would say, and clearing it brings that
-back). If you type a title and later change the fields, the plot says when the title
+back). If you type a title and later change the fields, the chart says when the title
 still names a test it no longer shows, or names only one of the two it does, with a
 button to go back to the automatic title; a title that names none of the fields ("Process
 check") is yours and is left alone. Each axis can have a **minimum**, a **maximum**, a **log scale** (offered
@@ -1375,9 +1375,9 @@ negative) and **reverse direction**. A histogram also has a number of **bins**. 
 
 A value axis can also carry **reference lines and bands** of your own: a target, a guard band, a customer's limit. Write
 them in *Reference lines* in Customise as a value for a line or `lo..hi` for a shaded band, each with an optional name,
-separated by commas (`0.45 Target, 0.3..0.5 Window`), in the axis's own unit (rescaled values for a rescaled plot).
-`median` or `mean` draws a line at that statistic of what the plot shows along the axis (the bars' heights, the points,
-the values in the boxes), worked out over the whole plot so every panel shares it: `median, 0.45 Target`. They are
+separated by commas (`0.45 Target, 0.3..0.5 Window`), in the axis's own unit (rescaled values for a rescaled chart).
+`median` or `mean` draws a line at that statistic of what the chart shows along the axis (the bars' heights, the points,
+the values in the boxes), worked out over the whole chart so every panel shares it: `median, 0.45 Target`. They are
 drawn dash-dot, labelled with their name and value, and widen the axis in the way test limits do.
 
 When a plotted test has limits they are drawn as dashed lines on the axis that measures it (a histogram's values, a scatter's X or
@@ -1387,64 +1387,64 @@ leaves the data at least a third of it, as in Insights, and a limit off the edge
 which are drawn under **Limits** in Customise. Where the wafers in view disagree about a test's limits none are drawn, as in
 Insights: the reconciled test list drops conflicting limits.
 
-Under every plot is a line stating what it shows: the wafers and dies, how values
+Under every chart is a line stating what it shows: the wafers and dies, how values
 were combined ("median of Vth per wafer"), and how many dies were left out for
-having no value ("12 dies without Idsat not plotted"). Like every Insights chart, a plot
+having no value ("12 dies without Idsat not plotted"). Like every Insights chart, a chart
 reads only the dies a yield judges: partial dies and dies inside the edge exclusion are
-left out, and the line counts them ("12 edge-excluded dies left out"). A plot never drops
-a die without saying so. A plot coloured by hard or soft bin uses the map's bin colours.
+left out, and the line counts them ("12 edge-excluded dies left out"). A chart never drops
+a die without saying so. A chart coloured by hard or soft bin uses the map's bin colours.
 
 **Hover** a point, bar, box or line to see its values and how many dies or wafers it
-stands for. **Click** a point (or a wafer's bar or box) to open that wafer, on the plot's own
-test, so its map shows the values the plot is about and not the bins (a plot of yield or bins with no test in it,
+stands for. **Click** a point (or a wafer's bar or box) to open that wafer, on the chart's own
+test, so its map shows the values the chart is about and not the bins (a chart of yield or bins with no test in it,
 like yield against wafer order, opens the bins, as a yield bar does everywhere). Click any other bar, box, histogram bar or
 line point to open the right-click menu on the dies it counts, and **drag** a rectangle over a
 scatter to select the dies (or wafers) inside it. The selection opens the same
-right-click menu as on a map, so a few dies from a plot can be charted and tabulated
+right-click menu as on a map, so a few dies from a chart can be charted and tabulated
 in turn.
 
-**Keeping your plots.** A plot is a recipe, not a picture: it says which fields go
+**Keeping your charts.** A chart is a recipe, not a picture: it says which fields go
 where, and nothing about which wafers. It is therefore kept by your application
 between sessions and drawn again on the next lot. If you open a lot that lacks a
-test a plot needs, the plot stays in the list, dimmed, with the reason ("Needs test
-3001 (Leak), which is not in these dies"); it is not removed. **Export plots…**
-writes them all to a file, and **Import plots…** adds the plots of such a file to
-yours, as copies where a plot with the same identity already exists, never
-replacing one. Each card has **Edit**, **Duplicate** and **Delete**; a deleted plot
-can be restored with **Undo** for ten seconds. **Delete all plots…** removes every
-plot, sweeps included, after asking you to confirm (the question says how many, and
-that **Export plots…** first keeps a copy); **Undo** restores the whole list for ten
-seconds. It is dimmed while there are no plots.
+test a chart needs, the chart stays in the list, dimmed, with the reason ("Needs test
+3001 (Leak), which is not in these dies"); it is not removed. **Export charts…**
+writes them all to a file, and **Import charts…** adds the charts of such a file to
+yours, as copies where a chart with the same identity already exists, never
+replacing one. Each card has **Edit**, **Duplicate** and **Delete**; a deleted chart
+can be restored with **Undo** for ten seconds. **Delete all charts…** removes every
+chart, sweeps included, after asking you to confirm (the question says how many, and
+that **Export charts…** first keeps a copy); **Undo** restores the whole list for ten
+seconds. It is dimmed while there are no charts.
 
-**Three different ways to divide the data, kept apart.** A plot divides data in
-three places, and they do different jobs, so neighbouring plots can ask different
+**Three different ways to divide the data, kept apart.** A chart divides data in
+three places, and they do different jobs, so neighbouring charts can ask different
 questions:
 
-| What it decides | Where | Kept with the plot? |
+| What it decides | Where | Kept with the chart? |
 | --- | --- | --- |
-| The categories on an axis | the plot's own **X** field | yes |
-| The colour series within it | the plot's own **Colour** field | yes |
+| The categories on an axis | the chart's own **X** field | yes |
+| The colour series within it | the chart's own **Colour** field | yes |
 | Which wafers are in view | the **Show** control above | no, it is the scope |
 
-**Plots in the right-click menu.** Every saved plot is also a row in the menu that
-opens on a selection or a wafer (**Plots** section), drawn over just those dies and
+**Charts in the right-click menu.** Every saved chart is also a row in the menu that
+opens on a selection or a wafer (**Charts** section), drawn over just those dies and
 captioned with them.
 
-![The right-click menu on a selection, with the Plots section](images/guide-plot-drilldown.png)
+![The right-click menu on a selection, with the Charts section](images/guide-plot-drilldown.png)
 
-**New plot…** and **New sweep…** in the same menu start a draft on the selection;
-a draft is kept only if you press **Add to my plots**.
+**New chart…** and **New sweep…** in the same menu start a draft on the selection;
+a draft is kept only if you press **Add to my charts**.
 
-Every change is kept as you make it. If you make a mistake, **Reset** (under the settings) puts the plot back as it was
+Every change is kept as you make it. If you make a mistake, **Reset** (under the settings) puts the chart back as it was
 when you opened the editor, and **Cancel** does the same and closes it. Closing the window with its own button keeps what
 you changed.
 
 ### Sweep cards
 
-A **sweep** is a card on the **My plots** sub-tab, beside your other plots. **+ New
+A **sweep** is a card on the **My charts** sub-tab, beside your other charts. **+ New
 sweep** starts one on the first tests of the lot, and **Edit** opens it beside a
 live copy of the curve. A sweep is kept, duplicated, deleted, exported and
-imported like any plot, and is offered in the right-click menu's **Plots**
+imported like any chart, and is offered in the right-click menu's **Charts**
 section. It exists for a test program that measures the same quantity at a
 series of drive levels and records each level as its own test number — often one
 block sweeping up and another sweeping down. Read one test at a time that is a
@@ -1463,7 +1463,7 @@ population, and the card's die count states what that came to. To sweep a
 hand-picked set of dies instead, select them on a map and right-click (see
 [Charting dies and wafers](#44-charting-dies-and-wafers)).
 
-Two measurements are drawn on the plot and restated underneath:
+Two measurements are drawn on the chart and restated underneath:
 
 - **Crossing** — where the first two curves meet. If they cross more than once
   the card says so rather than reporting the first as though it were the only
@@ -1530,10 +1530,10 @@ button opens a menu of what else the card offers about itself:
 
 - **Save as PNG** saves the chart (see *Exporting a chart* below). A table has no image to save and offers its CSV
   instead.
-- **Edit as plot**, on the Insights charts drawn as plots (yield, bin pareto, pass rate, box plot, histogram, trend,
-  scatter, and the value histogram of a selection), opens the chart as a draft plot of your own, drawn over the same
+- **Edit as chart**, on the Insights charts drawn as charts (yield, bin pareto, pass rate, box plot, histogram, trend,
+  scatter, and the value histogram of a selection), opens the chart as a draft chart of your own, drawn over the same
   wafers: the test and Group by it shows now are filled in as its own fields, so it draws the same thing on the next lot
-  and follows nothing. It is kept only when you press **Add to my plots**. Greyed, with the reason, when the chart has
+  and follows nothing. It is kept only when you press **Add to my charts**. Greyed, with the reason, when the chart has
   nothing to draw yet (no test chosen).
 - **About this chart** (**About this table** on a table) shows one line under the title saying what it shows and how
   to read it; choose it again to hide the line.
@@ -1544,7 +1544,7 @@ Use the arrow keys to move through the menu, **Enter** to choose, **Esc** to clo
 
 **How to read this.** A chart whose statistics this guide explains ends its note with **How to read this** and the
 section's title: PAT, What divides yield, the Comparison by table, process capability, the difference map, and the
-probability, control, goal and heatmap plots. A plot also names a section while it uses what that section explains: a fit
+probability, control, goal and heatmap charts. A chart also names a section while it uses what that section explains: a fit
 line or the y = x line, a band, rescaled values, ranges of a number, panels, what-if limits, or groups compared wafer by
 wafer. A plain chart names none, as its **About this chart** says all there is. Each title is a link: it opens this guide at that section, beside the app, so you can read it with the chart in view. If the
 guide is already open, it moves to the section and comes to the front rather than opening again. A saved image or a
@@ -1560,12 +1560,12 @@ what its controls are set to (**Test: vth_n_mV · 1001**, **Wafer: W03**, **Sort
 lines the chart states about itself (the population and N, how values were combined, what
 the box and whiskers mean, how the bars are normalised), and its colour key (the legend, or
 the colour bar's name and range). The instructions that only make sense on screen ("click a
-point to open this wafer") are left out. A chart on the **My plots** tab carries the line stating
+point to open this wafer") are left out. A chart on the **My charts** tab carries the line stating
 its wafers and dies in the same place. The image takes the card's own background, so a dark
 theme saves a dark chart. The file name identifies the lot, wafers and chart (see below).
 
-**Printing.** The dropdowns, toggles and buttons (Expand, the ⋯ menu button and, on the My plots tab, New
-plot, Examples, Import, Export, Delete all, Edit, Duplicate and Delete) are left off the printed page.
+**Printing.** The dropdowns, toggles and buttons (Expand, the ⋯ menu button and, on the My charts tab, New
+chart, Examples, Import, Export, Delete all, Edit, Duplicate and Delete) are left off the printed page.
 In their place each chart prints a small block under its title giving the same settings and
 lines as the saved image, so a printed histogram says which test it is of.
 
@@ -1598,7 +1598,7 @@ field — just below the die's coordinate in the tooltip.
 
 ## 10. The statistics, explained
 
-This section is for reading the statistics in Insights and the My plots tab for the first time. Each entry says what
+This section is for reading the statistics in Insights and the My charts tab for the first time. Each entry says what
 question the figure answers, how it is worked out in plain terms, how to read it, and what it cannot tell you. None
 of these figures is a verdict: they say how surprising a difference is, and the decision stays with you.
 
@@ -1641,7 +1641,7 @@ spread and wafer count. **Confidence** is **High** (q under 0.05),
 **Medium** (under 0.2) or **Low**, so the fields at the top separate the wafers more clearly than wafer-to-wafer
 noise would; hover it for q, Welch's p and the rank p. A button on a field opens its other measures. The **Group by**
 button regroups every chart by that field. Each field is read after allowing for the strongest other field that explains the same measure (and does not contain it): a probe card on wafers that also differ by recipe is ranked by what the recipe leaves, and its row says "allowing for" that field, with the degrees of freedom the removed means used charged to the p. A field is compared when at least two of its groups have two wafers or more and it has no more groups than half the
-wafers (two, with fewer than six); Worth a look and the example plots compare the same fields. Two limits are stated on the card itself: a field that gives every wafer its own value cannot be tested, and
+wafers (two, with fewer than six); Worth a look and the example charts compare the same fields. Two limits are stated on the card itself: a field that gives every wafer its own value cannot be tested, and
 fields that change together (a lot and its start date, or a tester and the handler docked to it) cannot be told apart by the wafers; the card names each set of them, and names fields that nearly match (most wafers in matching groups) with how many wafers agree. A low q points to where
 to look; it is not a cause. Tool, chamber and probe-card fields appear only when the host supplies them as wafer
 attributes.
@@ -1710,7 +1710,7 @@ relative to the population in view, so it changes when you narrow the wafers; re
 - **In ranges** cuts a measured value into 2–20 ranges. **Equal counts** gives each range about the same number of
   values (quartiles, deciles), so every box has a similar n; **Equal widths** gives each the same span of values. The edges
   are set over every die plotted, so panels and colours share them.
-- **Panels** repeat the plot per value of a field on shared axes and colours, so panels can be compared by eye.
+- **Panels** repeat the chart per value of a field on shared axes and colours, so panels can be compared by eye.
 - **What-if limits** (histogram and probability plot of one test) draw proposed limits and state the test's pass rate
   now and under them, and how many dies change. It is the pass rate of that test over the dies it judges, not the
   yield, which depends on every test and bin. Treat it as a screening aid for a limit discussion.
@@ -1742,7 +1742,7 @@ die is statistically unusual and, in automotive and other high-reliability work,
 **Verdicts.** Each die is **Within PAT limits**, a **PAT outlier** (it passes its bin and every test limit but is outside
 the PAT limits of at least one test), or **Fails (bin or limits)** (already rejected, so not an outlier). The Overview
 card counts them per wafer and names the tests the outliers are outside on; the Dies table (and its CSV) has a **PAT**
-column and, where there are outliers, **PAT tests**; the plot builder takes **PAT** as a colour, category or panel
+column and, where there are outliers, **PAT tests**; the chart builder takes **PAT** as a colour, category or panel
 field and draws a wafer's PAT limits as dotted lines.
 
 ![A wafer coloured by PAT verdict: dies within the limits in blue, outliers in amber, dies that fail anyway in red](images/guide-pat-verdict-map.png)
@@ -1777,7 +1777,7 @@ requirements are met, so nothing here claims it. The differences:
 Neighbourhood screens (good die in a bad neighbourhood) are not part of AEC-Q001 and are not in this card.
 Treat the counts as a way to find out where PAT would matter and which tests drive it.
 
-### 10.13 Example plots
+### 10.13 Example charts
 
 **Examples** chooses its tests from the data in view rather than the order they are listed in. The **lead test**
 is the one with the largest share of its variation lying between wafers (for a single wafer, the one most tied to

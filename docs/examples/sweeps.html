@@ -39,7 +39,7 @@
     and how far apart they are, horizontally, at a given level (the
     <strong>width</strong>).
     <br><br>
-    Every sweep you define is a card on the Insights <strong>My plots</strong> tab, which
+    Every sweep you define is a card on the Insights <strong>My charts</strong> tab, which
     this page opens on. Each line is the median across the dies in scope, with a
     p10–p90 band; the <strong>Show</strong> and <strong>Group by</strong> controls above
     rescope all five at once. The five below are common characterisation sweeps, each
@@ -52,17 +52,17 @@
 
   <div class="spec-part">
     <h2>Where a sweep goes</h2>
-    <p>A sweep is a plot with <code>chart: 'sweep'</code>: a chart definition passed to
+    <p>A sweep is a chart with <code>chart: 'sweep'</code>: a chart definition passed to
       the renderer in <code>insights.plots</code>, not a test and not part of
       <code>buildWaferMap</code>'s input. Each snippet below is its <code>sweep</code>
-      (the series and settings); the plot adds the <code>id</code> and <code>title</code>:</p>
+      (the series and settings); the chart adds the <code>id</code> and <code>title</code>:</p>
     <pre class="spec-wiring">renderWaferGallery(container, items, {
   insights: { enabled: true, defaultView: 'plot', plots: [ /* the five below, each as
     { id, title, chart: 'sweep', sweep: { series, … } } */ ] },
 });</pre>
-    <p>They appear as cards on the My plots tab, where <strong>Edit</strong> opens a sweep
+    <p>They appear as cards on the My charts tab, where <strong>Edit</strong> opens a sweep
       editor beside the curve. In <a href="https://wafertools.github.io/tsmap/">tsmap</a>
-      they are saved with the rest of your plots.</p>
+      they are saved with the rest of your charts.</p>
   </div>
   <div class="spec-list">
     <section>

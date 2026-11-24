@@ -22,7 +22,7 @@ test('Escape handled by a menu inside a modal closes the menu only', () => {
   const { window, doc, cleanup } = setup();
   try {
     let closed = 0;
-    const handle = openModal({ title: 'Plot', onClose() { closed += 1; }, ownerDocument: doc });
+    const handle = openModal({ title: 'Chart', onClose() { closed += 1; }, ownerDocument: doc });
     const item = doc.createElement('button');
     handle.contentWrap.appendChild(item);
     // What the menus do: close themselves and mark the key as used.

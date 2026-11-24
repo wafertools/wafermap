@@ -355,7 +355,7 @@ const VIEWS: Array<{ key: InsightsView; label: string }> = [
 const DATA_VIEW: { key: InsightsView; label: string } = { key: 'data', label: 'Data' };
 
 /** Last: the reader's own plots (plotTab.ts). */
-const PLOT_VIEW: { key: InsightsView; label: string } = { key: 'plot', label: 'My plots' };
+const PLOT_VIEW: { key: InsightsView; label: string } = { key: 'plot', label: 'My charts' };
 
 /** What each tab holds, for the hover hint; the label alone does not say. */
 const TAB_TIPS: Partial<Record<InsightsView, string>> = {
@@ -363,7 +363,7 @@ const TAB_TIPS: Partial<Record<InsightsView, string>> = {
   distributions: 'How each test’s values spread',
   correlation: 'How tests move together',
   data: 'The same scope as tables, with CSV exports',
-  plot: 'Plots you have built and saved',
+  plot: 'Charts you have built and saved',
 };
 
 /** The test a chart's row or category names, by the label the chart shows it with. */
@@ -592,7 +592,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
   const editAsPlot = (plot: PlotSpec, over: { items: readonly PlotItem[]; ctx: PlotContext }): void => {
     void import('./plotModal.js').then(({ openPlotEditor }) => openPlotEditor({
       doc, anchor: rootEl, store: plotStore, plot, draft: true, items: [...over.items], ctx: over.ctx,
-      title: plot.title ? `New plot from “${plot.title}”` : 'New plot',
+      title: plot.title ? `New chart from “${plot.title}”` : 'New chart',
       chart: { onSaveImage, binColors: getBinColors() },
     }));
   };

@@ -122,7 +122,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
   const TABS: ReadonlyArray<readonly [EditorTab, string, string]> = [
     ['setup', 'Setup', 'Which fields to plot and how they are combined'],
     ['customise', 'Customise', 'Titles, axis limits, scale and direction'],
-    ['json', 'JSON', 'The plot as text: copy it, paste one in, or edit it directly'],
+    ['json', 'JSON', 'The chart as text: copy it, paste one in, or edit it directly'],
   ];
   /** A sweep's title and axes are in its Setup form, so it has no Customise tab. */
   const tabsFor = (): typeof TABS => (plot.chart === 'sweep' ? TABS.filter(t => t[0] !== 'customise') : TABS);
@@ -210,7 +210,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
     const used = [...(role === 'x' ? xLevels().filter((_, i) => i !== at) : xLevels()), ...(plot.fields?.color && isField(plot.fields.color) ? [plot.fields.color] : [])];
     return o.catalogue.filter(f => f.kind === 'numeric' && !f.categorical && f.group !== 'Pass rates' && !isTestSet(f.field) && !used.some(u => sameField(u, f.field))).map(f => {
       const field: PlotField = { binned: f.field };
-      const why = role === 'facet' && f.level === 'die' && plot.level === 'wafer' ? `${f.name} is per ${(wd.item ?? WAFER_WORDS.item!).one}: this plot has one mark per ${wd.row.one}`
+      const why = role === 'facet' && f.level === 'die' && plot.level === 'wafer' ? `${f.name} is per ${(wd.item ?? WAFER_WORDS.item!).one}: this chart has one mark per ${wd.row.one}`
         : role === 'x' || role === 'color' ? conflictFor(role, { ...f, field, kind: 'categorical', categorical: true }, at) : undefined;
       return { value: fieldKey(field), label: `${f.label} in ranges`, group: f.groupLabel ?? f.group, ...(why ? { disabled: why } : {}) };
     });
@@ -548,11 +548,11 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
   function panelsSelect(): HTMLElement {
     const current = plot.fields!.facet;
     const used = [...xLevels(), ...(plot.fields!.color && isField(plot.fields!.color) ? [plot.fields!.color] : [])];
-    const options: ListSelectOption[] = [{ value: NONE, label: 'None: one plot', group: 'Panels' }];
+    const options: ListSelectOption[] = [{ value: NONE, label: 'None: one chart', group: 'Panels' }];
     for (const f of o.catalogue) {
       if (!f.categorical || used.some(u => sameField(u, f.field))) continue;
       if (isTestField(f.field) && !ySet()) continue;
-      const why = f.level === 'die' && plot.level === 'wafer' ? `${f.name} is per ${(wd.item ?? WAFER_WORDS.item!).one}: this plot has one mark per ${wd.row.one}` : undefined;
+      const why = f.level === 'die' && plot.level === 'wafer' ? `${f.name} is per ${(wd.item ?? WAFER_WORDS.item!).one}: this chart has one mark per ${wd.row.one}` : undefined;
       options.push({ value: fieldKey(f.field), label: f.label, group: f.groupLabel ?? f.group, ...(why ? { disabled: why } : {}) });
     }
     options.push(...rangeEntries('facet'));
@@ -572,7 +572,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
   function whereBlock(): HTMLElement {
     const ed = buildFilterEditor({
       words: o.words,
-      doc, catalogue: o.catalogue, filter: plot.where, testDefs: o.testDefs, attributes: o.attributes, switchLabel: 'Filter this plot',
+      doc, catalogue: o.catalogue, filter: plot.where, testDefs: o.testDefs, attributes: o.attributes, switchLabel: 'Filter this chart',
       valuesOf: f => o.valuesOf?.(f) ?? [], extentOf: f => o.extentOf?.(f),
       onChange: f => edit(d => { if (f) d.where = f; else delete d.where; }),
     });
@@ -703,7 +703,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
     area.value = textOf(plot);
     area.spellcheck = false;
     area.rows = 18;
-    area.setAttribute('aria-label', 'Plot as JSON');
+    area.setAttribute('aria-label', 'Chart as JSON');
     Object.assign(area.style, {
       ...inputStyle(), fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontSize: FONT.sub,
       width: '100%', boxSizing: 'border-box', resize: 'vertical', whiteSpace: 'pre', overflow: 'auto',
@@ -752,7 +752,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
       wireControlHover(b);
       return b;
     };
-    const apply = button('Apply', 'Use this text as the plot');
+    const apply = button('Apply', 'Use this text as the chart');
     apply.dataset.wmapPlotJsonApply = '1';
     const copy = button('Copy', 'Copy the text to the clipboard');
     // Not "Cancel" or "Reset": the window's own buttons under the settings use those words for the whole plot.
@@ -761,7 +761,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
     suggestBtn.addEventListener('click', () => {
       if (!suggest.show()) { status.style.color = CLR.label; status.textContent = 'Nothing to suggest at the cursor'; }
     });
-    const discard = button('Discard edits', 'Put the text back as the plot stands, dropping what is not applied');
+    const discard = button('Discard edits', 'Put the text back as the chart stands, dropping what is not applied');
     discard.dataset.wmapPlotJsonDiscard = '1';
 
     /** The plot the text describes, or what is wrong with it. */
@@ -779,10 +779,10 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
         if (file.plots.length > 1) return { choices: file.plots, dropped: file.warnings };
         dropped.push(...file.warnings);
         next = file.plots[0] ?? null;
-        if (!next) return { problem: dropped.join('\n') || 'The file holds no plots', dropped: [] };
+        if (!next) return { problem: dropped.join('\n') || 'The file holds no charts', dropped: [] };
       } else {
-        next = readPlot(raw, 'plot', dropped);
-        if (!next) return { problem: dropped.map(w => w.replace(/, skipped$/, '')).join('\n') || 'Not a plot', dropped: [] };
+        next = readPlot(raw, 'chart', dropped);
+        if (!next) return { problem: dropped.map(w => w.replace(/, skipped$/, '')).join('\n') || 'Not a chart', dropped: [] };
       }
       // A test's number edited with its old name left beside it would be refused as another test's name: the name is left out.
       const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -815,9 +815,9 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
       choicesEl.replaceChildren();
       if (r.choices) {
         status.style.color = CLR.label;
-        status.textContent = [`This is a plots file with ${r.choices.length} plots, and this editor holds one plot. Choose the one to use:`, ...r.dropped].join('\n');
+        status.textContent = [`This is a charts file with ${r.choices.length} charts, and this editor holds one chart. Choose the one to use:`, ...r.dropped].join('\n');
         r.choices.forEach((c, i) => {
-          const b = button(`${i + 1}. ${c.title || `${c.chart[0].toUpperCase()}${c.chart.slice(1)} plot`}`, 'Use this plot from the file');
+          const b = button(`${i + 1}. ${c.title || `${c.chart[0].toUpperCase()}${c.chart.slice(1)} chart`}`, 'Use this chart from the file');
           b.dataset.wmapPlotJsonChoice = String(i);
           b.addEventListener('click', () => setText(textOf(c)));
           choicesEl.appendChild(b);
@@ -828,7 +828,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
       const same = JSON.stringify(r.plot) === JSON.stringify(plot);
       const notes = [...(r.dropped.length ? [`Applying would leave out or ignore:\n${r.dropped.join('\n')}`] : []), ...(r.issue ? [`It could not be drawn: ${r.issue}`] : [])];
       status.style.color = notes.length ? CLR.errText : CLR.label;
-      status.textContent = notes.length ? notes.join('\n') : same ? (jsonNote || 'The plot as it stands') : 'Edited: Apply to use it';
+      status.textContent = notes.length ? notes.join('\n') : same ? (jsonNote || 'The chart as it stands') : 'Edited: Apply to use it';
     };
     area.addEventListener('input', () => { jsonNote = ''; show(); });
     /** Make `next` the plot, remembering the one it replaces so Ctrl/Cmd+Z can bring it back. */
@@ -872,7 +872,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
     Object.assign(buttons.style, { display: 'flex', gap: SPACE.sm } as Partial<CSSStyleDeclaration>);
     buttons.append(apply, discard, suggestBtn, copy);
     wrap.append(
-      row('Plot as JSON', textAndSuggestions, 'Suggestions open as you type, after a comma or brace, or with the Suggest button or Ctrl/Cmd+Space. The format of a saved plots file, for one plot; a plots file can be pasted too, and offers a choice when it holds several plots. Ctrl/Cmd+Z undoes an Apply. The id is not part of the text.'),
+      row('Chart as JSON', textAndSuggestions, 'Suggestions open as you type, after a comma or brace, or with the Suggest button or Ctrl/Cmd+Space. The format of a saved charts file, for one chart; a charts file can be pasted too, and offers a choice when it holds several charts. Ctrl/Cmd+Z undoes an Apply. The id is not part of the text.'),
       buttons, status, choicesEl,
     );
     show();
@@ -1021,7 +1021,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
           if (w.lo === undefined && w.hi === undefined) delete d.whatIf; else d.whatIf = w;
         });
         limits.append(row('Low', numberBox(plot.whatIf?.lo, 'What-if low limit', setWhatIf('lo'))), row('High', numberBox(plot.whatIf?.hi, 'What-if high limit', setWhatIf('hi'))));
-        panel.appendChild(row('What-if limits', limits, 'In the test’s own unit (V, A…). The line under the plot gives the test’s pass rate now and with these, and the dies that change.'));
+        panel.appendChild(row('What-if limits', limits, 'In the test’s own unit (V, A…). The line under the chart gives the test’s pass rate now and with these, and the dies that change.'));
       }
       // How a box or bar lays out its categories: order, how many, a bar's colours stacked, a pareto line.
       if (plot.chart === 'box' || plot.chart === 'bar') {
@@ -1063,7 +1063,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
         build();
       }, doc, true), plot.level === 'wafer' ? 'Die-level values are combined per wafer.' : 'Automatic uses the finest level the chosen fields allow.'));
     } else {
-      titleBoxEl = textBox(plot.title ?? '', o.autoText().title, 'Plot title', v => { edit(d => { if (v.trim() === '') delete d.title; else Object.assign(d, { title: v }); }); syncDrift(); });
+      titleBoxEl = textBox(plot.title ?? '', o.autoText().title, 'Chart title', v => { edit(d => { if (v.trim() === '') delete d.title; else Object.assign(d, { title: v }); }); syncDrift(); });
       titleBoxEl.dataset.wmapPlotTitle = '1';
       driftEl = doc.createElement('div');
       driftEl.dataset.wmapPlotTitleDrift = '1';

@@ -71,7 +71,7 @@ test('a mounted renderer\'s opener is used, so the guide carries its host\'s ext
   assert.deepEqual(got, [['second', 'wmap-comparing-groups-of-wafers'], ['first', 'wmap-comparing-groups-of-wafers']]);
 });
 
-test('a plot links the sections for what it shows, and none when it shows nothing the guide explains', () => {
+test('a chart links the sections for what it shows, and none when it shows nothing the guide explains', () => {
   // Only the parts of a resolved plot the choice reads.
   const plot = (chart, extra = {}, fields = {}) => ({ ...extra, spec: { id: 'p', chart, fields, ...(extra.spec ?? {}) } });
   const titles = r => plotGuideSections(r).map(s => s.title);

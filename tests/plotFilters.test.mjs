@@ -105,7 +105,7 @@ test('pass rates, filters and bands read and write back', () => {
   assert.equal('where' in bad.plots[0], false);
 });
 
-test('plots leave out edge-excluded dies, as the Insights cards do, and the footnote counts them', () => {
+test('charts leave out edge-excluded dies, as the Insights cards do, and the footnote counts them', () => {
   const results = [];
   for (let x = -7; x <= 7; x++) for (let y = -7; y <= 7; y++) if (x * x + y * y <= 49) results.push({ x, y, hbin: (x + y) % 3 === 0 ? 2 : 1, testValues: { 1: x } });
   const r = buildWaferMap({ results, waferConfig: { diameter: 32, edgeExclusion: 3 }, dieConfig: { width: 2, height: 2 }, passBins: [1], testDefs: DEFS });

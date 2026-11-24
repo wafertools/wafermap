@@ -102,7 +102,7 @@ test('conditions are stated in words', () => {
 
 // ── the file ──────────────────────────────────────────────────────────────────────────────────────────────
 
-test('a filter round-trips through a plots file, switch included', () => {
+test('a filter round-trips through a charts file, switch included', () => {
   const plot = histogram({ conditions: [SPLIT_A, { field: { test: 1, name: 'Vth' }, min: 0.3 }], off: true });
   const back = readPlotsFile(writePlotsFile([plot]));
   assert.deepEqual(back.warnings, []);
@@ -209,7 +209,7 @@ test('a filter these wafers cannot meet says so, and filters nothing rather than
   assert.equal(tab.el.querySelector('[data-wmap-insights-filter-empty]'), null);
 });
 
-test('a filter the host restores is read as a plots file is: a bad condition is left out and logged', () => {
+test('a filter the host restores is read as a charts file is: a bad condition is left out and logged', () => {
   const logged = [];
   const warn = console.warn;
   console.warn = m => logged.push(String(m));
@@ -233,7 +233,7 @@ test('a filter that keeps nothing says so where the charts would be', () => {
 
 // ── a plot's own filter, on its card ──────────────────────────────────────────────────────────────────────
 
-test('a plot card states its filter, and its switch turns the filter off without losing it', async () => {
+test('a chart card states its filter, and its switch turns the filter off without losing it', async () => {
   const plot = { id: 'f', chart: 'histogram', fields: { y: { test: 1, name: 'Vth' }, color: { none: true } }, where: { conditions: [SPLIT_A] } };
   const { tab, plotChanges } = mount({ plots: [plot], defaultView: 'plot' });
   const card = await until(() => tab.el.querySelector('[data-wmap-plot-id="f"]'));
@@ -246,7 +246,7 @@ test('a plot card states its filter, and its switch turns the filter off without
   assert.equal(card.querySelector('[data-wmap-filter-strip]').dataset.wmapFilterStrip, 'off');
 });
 
-test('a plot with no filter has no filter line', async () => {
+test('a chart with no filter has no filter line', async () => {
   const plot = { id: 'g', chart: 'histogram', fields: { y: { test: 1 }, color: { none: true } } };
   const { tab } = mount({ plots: [plot], defaultView: 'plot' });
   const card = await until(() => tab.el.querySelector('[data-wmap-plot-id="g"]'));

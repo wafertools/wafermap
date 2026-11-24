@@ -112,9 +112,9 @@ const SCENES = [
       { name: 'Distributions', setup: (p) => press(p, 'Distributions') },
       { name: 'Correlation', setup: (p) => press(p, 'Correlation') },
       { name: 'Data', setup: (p) => press(p, 'Data') },
-      { name: 'Plot', setup: (p) => press(p, 'Plot') },
-      { name: 'Plot › + New plot editor', setup: (p) => press(p, '+ New plot'), menus: ['X axis', 'Y axis', 'Colour'] },
-      { name: 'Plot › + New plot editor › Customise', setup: (p) => press(p, 'Customise'), menus: false },
+      { name: 'Chart', setup: (p) => press(p, 'Chart') },
+      { name: 'Chart › + New chart editor', setup: (p) => press(p, '+ New chart'), menus: ['X axis', 'Y axis', 'Colour'] },
+      { name: 'Chart › + New chart editor › Customise', setup: (p) => press(p, 'Customise'), menus: false },
     ],
   },
   // Features a host has to switch on, each on the example page that does.
