@@ -176,10 +176,10 @@
     // what an engineer does about it. A step's `target` finds the control it
     // talks about, for its "Show me" button; a step without one has no button.
     const T = {
-      standOut:    () => byText('*', /^What stands out$/i),
-      findings:    () => byText('*', /^Findings \(\d+\)/i),
+      standOut:    () => byText('*', /^Worth a look$/i),
+      findings:    () => byText('*', /^[▸▾]\s*\d+ findings$/i),
       selectEvery: () => visible('button[aria-label^="Select the same dies on every wafer"]'),
-      plotMode:    () => visible('[data-wmap-toolbar="gallery"] button[aria-label="Plot mode"]'),
+      plotMode:    () => visible('[data-wmap-toolbar="gallery"] button[aria-label^="Plot mode"]'),
       overlays:    () => visible('[data-wmap-toolbar="gallery"] button[aria-label="Overlays"]'),
       insights:    () => visible('[data-wmap-view="insights"]'),
       report:      () => byText('button', /^Summary report$/),
@@ -194,8 +194,8 @@
         plotMode: 'hardBin',
         story: '<strong>Edge ring.</strong> Eight wafers that lose dies over their outer rows, where dies fail continuity or draw too much Iddq. The questions are how much it costs and whether it is on every wafer.',
         steps: [
-          { text: 'Read <strong>What stands out</strong> in the Summary panel: the edge ring, the wafers it is on and the bins that make up its loss. Click its row to show those dies on every wafer.', target: T.standOut },
-          { text: 'Turn on <strong>Select on every wafer</strong>, then drag a box across the edge of any wafer. The same die positions are selected on all eight.', target: T.selectEvery },
+          { text: 'Read <strong>Worth a look</strong> in the Summary panel: the edge ring, the wafers it is on and the bins that make up its loss. Click its row to show those dies on every wafer.', target: T.standOut },
+          { text: 'Turn on <strong>Select the same dies on every wafer</strong> in the toolbar, then drag a box across the edge of any wafer. The same die positions are selected on all eight.', target: T.selectEvery },
           { text: '<strong>Right-click</strong> a selected die and choose <strong>Value histogram</strong>: Iddq of just those dies across the lot, with the population stated. <strong>Dies</strong> in the same menu gives the table, with Export CSV.' },
           { text: 'Set <strong>Plot mode → Stacked hard bins</strong> to see the ring as one lot map, each position coloured by how many wafers failed there.', target: T.plotMode },
           { text: 'Open <strong>Summary report</strong> for a printable report that starts with the same headline, then the bins, regions, tests and findings.', target: T.report },
@@ -218,7 +218,7 @@
         plotMode: 'hardBin',
         story: '<strong>Particle clusters.</strong> Eight wafers, each with two or three tight groups of failing dies near the centre, at a different place on each wafer: a recurring centre pattern, not one bad spot.',
         steps: [
-          { text: 'In the Summary panel\'s <strong>Findings</strong>, click the centre-cluster pattern. The rest of each wafer fades and the clustered dies are outlined, and <strong>Show supporting findings</strong> lists the regional findings it explains.', target: T.findings },
+          { text: 'Open the <strong>findings</strong> list at the foot of the Summary panel and click <strong>Spatial pattern: center cluster</strong>. The rest of each wafer fades and the clustered dies are outlined.', target: T.findings },
           { text: '<strong>Right-click</strong> an outlined die. The menu opens on the finding\'s dies on every wafer; <strong>Only this wafer</strong> narrows it to one.' },
           { text: 'Choose <strong>Dies</strong> from that menu for a table of exactly those dies, sortable by any column, with Export CSV and Copy.' },
           { text: 'Expand any wafer to open it in its own window with the full single-map toolbar, zoom and PNG export.', target: T.expand },
@@ -229,7 +229,7 @@
         plotMode: 'hardBin',
         story: '<strong>High yield.</strong> Ten wafers from a mature process with about 1% random fails. Nothing is wrong, and the useful answer is to say so quickly.',
         steps: [
-          { text: '<strong>What stands out</strong> says that nothing does: no region, wafer or test costs as much as a yield point.', target: T.standOut },
+          { text: 'The Summary panel has no <strong>Worth a look</strong> section for this lot, because no region, wafer or test costs as much as a yield point. Nothing needs chasing, and the panel says so by leaving it out.' },
           { text: 'Open <strong>Insights</strong>. <strong>Yield by wafer</strong> shows the spread; click a bar to open that wafer\'s map, or right-click it for charts of that wafer.', target: T.insights },
           { text: 'On the <strong>My charts</strong> tab, choose <strong>Examples</strong> for one chart of each type, and <strong>Add all</strong> to keep them. A chart is a recipe your application keeps, so it is drawn again on the next lot.' },
           { text: 'The <strong>Data</strong> tab has the lot as tables (statistics, wafers, dies) with Export CSV. <strong>Data tables</strong> in the Summary panel opens the same tables without leaving the maps.', target: T.dataTables },

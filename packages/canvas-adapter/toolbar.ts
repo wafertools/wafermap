@@ -538,6 +538,12 @@ export function copyWmapThemeTokens(src: Element, dest: HTMLElement): void {
     const value = computed.getPropertyValue(`--wmap-${name}`).trim();
     if (value) dest.style.setProperty(`--wmap-${name}`, value);
   }
+  // `--wmap-font-family` defaults to `inherit`: the typeface comes from the host page. A popup has no such page
+  // above it, so an unset token would leave its text in the browser's default serif. Pass on the typeface the
+  // host's own element resolves to, so the popup reads in the same face.
+  if (!computed.getPropertyValue('--wmap-font-family').trim() && computed.fontFamily) {
+    dest.style.setProperty('--wmap-font-family', computed.fontFamily);
+  }
 }
 
 /**

@@ -91,7 +91,7 @@
     <br><br>
     Both colour dropdowns include <strong>teal-rose</strong>, which this page registers twice before
     rendering — as a bin palette with <code>registerBinColorScheme()</code> and as a value gradient with
-    <code>registerValueColorScheme()</code>. Pick it here, or open the toolbar's own palette menu (it lists
+    <code>registerValueColorScheme()</code>. Pick it here, or open the toolbar's own <strong>Colour scheme</strong> menu (it lists
     bin palettes in bin modes, gradients otherwise) and see it listed there too. That is the point of
     registering rather than passing colours per call: a registered scheme becomes available everywhere,
     with no further wiring.
@@ -188,7 +188,7 @@
             lot; whether a bin passes comes from <code>passBins</code>, never from its number.
             <code>forValue(t)</code> interpolates a colour for value and stacked modes, t ∈ [0, 1].
             Schemes are global, persist for the life of the page, and appear in the matching
-            toolbar palette menu automatically.
+            toolbar Colour scheme menu automatically.
           </div>
           <div class="swatch-row" id="sw-custom"></div>
         </div>
@@ -264,7 +264,7 @@
     //
     // Schemes are global and persist for the lifetime of the page. Once registered,
     // 'teal-rose' is selectable from the sidebar dropdowns below AND from the canvas
-    // toolbar's own palette menu — nothing else has to be told about it.
+    // toolbar's own Colour scheme menu — nothing else has to be told about it.
     //
     // Note the HBIN_DEFS below carry no `color` field. A BinDef.color wins over the
     // palette for that bin, so leaving it off is what lets the palette drive the dies.

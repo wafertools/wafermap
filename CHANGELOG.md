@@ -42,6 +42,8 @@ under `### Breaking`.
 
 ### Changed
 
+- **A card opened in its own window uses the host's typeface.** When `--wmap-font-family` is not set, the window's text takes the typeface the host page resolves for the gallery, so the Summary panel and header read in the same face as the page.
+
 - **A functional test in the Summary panel plots on the map.** A functional test's row in Failing tests, and in the Functional tests table switches the map to that test's Test pass/fail view and rings the dies that fail it, as a measured test's row does; a second click restores the previous view.
 - **One yield scale.** Every heatmap, ring and quadrant diagram or other figure coloured by a yield or pass rate runs from vermillion at 50% or less, through amber, to a pale green at 100%, the same colour for the same yield everywhere. The pale end is the theme's card colour moved towards its text, so a good yield is quiet and a poor one carries the strong colour. A yield of 100% keeps its green and is never the card colour.
 - **Counts have their own warm scale.** A count heatmap and the stacked count maps (`stackedBins`, `stackedSoftBins`, `stackedFails`) run from the quiet card colour at zero through pale orange to dark red (reversed in lightness on a dark theme); any count above zero is visibly warmer than zero, and a die with no data is drawn differently from a zero. The stacked count maps key from none to every wafer in the lot, so two lots read against the same scale. `stackedValues` keeps Viridis, and a gradient chosen in the menu still wins.
