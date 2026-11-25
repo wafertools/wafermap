@@ -2520,8 +2520,9 @@ export function renderWaferMapCard(
         // gate visibility by plot mode/limits regardless of isMapless.
         // Just after Maps | Insights when there is the switch, as in the gallery, so it stays in reach in both views (its
         // bin and value colours apply to the charts too); else with the map's other view controls.
-        if (viewSwitch) { chromeRowEl.insertBefore(btnPalette, viewSwitch.el.nextSibling); paletteInChromeRow = btnPalette; }
-        else mapViewControlsEl!.appendChild(btnPalette);
+        if (viewSwitch) chromeRowEl.insertBefore(btnPalette, viewSwitch.el.nextSibling);
+        else chromeRowEl.appendChild(btnPalette);
+        paletteInChromeRow = btnPalette;
         mapViewControlsEl!.appendChild(btnLogScale);
         mapViewControlsEl!.appendChild(btnColorbarRange);
         if (!isMapless) {

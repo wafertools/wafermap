@@ -3371,6 +3371,12 @@ export function makePaletteBtn(
     },
     () => { /* the menu carries the state, not the button */ },
   );
+  // A page-level control, not a tool of the drawing: a text button like Summary and Filter…, in the chrome row, so the
+  // icon group holds only the map's own tools.
+  btn.textContent = 'Colours ▾';
+  Object.assign(btn.style, { ...controlStyle('outlined'), fontSize: FONT.body, padding: `0 ${SPACE.md}`, width: 'auto', height: '28px' } as Partial<CSSStyleDeclaration>);
+  wireControlHover(btn);
+  btn.dataset.wmapColoursButton = '1';
   function sync(): void { /* shown in every mode and view */ }
   return { btn, sync };
 }

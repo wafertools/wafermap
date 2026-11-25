@@ -2528,7 +2528,6 @@ export function renderWaferGallery(
 
   galleryViewControlsEl.appendChild(btnMode);
   // With Insights, the button sits just after Maps | Insights (placed with the switch below), in reach in both views.
-  if (!insightsEnabled) galleryViewControlsEl.appendChild(btnPalette);
   galleryViewControlsEl.appendChild(btnAggrMethod);
   galleryViewControlsEl.appendChild(btnLogScale);
   galleryViewControlsEl.appendChild(btnColorbarRange);
@@ -3377,9 +3376,11 @@ export function renderWaferGallery(
     chromeRowEl.appendChild(viewSwitch.el);
     // The Colour scheme button just after the switch, ordered with it (`order: 1`), as on a single map: its bin
     // and value colours apply to the maps and the charts, so it stays in reach in both views.
-    btnPalette.style.order = '1';
-    chromeRowEl.appendChild(btnPalette);
   }
+  // Colours, a text button like Summary and Filter…, just after the switch when there is one (`order: 1`); in reach in both
+  // views, as its colours apply to the maps and the charts.
+  btnPalette.style.order = '1';
+  chromeRowEl.appendChild(btnPalette);
   // Filter: the page filter's editor, last in the row, so it keeps one place (the trailing edge) in the gallery, the map
   // and Insights alike, whichever buttons before it come and go. Its band appears above the view once a filter exists.
   if (insightsEnabled) {
