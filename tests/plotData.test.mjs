@@ -828,3 +828,13 @@ test('a split keeps its place in the palette when a chart lacks one of the other
   const own = resolvePlot(plot, wafers, { ...ctx, lotValues, valueColor: (k, v) => (v === 'SS' ? '#123456' : undefined) });
   assert.deepEqual(own.groupColorOwn, [undefined, '#123456', undefined]);
 });
+
+test('a box or bar with a wafer on X and a followed colour is coloured a wafer each', () => {
+  for (const chart of ['box', 'bar']) {
+    const r = resolvePlot(spec(chart, { x: { builtin: 'wafer' }, y: T(1050), color: { follow: 'groupBy' } }), lot(), ctx);
+    assert.deepEqual(r.groups, ['W1', 'W2', 'W3'], chart);
+    assert.equal(r.colorLabel, 'Wafer', chart);
+  }
+  const none = resolvePlot(spec('box', { x: { builtin: 'wafer' }, y: T(1050), color: { none: true } }), lot(), ctx);
+  assert.deepEqual(none.groups, ['']);
+});

@@ -27,7 +27,7 @@ import { binFieldOf, isParametricTest, type MetadataFieldDef, type TestDef } fro
 import { fmt as fmtValue, fmtRow } from '../renderer/fmt.js';
 import { testLabel } from '../renderer/testLabel.js';
 import { resolveDieColumns, type DieListDisplayOptions } from './dieList.js';
-import { createVirtualTable, type VirtualColumn } from './virtualTable.js';
+import { createVirtualTable, type ColumnFilter, type VirtualColumn, type VirtualTable } from './virtualTable.js';
 import { exportCsv } from './tableExport.js';
 import { CLR, FONT, LEADING, RADIUS, SPACE, controlStyle, wireControlHover, wireTooltip, type SaveTextHandler } from './toolbar.js';
 import { buildTestSection, buildFunctionalTestSection } from './summaryPanel.js';
@@ -37,6 +37,12 @@ import { capabilityShade, outOfLimitsShade, shadesAmong, shortfallShade } from '
 import type { InsightsItem } from './insightsTab.js';
 import type { Wafer } from '../core/wafer.js';
 import { patTests, waferPatVerdicts, PAT_VERDICT_LABEL, type DiePat } from '../stats/pat.js';
+import { DIE_REGIONS, DIE_REGION_KEYS } from '../stats/dieRegions.js';
+import { newPlotId, type PlotField, type PlotSpec } from '../stats/plotSpec.js';
+import { conditionForFilter, plotForColumns } from '../stats/columnPlot.js';
+import { applyConditions } from '../stats/plotData.js';
+import type { PlotCondition } from '../stats/plotSpec.js';
+import { toPlotItems } from './plotItems.js';
 
 export type DataView = 'statistics' | 'dies' | 'wafers';
 
@@ -115,18 +121,47 @@ export interface DataSectionDeps {
   /** The Dies view's Wide | Long choice. */
   diesLayout: 'wide' | 'long';
   onDiesLayoutChange: (layout: 'wide' | 'long') => void;
+  /** Column filters to start each table with, by view, and the way to hear of a change, so a view keeps its filters while the reader looks at another. */
+  tableFilters?: Partial<Record<DataView, Record<string, ColumnFilter>>>;
+  onTableFiltersChange?: (view: DataView, filters: Record<string, ColumnFilter>) => void;
+  /**
+   * Plot the columns ticked in the Wafers or Dies table, over the rows that pass the column filters. When set, those
+   * tables offer a tick under each column that stands for a plot field, and a Plot columns button.
+   */
+  onPlotColumns?: (request: PlotColumnsRequest, anchor: HTMLElement) => void;
 }
+
+/** What Plot columns asks the host to draw: a starting plot and the rows it is drawn over. */
+export interface PlotColumnsRequest {
+  /** A draft the reader can change in the plot builder; kept only if they add it. */
+  plot: PlotSpec;
+  /** The population: the rows that pass the column filters, one entry per wafer (a part of a wafer's dies when filtered). */
+  items: DataItem[];
+  /** Who the rows are, read after a count: "in the table", "filtered by Site: 2". */
+  population: string;
+}
+
+type RowScope = 'filtered' | 'all';
 
 interface ViewResult {
   el: HTMLElement;
   destroy: () => void;
-  /** Export / copy for views that have rows of their own (not Statistics). */
+  /** The table, when the view is one: its filters and ticked columns drive the bar. */
+  table?: VirtualTable<any>;
+  /** Plot the ticked columns; absent when the view has no columns that stand for a plot field. */
+  plot?: {
+    /** Why the ticked columns cannot be plotted, or null when they can. Cheap: no rows are read. */
+    check: (selected: number[]) => string | null;
+    request: (selected: number[]) => PlotColumnsRequest;
+  };
+  /** Export / copy for views that have rows of their own (not Statistics). `scope`: the rows that pass the column filters, or all. */
   actions?: {
-    exportCsv: () => void | Promise<void>;
-    /** Null when the table is too big to copy. */
-    copyText: (() => string) | null;
+    exportCsv: (scope: RowScope) => void | Promise<void>;
+    /** Whether the table is small enough to copy. */
+    copyAllowed: (scope: RowScope) => boolean;
+    copyText: (scope: RowScope) => string;
     /** What the export will contain, and anything the reader should know about it. */
-    note: () => string;
+    note: (scope: RowScope) => string;
     /** The Dies view's Wide | Long choice, applied in place so the table keeps its sort and scroll. */
     setLayout?: (layout: 'wide' | 'long') => void;
   };
@@ -159,7 +194,7 @@ export function renderDataSection(deps: DataSectionDeps): { card: HTMLElement; d
     default:       result = buildStatisticsView(deps);
   }
 
-  let refreshNote: () => void = () => {};
+  let syncBar: () => void = () => {};
   if (deps.view === 'dies') {
     const layout = segmented(doc, 'Export format', [
       { key: 'wide', label: 'Wide', hint: 'A column for each test' }, { key: 'long', label: 'Long', hint: 'A row for each die and test, the shape statistics tools prefer' },
@@ -167,7 +202,7 @@ export function renderDataSection(deps: DataSectionDeps): { card: HTMLElement; d
       layout.set(l);
       deps.onDiesLayoutChange(l as 'wide' | 'long');
       result.actions?.setLayout?.(l as 'wide' | 'long');
-      refreshNote();
+      syncBar();
     });
     wireTooltip(layout.el, 'Wide: a column per test. Long: a row per die per test, for tools that want tidy data. The table on screen is always wide.');
     // Named, so it is clear this changes the file and Copy, not the table on screen.
@@ -182,16 +217,61 @@ export function renderDataSection(deps: DataSectionDeps): { card: HTMLElement; d
 
   if (result.actions) {
     const actions = result.actions;
+    const table = result.table;
+    const plot = result.plot && deps.onPlotColumns ? result.plot : undefined;
+    let scope: RowScope = 'filtered';
+
+    const note = doc.createElement('div');
+    note.dataset.wmapDataNote = '1';
+    Object.assign(note.style, { color: CLR.label, fontSize: FONT.body } as Partial<CSSStyleDeclaration>);
+    outer.insertBefore(note, body);
+
     const spacer = doc.createElement('div');
     spacer.style.flex = '1';
     bar.appendChild(spacer);
+
+    // Which rows a file or a copy holds: shown only while a filter is on, since otherwise there is one answer.
+    const rowsSeg = segmented(doc, 'Rows to export', [
+      { key: 'filtered', label: 'Filtered', hint: 'Only the rows that pass the column filters, in the order shown' },
+      { key: 'all', label: 'All', hint: 'Every row of the table, in the order shown, whatever the filters' },
+    ], scope, 'wmapDataScope', k => { scope = k as RowScope; rowsSeg.set(k); syncBar(); });
+    const rowsGroup = doc.createElement('span');
+    rowsGroup.dataset.wmapDataScopeGroup = '1';
+    Object.assign(rowsGroup.style, { display: 'none', alignItems: 'center', gap: SPACE.sm } as Partial<CSSStyleDeclaration>);
+    const rowsCaption = doc.createElement('span');
+    rowsCaption.textContent = 'Rows:';
+    Object.assign(rowsCaption.style, { color: CLR.label, fontSize: FONT.body } as Partial<CSSStyleDeclaration>);
+    rowsGroup.append(rowsCaption, rowsSeg.el);
+    wireTooltip(rowsSeg.el, 'Export CSV and Copy: only the rows that pass the column filters, or every row. This does not change the table on screen.');
+
+    const clearBtn = actionButton(doc, 'Clear filters');
+    clearBtn.dataset.wmapDataClearFilters = '1';
+    clearBtn.style.display = 'none';
+    wireTooltip(clearBtn, 'Remove every column filter');
+    clearBtn.addEventListener('click', () => table?.clearFilters());
+
+    // Plot columns is a mode: the button starts it (ticks appear under the headings), then draws the ticked columns.
+    const plotBtn = plot ? actionButton(doc, 'Plot columns') : null;
+    const plotCancel = plot ? actionButton(doc, 'Cancel') : null;
+    if (plotBtn && plotCancel) {
+      plotBtn.dataset.wmapDataPlot = '1';
+      plotCancel.dataset.wmapDataPlotCancel = '1';
+      plotCancel.style.display = 'none';
+      wireTooltip(plotCancel, 'Stop choosing columns to plot');
+      plotCancel.addEventListener('click', () => table!.setSelecting(false));
+      plotBtn.addEventListener('click', () => {
+        if (!table!.selecting) { table!.setSelecting(true); return; }
+        if (plotBtn.getAttribute('aria-disabled') === 'true') return;
+        deps.onPlotColumns!(plot!.request(table!.selectedColumns()), plotBtn);
+      });
+    }
 
     const exportBtn = actionButton(doc, 'Export CSV');
     exportBtn.dataset.wmapDataExport = '1';
     exportBtn.addEventListener('click', () => {
       if (exportBtn.disabled) return;
       const idle = exportBtn.textContent;
-      const pending = actions.exportCsv();
+      const pending = actions.exportCsv(scope);
       if (!pending) return;
       exportBtn.disabled = true;
       exportBtn.setAttribute('aria-busy', 'true');
@@ -203,30 +283,54 @@ export function renderDataSection(deps: DataSectionDeps): { card: HTMLElement; d
     });
     const copyBtn = actionButton(doc, 'Copy');
     copyBtn.dataset.wmapDataCopy = '1';
-    if (actions.copyText) {
-      wireTooltip(copyBtn, 'Copy the table as tab-separated text, to paste into a spreadsheet');
-      copyBtn.addEventListener('click', () => {
-        const text = actions.copyText!();
-        const clip = doc.defaultView?.navigator?.clipboard;
-        if (!clip) return;
-        const idle = copyBtn.textContent;
-        void clip.writeText(text).then(() => {
-          copyBtn.textContent = 'Copied';
-          doc.defaultView?.setTimeout(() => { copyBtn.textContent = idle; }, 1500);
-        }).catch(() => { /* clipboard refused; nothing to report */ });
-      });
-    } else {
-      copyBtn.disabled = true;
-      wireTooltip(copyBtn, `Too large to copy (over ${COPY_CELL_LIMIT.toLocaleString()} cells). Use Export CSV.`);
-    }
+    wireTooltip(copyBtn, () => (actions.copyAllowed(scope)
+      ? 'Copy the table as tab-separated text, to paste into a spreadsheet'
+      : `Too large to copy (over ${COPY_CELL_LIMIT.toLocaleString()} cells). Use Export CSV.`));
+    copyBtn.addEventListener('click', () => {
+      if (!actions.copyAllowed(scope)) return;
+      const text = actions.copyText(scope);
+      const clip = doc.defaultView?.navigator?.clipboard;
+      if (!clip) return;
+      const idle = copyBtn.textContent;
+      void clip.writeText(text).then(() => {
+        copyBtn.textContent = 'Copied';
+        doc.defaultView?.setTimeout(() => { copyBtn.textContent = idle; }, 1500);
+      }).catch(() => { /* clipboard refused; nothing to report */ });
+    });
+    bar.append(rowsGroup, clearBtn);
+    if (plotBtn && plotCancel) bar.append(plotCancel, plotBtn);
     bar.append(copyBtn, exportBtn);
 
-    const note = doc.createElement('div');
-    note.dataset.wmapDataNote = '1';
-    note.textContent = actions.note();
-    refreshNote = () => { note.textContent = actions.note(); };
-    Object.assign(note.style, { color: CLR.label, fontSize: FONT.body } as Partial<CSSStyleDeclaration>);
-    outer.insertBefore(note, body);
+    let plotReason = '';
+    if (plotBtn) {
+      wireTooltip(plotBtn, () => (!table!.selecting
+        ? 'Choose columns to plot: a tick appears under each heading that can be plotted'
+        : plotReason || 'Open the plot builder on the ticked columns, over the rows shown'));
+    }
+
+    syncBar = () => {
+      const filtered = !!table && table.filterSummary() !== '';
+      if (!filtered && scope !== 'filtered') { scope = 'filtered'; rowsSeg.set('filtered'); }
+      rowsGroup.style.display = filtered ? 'inline-flex' : 'none';
+      clearBtn.style.display = filtered ? '' : 'none';
+      const copyOk = actions.copyAllowed(scope);
+      copyBtn.disabled = !copyOk;
+      const pickedNow = table?.selecting ? table.selectedColumns() : [];
+      const whyNot = plot && table?.selecting && pickedNow.length ? plot.check(pickedNow) : null;
+      // While choosing, say what to do, or why the ticked columns cannot be drawn together: a greyed button alone does not.
+      note.textContent = actions.note(scope) + (plot && table?.selecting ? ` ${whyNot ?? 'Tick the columns to plot, then press Plot.'}` : '');
+      if (plotBtn && plotCancel && table) {
+        const picked = table.selectedColumns();
+        const why = table.selecting ? plot!.check(picked) : null;
+        plotReason = why ?? '';
+        plotBtn.setAttribute('aria-disabled', why ? 'true' : 'false');
+        plotBtn.style.opacity = why ? '0.6' : '';
+        plotBtn.textContent = !table.selecting ? 'Plot columns' : picked.length ? `Plot (${picked.length})` : 'Plot';
+        plotCancel.style.display = table.selecting ? '' : 'none';
+      }
+    };
+    table?.subscribe(() => { deps.onTableFiltersChange?.(deps.view, table.filters()); syncBar(); });
+    syncBar();
   }
 
   body.appendChild(result.el);
@@ -490,6 +594,77 @@ function diePatColumns(items: readonly DataItem[], defs: TestDef[], isPart: bool
   };
 }
 
+/** What a filtered table holds and what a file of it will hold, in words. */
+function scopeNote(table: VirtualTable<unknown>, scope: RowScope, noun: (n: number) => string, order: string): string {
+  const summary = table.filterSummary();
+  if (!summary) return order;
+  return scope === 'filtered'
+    ? `Filtered by ${summary}. A file holds the ${noun(table.length)} shown, of ${table.totalLength.toLocaleString()}. ${order}`
+    : `Filtered by ${summary}. A file holds all ${noun(table.totalLength)}: the filters are not applied. ${order}`;
+}
+
+/** The file-name tag for a filtered file, so it is never mistaken for the whole table. */
+const filteredTag = (table: VirtualTable<unknown>, scope: RowScope): string => (scope === 'filtered' && table.filterSummary() ? '-filtered' : '');
+
+/** The plot fields of a die table's columns, by the heading the table gives them. */
+const DIE_BUILTIN_BY_LABEL: Record<string, PlotField> = {
+  X: { builtin: 'x' }, Y: { builtin: 'y' }, Site: { builtin: 'site' }, 'Hard bin': { builtin: 'hbin' }, 'Soft bin': { builtin: 'sbin' }, Wafer: { builtin: 'wafer' },
+  ...Object.fromEntries(DIE_REGION_KEYS.map(k => [DIE_REGIONS[k].label, { builtin: k } as PlotField])),
+};
+
+/**
+ * Check and build the plot of ticked columns: `fields[i]` is column i's plot field.
+ *
+ * The column filters go with the chart where a chart filter can say the same: a range on a number, a list of categories.
+ * Those become the plot's own filter (`where`), so a chart saved from here keeps them and the plot builder shows them. The
+ * rest (blank cells kept, a list on a number, a column with no plot field) cannot be saved: the chart is drawn over the
+ * rows they leave, and its population says so. A translation is trusted only when it keeps exactly the rows the table
+ * does; otherwise none is carried.
+ */
+function columnPlot<R>(
+  deps: DataSectionDeps, table: VirtualTable<R>, fields: ReadonlyArray<PlotField | undefined>, headers: readonly string[], level: 'die' | 'wafer',
+  itemsOf: (rows: Iterable<R>) => DataItem[],
+): NonNullable<ViewResult['plot']> {
+  const plotOf = (selected: number[]) => plotForColumns(
+    selected.map(i => ({ field: fields[i]!, label: headers[i] })), level, newPlotId());
+
+  /** The filters split into those the chart carries and those it cannot. */
+  const split = (): { conditions: PlotCondition[]; notSaved: string[] } => {
+    const filters = table.filters();
+    const conditions: PlotCondition[] = [];
+    const carried: string[] = [];
+    const notSaved: string[] = [];
+    headers.forEach((h, i) => {
+      const f = filters[h];
+      if (!f) return;
+      const field = fields[i];
+      const c = field ? conditionForFilter(field, f) : undefined;
+      if (c && !('reason' in c)) { conditions.push(c); carried.push(h); } else notSaved.push(h);
+    });
+    if (conditions.length === 0) return { conditions, notSaved };
+    // Trust the translation only if the chart keeps exactly what the table does.
+    const over = toPlotItems(itemsOf(table.rowsPassing(notSaved)).map(it => ({ ...it, ringCount: deps.ringCount })));
+    const kept = applyConditions(conditions, over, { testDefs: deps.allTestDefs, curation: deps.attributes });
+    const same = !kept.issue && (level === 'wafer' ? kept.wafers.kept : kept.dies.kept) === table.length;
+    return same ? { conditions, notSaved } : { conditions: [], notSaved: Object.keys(filters) };
+  };
+
+  return {
+    check: selected => { const r = plotOf(selected); return 'problem' in r ? r.problem : null; },
+    request: selected => {
+      const r = plotOf(selected);
+      if ('problem' in r) throw new Error(r.problem);
+      const { conditions, notSaved } = split();
+      const plot = conditions.length ? { ...r.plot, where: { conditions } } : r.plot;
+      return {
+        plot,
+        items: itemsOf(table.rowsPassing(notSaved)),
+        population: notSaved.length ? `filtered by ${table.filterSummary(notSaved)} (not saved with the chart)` : 'in the table',
+      };
+    },
+  };
+}
+
 function buildDiesView(deps: DataSectionDeps): ViewResult {
   const { doc, items } = deps;
   const waferLabelByDie = new WeakMap<Die, string>();
@@ -521,10 +696,14 @@ function buildDiesView(deps: DataSectionDeps): ViewResult {
     ownerDocument: doc,
   });
 
+  const dieField = (c: (typeof visibleColumns)[number]): PlotField | undefined => (c.test !== undefined
+    ? (isParametricTest(c.test) ? { test: c.test.testNumber, ...(c.test.name ? { name: c.test.name } : {}) } : undefined)
+    : DIE_BUILTIN_BY_LABEL[c.label]);
   const vcols: VirtualColumn<Die>[] = visibleColumns.map(c => ({
     header: c.label,
     get: c.get,
     numeric: c.test !== undefined && isParametricTest(c.test),
+    ...(dieField(c) ? { plotField: dieField(c) } : {}),
     ...(c.test !== undefined && isParametricTest(c.test)
       ? {
         sortKey: (d: Die) => testValue(d, c.test!.testNumber),
@@ -538,6 +717,7 @@ function buildDiesView(deps: DataSectionDeps): ViewResult {
   }));
   const table = createVirtualTable<Die>({
     columns: vcols, rows: dies, ariaLabel: `Dies (${dies.length})`, ownerDocument: doc,
+    filters: deps.tableFilters?.dies, selectable: !!deps.onPlotColumns,
     onRowClick: deps.onLocateDie ? (die, _row, col) => deps.onLocateDie!(die, waferIndexByDie.get(die), visibleColumns[col]?.test?.testNumber) : undefined,
   });
   table.el.style.maxHeight = '70vh';
@@ -546,8 +726,8 @@ function buildDiesView(deps: DataSectionDeps): ViewResult {
   const tag = deps.population ? `-${deps.population.fileTag}` : '';
   const testCols = columns.filter(c => c.test !== undefined);
   const plainCols = columns.filter(c => c.test === undefined);
-  const wideCells = dies.length * columns.length;
-  const longRowsMax = dies.length * testCols.length;
+  const countOf = (scope: RowScope) => (scope === 'all' ? dies.length : table.length);
+  const longRowsMax = (scope: RowScope) => countOf(scope) * testCols.length;
 
   const wideColumns = (): CsvColumn<Die>[] => columns.map(c => ({ header: c.csvLabel ?? c.label, get: c.csvGet ?? c.get }));
   type Pair = { die: Die; test: TestDef; value: CsvCell };
@@ -558,8 +738,8 @@ function buildDiesView(deps: DataSectionDeps): ViewResult {
     { header: 'Unit', get: p => p.test.unit ?? '' },
     { header: 'Value', get: p => p.value },
   ];
-  function* longRows(): Generator<Pair> {
-    for (const die of table.orderedRows()) {
+  function* longRows(scope: RowScope): Generator<Pair> {
+    for (const die of table.orderedRows(scope)) {
       for (const c of testCols) {
         const value = (c.csvGet ?? c.get)(die);
         if (value === '' || value === undefined || value === null) continue;   // the die did not run this test
@@ -569,22 +749,36 @@ function buildDiesView(deps: DataSectionDeps): ViewResult {
   }
 
   let long = deps.diesLayout === 'long' && testCols.length > 0;
-  const layoutNote = () => long
-    ? `Long format: up to ${plural(longRowsMax, 'row')} (a die with no result for a test has no row)`
-      + (longRowsMax > EXCEL_ROW_LIMIT ? ` — more than Excel opens (${EXCEL_ROW_LIMIT.toLocaleString()}).` : '.')
-    : `Wide format: ${plural(dies.length, 'row')} × ${plural(columns.length, 'column')}`
-      + (dies.length > EXCEL_ROW_LIMIT ? ` — more than Excel opens (${EXCEL_ROW_LIMIT.toLocaleString()} rows).` : '.');
+  const layoutNote = (scope: RowScope) => long
+    ? `Long format: up to ${plural(longRowsMax(scope), 'row')} (a die with no result for a test has no row)`
+      + (longRowsMax(scope) > EXCEL_ROW_LIMIT ? ` — more than Excel opens (${EXCEL_ROW_LIMIT.toLocaleString()}).` : '.')
+    : `Wide format: ${plural(countOf(scope), 'row')} × ${plural(columns.length, 'column')}`
+      + (countOf(scope) > EXCEL_ROW_LIMIT ? ` — more than Excel opens (${EXCEL_ROW_LIMIT.toLocaleString()} rows).` : '.');
+  const dieWord = (n: number) => plural(n, 'die');
+  const fields = visibleColumns.map(dieField);
+  /** The wafers' dies among `rows`, whole wafers where all of a wafer's dies are there; the rest as the part that is. */
+  const plotItems = (rows: Iterable<Die>): DataItem[] => {
+    const kept = new Set<Die>(rows);
+    return items.flatMap(it => {
+      const part = kept.size === dies.length ? it.dies : it.dies.filter(d => kept.has(d));
+      if (part.length === 0) return [];
+      return [part.length === it.dies.length ? it : { ...it, dies: part, allDies: it.allDies ?? it.dies }];
+    });
+  };
 
   return {
     el: table.el,
+    table,
     destroy: () => table.destroy(),
+    ...(fields.some(f => f) ? { plot: columnPlot(deps, table, fields, visibleColumns.map(c => c.label), 'die', plotItems) } : {}),
     actions: {
-      note: () => `${plural(dies.length, 'die')} ${deps.population?.phrase ?? `on ${plural(items.length, 'wafer')}`}. ${layoutNote()} Export follows the order shown.${deps.onLocateDie ? ' Click a row to see that die ringed on the map of its wafer, on the test whose column you click.' : ''}`,
+      note: scope => `${table.filterSummary() ? `${table.length.toLocaleString()} of ${dieWord(dies.length)} shown` : dieWord(dies.length)} ${deps.population?.phrase ?? `on ${plural(items.length, 'wafer')}`}. ${layoutNote(scope)} ${scopeNote(table, scope, dieWord, 'Export follows the order shown.')}${deps.onLocateDie ? ' Click a row to see that die ringed on the map of its wafer, on the test whose column you click.' : ''}`,
       setLayout: (l) => { long = l === 'long' && testCols.length > 0; },
-      exportCsv: () => long
-        ? exportCsv(longColumns(), longRows(), `die-list-long${tag}.csv`, deps.onSaveText, { rowCount: longRowsMax })
-        : exportCsv(wideColumns(), table.orderedRows(), `die-list${tag}.csv`, deps.onSaveText, { rowCount: dies.length }),
-      copyText: wideCells <= COPY_CELL_LIMIT ? () => tableToTsv(wideColumns(), table.orderedRows()) : null,
+      exportCsv: scope => long
+        ? exportCsv(longColumns(), longRows(scope), `die-list-long${tag}${filteredTag(table, scope)}.csv`, deps.onSaveText, { rowCount: longRowsMax(scope) })
+        : exportCsv(wideColumns(), table.orderedRows(scope), `die-list${tag}${filteredTag(table, scope)}.csv`, deps.onSaveText, { rowCount: countOf(scope) }),
+      copyAllowed: scope => countOf(scope) * columns.length <= COPY_CELL_LIMIT,
+      copyText: scope => tableToTsv(wideColumns(), table.orderedRows(scope)),
     },
   };
 }
@@ -596,6 +790,8 @@ interface WaferColumn {
   header: string; cell: (r: WaferRow) => CsvCell; show?: (r: WaferRow) => string; numeric?: boolean; shade?: (r: WaferRow) => string | undefined;
   /** What a click in this column opens the wafer on: its test, or its bins (a yield). */
   opens?: { testNumber: number } | 'bins';
+  /** The plot field the column stands for; a bin column has none. */
+  field?: PlotField;
 }
 
 function buildWafersView(deps: DataSectionDeps): ViewResult {
@@ -636,7 +832,7 @@ function buildWafersView(deps: DataSectionDeps): ViewResult {
   // Attributes the same on every wafer (lot, part type, tester…) are named in a line above the table instead of repeating
   // down a column; they stay in the export.
   const metaOf = (r: WaferRow, k: string): string => metadataDisplayValue((r.item.wafer?.metadata as Record<string, unknown> | undefined)?.[k]) ?? '';
-  const metaCol = (k: string): WaferColumn => ({ header: attributeLabel(k, deps.attributes), cell: r => metaOf(r, k) });
+  const metaCol = (k: string): WaferColumn => ({ header: attributeLabel(k, deps.attributes), cell: r => metaOf(r, k), field: { meta: k } });
   const sameEverywhere = (k: string): boolean => rows.length > 1 && rows.every(r => metaOf(r, k) === metaOf(rows[0], k));
   const constantKeys = keys.filter(sameEverywhere);
   const varyingKeys = keys.filter(k => !constantKeys.includes(k));
@@ -670,13 +866,13 @@ function buildWafersView(deps: DataSectionDeps): ViewResult {
   const eligibleOf = (r: WaferRow) => r.item.dies.filter(d => isYieldEligibleDie(d)).length;
   const eligibleDiffers = rows.some(r => eligibleOf(r) !== r.item.dies.length);
   const numberCols: WaferColumn[] = [
-    { header: 'Dies', cell: r => r.item.dies.length, numeric: true },
+    { header: 'Dies', cell: r => r.item.dies.length, numeric: true, field: { builtin: 'dieCount' } },
     ...(eligibleDiffers ? [{ header: 'Yield-eligible dies', cell: eligibleOf, numeric: true } as WaferColumn] : []),
     { header: 'Yield %', cell: r => r.yieldPercent === null ? '' : r.yieldPercent,
       show: r => r.yieldPercent === null ? '' : r.yieldPercent.toFixed(1), numeric: true,
       // A wafer short of the lot median is tinted, as in the panel and the report.
       shade: r => (r.yieldPercent === null || lotMedian === undefined ? undefined : shortfallShade(r.yieldPercent - lotMedian)),
-      opens: 'bins' },
+      opens: 'bins', field: { builtin: 'yield' } },
     // A wafer's mean among the wafers' means: blue below the lot's average, warm above.
     ...tests.map((td): WaferColumn => {
       const shades = new Map<WaferRow, string | undefined>();
@@ -689,6 +885,7 @@ function buildWafersView(deps: DataSectionDeps): ViewResult {
         numeric: true,
         shade: r => shades.get(r),
         opens: { testNumber: td.testNumber },
+        field: { test: td.testNumber, ...(td.name ? { name: td.name } : {}) },
       };
     }),
   ];
@@ -697,7 +894,7 @@ function buildWafersView(deps: DataSectionDeps): ViewResult {
   // The columns before the bins and the attribute columns after them, kept apart so a bin column is never told from an
   // attribute by its heading (an attribute may be labelled "Bin map").
   const leadCols: WaferColumn[] = [
-    { header: 'Wafer', cell: r => r.item.label },
+    { header: 'Wafer', cell: r => r.item.label, field: { builtin: 'wafer' } },
     ...(groupKey ? [metaCol(groupKey)] : []),
     ...numberCols,
   ];
@@ -724,11 +921,13 @@ function buildWafersView(deps: DataSectionDeps): ViewResult {
     header: c.header,
     get: r => c.show ? c.show(r) : String(c.cell(r) ?? ''),
     numeric: c.numeric,
+    ...(c.field ? { plotField: c.field } : {}),
     ...(c.shade ? { shade: c.shade } : {}),
     ...(c.numeric ? { sortKey: (r: WaferRow) => { const v = c.cell(r); return typeof v === 'number' ? v : undefined; } } : {}),
   }));
   const table = createVirtualTable<WaferRow>({
     columns: vcols, rows, ariaLabel: `Wafers (${rows.length})`, ownerDocument: doc,
+    filters: deps.tableFilters?.wafers, selectable: !!deps.onPlotColumns,
     onRowClick: deps.onOpenWafer ? (row, _i, col) => {
       const opens = shown[col]?.opens;
       deps.onOpenWafer!(row.item.waferIndex, row.item.label, typeof opens === 'object' ? opens.testNumber : undefined, opens === 'bins' ? 'bins' : undefined);
@@ -752,13 +951,23 @@ function buildWafersView(deps: DataSectionDeps): ViewResult {
     el = doc.createElement('div');
     el.append(same, table.el);
   }
+  const waferWord = (n: number) => plural(n, 'wafer');
+  const countOf = (scope: RowScope) => (scope === 'all' ? rows.length : table.length);
+  /** The wafers that pass the filters, in the table's natural order. */
+  const plotItems = (passed: Iterable<WaferRow>): DataItem[] => {
+    const kept = new Set<WaferRow>(passed);
+    return rows.filter(r => kept.has(r)).map(r => r.item);
+  };
   return {
     el,
+    table,
     destroy: () => table.destroy(),
+    ...(shown.some(c => c.field) ? { plot: columnPlot(deps, table, shown.map(c => c.field), shown.map(c => c.header), 'wafer', plotItems) } : {}),
     actions: {
-      note: () => `${plural(rows.length, 'wafer')}.${cutNote}${deps.onOpenWafer ? ' Click a row to open that wafer, on the test whose mean you click, or on its bins for its yield.' : ''} Export follows the order shown.`,
-      exportCsv: () => exportCsv(csvCols(), table.orderedRows(), 'wafers.csv', deps.onSaveText, { rowCount: rows.length }),
-      copyText: rows.length * cols.length <= COPY_CELL_LIMIT ? () => tableToTsv(csvCols(), table.orderedRows()) : null,
+      note: scope => `${table.filterSummary() ? `${table.length.toLocaleString()} of ${waferWord(rows.length)} shown` : waferWord(rows.length)}.${cutNote}${deps.onOpenWafer ? ' Click a row to open that wafer, on the test whose mean you click, or on its bins for its yield.' : ''} ${scopeNote(table, scope, waferWord, 'Export follows the order shown.')}`,
+      exportCsv: scope => exportCsv(csvCols(), table.orderedRows(scope), `wafers${filteredTag(table, scope)}.csv`, deps.onSaveText, { rowCount: countOf(scope) }),
+      copyAllowed: scope => countOf(scope) * cols.length <= COPY_CELL_LIMIT,
+      copyText: scope => tableToTsv(csvCols(), table.orderedRows(scope)),
     },
   };
 }

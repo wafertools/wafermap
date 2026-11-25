@@ -258,6 +258,14 @@ function plotOpener(source: DrilldownSource, ctx: DrilldownContext, anchor: Elem
   };
 }
 
+/**
+ * Open the plot editor on `plot` over `source`, as a draft the reader keeps only by adding it. For a table that picks its
+ * own population (the Data tab's Plot columns). Does nothing where the host keeps no plots.
+ */
+export function openPlotOver(source: DrilldownSource, ctx: DrilldownContext, anchor: Element, plot: PlotSpec): void {
+  plotOpener(source, ctx, anchor)?.(plot, true)();
+}
+
 function plotTargets(source: DrilldownSource, ctx: DrilldownContext, anchor: Element): Target[] {
   const store = ctx.plots;
   const open = plotOpener(source, ctx, anchor);

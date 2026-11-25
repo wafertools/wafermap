@@ -1197,7 +1197,7 @@ In **Setup**, choose the **chart type**, then the field for each role:
   a few hundred tests you type `1050` or `vth` rather than scrolling. A field the chart
   type cannot use is not offered; switching type keeps your fields where they still
   apply and brings back the ones that did not when you switch back.
-- **Compare by.** Two controls pick what a chart compares: **Colour** and, on a bar or box, **Categories**. Either takes a
+- **Compare by.** Two controls pick what a chart compares: **Split and colour by** and, on a bar or box, **Categories**. Either takes a
   **wafer attribute** (lot, split, temperature: it separates whole wafers) or a **die region or field** (ring, quadrant, reticle
   cell, reticle shot, bin, site: it separates the dies within each wafer). **Group by**, above the charts, is the other way to
   separate wafers: it pools whole wafers by a wafer attribute for every chart on the tab, and a chart's Colour can follow it. A
@@ -1205,11 +1205,11 @@ In **Setup**, choose the **chart type**, then the field for each role:
   A **pass/fail test** (a functional test, or a derived one that gives a verdict) is a category too, listed under **Verdicts** as
   `Scan Chain (pass/fail)`: it separates the dies that passed from those that failed, for Colour and Categories and for splitting
   yield. It has no value, so it is never an axis. A die with no recorded outcome is in neither group.
-- **Colour**: a category such as wafer, split, hard bin, site, ring or, with a reticle set, reticle cell or reticle shot, or, on a
+- **Split and colour by**: each value gets a colour and a legend chip; click a chip to show or hide that value. A category such as wafer, split, hard bin, site, ring or, with a reticle set, reticle cell or reticle shot, or, on a
   scatter, a measured value or wafer figure drawn on a gradient (a colour bar under
   the title states its range). **Follow Group by** (the default) takes the colours from
   the Group by control above, so changing it recolours every chart that follows it;
-  **None** draws one colour.
+  The Setup tab groups its controls under Data, Split and colour, Filter and Layout, with the less common ones (Combine values by, One mark per, What-if limits) under a closed **Advanced** heading that names what is set in it. A control that cannot apply because of another setting stays, greyed, with the reason. With no Group by set, the first choice reads **Wafer** (a colour per wafer, when the chart holds several) or **Single colour**; **None** draws one colour.
 - **Several tests** (box, bar, line and histogram): choose **Several tests…** at the top of the values list, then type
   the tests in the **Tests** box beneath it, as numbers or ranges (`1050, 1060..1080`, a range taking the tests declared
   between its ends). A box or bar puts one box per test along X; with wafer, split or ring as the categories instead,
@@ -1287,8 +1287,8 @@ In **Setup**, choose the **chart type**, then the field for each role:
 - **Order** and **Show the first** (box and bar, one category field): *Largest first* sorts the categories by value (a
   box by its median), *Smallest first* the other way (the worst pass rate at the top); with colours, a category is
   ordered by all its colours together. *Show the first* keeps that many and counts the rest in a note.
-- **Colours** (bar): *Share of colour* keeps the colours side by side, each as its share of its own total, so groups
-  of different sizes compare; *Stacked* puts a category's colours one on another, *100%* shows each as its share of
+- **Colours** (bar): *Share of each colour's total* keeps the colours side by side, each adding up to 100% across the bars, so groups
+  of different sizes compare (it shows where a colour's values are, not what a bar is made of); *Stacked* puts a category's colours one on another, *100%* shows each as its share of
   the category. Shares and stacking add values, so they need a count or a sum; a mean or a yield is refused with the
   reason.
 - **Cumulative line** (a bar sorted largest first, of counts or sums): each category's running share of the whole, on
@@ -1321,7 +1321,7 @@ In **Setup**, choose the **chart type**, then the field for each role:
   in blue, outlier in amber, fails anyway in red, so the legend and value toggles show where the outliers are on each
   wafer. The dies keep their bins and measurements, so the tooltip shows them beside the verdict. With a filter on, the
   verdicts are judged over the dies the filter keeps, as on the card.
-- **Panels**: one small chart per value of a category field, laid out like the gallery's cards, on shared axes and
+- **Split into charts by** (Panels): one small chart per value of a category field, laid out like the gallery's cards, on shared axes and
   colours with one legend and one statement above them. A wafer field (split, lot) gives each panel its whole wafers; a
   die field (ring, site, bin) the dies with that value from every wafer; **Test**, with several tests as the values,
   one test a panel. So "one scatter per split" or "a histogram per ring" is one chart. Rescaled values are measured over
@@ -1375,11 +1375,11 @@ check") is yours and is left alone. Each axis can have a **minimum**, a **maximu
 whatever the values, but it stays linear, and says so, if any value is zero or
 negative) and **reverse direction**. A histogram also has a number of **bins**. A category axis has a title only.
 
-A value axis can also carry **reference lines and bands** of your own: a target, a guard band, a customer's limit. Write
-them in *Reference lines* in Customise as a value for a line or `lo..hi` for a shaded band, each with an optional name,
-separated by commas (`0.45 Target, 0.3..0.5 Window`), in the axis's own unit (rescaled values for a rescaled chart).
-`median` or `mean` draws a line at that statistic of what the chart shows along the axis (the bars' heights, the points,
-the values in the boxes), worked out over the whole chart so every panel shares it: `median, 0.45 Target`. They are
+A value axis can also carry **reference lines and bands** of your own: a target, a guard band, a customer's limit. Add
+them in *Reference lines* in Customise with **Add line** (a value) or **Add band** (two values, a shaded band), each with an
+optional name, in the axis's own unit (rescaled values for a rescaled chart). **Add median** or **Add mean** draws a line at
+that statistic of what the chart shows along the axis (the bars' heights, the points, the values in the boxes), worked out
+over the whole chart so every panel shares it. In the JSON tab the same lines are written as `references`. They are
 drawn dash-dot, labelled with their name and value, and widen the axis in the way test limits do.
 
 When a plotted test has limits they are drawn as dashed lines on the axis that measures it (a histogram's values, a scatter's X or

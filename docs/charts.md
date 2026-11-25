@@ -1055,7 +1055,7 @@ See [Using a chart's JSON](#using-a-charts-json).
 
 **Why it is useful.** Colouring a bar splits it into what it is made of: each wafer's bin mix, each lot's failing bins. Reading the bars as shares compares groups of different sizes by composition, not by count.
 
-**How to read it.** Colour a bar chart by a field, then choose **Colours**: *Stacked* puts each category's colours one on another, so the total is the bar; *100%* makes each category one full bar, each colour its share of the category; *Share of colour* leaves the colours side by side, each as a share of its own total across the categories. Stacked shows how much; 100% shows what it is made of.
+**How to read it.** Colour a bar chart by a field, then choose **Colours**: *Stacked* puts each category's colours one on another, so the total is the bar; *100%* makes each category one full bar, each colour its share of the category; *Share of each colour's total* leaves the colours side by side, each adding up to 100% across the categories: it shows where a colour's values sit, not what a bar is made of, so a tall bar means a large share of that colour, not a bar mostly of it. Stacked shows how much; 100% shows what it is made of.
 
 **Notes.**
 

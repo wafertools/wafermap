@@ -122,7 +122,8 @@ export function openPlotEditor(o: PlotEditorWindowOptions): void {
   };
   const editor = createPlotEditor({
     doc, plot: current, catalogue,
-    followLabel: () => o.groupLabel ?? (o.items.length > 1 ? 'a colour per wafer' : undefined),
+    followLabel: () => o.groupLabel,
+    followsWafers: () => o.items.length > 1,
     autoText: () => {
       if (current.chart === 'sweep') return { title: 'Sweep' };
       const r = resolve(current);

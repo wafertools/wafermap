@@ -1787,7 +1787,7 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
   let followMeta: string | undefined;
   if (colorSpec === undefined || ('follow' in colorSpec)) {
     if (ctx.groupBy) followMeta = ctx.groupBy;
-    else if ((ctx.wholeWafers ?? items.length) > 1 && !xCols.some(c => 'builtin' in c.field && c.field.builtin === 'wafer')) followWafer = true;
+    else if ((ctx.wholeWafers ?? items.length) > 1) followWafer = true;
   } else if (!('none' in colorSpec)) {
     colorCol = resolveField(colorSpec, r);
   }
@@ -1957,7 +1957,7 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
     marks = { type: 'histogram', values, units, unit: unitInfo };
     xAxis = axisFor('x', yCol!.label, yCol!.unit, spec, values.flat(), notes, yCol!.time, isPlainQuantity(yCol));
     const percent = spec.histNorm === 'percent';
-    yAxis = { label: percent ? (groupCount > 1 ? `Share of each colour's ${unitNoun}` : `Share of ${unitNoun}`) : 'Count', scale: 'linear', ...(percent ? { unit: '%' } : {}), ...(spec.axes?.y?.label ? { label: spec.axes.y.label } : {}) };
+    yAxis = { label: percent ? (groupCount > 1 ? `Share of each colour's ${unitNoun}` : `Share of ${unitNoun}`) : 'Count', scale: 'linear', ...(percent ? { unit: '%' } : {}), ...(percent ? {} : { whole: true as const }), ...(spec.axes?.y?.label ? { label: spec.axes.y.label } : {}) };
     if (spec.normalCurve && xAxis.scale === 'log') notes.push('The normal curve is left off a log axis, where a normal distribution is not the shape its bars would follow');
     aggregation = [perWaferNote(yCol!), spec.normalCurve && xAxis.scale !== 'log' ? `curve: the normal distribution with ${groupCount > 1 ? "each colour's" : 'the'} mean and standard deviation` : undefined].filter(Boolean).join('; ') || undefined;
   } else if (mark === 'probability') {
@@ -2206,10 +2206,13 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
       const spanValues = percent ? [0, 100] : spec.stack && groupCount > 1 ? shownTotals.filter(Number.isFinite) : values.flat();
       yAxis = axisFor('y', ylabel, percent || shares || how === 'yield' ? '%' : (how === 'count' ? undefined : yCol?.unit), spec, spanValues, notes, undefined,
         !(percent || shares || how === 'yield') && (how === 'count' || isPlainQuantity(yCol)), how === 'count' && !(percent || shares));
-      aggregation = wantsCount ? undefined
+      // Each colour scaled by its own total reads as "where this colour's values are", not "what this bar is made of": say so.
+      const sharesNote = shares && groupCount > 1 ? `each ${colorLabel ? colorLabel.toLowerCase() : 'colour'} adds up to 100% across the bars` : undefined;
+      const howNote = wantsCount ? undefined
         : how === 'yield' ? `passing ${(wordsOf(ctx).item ?? WAFER_WORDS.item!).many} ÷ tested ${(wordsOf(ctx).item ?? WAFER_WORDS.item!).many}, per ${perWhat}`
         : waferMean ? `average of ${wordsOf(ctx).row.one} ${rateWord}s, each ${wordsOf(ctx).row.one} once, per ${perWhat}`
         : `${word.toLowerCase()} of ${yCol!.label}${yCol!.level === 'die' && level === 'wafer' ? ` per ${wordsOf(ctx).row.one}` : ''} per ${perWhat}`;
+      aggregation = [howNote, sharesNote].filter(Boolean).join('; ') || undefined;
     } else {
       yAxis = axisFor('y', yCol!.label, yCol!.unit, spec, cells.flat(2), notes, yCol!.time, isPlainQuantity(yCol));
       aggregation = perWaferNote(yCol!);

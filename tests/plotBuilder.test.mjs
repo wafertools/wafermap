@@ -287,13 +287,25 @@ test('picking a field edits only that role', () => {
   assert.deepEqual(emitted.at(-1).fields.x, SCATTER.fields.x);
 });
 
+test('colour: with no Group by the first choice names what it does', () => {
+  const labelOf = extra => {
+    const { e } = editor(SCATTER, { followLabel: () => undefined, ...extra });
+    click(e.el.querySelector('[data-wmap-select="plot-color"]'));
+    const first = [...document.querySelectorAll('[role="option"]')][0].textContent;
+    document.body.click();
+    return first;
+  };
+  assert.equal(labelOf({ followsWafers: () => true }), 'Wafer (no Group by is set)');
+  assert.equal(labelOf({ followsWafers: () => false }), 'Single colour (no Group by is set)');
+});
+
 test('colour: follow Group by, none, or a category', () => {
   const { e, emitted } = editor(SCATTER);
   pick(e.el, 'plot-color', 'Follow Group by (Split)');
   assert.equal(emitted.at(-1).fields.color, undefined);
   pick(e.el, 'plot-color', 'Split');
   assert.deepEqual(emitted.at(-1).fields.color, { meta: 'split' });
-  pick(e.el, 'plot-color', 'None');
+  pick(e.el, 'plot-color', 'None: one colour, no legend');
   assert.deepEqual(emitted.at(-1).fields.color, { none: true });
 });
 
@@ -1243,7 +1255,7 @@ test('the JSON tab shows the chart, applies an edit through the plots-file reade
   const area = e.el.querySelector('[data-wmap-plot-json]');
   assert.deepEqual(JSON.parse(area.value), { chart: 'box', fields: { x: { builtin: 'wafer' }, y: { test: 1050, name: 'Vth' }, color: { none: true } } });
   const apply = () => e.el.querySelector('[data-wmap-plot-json-apply]');
-  assert.equal(apply().disabled, false);
+  assert.equal(apply().disabled, true, 'nothing to apply until the text is edited');
   const edited = JSON.parse(area.value);
   edited.id = 'other'; edited.chart = 'heatmap'; edited.normalize = 'zscore'; edited.aggregate = 'nonsense';
   area.value = JSON.stringify(edited);
@@ -1701,7 +1713,7 @@ test('a faceted chart draws a panel per value under one statement and legend; Pa
   document.body.click();
   pick(e.el, 'plot-facet', 'Ring');
   assert.deepEqual(emitted.at(-1).fields.facet, { builtin: 'ring' });
-  pick(e.el, 'plot-facet', 'None: one chart');
+  pick(e.el, 'plot-facet', 'None');
   assert.equal('facet' in emitted.at(-1).fields, false);
 });
 
@@ -1729,6 +1741,84 @@ test('a chart with reference lines and a band draws, and the editor offers them 
   click(button(cards(tab)[0], 'wmap-plot-edit'));
   await tick(10);
   const box = document.querySelector('[data-wmap-plot-refs="y"]');
-  if (box) assert.equal(box.value, '5 Target, 2..6 Window');
+  if (box) assert.deepEqual([...box.querySelectorAll('[data-wmap-plot-ref]')].map(r => [r.querySelector('span').textContent, ...[...r.querySelectorAll('input')].map(i => i.value)]), [['Line', '5', 'Target'], ['Band', '2', '6', 'Window']]);
   assert.ok(s);
+});
+
+// ── The editor's sections (reorganised Setup and Customise, the JSON tab's unapplied state) ─────────────────────────
+const sectionNames = (root) => [...root.querySelectorAll('[data-wmap-plot-section]')].map(s => s.dataset.wmapPlotSection);
+
+test('Setup groups its controls under headed sections, Advanced last and closed', () => {
+  const { e } = editor({ ...BAR, aggregate: undefined });
+  assert.deepEqual(sectionNames(e.el), ['data', 'split', 'filter', 'layout', 'advanced']);
+  const adv = e.el.querySelector('[data-wmap-plot-advanced]');
+  assert.equal(adv.getAttribute('aria-expanded'), 'false');
+  assert.match(adv.textContent, /Advanced$/);
+  click(adv);
+  assert.equal(e.el.querySelector('[data-wmap-plot-advanced]').getAttribute('aria-expanded'), 'true');
+});
+
+test('Advanced names what it holds and opens itself when it is not at its defaults', () => {
+  const { e } = editor({ ...BAR, aggregate: 'median', level: 'wafer' });
+  const adv = e.el.querySelector('[data-wmap-plot-advanced]');
+  assert.equal(adv.getAttribute('aria-expanded'), 'true');
+  assert.match(adv.textContent, /combine by median, one mark per wafer/);
+});
+
+test('a control blocked by another setting stays, greyed, with the reason', () => {
+  const { e } = editor({ ...BAR, aggregate: 'mean' });
+  const stacked = [...e.el.querySelectorAll('input[type="radio"]')].find(r => r.value === 'stack');
+  assert.ok(stacked && stacked.disabled, 'Stacked is shown and disabled');
+  assert.ok([...e.el.querySelectorAll('[data-wmap-plot-why-disabled]')].some(w => /need a count or a sum/.test(w.textContent)));
+  const { e: e2 } = editor(BAR);
+  assert.equal([...e2.el.querySelectorAll('input[type="radio"]')].find(r => r.value === 'stack').disabled, false);
+  // A cumulative line needs the largest-first order; a nested chart cannot order or cut.
+  const cum = [...e2.el.querySelectorAll('label')].find(l => /Cumulative line/.test(l.textContent));
+  assert.ok(cum.querySelector('input').disabled);
+  const { e: e3 } = editor({ ...BOX, fields: { ...BOX.fields, x: [{ meta: 'split' }, { builtin: 'wafer' }] } });
+  assert.ok([...e3.el.querySelectorAll('[data-wmap-plot-why-disabled]')].some(w => /nested levels/.test(w.textContent)));
+});
+
+test('the colour note says when the colour repeats the X axis', () => {
+  const same = { ...BOX, fields: { x: { builtin: 'wafer' }, y: { test: 1050, name: 'Vth' }, color: { builtin: 'wafer' } } };
+  const { e } = editor(same);
+  assert.match(e.el.querySelector('[data-wmap-plot-colour-note]').textContent, /repeats the X axis/);
+  const { e: other } = editor({ ...same, fields: { ...same.fields, color: { none: true } } });
+  assert.equal(other.el.querySelector('[data-wmap-plot-colour-note]'), null);
+});
+
+test('Customise is sectioned, its axes headed Horizontal and Vertical, and reference lines are a list', () => {
+  const { e, emitted } = editor({ ...BOX, axes: { y: { references: [{ at: 5, label: 'Target' }] } } });
+  click(tabButton(e.el, 'Customise'));
+  assert.deepEqual(sectionNames(e.el), ['title', 'axes', 'limits']);
+  const heads = [...e.el.querySelectorAll('[data-wmap-plot-section="axes"] > div > div')].map(d => d.textContent);
+  assert.ok(heads.includes('Horizontal axis') && heads.includes('Vertical axis'));
+  const list = e.el.querySelector('[data-wmap-plot-refs="y"]');
+  assert.equal(list.querySelectorAll('[data-wmap-plot-ref]').length, 1);
+  click([...list.querySelectorAll('button')].find(b => b.textContent === 'Add median'));
+  assert.deepEqual(emitted.at(-1).axes.y.references, [{ at: 5, label: 'Target' }, { stat: 'median' }]);
+  click(list.querySelector('[data-wmap-plot-ref="0"] button'));
+  assert.deepEqual(emitted.at(-1).axes.y.references, [{ stat: 'median' }]);
+});
+
+test('the JSON tab marks unapplied edits, keeps them across tabs, and drops them when the chart changes', () => {
+  const { e } = editor(SCATTER);
+  click(tabButton(e.el, 'JSON'));
+  const area = () => e.el.querySelector('[data-wmap-plot-json]');
+  const apply = () => e.el.querySelector('[data-wmap-plot-json-apply]');
+  assert.equal(apply().disabled, true, 'nothing to apply yet');
+  area().value = area().value.replace('"Vth vs Idsat"', '"Edited"');
+  area().dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  assert.equal(apply().disabled, false);
+  assert.equal(tabButton(e.el, 'JSON •').textContent, 'JSON •');
+  click(tabButton(e.el, 'Setup'));
+  assert.ok(tabButton(e.el, 'JSON •'), 'the dot stays while the edits are unapplied');
+  click(tabButton(e.el, 'JSON •'));
+  assert.match(area().value, /"Edited"/, 'the draft is kept');
+  // A change made on Setup means the draft describes a chart that no longer exists.
+  click(tabButton(e.el, 'Setup'));
+  pick(e.el, 'plot-y', 'Vth · 1050');
+  click(tabButton(e.el, 'JSON'));
+  assert.doesNotMatch(area().value, /"Edited"/);
+  assert.match(e.el.textContent, /unapplied edits were dropped/);
 });

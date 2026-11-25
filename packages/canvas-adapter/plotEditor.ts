@@ -12,9 +12,8 @@
 
 import { WAFER_WORDS, isWaferWords, type PlotWords } from '../stats/plotWords.js';
 import { combinationIssue, defaultSweep, describeTitleDrift, fieldKey, fieldsForRole, titleDrift, withTestSetNames, type FieldFacts, type FieldOption, type PlotRole } from '../stats/plotData.js';
-import { isBinned, isField, isPassRateSet, isTestSet, PLOTS_FORMAT, PLOTS_VERSION, plotIssue, readPlot, readPlotsFile, syntaxErrorAt, sameField, xFieldsOf, PLOT_BINS_DEFAULT, PLOT_BINS_MAX, PLOT_BINS_MIN, PLOT_X_LEVELS, type PlotAxis, type PlotBinnedField, type PlotField, type PlotLimits, type PlotNormalize, type PlotSpec, type PlotTestSet } from '../stats/plotSpec.js';
+import { isBinned, isField, isPassRateSet, isStatReference, isTestSet, PLOT_REFERENCES_MAX, PLOTS_FORMAT, PLOTS_VERSION, plotIssue, readPlot, readPlotsFile, syntaxErrorAt, sameField, xFieldsOf, PLOT_BINS_DEFAULT, PLOT_BINS_MAX, PLOT_BINS_MIN, PLOT_X_LEVELS, type PlotAxis, type PlotBinnedField, type PlotField, type PlotLimits, type PlotNormalize, type PlotReference, type PlotSpec, type PlotTestSet } from '../stats/plotSpec.js';
 import { formatTestList, parseTestList } from '../stats/sweepText.js';
-import { formatReferences, parseReferences } from '../stats/plotReferences.js';
 import type { TestDef } from '../renderer/buildWaferMap.js';
 import type { FacetCuration } from '../stats/facets.js';
 import { CLR, FONT, RADIUS, SPACE, controlStyle, wireControlHover, wireTooltip } from './toolbar.js';
@@ -33,6 +32,8 @@ export interface PlotEditorOptions {
   catalogue: readonly FieldOption[];
   /** What "Follow Group by" means right now ("Split", or "a colour per wafer" with no grouping), or undefined for a single colour. */
   followLabel: () => string | undefined;
+  /** With no Group by, whether the colour falls back to a colour per wafer (more than one wafer in the plot). */
+  followsWafers?: () => boolean;
   /** The automatic title and axis titles, shown as placeholders so the reader sees what clearing a box gives back. */
   autoText: () => { title: string; x?: string; y?: string };
   /** Called with the new spec after every change. */
@@ -138,7 +139,13 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
   root.dataset.wmapPlotEditor = '1';
   Object.assign(root.style, { display: 'flex', flexDirection: 'column', gap: SPACE.lg, minWidth: '0' } as Partial<CSSStyleDeclaration>);
 
-  const emit = (next: PlotSpec): void => { plot = next; o.onChange(next); };
+  /** Text typed on the JSON tab and not applied yet: kept while the reader looks at another tab. */
+  let jsonDraft: string | undefined;
+  const emit = (next: PlotSpec): void => {
+    // A setting changed on another tab makes the draft describe a chart that no longer exists.
+    if (tab !== 'json' && jsonDraft !== undefined) { jsonDraft = undefined; jsonNote = 'Your unapplied edits were dropped because the chart changed.'; markJsonTab(false); }
+    plot = next; o.onChange(next);
+  };
   const edit = (fn: (draft: PlotSpec) => void): void => {
     const draft = JSON.parse(JSON.stringify(plot)) as PlotSpec;
     fn(draft);
@@ -499,7 +506,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
     const sel = makeListSelect(options, chosen, key => edit(d => { if (key === AUTO) delete d.colorGradient; else d.colorGradient = key; }),
       { maxWidth: '100%', ownerDocument: doc, ariaLabel: 'Colours', hook: 'plot-colours' });
     sel.style.width = '100%';
-    wrap.appendChild(row('Colours', sel, 'Automatic: a yield, pass rate or count is quiet when nothing is wrong and warmer the further from it; values rescaled around zero run blue to orange; any other value takes your value colours from the Colour scheme menu. Cividis is made for colour-blind readers.'));
+    wrap.appendChild(row('Colour scale', sel, 'Automatic: a yield, pass rate or count is quiet when nothing is wrong and warmer the further from it; values rescaled around zero run blue to orange; any other value takes your value colours from the Colour scheme menu. Cividis is made for colour-blind readers.'));
     wrap.appendChild(makeToggle('Reverse colours', !!plot.colorReverse, v => edit(d => { if (v) d.colorReverse = true; else delete d.colorReverse; }), doc));
     return wrap;
   }
@@ -520,8 +527,8 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
     const c = plot.fields!.color;
     const follow = o.followLabel();
     const opts: ListSelectOption[] = [
-      { value: FOLLOW, label: follow ? `Follow Group by (${follow})` : 'Follow Group by (single colour)', group: 'Colour' },
-      { value: NONE, label: 'None', group: 'Colour' },
+      { value: FOLLOW, label: follow ? `Follow Group by (${follow})` : o.followsWafers?.() ? 'Wafer (no Group by is set)' : 'Single colour (no Group by is set)', group: 'Colour' },
+      { value: NONE, label: 'None: one colour, no legend', group: 'Colour' },
       ...fieldOptions('color'),
     ];
     const value = c === undefined || 'follow' in c ? FOLLOW : 'none' in c ? NONE : fieldKey(c);
@@ -562,7 +569,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
   function panelsSelect(): HTMLElement {
     const current = plot.fields!.facet;
     const used = [...xLevels(), ...(plot.fields!.color && isField(plot.fields!.color) ? [plot.fields!.color] : [])];
-    const options: ListSelectOption[] = [{ value: NONE, label: 'None: one chart', group: 'Panels' }];
+    const options: ListSelectOption[] = [{ value: NONE, label: 'None', group: 'Panels' }];
     for (const f of o.catalogue) {
       if (!f.categorical || used.some(u => sameField(u, f.field))) continue;
       if (isTestField(f.field) && !ySet()) continue;
@@ -641,9 +648,14 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
     const wrap = doc.createElement('div');
     Object.assign(wrap.style, { display: 'flex', flexDirection: 'column', gap: SPACE.md, padding: SPACE.lg, border: `1px solid ${CLR.menuBorder}`, borderRadius: RADIUS.control } as Partial<CSSStyleDeclaration>);
     const head = doc.createElement('div');
-    head.textContent = title;
+    head.textContent = role === 'x' ? 'Horizontal axis' : 'Vertical axis';
     Object.assign(head.style, { fontSize: FONT.body, fontWeight: '600', color: CLR.value } as Partial<CSSStyleDeclaration>);
     wrap.appendChild(head);
+    // What this axis shows on this chart: the same block everywhere, its role said on the second line.
+    const roleLine = doc.createElement('div');
+    roleLine.textContent = title.replace(/ axis$/, '');
+    Object.assign(roleLine.style, { fontSize: FONT.sub, color: CLR.label, marginTop: `-${SPACE.sm}` } as Partial<CSSStyleDeclaration>);
+    wrap.appendChild(roleLine);
     const titleBox = textBox(ax.label ?? '', autoLabel ?? '', `${title} title`, v => setAxis(a => { a.label = v.trim() === '' ? undefined : v; }));
     titleBox.dataset.wmapPlotAxisTitle = role;
     wrap.appendChild(row('Title', titleBox));
@@ -662,22 +674,91 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
     wrap.appendChild(makeToggle('Reverse direction', !!ax.reverse, v => setAxis(a => { a.reverse = v; }), doc));
     // Lines and bands the reader adds: `0.45 Target, 0.3..0.5 Window`, in the axis's own unit. Only on an axis the chart draws them on.
     if (opts.references === false) return wrap;
-    const refs = textBox(formatReferences(ax.references), '0.45 Target, 0.3..0.5 Window, median', `${title} reference lines`, v => {
-      const parsed = parseReferences(v);
-      if (!parsed.ok) { refsError.textContent = parsed.error; refs.setAttribute('aria-invalid', 'true'); return; }
-      refsError.textContent = ''; refs.removeAttribute('aria-invalid');
-      setAxis(a => { a.references = parsed.value.length ? parsed.value : undefined; });
-    });
-    refs.dataset.wmapPlotRefs = role;
-    const refsError = doc.createElement('div');
-    refsError.setAttribute('role', 'alert');
-    Object.assign(refsError.style, { fontSize: FONT.sub, color: CLR.errText } as Partial<CSSStyleDeclaration>);
-    const refsRow = row('Reference lines', refs, 'A value for a line, or lo..hi for a shaded band, each with an optional name, in the axis’s own unit.');
-    refsRow.appendChild(refsError);
-    wrap.appendChild(refsRow);
+    // Reference lines, bands and statistic lines, one row each: a list the reader adds to and removes from.
+    const list = doc.createElement('div');
+    list.dataset.wmapPlotRefs = role;
+    Object.assign(list.style, { display: 'flex', flexDirection: 'column', gap: SPACE.sm } as Partial<CSSStyleDeclaration>);
+    let refs: PlotReference[] = [...(ax.references ?? [])];
+    const save = (): void => setAxis(a => { a.references = refs.length ? refs.map(r => ({ ...r })) : undefined; });
+    const small = (label: string, tip: string, on: () => void): HTMLButtonElement => {
+      const b = doc.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      wireTooltip(b, tip);
+      Object.assign(b.style, controlStyle('outlined'));
+      wireControlHover(b);
+      b.addEventListener('click', on);
+      return b;
+    };
+    const paint = (): void => {
+      list.replaceChildren();
+      refs.forEach((r, i) => {
+        const line = doc.createElement('div');
+        line.dataset.wmapPlotRef = String(i);
+        Object.assign(line.style, { display: 'flex', gap: SPACE.sm, alignItems: 'center' } as Partial<CSSStyleDeclaration>);
+        const kind = doc.createElement('span');
+        kind.textContent = isStatReference(r) ? (r.stat === 'median' ? 'Median' : 'Mean') : r.to !== undefined ? 'Band' : 'Line';
+        Object.assign(kind.style, { fontSize: FONT.sub, color: CLR.label, minWidth: '4.5em' } as Partial<CSSStyleDeclaration>);
+        line.appendChild(kind);
+        const name = i + 1;
+        if (!isStatReference(r)) {
+          const at = numberBox(r.at, `${title} reference ${name} ${r.to !== undefined ? 'from' : 'value'}`, v => {
+            if (v === undefined) return;
+            const cur = refs[i] as { at: number; to?: number; label?: string };
+            refs[i] = cur.to !== undefined ? { ...cur, at: Math.min(v, cur.to), to: Math.max(v, cur.to) } : { ...cur, at: v };
+            save();
+          });
+          at.placeholder = '';
+          line.appendChild(at);
+          if (r.to !== undefined) {
+            const to = numberBox(r.to, `${title} reference ${name} to`, v => {
+              if (v === undefined) return;
+              const cur = refs[i] as { at: number; to: number; label?: string };
+              if (v === cur.at) return;
+              refs[i] = { ...cur, at: Math.min(cur.at, v), to: Math.max(cur.at, v) };
+              save();
+            });
+            to.placeholder = '';
+            line.appendChild(to);
+          }
+        }
+        const label = textBox(r.label ?? '', 'Name (optional)', `${title} reference ${name} name`, v => {
+          const { label: _l, ...rest } = refs[i] as PlotReference & { label?: string };
+          refs[i] = (v.trim() === '' ? rest : { ...rest, label: v }) as PlotReference;
+          save();
+        });
+        line.appendChild(label);
+        line.appendChild(small('×', `Remove ${kind.textContent!.toLowerCase()} ${name}`, () => { refs = refs.filter((_, k) => k !== i); save(); paint(); }));
+        (line.lastElementChild as HTMLElement).setAttribute('aria-label', `Remove reference ${name}`);
+        list.appendChild(line);
+      });
+      const add = doc.createElement('div');
+      Object.assign(add.style, { display: 'flex', gap: SPACE.sm, flexWrap: 'wrap' } as Partial<CSSStyleDeclaration>);
+      const full = refs.length >= PLOT_REFERENCES_MAX;
+      const addBtns: Array<[string, string, PlotReference]> = [
+        ['Add line', 'A line at a value', { at: 0 }], ['Add band', 'A shaded band between two values', { at: 0, to: 1 }],
+        ['Add median', 'A line at the median of what the plot draws', { stat: 'median' }], ['Add mean', 'A line at the mean of what the plot draws', { stat: 'mean' }],
+      ];
+      for (const [text, tip, ref] of addBtns) {
+        const b = small(text, tip, () => { refs = [...refs, { ...ref }]; save(); paint(); });
+        if (full) { b.disabled = true; b.style.opacity = '0.5'; }
+        add.appendChild(b);
+      }
+      list.appendChild(add);
+      if (full) list.appendChild(Object.assign(doc.createElement('div'), { textContent: `At most ${PLOT_REFERENCES_MAX} lines or bands on an axis.` }));
+    };
+    paint();
+    wrap.appendChild(row('Reference lines', list, 'Lines and shaded bands at values, in the axis’s own unit, and lines at the median or mean of what the plot draws.'));
     return wrap;
   }
 
+  /** A dot on the JSON tab while its text holds edits that are not applied, so leaving it does not hide them. */
+  const markJsonTab = (edited: boolean): void => {
+    const b = root.querySelector<HTMLElement>('[role="tab"][data-tab="json"]');
+    if (!b) return;
+    b.textContent = edited ? 'JSON •' : 'JSON';
+    if (edited) b.setAttribute('aria-label', 'JSON, edits not applied'); else b.removeAttribute('aria-label');
+  };
   const tabButton = (key: EditorTab): HTMLElement | null => root.querySelector(`[role="tab"][data-tab="${key}"]`);
   let titleBoxEl: HTMLInputElement | undefined;
   let driftEl: HTMLElement | undefined;
@@ -714,7 +795,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
     area.dataset.wmapPlotJson = '1';
     /** The plot as text, without its id: that is not editable, so it is not offered as if it were. */
     const textOf = (p: PlotSpec): string => { const { id: _id, ...rest } = p; return JSON.stringify(rest, null, 2); };
-    area.value = textOf(plot);
+    area.value = jsonDraft ?? textOf(plot);
     area.spellcheck = false;
     area.rows = 18;
     area.setAttribute('aria-label', 'Chart as JSON');
@@ -824,8 +905,12 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
     };
     const show = (): void => {
       const r = read();
-      apply.disabled = !r.plot;
-      apply.style.opacity = r.plot ? '' : '0.5';
+      const edited = area.value !== textOf(plot);
+      jsonDraft = edited ? area.value : undefined;
+      markJsonTab(edited);
+      apply.disabled = !r.plot || !edited;
+      apply.style.opacity = apply.disabled ? '0.5' : '';
+      apply.style.fontWeight = apply.disabled ? '' : '700';
       choicesEl.replaceChildren();
       if (r.choices) {
         status.style.color = CLR.label;
@@ -839,10 +924,10 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
         return;
       }
       if (!r.plot) { status.style.color = CLR.errText; status.textContent = r.problem ?? ''; return; }
-      const same = JSON.stringify(r.plot) === JSON.stringify(plot);
+      const same = !edited;
       const notes = [...(r.dropped.length ? [`Applying would leave out or ignore:\n${r.dropped.join('\n')}`] : []), ...(r.issue ? [`It could not be drawn: ${r.issue}`] : [])];
       status.style.color = notes.length ? CLR.errText : CLR.label;
-      status.textContent = notes.length ? notes.join('\n') : same ? (jsonNote || 'The chart as it stands') : 'Edited: Apply to use it';
+      status.textContent = notes.length ? notes.join('\n') : same ? (jsonNote || 'The chart as it stands') : 'Edited: not applied yet. Press Apply to use it.';
     };
     area.addEventListener('input', () => { jsonNote = ''; show(); });
     /** Make `next` the plot, remembering the one it replaces so Ctrl/Cmd+Z can bring it back. */
@@ -853,6 +938,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
     };
     const move = (next: PlotSpec, note: string): void => {
       jsonNote = note;
+      jsonDraft = undefined;
       emit(next);
       build();
       root.querySelector<HTMLTextAreaElement>('[data-wmap-plot-json]')?.focus();
@@ -885,12 +971,111 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
     const buttons = doc.createElement('div');
     Object.assign(buttons.style, { display: 'flex', gap: SPACE.sm } as Partial<CSSStyleDeclaration>);
     buttons.append(apply, discard, suggestBtn, copy);
+    const intro = doc.createElement('div');
+    intro.textContent = 'The whole chart as text. Settings take effect when you press Apply.';
+    Object.assign(intro.style, { fontSize: FONT.sub, color: CLR.label } as Partial<CSSStyleDeclaration>);
     wrap.append(
+      intro,
       row('Chart as JSON', textAndSuggestions, 'Suggestions open as you type, after a comma or brace, or with the Suggest button or Ctrl/Cmd+Space. The format of a saved charts file, for one chart; a charts file can be pasted too, and offers a choice when it holds several charts. Ctrl/Cmd+Z undoes an Apply. The id is not part of the text.'),
       buttons, status, choicesEl,
     );
     show();
     return wrap;
+  }
+
+  /**
+   * Show a control that applies to this chart but is blocked by another setting: greyed, with one line saying what to
+   * change. `only` limits it to the options with those values (a segmented control). Nothing is hidden that could apply.
+   */
+  function lock<T extends HTMLElement>(el: T, reason: string, only?: string[]): T {
+    const inputs = [...el.querySelectorAll<HTMLInputElement>('input, button')].filter(i => !only || only.includes(i.value));
+    for (const i of inputs) {
+      i.disabled = true;
+      i.setAttribute('aria-disabled', 'true');
+      const wrap = i.closest('label') ?? i;
+      (wrap as HTMLElement).style.opacity = '0.5';
+      (wrap as HTMLElement).style.cursor = 'not-allowed';
+    }
+    const why = doc.createElement('div');
+    why.dataset.wmapPlotWhyDisabled = '1';
+    why.textContent = reason;
+    Object.assign(why.style, { fontSize: FONT.sub, color: CLR.label } as Partial<CSSStyleDeclaration>);
+    el.appendChild(why);
+    return el;
+  }
+
+  /** A note under the colour control when the choice adds nothing or is hard to read: the colour repeats the X axis, or has many values. */
+  function colourNote(): string | undefined {
+    const c = plot.fields?.color;
+    if (c && 'none' in c) return undefined;
+    const effective: PlotField | undefined = c === undefined || 'follow' in c
+      ? (o.followLabel() === undefined && o.followsWafers?.() ? { builtin: 'wafer' } : undefined)
+      : c;
+    if (!effective || !isField(effective)) return undefined;
+    const levels = xLevels();
+    if (levels.length === 1 && sameField(levels[0], effective)) return 'The colour repeats the X axis, so the legend adds nothing. Choose None, or another field.';
+    const values = o.valuesOf?.(effective);
+    if (values && values.length > 25) return 'Many colours are hard to tell apart. The legend scrolls.';
+    return undefined;
+  }
+  function noteEl(text: string): HTMLElement {
+    const n = doc.createElement('div');
+    n.dataset.wmapPlotColourNote = '1';
+    n.textContent = text;
+    Object.assign(n.style, { fontSize: FONT.sub, color: CLR.warnText, background: CLR.warnBg, border: `1px solid ${CLR.warnBorder}`, borderRadius: RADIUS.control, padding: `${SPACE.sm} ${SPACE.md}` } as Partial<CSSStyleDeclaration>);
+    return n;
+  }
+
+  /** Whether the Advanced section is open: undefined until the reader chooses, then it follows them. */
+  let advancedOpen: boolean | undefined;
+  /** What Advanced holds that is not the default, in words: shown on its button so a closed section hides nothing. */
+  function advancedSummary(): string {
+    const parts: string[] = [];
+    if (plot.aggregate) parts.push(`combine by ${(AGGREGATE_LABEL[plot.aggregate] ?? plot.aggregate).toLowerCase()}`);
+    if (plot.level) parts.push(`one mark per ${plot.level}`);
+    if (plot.whatIf) parts.push('what-if limits');
+    return parts.join(', ');
+  }
+  /** A headed group of controls: the Setup tab's sections, so what is plotted, what splits it and how it is laid out read apart. */
+  function sectionEl(title: string, hook: string, children: HTMLElement[]): HTMLElement {
+    const wrap = doc.createElement('div');
+    wrap.setAttribute('role', 'group');
+    wrap.dataset.wmapPlotSection = hook;
+    Object.assign(wrap.style, { display: 'flex', flexDirection: 'column', gap: SPACE.lg } as Partial<CSSStyleDeclaration>);
+    const head = doc.createElement('div');
+    head.id = `wmap-plot-section-${hook}-${Math.random().toString(36).slice(2, 8)}`;
+    head.textContent = title;
+    Object.assign(head.style, { fontSize: FONT.body, fontWeight: '700', color: CLR.value, borderBottom: `1px solid ${CLR.menuBorder}`, paddingBottom: SPACE.xs } as Partial<CSSStyleDeclaration>);
+    wrap.setAttribute('aria-labelledby', head.id);
+    wrap.append(head, ...children);
+    return wrap;
+  }
+  function appendSections(panel: HTMLElement, sections: Record<'data' | 'split' | 'filter' | 'layout' | 'advanced', HTMLElement[]>): void {
+    if (sections.data.length) panel.appendChild(sectionEl('Data', 'data', sections.data));
+    if (sections.split.length) panel.appendChild(sectionEl('Split and colour', 'split', sections.split));
+    if (sections.filter.length) panel.appendChild(sectionEl('Filter', 'filter', sections.filter));
+    if (sections.layout.length) panel.appendChild(sectionEl('Layout', 'layout', sections.layout));
+    if (sections.advanced.length) {
+      const summary = advancedSummary();
+      const open = advancedOpen ?? summary !== '';
+      const wrap = doc.createElement('div');
+      wrap.dataset.wmapPlotSection = 'advanced';
+      Object.assign(wrap.style, { display: 'flex', flexDirection: 'column', gap: SPACE.lg } as Partial<CSSStyleDeclaration>);
+      const body = doc.createElement('div');
+      body.setAttribute('role', 'group');
+      Object.assign(body.style, { display: open ? 'flex' : 'none', flexDirection: 'column', gap: SPACE.lg } as Partial<CSSStyleDeclaration>);
+      body.append(...sections.advanced);
+      const btn = doc.createElement('button');
+      btn.type = 'button';
+      btn.dataset.wmapPlotAdvanced = '1';
+      btn.setAttribute('aria-expanded', String(open));
+      btn.textContent = `${open ? '▾' : '▸'} Advanced${summary ? `: ${summary}` : ''}`;
+      Object.assign(btn.style, { ...controlStyle('bare'), textAlign: 'left', fontWeight: '700', color: CLR.value, borderBottom: `1px solid ${CLR.menuBorder}`, borderRadius: '0', paddingLeft: '0' } as Partial<CSSStyleDeclaration>);
+      wireControlHover(btn, 'bare');
+      btn.addEventListener('click', () => { advancedOpen = !open; build(); });
+      wrap.append(btn, body);
+      panel.appendChild(wrap);
+    }
   }
 
   function build(): void {
@@ -905,7 +1090,8 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
     for (const [key, label, hint] of tabList) {
       const b = doc.createElement('button');
       b.type = 'button';
-      b.textContent = label;
+      b.textContent = key === 'json' && jsonDraft !== undefined ? 'JSON •' : label;
+      if (key === 'json' && jsonDraft !== undefined) b.setAttribute('aria-label', 'JSON, edits not applied');
       wireTooltip(b, hint);
       b.setAttribute('role', 'tab');
       b.dataset.tab = key;
@@ -942,51 +1128,53 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
       panel.appendChild(createSweepEditor({ doc, plot, testDefs: o.testDefs, onChange: next => emit(next) }).el);
     } else if (tab === 'setup') {
       panel.appendChild(chartRow());
+      const sections: Record<'data' | 'split' | 'filter' | 'layout' | 'advanced', HTMLElement[]> = { data: [], split: [], filter: [], layout: [], advanced: [] };
+      const add = (k: keyof typeof sections, el: HTMLElement): void => { sections[k].push(el); };
       const noun = plot.level === 'wafer' ? wd.row.many : (wd.item ?? WAFER_WORDS.item!).many;
       switch (plot.chart) {
         case 'scatter':
-          panel.appendChild(row('X axis', fieldSelect('x', 'X axis')));
-          panel.appendChild(row('Y axis', fieldSelect('y', 'Y axis')));
+          add('data', row('X axis', fieldSelect('x', 'X axis')));
+          add('data', row('Y axis', fieldSelect('y', 'Y axis')));
           break;
         case 'histogram':
-          panel.appendChild(row('Values', fieldSelect('y', 'Values')));
+          add('data', row('Values', fieldSelect('y', 'Values')));
           break;
         case 'control':
-          panel.appendChild(row('Along (X axis)', fieldSelect('x', 'Along'), `A ${wd.row.one} field with a number per ${wd.row.one}: ${wd.row.one} order, slot, a date.`));
-          panel.appendChild(row('Values (Y axis)', fieldSelect('y', 'Values'), W('One value per wafer: a test’s wafer mean (or as Combine values by says), a yield or a pass rate.', wd.item ? `One value per ${wd.row.one}, such as its ${rateLow} or the number of ${itemMany} counted.` : `One value per ${wd.row.one}, from one of the columns (a count or an amount).`)));
-          panel.appendChild(row('Limits from the first', numberBox(plot.baseline, 'Wafers the limits are set from', v => edit(d => {
+          add('data', row('Along (X axis)', fieldSelect('x', 'Along'), `A ${wd.row.one} field with a number per ${wd.row.one}: ${wd.row.one} order, slot, a date.`));
+          add('data', row('Values (Y axis)', fieldSelect('y', 'Values'), W('One value per wafer: a test’s wafer mean (or as Combine values by says), a yield or a pass rate.', wd.item ? `One value per ${wd.row.one}, such as its ${rateLow} or the number of ${itemMany} counted.` : `One value per ${wd.row.one}, from one of the columns (a count or an amount).`)));
+          add('data', row('Limits from the first', numberBox(plot.baseline, 'Wafers the limits are set from', v => edit(d => {
             if (v === undefined || !Number.isInteger(v) || v < 3) delete d.baseline; else d.baseline = v;
           })), `${wd.row.many[0].toUpperCase()}${wd.row.many.slice(1)}, at least 3. Empty sets the limits from every ${wd.row.one}.`));
           break;
         case 'heatmap':
-          panel.appendChild(row('Columns (X axis)', fieldSelect('x', 'Columns'), `One column per value: ${wd.row.one}, split, site…`));
-          panel.appendChild(row('Rows', rowsSelect(), 'One row per value. With several tests as the values, Test gives a row per test.'));
-          panel.appendChild(row('Values (colour)', fieldSelect('y', 'Values', { optional: `Count of ${noun}` }), `What each cell’s colour shows, combined over its ${(wd.item ?? WAFER_WORDS.item!).many} or ${wd.row.many}.`));
+          add('data', row('Columns (X axis)', fieldSelect('x', 'Columns'), `One column per value: ${wd.row.one}, split, site…`));
+          add('data', row('Rows', rowsSelect(), 'One row per value. With several tests as the values, Test gives a row per test.'));
+          add('data', row('Values (colour)', fieldSelect('y', 'Values', { optional: `Count of ${noun}` }), `What each cell’s colour shows, combined over its ${(wd.item ?? WAFER_WORDS.item!).many} or ${wd.row.many}.`));
           break;
         case 'goal':
-          panel.appendChild(row('Tests', fieldSelect('y', 'Tests', { optional: 'Every test with both limits' }), 'Each test with both a low and a high limit is a point. Colour by a split to see it move.'));
+          add('data', row('Tests', fieldSelect('y', 'Tests', { optional: 'Every test with both limits' }), 'Each test with both a low and a high limit is a point. Colour by a split to see it move.'));
           break;
         case 'probability':
-          panel.appendChild(row('Values (X axis)', fieldSelect('y', 'Values'), 'One curve per colour, each value at its share of its group: a shift is a curve moved sideways, a wider spread a flatter one, a second population a bend.'));
+          add('data', row('Values (X axis)', fieldSelect('y', 'Values'), 'One curve per colour, each value at its share of its group: a shift is a curve moved sideways, a wider spread a flatter one, a second population a bend.'));
           break;
         case 'box':
-          panel.appendChild(row('Categories (X axis)', categoriesBlock(), W('Compare by this field: one box per value, whether it is a wafer attribute (lot, split) or a die region (ring, reticle cell). Add a level to nest another inside it: the first level is the outer groups.', `Compare by this field: one box per value, such as ${wafersLike ? 'a product, a lot or a date' : 'a group or a date'}. Add a level to nest another inside it: the first level is the outer group.`)));
-          panel.appendChild(row('Values (Y axis)', fieldSelect('y', 'Values')));
+          add('data', row('Categories (X axis)', categoriesBlock(), W('Compare by this field: one box per value, whether it is a wafer attribute (lot, split) or a die region (ring, reticle cell). Add a level to nest another inside it: the first level is the outer groups.', `Compare by this field: one box per value, such as ${wafersLike ? 'a product, a lot or a date' : 'a group or a date'}. Add a level to nest another inside it: the first level is the outer group.`)));
+          add('data', row('Values (Y axis)', fieldSelect('y', 'Values')));
           break;
         case 'bar':
-          panel.appendChild(row('Categories (X axis)', categoriesBlock(), W('Compare by this field: one bar per value, whether it is a wafer attribute (lot, split) or a die region (ring, reticle cell). Add a level to nest another inside it: the first level is the outer groups.', `Compare by this field: one bar per value, such as ${wafersLike ? 'a product, a lot or a date' : 'a group or a date'}. Add a level to nest another inside it: the first level is the outer group.`)));
-          panel.appendChild(row('Values (Y axis)', fieldSelect('y', 'Values', { optional: `Count of ${noun}` })));
+          add('data', row('Categories (X axis)', categoriesBlock(), W('Compare by this field: one bar per value, whether it is a wafer attribute (lot, split) or a die region (ring, reticle cell). Add a level to nest another inside it: the first level is the outer groups.', `Compare by this field: one bar per value, such as ${wafersLike ? 'a product, a lot or a date' : 'a group or a date'}. Add a level to nest another inside it: the first level is the outer group.`)));
+          add('data', row('Values (Y axis)', fieldSelect('y', 'Values', { optional: `Count of ${noun}` })));
           break;
         case 'line':
-          panel.appendChild(row('X axis', fieldSelect('x', 'X axis'), 'A line joins the value at each X.'));
-          panel.appendChild(row('Y axis', fieldSelect('y', 'Y axis')));
+          add('data', row('X axis', fieldSelect('x', 'X axis'), 'A line joins the value at each X.'));
+          add('data', row('Y axis', fieldSelect('y', 'Y axis')));
           break;
       }
       const set = ySet();
       if (set && plot.chart !== 'scatter') {
-        panel.appendChild(row('Tests', testSetBox(set), 'Test numbers, or a range such as 1010..1030 for the tests declared between them. Put Test on the X axis or the colour to tell them apart.'));
+        add('data', row('Which tests', testSetBox(set), 'Test numbers, or a range such as 1010..1030 for the tests declared between them. Put Test on the X axis or the colour to tell them apart.'));
         if (plot.chart === 'bar' || plot.chart === 'line') {
-          panel.appendChild(row('Read as', makeSegmented([[AUTO, 'Values', 'Each test’s measured values'], ['passRate', 'Pass rates', 'Each test’s share of judged dies that pass it']],
+          add('data', row('Read as', makeSegmented([[AUTO, 'Values', 'Each test’s measured values'], ['passRate', 'Pass rates', 'Each test’s share of judged dies that pass it']],
             set.passRate ? 'passRate' : AUTO, v => { edit(d => {
               const y = d.fields!.y;
               if (!isTestSet(y)) return;
@@ -999,30 +1187,32 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
       // A pass rate (one test's or a set's) is judged by the test limits or by the tester's recorded flag.
       const judged = plot.fields!.y;
       if (judged && (isPassRateSet(judged) || (!isTestSet(judged) && 'passRate' in judged))) {
-        panel.appendChild(row('Judged by', makeSegmented([[AUTO, 'Test limits', 'A parametric test’s measured value against its test limits'], ['flag', 'Tester flag', 'The pass or fail the tester recorded for each die']],
+        add('data', row('Judged by', makeSegmented([[AUTO, 'Test limits', 'A parametric test’s measured value against its test limits'], ['flag', 'Tester flag', 'The pass or fail the tester recorded for each die']],
           (judged as { judge?: string }).judge ?? AUTO, v => edit(d => {
             const y = { ...(d.fields!.y as Record<string, unknown>) };
             if (v === AUTO) delete y.judge; else y.judge = 'flag';
             d.fields!.y = y as unknown as PlotField;
           }), doc), 'A functional test is judged by its recorded verdict either way.'));
       }
-      panel.appendChild(row('Colour', colourSelect(), W('Compare by this field: each value gets its own colour. Follow Group by takes it from the Group by control.', `Compare by this field: each value gets its own colour, such as ${wafersLike ? 'a bin, a lot or a product' : `a group${wd.item ? ` or ${wd.outcome.field.toLowerCase()}` : ''}`}.`)));
-      panel.appendChild(row('Filter', whereBlock(), W('Keep only the dies that meet every condition: bin 1, the edge ring, a range of a test. A condition on a wafer field (split, yield) keeps whole wafers.', wafersLike ? 'Keep only what meets every condition: one product, wafers with yield below 90%, or only the dies in some bins. A condition on a wafer column (product, lot, yield) keeps whole wafers.' : `Keep only what meets every condition: one group, or ${wd.row.many} above or below a value${wd.item ? `, or only the ${itemMany} with some ${wd.outcome.field.toLowerCase()}` : ''}. A condition on a column keeps whole ${wd.row.many}.`)));
+      add('split', row('Split and colour by', colourSelect(), W('Each value gets its own colour and a legend chip: click a chip to show or hide that value. Follow Group by takes it from the Group by control.', `Each value gets its own colour and a legend chip: click a chip to show or hide that value, such as ${wafersLike ? 'a bin, a lot or a product' : `a group${wd.item ? ` or ${wd.outcome.field.toLowerCase()}` : ''}`}.`)));
+      const note = colourNote();
+      if (note) add('split', noteEl(note));
+      add('filter', row('Filter', whereBlock(), W('Keep only the dies that meet every condition: bin 1, the edge ring, a range of a test. A condition on a wafer field (split, yield) keeps whole wafers.', wafersLike ? 'Keep only what meets every condition: one product, wafers with yield below 90%, or only the dies in some bins. A condition on a wafer column (product, lot, yield) keeps whole wafers.' : `Keep only what meets every condition: one group, or ${wd.row.many} above or below a value${wd.item ? `, or only the ${itemMany} with some ${wd.outcome.field.toLowerCase()}` : ''}. A condition on a column keeps whole ${wd.row.many}.`)));
       if (plot.chart === 'line') {
-        panel.appendChild(row('Band', makeSegmented([[AUTO, 'None'], ['sd', '±1 SD', 'Mean ± one standard deviation of the values at each X'], ['ci95', '95% CI', 'The mean’s 95% confidence interval (Student’s t)'], ['iqr', 'Quartiles'], ['minmax', 'Range']],
+        add('layout', row('Band', makeSegmented([[AUTO, 'None'], ['sd', '±1 SD', 'Mean ± one standard deviation of the values at each X'], ['ci95', '95% CI', 'The mean’s 95% confidence interval (Student’s t)'], ['iqr', 'Quartiles'], ['minmax', 'Range']],
           plot.spread ?? AUTO, v => edit(d => { if (v === AUTO) delete d.spread; else d.spread = v as PlotSpec['spread']; }), doc), 'Round a line of means or medians.'));
       }
-      panel.appendChild(row('Panels', panelsSelect(), W('One panel per value of this field, on shared axes and colours: split or lot takes whole wafers, ring or site the dies in it.', wafersLike ? 'One chart for each value of this field, side by side on the same scale: a product or a lot, for example.' : 'One chart for each value of this field, side by side on the same scale.')));
+      add('split', row('Split into charts by', panelsSelect(), W('One panel per value of this field, on shared axes and colours: split or lot takes whole wafers, ring or site the dies in it.', wafersLike ? 'One chart for each value of this field, side by side on the same scale: a product or a lot, for example.' : 'One chart for each value of this field, side by side on the same scale.')));
       // A scatter's fitted lines and y = x; a histogram's bars as shares, and its normal curves.
       if (plot.chart === 'scatter') {
-        panel.appendChild(row('Fit line', makeSegmented([[AUTO, 'None'], ['linear', 'Least squares', 'Y on X: the usual regression line'], ['orthogonal', 'Orthogonal', 'Closest to the points at right angles: for two measurements of one quantity (two testers, two insertions)']],
+        add('layout', row('Fit line', makeSegmented([[AUTO, 'None'], ['linear', 'Least squares', 'Y on X: the usual regression line'], ['orthogonal', 'Orthogonal', 'Closest to the points at right angles: for two measurements of one quantity (two testers, two insertions)']],
           plot.fit ?? AUTO, v => edit(d => { if (v === AUTO) delete d.fit; else d.fit = v as 'linear' | 'orthogonal'; }), doc), 'One line per colour, with its equation, R² and n above the chart.'));
-        panel.appendChild(makeToggle('y = x line', !!plot.identity, v => edit(d => { if (v) d.identity = true; else delete d.identity; }), doc));
+        add('layout', makeToggle('y = x line', !!plot.identity, v => edit(d => { if (v) d.identity = true; else delete d.identity; }), doc));
       }
       if (plot.chart === 'histogram') {
-        panel.appendChild(row('Bars as', makeSegmented([[AUTO, 'Counts'], ['percent', 'Shares', 'Each colour’s bars as a share of its own values, so groups of different size compare']],
+        add('layout', row('Bars as', makeSegmented([[AUTO, 'Counts'], ['percent', 'Shares', 'Each colour’s bars as a share of its own values, so groups of different size compare']],
           plot.histNorm === 'percent' ? 'percent' : AUTO, v => edit(d => { if (v === AUTO) delete d.histNorm; else d.histNorm = 'percent'; }), doc)));
-        panel.appendChild(makeToggle('Normal curve', !!plot.normalCurve, v => edit(d => { if (v) d.normalCurve = true; else delete d.normalCurve; }), doc));
+        add('layout', makeToggle('Normal curve', !!plot.normalCurve, v => edit(d => { if (v) d.normalCurve = true; else delete d.normalCurve; }), doc));
       }
       // What-if limits: proposed limits for the plotted test, in its own unit.
       const yv = plot.fields!.y;
@@ -1035,47 +1225,54 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
           if (w.lo === undefined && w.hi === undefined) delete d.whatIf; else d.whatIf = w;
         });
         limits.append(row('Low', numberBox(plot.whatIf?.lo, 'What-if low limit', setWhatIf('lo'))), row('High', numberBox(plot.whatIf?.hi, 'What-if high limit', setWhatIf('hi'))));
-        panel.appendChild(row('What-if limits', limits, 'In the test’s own unit (V, A…). The line under the chart gives the test’s pass rate now and with these, and the dies that change.'));
+        add('advanced', row('What-if limits', limits, 'In the test’s own unit (V, A…). The line under the chart gives the test’s pass rate now and with these, and the dies that change.'));
       }
       // How a box or bar lays out its categories: order, how many, a bar's colours stacked, a pareto line.
       if (plot.chart === 'box' || plot.chart === 'bar') {
-        panel.appendChild(row('Orientation', makeSegmented([[AUTO, 'Vertical', 'Categories along the bottom'], ['horizontal', 'Horizontal', 'Categories down the left: for many categories or long names']],
+        add('layout', row('Orientation', makeSegmented([[AUTO, 'Vertical', 'Categories along the bottom'], ['horizontal', 'Horizontal', 'Categories down the left: for many categories or long names']],
           plot.orientation === 'horizontal' ? 'horizontal' : AUTO, v => edit(d => { if (v === AUTO) delete d.orientation; else d.orientation = 'horizontal'; }), doc)));
         const single = xLevels().length <= 1;
-        if (single) {
-          panel.appendChild(row('Order', makeSegmented([[AUTO, 'Field order', `The field’s own order: ${wd.row.many} as loaded, numbers by value, names naturally`], ['value', 'Largest first', plot.chart === 'box' ? 'By median, largest first' : 'By value, largest first (a pareto)'],
-            ['ascending', 'Smallest first', plot.chart === 'box' ? 'By median, smallest first' : 'By value, smallest first (the worst pass rate at the top)']],
-            plot.sort ?? AUTO, v => { edit(d => { if (v === AUTO) { delete d.sort; delete d.cumulative; } else { d.sort = v as 'value' | 'ascending'; if (v === 'ascending') delete d.cumulative; } }); build(); }, doc)));
-          panel.appendChild(row('Show the first', numberBox(plot.top, 'Categories shown', v => edit(d => {
-            if (v === undefined || !Number.isInteger(v) || v < 1) delete d.top; else d.top = v;
-          })), 'Leave empty for every category; the rest are counted in a note.'));
-        }
+        const orderRow = row('Order', makeSegmented([[AUTO, 'Field order', `The field’s own order: ${wd.row.many} as loaded, numbers by value, names naturally`], ['value', 'Largest first', plot.chart === 'box' ? 'By median, largest first' : 'By value, largest first (a pareto)'],
+          ['ascending', 'Smallest first', plot.chart === 'box' ? 'By median, smallest first' : 'By value, smallest first (the worst pass rate at the top)']],
+          plot.sort ?? AUTO, v => { edit(d => { if (v === AUTO) { delete d.sort; delete d.cumulative; } else { d.sort = v as 'value' | 'ascending'; if (v === 'ascending') delete d.cumulative; } }); build(); }, doc));
+        const topRow = row('Show the first (number of categories)', numberBox(plot.top, 'Categories shown', v => edit(d => {
+          if (v === undefined || !Number.isInteger(v) || v < 1) delete d.top; else d.top = v;
+        })), 'Leave empty for every category; the rest are counted in a note.');
+        add('layout', single ? orderRow : lock(orderRow, 'Not available with nested levels.'));
+        add('layout', single ? topRow : lock(topRow, 'Not available with nested levels.'));
         if (plot.chart === 'bar') {
-          panel.appendChild(row('Colours', makeSegmented([[AUTO, 'Side by side'], ['share', 'Share of colour', 'Side by side, each colour as its share of its own total, so groups of different sizes compare'],
-            ['stack', 'Stacked', 'One bar per category, its colours one on another'], ['percent', '100%', 'Each colour as its share of the category']],
+          const barsRow = row('Bars', makeSegmented([[AUTO, 'Side by side'], ['share', 'Share of each colour\u2019s total', 'Side by side, each colour adding up to 100% across the bars, so groups of different sizes compare. It shows where a colour\u2019s values are, not what each bar is made of'],
+            ['stack', 'Stacked', 'One bar per category, its colours one on another'], ['percent', '100%', 'What each bar is made of: its colours add up to 100%']],
             plot.stack ?? (plot.barNorm === 'percent' ? 'share' : AUTO), v => edit(d => {
               delete d.stack; delete d.barNorm;
               if (v === 'share') d.barNorm = 'percent'; else if (v !== AUTO) d.stack = v as 'stack' | 'percent';
-            }), doc), W('Shares and stacking add values, so they need a count or a sum.', `Stacked and 100% add the colours up, so they work for a count of ${itemMany}, not for ${rateLow}.`)));
-          if (single && plot.sort === 'value') {
-            panel.appendChild(makeToggle('Cumulative line (pareto)', !!plot.cumulative, v => edit(d => { if (v) d.cumulative = true; else delete d.cumulative; }), doc));
+            }), doc), W('Shares and stacking add values, so they need a count or a sum.', `Stacked and 100% add the colours up, so they work for a count of ${itemMany}, not for ${rateLow}.`));
+          // Stacking adds the colours' values: not meaningful for an average, minimum or the like; a share needs colours to compare.
+          if (plot.aggregate && plot.aggregate !== 'count' && plot.aggregate !== 'sum') lock(barsRow, 'Stacked and 100% add values up, so they need a count or a sum. Change Combine values by (Advanced).', ['stack', 'percent']);
+          const noColour = plot.fields?.color !== undefined && 'none' in plot.fields.color;
+          if (noColour) lock(barsRow, 'Choose a colour to split the bars first.', ['share']);
+          add('layout', barsRow);
+          if (single) {
+            const cum = makeToggle('Cumulative line (pareto)', !!plot.cumulative, v => edit(d => { if (v) d.cumulative = true; else delete d.cumulative; }), doc);
+            add('layout', plot.sort === 'value' ? cum : lock(cum, 'Needs Order: Largest first.'));
           }
-          panel.appendChild(makeToggle('Values on the bars', !!plot.valueLabels, v => edit(d => { if (v) d.valueLabels = true; else delete d.valueLabels; }), doc,
+          add('layout', makeToggle('Values on the bars', !!plot.valueLabels, v => edit(d => { if (v) d.valueLabels = true; else delete d.valueLabels; }), doc,
             'Each bar’s value at its end. Shown only when every value fits its bar, so none is left unlabelled.'));
         }
       }
       const y = plot.fields!.y;
       if (plot.chart !== 'scatter' && y && (isTestSet(y) || 'test' in y)) {
-        panel.appendChild(row('Rescale values', makeSegmented(NORMALIZE_OPTIONS, plot.normalize ?? AUTO, v => {
+        add('data', row('Rescale values', makeSegmented(NORMALIZE_OPTIONS, plot.normalize ?? AUTO, v => {
           edit(d => { if (v === AUTO) delete d.normalize; else d.normalize = v as PlotNormalize; });
         }, doc), set ? 'Tests in different units share one axis only once they are rescaled.' : undefined));
       }
       // How values become marks. Hidden where it cannot matter, so the common plot has no extra controls.
-      if (plot.chart === 'bar' || plot.chart === 'line' || plot.chart === 'control' || plot.chart === 'heatmap' || plot.level === 'wafer') panel.appendChild(row('Combine values by', aggregateSelect()));
-      if (!o.plain) panel.appendChild(row('One mark per', makeSegmented([[AUTO, 'Automatic'], ['die', 'Die'], ['wafer', 'Wafer']], plot.level ?? AUTO, v => {
+      if (plot.chart === 'bar' || plot.chart === 'line' || plot.chart === 'control' || plot.chart === 'heatmap' || plot.level === 'wafer') add('advanced', row('Combine values by', aggregateSelect()));
+      if (!o.plain) add('advanced', row('One mark per', makeSegmented([[AUTO, 'Automatic'], ['die', 'Die'], ['wafer', 'Wafer']], plot.level ?? AUTO, v => {
         edit(d => { if (v === AUTO) delete d.level; else d.level = v as 'die' | 'wafer'; });
         build();
       }, doc, true), plot.level === 'wafer' ? 'Die-level values are combined per wafer.' : 'Automatic uses the finest level the chosen fields allow.'));
+      appendSections(panel, sections);
     } else {
       titleBoxEl = textBox(plot.title ?? '', o.autoText().title, 'Chart title', v => { edit(d => { if (v.trim() === '') delete d.title; else Object.assign(d, { title: v }); }); syncDrift(); });
       titleBoxEl.dataset.wmapPlotTitle = '1';
@@ -1083,11 +1280,11 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
       driftEl.dataset.wmapPlotTitleDrift = '1';
       Object.assign(driftEl.style, { display: 'none', flexDirection: 'column', gap: SPACE.sm, alignItems: 'flex-start', padding: `${SPACE.sm} ${SPACE.md}`,
         background: CLR.warnBg, border: `1px solid ${CLR.warnBorder}`, borderRadius: RADIUS.control, color: CLR.warnText, fontSize: FONT.body } as Partial<CSSStyleDeclaration>);
-      panel.appendChild(row('Title', titleBoxEl));
-      panel.appendChild(driftEl);
+      const parts = { title: [] as HTMLElement[], axes: [] as HTMLElement[], limits: [] as HTMLElement[], scale: [] as HTMLElement[], details: [] as HTMLElement[] };
+      parts.title.push(row('Title', titleBoxEl), driftEl);
       syncDrift();
-      if (plot.chart === 'bar' && !plot.stack) panel.appendChild(barColoursBlock());
-      if (hasContinuousColour()) panel.appendChild(coloursBlock());
+      if (plot.chart === 'bar' && !plot.stack) parts.scale.push(barColoursBlock());
+      if (hasContinuousColour()) parts.scale.push(coloursBlock());
       const auto = o.autoText();
       const categorical = plot.chart === 'box' || plot.chart === 'bar';
       const probability = plot.chart === 'probability';
@@ -1101,28 +1298,34 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
           default: return false;
         }
       };
-      panel.appendChild(axisBlock('x', plot.chart === 'histogram' || probability ? 'Values axis' : categorical ? 'Categories axis' : 'X axis', auto.x,
+      parts.axes.push(axisBlock('x', plot.chart === 'histogram' || probability ? 'Values axis' : categorical ? 'Categories axis' : 'X axis', auto.x,
         { scale: !categorical, limits: !categorical, references: drawsReferences('x') }));
       // A probability plot's vertical axis is shares, fixed at 0 to 100%: a title, and how the shares are spaced.
-      panel.appendChild(axisBlock('y', plot.chart === 'histogram' ? 'Count axis' : probability ? 'Cumulative share axis' : categorical || plot.chart === 'line' ? 'Values axis' : 'Y axis', auto.y,
+      parts.axes.push(axisBlock('y', plot.chart === 'histogram' ? 'Count axis' : probability ? 'Cumulative share axis' : categorical || plot.chart === 'line' ? 'Values axis' : 'Y axis', auto.y,
         { scale: plot.chart !== 'histogram' && !probability, limits: !probability, references: drawsReferences('y') }));
       if (probability) {
-        panel.appendChild(row('Share axis', makeSegmented([['normal', 'Normal probability', 'Shares spaced by the normal quantile: a normal distribution is a straight line'], ['linear', 'Linear', 'Shares spaced evenly, 0 to 100%']],
+        parts.details.push(row('Share axis', makeSegmented([['normal', 'Normal probability', 'Shares spaced by the normal quantile: a normal distribution is a straight line'], ['linear', 'Linear', 'Shares spaced evenly, 0 to 100%']],
           plot.probabilityAxis ?? 'normal', v => edit(d => { if (v === 'normal') delete d.probabilityAxis; else d.probabilityAxis = 'linear'; }), doc),
           'Normal probability spreads out the tails, where outliers and a second population show.'));
       }
       if (plot.chart === 'histogram') {
-        panel.appendChild(row('Bins', numberBox(plot.bins, 'Number of bins', v => edit(d => {
+        parts.details.push(row('Bins', numberBox(plot.bins, 'Number of bins', v => edit(d => {
           if (v === undefined || !Number.isInteger(v) || v < 1) delete d.bins; else d.bins = Math.min(v, 200);
         })), 'Automatic is 16 equal bins.'));
       }
       // The limits of a measured test are drawn on the axis that measures it; the choice appears where there is one.
       const f = plot.fields ?? {};
       if ((f.x && 'test' in f.x) || (f.y && ('test' in f.y || isTestSet(f.y)))) {
-        panel.appendChild(row('Limits', makeSegmented([['both', 'Test + spec'], ['test', 'Test'], ['spec', 'Spec'], ['none', 'None']], plot.limits ?? 'both',
+        parts.limits.push(row('Limits', makeSegmented([['both', 'Test + spec'], ['test', 'Test'], ['spec', 'Spec'], ['none', 'None']], plot.limits ?? 'both',
           v => edit(d => { if (v === 'both') delete d.limits; else d.limits = v as PlotLimits; }), doc),
           'Drawn as dashed lines on the axis of a test that has them: short dashes for test limits, long for spec limits.'));
       }
+      if (parts.title.length) panel.appendChild(sectionEl('Title', 'title', parts.title));
+      if (parts.axes.length) panel.appendChild(sectionEl('Axes', 'axes', parts.axes));
+      if (parts.limits.length) panel.appendChild(sectionEl('Limits', 'limits', parts.limits));
+      if (parts.scale.length) panel.appendChild(sectionEl('Colour scale', 'scale', parts.scale));
+      if (parts.details.length) panel.appendChild(sectionEl('Chart details', 'details', parts.details));
+
       for (const input of panel.querySelectorAll<HTMLInputElement>('[data-wmap-plot-axis-title]')) axisBoxes.set(input.dataset.wmapPlotAxisTitle!, input);
     }
     root.appendChild(panel);

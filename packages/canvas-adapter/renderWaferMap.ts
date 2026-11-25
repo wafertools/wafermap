@@ -1,4 +1,5 @@
 import { isDarkCanvas, resolveCanvasTheme, type CanvasTheme } from './canvasTheme.js';
+import { watchTheme } from './themeWatch.js';
 import { createViewSwitch, type ViewSwitch } from './viewSwitch.js';
 import type { ReaderColors } from './charts/divergingScale.js';
 import { createSummaryToggle, type SummaryToggle } from './summaryToggle.js';
@@ -3639,6 +3640,8 @@ export function renderWaferMapCard(
   // The dark form of a gradient is chosen when the view is built, so a flip of the theme rebuilds it when the ground changed.
   const onSchemeChange = () => { if (currentView && currentView.darkTheme !== mapIsDark()) rebuildView(); render(); };
   schemeMediaQuery.addEventListener('change', onSchemeChange);
+  // A host that switches its theme by an attribute on <html> changes the same tokens with no OS flip.
+  const stopWatchingTheme = watchTheme(ownerDocument, onSchemeChange);
 
   // ── Window focus loss ──────────────────────────────────────────────────────
   // Alt-tab / app switch (notably in a Tauri WebView) moves the pointer out of
@@ -3888,6 +3891,7 @@ export function renderWaferMapCard(
       visibilityObserver?.disconnect();
       dprMediaQuery.removeEventListener('change', onDprChange);
       schemeMediaQuery.removeEventListener('change', onSchemeChange);
+      stopWatchingTheme();
       ownerWindow.removeEventListener('blur', onWindowBlur);
       disposeOverlayZ();
       // The tooltip is the shared document-level singleton — never destroy it

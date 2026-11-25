@@ -35,7 +35,7 @@ import { testLabel } from '../renderer/testLabel.js';
 import type { WaferMapDisplayItem } from './renderWaferGallery.js';
 import { waferDisplayLabel, waferIdentityLabel } from '../core/waferLabel.js';
 import { waferPopulation } from './chartPopulation.js';
-import { openDrilldownMenu } from './drilldown.js';
+import { openDrilldownMenu, openPlotOver } from './drilldown.js';
 import { plotStoreFor, type PlotStore } from './plotStore.js';
 import { type PlotFilter, type PlotSpec } from '../stats/plotSpec.js';
 import type { SavedFilter } from '../stats/filterFile.js';
@@ -63,6 +63,7 @@ import { buildLotTestSectionSteps, buildLotFunctionalSection, buildMetadataStrip
 import { runChunked } from './chunked.js';
 import { buildRegionYieldData, buildRingRegions, buildQuadrantRegions, buildReticlePositionRegions, diesInRegion, type RegionYieldDatum } from '../stats/regions.js';
 import { renderDataSection, type DataView } from './dataTab.js';
+import type { ColumnFilter } from './virtualTable.js';
 import { sourceFromDies, toPlotItems } from './plotItems.js';
 import { rankTestsByWaferSpread } from '../stats/testsByWafer.js';
 import { isYieldEligibleDie } from '../core/dies.js';
@@ -72,6 +73,7 @@ import type { SelectInfo } from './charts/plotChart.js';
 import { orderFieldValues, axisValues, sentenceTitle, type PlotContext, type PlotItem, type PlotPoint } from '../stats/plotData.js';
 import type { CardSpec } from '../stats/cardSpec.js';
 import { buildSynthesis, synthesisKey, type SynthesisItem, type SynthesisTarget } from '../stats/synthesis.js';
+import { watchTheme } from './themeWatch.js';
 import { pointedTests, worthItems } from '../stats/worthItems.js';
 import { commonPassBins } from '../core/passBins.js';
 import { renderRegionYieldDiagram } from './charts/regionYieldDiagram.js';
@@ -586,6 +588,14 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     setColumns(e.key === '0' ? undefined : Number(e.key));
   };
   doc.addEventListener('keydown', onColumnsKey);
+  // A theme switch repaints the cards in place: the tab, its sub-view, filters and scroll are held outside the cards.
+  const stopWatchingTheme = watchTheme(doc, () => {
+    if (!rootEl.isConnected || rootEl.style.display === 'none') return;
+    const scrolls: Array<[HTMLElement, number]> = [];
+    for (let el: HTMLElement | null = rootEl; el; el = el.parentElement) if (el.scrollTop > 0) scrolls.push([el, el.scrollTop]);
+    render();
+    for (const [el, top] of scrolls) el.scrollTop = top;
+  });
 
   rootEl.appendChild(metaStripEl);
   rootEl.appendChild(tabStickyEl);
@@ -613,6 +623,8 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
   // below: `render()` rebuilds the section, and the choice must outlive that.
   let dataView: DataView = 'statistics';
   let diesLayout: 'wide' | 'long' = 'wide';
+  /** Column filters of the Data tab's tables, by view, kept for as long as this tab lives. */
+  const dataFilters: Partial<Record<DataView, Record<string, ColumnFilter>>> = {};
 
   // Distributions' shared selected test and group scope live HERE, not inside
   // `renderDistributionsSection`, because changing the scope now rebuilds the
@@ -1857,6 +1869,15 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       diesLayout,
       // Remembered only: the Dies table switches its export layout in place, keeping its sort.
       onDiesLayoutChange: l => { diesLayout = l; },
+      // Each table keeps its column filters while the reader looks at another view; a new lot starts with none.
+      tableFilters: dataFilters,
+      onTableFiltersChange: (view, filters) => { dataFilters[view] = filters; },
+      // Plot the ticked columns over the rows that pass the filters, in the plot builder.
+      onPlotColumns: (request, anchor) => openPlotOver({
+        items: request.items.map(it => ({ label: it.label, dies: it.dies, waferIndex: it.waferIndex, wafer: it.wafer, passBins: it.passBins, ringCount: getRingCount() })),
+        population: request.population,
+        testDefs: allTestDefs,
+      }, { plots: plotStore, getBinColors, getReaderColors, onSaveImage, onSaveText, onLocateDie: locateDie }, anchor, request.plot),
     });
   }
 
@@ -2619,6 +2640,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     destroy: () => {
       doc.removeEventListener('keydown', onColumnsKey);
       columnsObserver?.disconnect();
+      stopWatchingTheme();
       dropSectionCache();
       plotStore.flush();
       rootEl.remove();
