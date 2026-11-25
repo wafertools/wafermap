@@ -25,7 +25,7 @@ import type { Die } from '../../core/dies.js';
 import type { TestDef } from '../../renderer/buildWaferMap.js';
 import { wireControlHover, wireTooltip, controlStyle, SPACE, RADIUS, fontPx, FONT, CLR, type SaveTextHandler } from '../toolbar.js';
 import { exportCsv } from '../tableExport.js';
-import { attachChartTip, cardShell, makeSegmented, setChartGrow, isExpandedCard, bodyRoom, observeResize, makeTooltip, positionChartTooltip, makeWaferSelect, renderEmptyState, resolveChartCanvasColors, type SaveImageHandler, prepareCanvas, chartDpr } from './chartShell.js';
+import { attachChartTip, cardShell, onRepaint, makeSegmented, setChartGrow, isExpandedCard, bodyRoom, observeResize, makeTooltip, positionChartTooltip, makeWaferSelect, renderEmptyState, resolveChartCanvasColors, type SaveImageHandler, prepareCanvas, chartDpr } from './chartShell.js';
 import { escHtml } from '../../core/utils.js';
 import { unmarkedLabel, derivedCsvCell, DERIVED_CSV_HEADER, DERIVED_MARK, DERIVED_KEY } from '../../renderer/testLabel.js';
 import { cardAbout, cardKindId } from './cardAbout.js';
@@ -103,8 +103,8 @@ function blendTowardBg(colour: string, bg: [number, number, number], t: number):
 export function renderCorrelationPanel(options: CorrelationPanelOptions): CorrelationPanelHandle {
   // Cells use the fixed sign-aware correlation hues (palette.ts).
   const { title = 'Test correlation matrix', items, testDefs, onSaveImage, onSelectPair } = options;
-  const ends = signedEnds(options.readerColors?.dataColors);
-  const CORRELATION_NEGATIVE = ends.low, CORRELATION_POSITIVE = ends.high;
+  let ends = signedEnds(options.readerColors?.dataColors);
+  let CORRELATION_NEGATIVE = ends.low, CORRELATION_POSITIVE = ends.high;
   const { card, body, controlsRow, setPngDecor, setAbout, setCardId } = cardShell(title, onSaveImage, options.ownerDocument);
   setCardId(cardKindId('correlation'));
   setAbout(cardAbout('correlation'));
@@ -536,6 +536,7 @@ export function renderCorrelationPanel(options: CorrelationPanelOptions): Correl
   // and the card can never disagree about which tests were included.
   let lastMatrix: CorrelationMatrix | null = null;
 
+  let paintMatrix: (() => void) | undefined;
   function rebuild(): void {
     const scopedItems = currentItems();
     // One wafer picked is within that wafer whatever the mode: there is nothing to take off or to average over.
@@ -558,12 +559,21 @@ export function renderCorrelationPanel(options: CorrelationPanelOptions): Correl
     lastMatrix = matrix;
     // `fullMatrix`'s sample note, not `matrix`'s: filterCorrelationMatrix narrows
     // which tests are shown, and does not carry the sampling forward.
-    renderSummary(strongPairs, moderatePairs, hiddenWeakPairs, strongestPair, mixedFields, pairN, fullMatrix, matrix.tests.some(t => t.derived));
-    draw = buildMatrixView(matrix);
-    draw();
+    // Kept, so a change of the reader's colours draws the same matrix again without working it out again.
+    paintMatrix = () => {
+      renderSummary(strongPairs, moderatePairs, hiddenWeakPairs, strongestPair, mixedFields, pairN, fullMatrix, matrix.tests.some(t => t.derived));
+      draw = buildMatrixView(matrix);
+      draw();
+    };
+    paintMatrix();
   }
 
   const resizeHandle = observeResize(card, () => draw());
   rebuild();
+  onRepaint(card, () => {
+    ends = signedEnds(options.readerColors?.dataColors);
+    CORRELATION_NEGATIVE = ends.low; CORRELATION_POSITIVE = ends.high;
+    paintMatrix?.();
+  });
   return { card, destroy: () => resizeHandle.disconnect() };
 }

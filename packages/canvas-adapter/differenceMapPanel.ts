@@ -10,7 +10,8 @@ import type { Die } from '../core/dies.js';
 import { testLabel } from '../renderer/testLabel.js';
 import { fmt } from '../renderer/fmt.js';
 import { CLR, FONT, MAP_CHROME_INSET, SPACE } from './toolbar.js';
-import { bodyRoom, cardShell, guideCite, isExpandedCard, makeListSelect, observeResize, renderEmptyState, type SaveImageHandler } from './charts/chartShell.js';
+import { bodyRoom, cardShell, guideCite, isExpandedCard, makeListSelect, observeResize, onRepaint, renderEmptyState, type SaveImageHandler } from './charts/chartShell.js';
+import type { ReaderColors } from './charts/divergingScale.js';
 import { GUIDE_SECTIONS } from '../stats/guideSections.js';
 import { renderWaferMapCard, type CardController, type RenderableWaferMap } from './renderWaferMap.js';
 import { cardAbout, cardKindId } from './charts/cardAbout.js';
@@ -23,6 +24,8 @@ export interface DifferenceMapPanelOptions {
   selectedTestNumber?: number;
   onSaveImage?: SaveImageHandler;
   ownerDocument?: Document;
+  /** The reader's data colours: the map draws the chosen scheme's signed scale. */
+  readerColors?: ReaderColors;
 }
 
 const YIELD = '\0yield';
@@ -102,7 +105,7 @@ export function renderDifferenceMapPanel(o: DifferenceMapPanelOptions): { card: 
     // Set up as a gallery card is: the card already supplies the inset, the view controls are not offered (the scale and
     // the mode are what make this a difference map), and Expand is the card's own, so the toolbar fits one row of a card.
     map = renderWaferMapCard(host, item, {
-      viewOptions: { plotMode: 'value', activeTest: 0, valueRange: range, signedValues: true },
+      viewOptions: { plotMode: 'value', activeTest: 0, valueRange: range, signedValues: true, dataColors: o.readerColors?.dataColors },
       showIdentity: false, insights: { enabled: false }, onSaveImage: o.onSaveImage, chromeInset: MAP_CHROME_INSET,
       onExpand: () => card.querySelector<HTMLButtonElement>('[data-wmap-card-expand]')?.click(),
     });
@@ -110,6 +113,7 @@ export function renderDifferenceMapPanel(o: DifferenceMapPanelOptions): { card: 
     map.setSummaryVisible(false);
   }
   draw();
+  onRepaint(card, () => draw());
   return {
     card,
     // Follows the section's test until the reader picks a measure here; the list is rebuilt so it shows the new one.

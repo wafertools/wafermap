@@ -21,7 +21,7 @@ import { SPACE, fontPx, FONT, CLR, ALPHA } from '../toolbar.js';
 import { categorical } from './palette.js';
 import type { ReaderColors } from './divergingScale.js';
 import {
-  cardShell, observeResize, makeTooltip, positionChartTooltip, renderEmptyState,
+  cardShell, observeResize, onRepaint, makeTooltip, positionChartTooltip, renderEmptyState,
   chartFillHeight, populationPhrase, PADDING, prepareCanvas, makeAxisFormat, VERTICAL_TICK_SPACING_PX, type SaveImageHandler,
 } from './chartShell.js';
 import { fitTicks } from '../../renderer/axisTicks.js';
@@ -505,6 +505,8 @@ export function renderSweepPanel(options: SweepPanelOptions): SweepPanelHandle {
   }
 
   rebuild();
+  // The series' colours come from the reader's data colours, read when it draws: draw again where it stands.
+  onRepaint(card, () => rebuild());
 
   return {
     card,

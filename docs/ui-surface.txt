@@ -16,6 +16,7 @@ Controls:
       hint: The wafer map
   · Insights
       hint: Charts and statistics for this wafer
+  · Colours ▾  [aria="Data colours", opens menu]
   · Download PNG
   · Zoom (drag to zoom region)
   · Zoom in
@@ -25,7 +26,6 @@ Controls:
   · Select (drag to select dies)
   · Charts and tables for this wafer (or right-click)  [opens menu]
   · Plot mode  [opens menu]
-  · Colour scheme  [opens menu]
   · Overlays  [opens menu]
   · Legend style  [opens menu]
   · Orientation  [opens menu]
@@ -33,6 +33,13 @@ Controls:
   · User guide
   · Filter…
       hint: Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab
+
+Menu — Data colours:
+    · ✓Classic  [checked]
+    · ✓Okabe-Ito  [unchecked]
+    · ✓Calm  [unchecked]
+    · ✓Vivid  [unchecked]
+    · ✓Night  [unchecked]
 
 Menu — Charts and tables for this wafer (or right-click):
     · Value histogram
@@ -49,10 +56,6 @@ Menu — Plot mode:
     · Hard bin  [checked]
     · Soft bin  [unchecked]
     · PAT verdict  [unchecked]
-
-Menu — Colour scheme:
-    · ✓Default  [checked]
-    · ✓Colour-blind safe  [unchecked]
 
 Menu — Overlays:
     · ✓Compact layout  [unchecked, disabled]
@@ -91,7 +94,6 @@ Controls:
   · Open
   · Closed
   · Plot mode  [opens menu]
-  · Colour scheme  [opens menu]
   · Overlays  [opens menu]
   · Legend style  [opens menu]
   · Orientation  [opens menu]
@@ -104,6 +106,7 @@ Controls:
       hint: The wafer maps
   · Insights
       hint: Charts and statistics for this lot
+  · Colours ▾  [aria="Data colours", opens menu]
   · Filter…
       hint: Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab
   · 1 · Pass3,39485.6%
@@ -142,11 +145,6 @@ Menu — Plot mode:
     · Stacked fails  [unchecked]
     · Stacked hard bins  [unchecked]
     · Stacked soft bins  [unchecked]
-
-Menu — Colour scheme:
-    · ✓Default  [checked]
-    · ✓Colour-blind safe  [unchecked]
-    · ✓Use colours from bin definitions  [checked]
 
 Menu — Overlays:
     · ✓Compact layout  [unchecked, disabled]
@@ -191,6 +189,14 @@ Menu — Columns:
     · 4 columns  [unchecked]
     · 5 columns  [unchecked]
 
+Menu — Data colours:
+    · ✓Classic  [checked]
+    · ✓Okabe-Ito  [unchecked]
+    · ✓Calm  [unchecked]
+    · ✓Vivid  [unchecked]
+    · ✓Night  [unchecked]
+    · ✓Use colours from bin definitions  [checked]
+
 Menu — Charts and tables for this wafer (or right-click):
     · Value histogram
     · Process capability
@@ -211,6 +217,7 @@ Controls:
       hint: The wafer maps
   · Insights
       hint: Charts and statistics for this lot
+  · Colours ▾  [aria="Data colours", opens menu]
   · Filter…
       hint: Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab
   · Overview
@@ -259,6 +266,14 @@ Controls:
   · ▸ Part average testing
   · Data tab
 
+Menu — Data colours:
+    · ✓Classic  [checked]
+    · ✓Okabe-Ito  [unchecked]
+    · ✓Calm  [unchecked]
+    · ✓Vivid  [unchecked]
+    · ✓Night  [unchecked]
+    · ✓Use colours from bin definitions  [checked]
+
 Menu — Group by:
     · None
     · Tester (2)
@@ -288,6 +303,7 @@ Controls:
       hint: The wafer maps
   · Insights
       hint: Charts and statistics for this lot
+  · Colours ▾  [aria="Data colours", opens menu]
   · Filter…
       hint: Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab
   · Overview
@@ -350,6 +366,7 @@ Controls:
       hint: The wafer maps
   · Insights
       hint: Charts and statistics for this lot
+  · Colours ▾  [aria="Data colours", opens menu]
   · Filter…
       hint: Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab
   · Overview
@@ -398,6 +415,7 @@ Controls:
       hint: The wafer maps
   · Insights
       hint: Charts and statistics for this lot
+  · Colours ▾  [aria="Data colours", opens menu]
   · Filter…
       hint: Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab
   · Overview
@@ -451,6 +469,7 @@ Controls:
       hint: The wafer maps
   · Insights
       hint: Charts and statistics for this lot
+  · Colours ▾  [aria="Data colours", opens menu]
   · Filter…
       hint: Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab
   · Overview
@@ -488,8 +507,8 @@ Controls:
 
 Controls:
   · Show the sweep ↓
+  · 1 more field
   · Plot mode  [opens menu]
-  · Colour scheme  [opens menu]
   · Toggle log scale
   · Colour bar range: test limits (click for data range)
   · Overlays  [opens menu]
@@ -504,6 +523,7 @@ Controls:
       hint: The wafer maps
   · Insights
       hint: Charts and statistics for this lot
+  · Colours ▾  [aria="Data colours", opens menu]
   · Filter…
       hint: Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab
   · W01▾  [aria="Wafer info for W01. Click to expand."]
@@ -595,6 +615,7 @@ Controls:
       hint: The wafer map
   · Insights
       hint: Charts and statistics for this wafer
+  · Colours ▾  [aria="Data colours", opens menu]
   · Download PNG
   · Zoom (drag to zoom region)
   · Zoom in
@@ -604,7 +625,6 @@ Controls:
   · Select (drag to select dies)
   · Charts and tables for this wafer (or right-click)  [opens menu]
   · Plot mode  [opens menu]
-  · Colour scheme  [opens menu]
   · Overlays  [opens menu]
   · Legend style  [opens menu]
   · Orientation  [opens menu]
@@ -641,6 +661,7 @@ Controls:
       hint: The wafer map
   · Insights
       hint: Charts and statistics for this wafer
+  · Colours ▾  [aria="Data colours", opens menu]
   · Download PNG
   · Zoom (drag to zoom region)
   · Zoom in
@@ -650,7 +671,6 @@ Controls:
   · Select (drag to select dies)
   · Charts and tables for this wafer (or right-click)  [opens menu]
   · Plot mode  [opens menu]
-  · Colour scheme  [opens menu]
   · Overlays  [opens menu]
   · Legend style  [opens menu]
   · Orientation  [opens menu]
@@ -714,6 +734,7 @@ Controls:
       hint: The wafer map
   · Insights
       hint: Charts and statistics for this wafer
+  · Colours ▾  [aria="Data colours", opens menu]
   · Download PNG
   · Zoom (drag to zoom region)
   · Zoom in
@@ -769,6 +790,7 @@ Controls:
       hint: The wafer map
   · Insights
       hint: Charts and statistics for this wafer
+  · Colours ▾  [aria="Data colours", opens menu]
   · Download PNG
   · Zoom (drag to zoom region)
   · Zoom in
@@ -778,7 +800,6 @@ Controls:
   · Select (drag to select dies)
   · Charts and tables for this wafer (or right-click)  [opens menu]
   · Plot mode  [opens menu]
-  · Colour scheme  [opens menu]
   · Overlays  [opens menu]
   · Legend style  [opens menu]
   · Orientation  [opens menu]
@@ -841,11 +862,12 @@ Controls:
   · worst
   · supersedes
       hint: Mark each retest that replaces its earlier record as supersedes: 'position'. Such a record always wins, whatever the policy says.
-  · LOT-DEMO · W01▾Product: DEMO-DEVICE
+  · LOT-DEMO · W01▾Product: DEMO-DEVICE  [aria="Wafer info: LOT-DEMO · W01. Click to expand."]
   · Map
       hint: The wafer map
   · Insights
       hint: Charts and statistics for this wafer
+  · Colours ▾  [aria="Data colours", opens menu]
   · Download PNG
   · Zoom (drag to zoom region)
   · Zoom in
@@ -855,7 +877,6 @@ Controls:
   · Select (drag to select dies)
   · Charts and tables for this wafer (or right-click)  [opens menu]
   · Plot mode  [opens menu]
-  · Colour scheme  [opens menu]
   · Overlays  [opens menu]
   · Legend style  [opens menu]
   · Orientation  [opens menu]

@@ -56,7 +56,7 @@ import { renderDifferenceMapPanel } from './differenceMapPanel.js';
 import type { RenderableWaferMap } from './renderWaferMap.js';
 import type { SweepSpec } from '../stats/sweep.js';
 import { renderCorrelationPanel } from './charts/correlation.js';
-import { chartSwatchCss, cardFrameStyle, pairCards, setCardReportHook, type CardReportHook, makeChartGridWrap, makeLabeledSelect, makeLinkedGroupSelect, makeLinkedTestSelect, makeWaferSelect, makeTestSelect, isExpandedCard, makeLinkedAxisPrefs, makeToggle, limitLines, limitExtent, shouldIncludeLimitsByDefault, hasBothLimitKinds, type AxisPrefs, type WaferContextMenuHandler } from './charts/chartShell.js';
+import { chartSwatchCss, cardFrameStyle, pairCards, setCardReportHook, type CardReportHook, makeChartGridWrap, makeLabeledSelect, makeLinkedGroupSelect, makeLinkedTestSelect, makeWaferSelect, makeTestSelect, isExpandedCard, makeLinkedAxisPrefs, onRepaint, repaintCards, makeToggle, limitLines, limitExtent, shouldIncludeLimitsByDefault, hasBothLimitKinds, type AxisPrefs, type WaferContextMenuHandler } from './charts/chartShell.js';
 import { maxOf, minOf } from '../core/utils.js';
 import { buildYieldData, buildYieldDataCombined } from '../stats/yield.js';
 import { buildLotTestSectionSteps, buildLotFunctionalSection, buildMetadataStripBox } from './summaryPanel.js';
@@ -328,6 +328,11 @@ export interface InsightsTabHandle {
   /** Adopt axis settings set from outside (the host's `setOptions`), in every chart. */
   setAxisPrefs: (prefs: AxisPrefs) => void;
   /**
+   * The reader's data colours changed: draw the cards on screen again with them, where they stand (the page, the sub-tab, the
+   * scroll and every card stay), and let the sub-tabs off screen be built afresh when visited.
+   */
+  repaintColours: () => void;
+  /**
    * Opens the Overview at the Worth a look card of the item `key` names (`synthesisKey`), scrolled into view: the Summary
    * panel's Chart link. False when there is no such card (the item has none, or the list is hidden while narrowed).
    */
@@ -393,7 +398,14 @@ function testNumberNamed(defs: readonly TestDef[], label: string | undefined): n
 
 export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
   const { getItems, getLotStats, getBinColors, getRingCount, onSaveImage, onSaveText, openWafer, focusTest, locateDie } = deps;
-  const getReaderColors = (): ReaderColors => deps.getReaderColors?.() ?? {};
+  // The reader's colours as they are NOW: every card holds this one object and reads a field when it draws, so a change of
+  // colour scheme reaches the cards on screen, and `repaintColours` has them draw again where they stand.
+  const liveReaderColors: ReaderColors = {
+    get dataColors() { return deps.getReaderColors?.().dataColors; },
+    get reverseValueScheme() { return deps.getReaderColors?.().reverseValueScheme; },
+    get onEditBinColor() { return deps.getReaderColors?.().onEditBinColor; },
+  };
+  const getReaderColors = (): ReaderColors => liveReaderColors;
   // Every wafer attribute this tab lists, labels or reads is judged by the host's curation over the defaults.
   const curation: Record<string, FacetCuration> = { ...DEFAULT_FACET_CURATION, ...deps.attributes };
   const showMetadataStrip = deps.showMetadataStrip ?? true;
@@ -610,7 +622,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     void import('./plotModal.js').then(({ openPlotEditor }) => openPlotEditor({
       doc, anchor: rootEl, store: plotStore, plot, draft: true, items: [...over.items], ctx: over.ctx,
       title: plot.title ? `New chart from “${plot.title}”` : 'New chart',
-      chart: { onSaveImage, binColors: getBinColors(), readerColors: getReaderColors() },
+      chart: { onSaveImage, binColors: getBinColors(), getBinColors, readerColors: getReaderColors() },
     }));
   };
   // Sweeps are plots now: the old Sweeps tab opens the Plot tab, where they are.
@@ -965,7 +977,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       doc, editAsPlot, items: plotItems, ctx: plotCtx,
       spec: groups ? { choices: [binChoice, shareChoice], build: ([bin, share]) => paretoOf(bin, share) } : { choices: [binChoice], build: ([bin]) => paretoOf(bin, undefined) },
       chart: {
-        onSaveImage, binColors, readerColors: getReaderColors(),
+        onSaveImage, binColors, getBinColors, readerColors: getReaderColors(),
         // Named for its bin and group ("in hard bin 3 of POR"), and exactly the dies the bar counts (no partial or
         // edge-excluded ones).
         onSelectPoints: (points, at, anchor, info) => {
@@ -1526,7 +1538,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     const behind = testsBehindBins(items, allTestDefs);
     if (!behind) return null;
     const { field, bins } = behind;
-    const colours = field === 'sbin' ? getBinColors().soft : getBinColors().hard;
+    let colours = field === 'sbin' ? getBinColors().soft : getBinColors().hard;
     const binOf = (d: Die): number | undefined => d[field];
     const shown = behind.rows.map(r => ({ ...r.test, total: r.total, counts: r.counts }));
     const max = largestCount(behind.rows);
@@ -1539,7 +1551,11 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
         background: n ? `color-mix(in srgb, ${c} ${Math.round(12 + 50 * n / max)}%, transparent)` : 'transparent' } as Partial<CSSStyleDeclaration>);
       return span;
     };
-    body.appendChild(miniTable(
+    // Drawn again where it stands when the reader's colours change: the bins' colours are read each time it is filled.
+    const fill = (): void => {
+      colours = field === 'sbin' ? getBinColors().soft : getBinColors().hard;
+      body.replaceChildren();
+      body.appendChild(miniTable(
       [{ label: 'Test' }, ...bins.map(b => ({ label: `${field === 'sbin' ? 'Soft bin' : 'Bin'} ${b}`, numeric: true, swatch: colours.get(b) })), { label: 'Dies', numeric: true }],
       shown.map(t => [testLabel(t.def, t.def.testNumber), ...bins.map((b, k) => cell(t.counts[k], b)), t.total.toLocaleString('en-GB')]),
       (r, c, e) => {
@@ -1549,6 +1565,9 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
           d => isYieldEligibleDie(d) && (bin === undefined ? binOf(d) !== undefined : binOf(d) === bin) && dieFailsTest(d, t.def, t.kind) === true,
           isParametricTest(t.def) ? t.def.testNumber : undefined);
       }));
+    };
+    fill();
+    onRepaint(card, fill);
     if (behind.more > 0) {
       const more = doc.createElement('div');
       more.textContent = `${behind.more} more tests fail dies: see the Data tab.`;
@@ -1683,7 +1702,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
         items: toPlotItems(items.map(it => ({ label: it.identity ?? it.label, dies: it.dies, waferIndex: it.waferIndex, wafer: it.wafer, passBins: it.passBins, ringCount: getRingCount() }))),
         spec: { id: 'card-bins-by-wafer', title: 'Bins by wafer', chart: 'bar', stack: 'percent',
           fields: { x: groups ? [{ slot: 'groupBy' }, { builtin: 'wafer' }] : { builtin: 'wafer' }, color: { builtin: binFieldOf(items.map(it => it.dies)) } } } as CardSpec,
-        chart: { onSaveImage, binColors: getBinColors(), readerColors: getReaderColors(), onWaferMenu: waferContextMenu(items),
+        chart: { onSaveImage, binColors: getBinColors(), getBinColors, readerColors: getReaderColors(), onWaferMenu: waferContextMenu(items),
           onOpenWafer: openWafer ? (i, tn, view) => openWaferDetailModal(items[i]?.waferIndex ?? i, `Wafer ${items[i]?.label}`, tn, view) : undefined },
       });
       binsByWafer.card.style.minHeight = '320px';
@@ -2222,7 +2241,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     let compare = groups && groups.length >= 2 ? makeCompare() : undefined;
     // With Group by on, one group minus another at each die position, as a map.
     const difference = groups && groups.length >= 2
-      ? renderDifferenceMapPanel({ groups, testDefs, groupLabelText, selectedTestNumber: activeSectionTest ?? undefined, onSaveImage, ownerDocument: doc })
+      ? renderDifferenceMapPanel({ groups, testDefs, groupLabelText, selectedTestNumber: activeSectionTest ?? undefined, onSaveImage, ownerDocument: doc, readerColors: liveReaderColors })
       : undefined;
 
     axisPrefsPanels.set('distribution', [boxplot, histogram, trend, probability, ...(bySite ? [bySite] : [])]);
@@ -2369,7 +2388,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       }) },
       ...(sx === undefined ? { unavailable: 'No parametric test has values to plot' } : {}),
       chart: {
-        onSaveImage, binColors: getBinColors(), readerColors: getReaderColors(),
+        onSaveImage, binColors: getBinColors(), getBinColors, readerColors: getReaderColors(),
         // A point is a die: click opens its wafer on the X test, as the box plot and trend do.
         onOpenWafer: leaf ? (i, tn) => leaf.open(plotItems[i]?.waferIndex ?? i, tn ?? sx ?? 0) : undefined,
         openActionLabel: leaf?.label,
@@ -2646,6 +2665,11 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       rootEl.remove();
     },
     setAxisPrefs: (prefs) => broadcastAxisPrefs(prefs, null, true),
+    repaintColours: () => {
+      // A sub-tab off screen holds cards drawn with the old colours: drop it, so it is built with the new ones when opened.
+      for (const [v, cached] of [...sectionCache]) if (!cached.card.isConnected) { cached.destroy(); sectionCache.delete(v); }
+      repaintCards(bodyEl);
+    },
     showWorthCard: (key) => {
       if (activeView !== 'overview') { activeView = 'overview'; render({ keepSections: true }); }
       // An item about the yield of groups of wafers is drawn in What divides yield.

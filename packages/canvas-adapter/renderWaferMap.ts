@@ -2796,8 +2796,9 @@ export function renderWaferMapCard(
     const modeChanged = partial.plotMode !== undefined && partial.plotMode !== prevMode;
     const colorsChanged = COLOR_KEYS.some(k => k in partial);
     if (colorsChanged || modeChanged) renderSummaryPanel();
-    // The charts take the reader's colours too, and the Colour scheme menu is in reach while Insights shows.
-    if (colorsChanged && insightsOpen) insightsTab?.render();
+    // The charts take the reader's colours too, and the Colours menu is in reach while Insights shows: its cards draw again
+    // where they stand, so the page does not flash or move.
+    if (colorsChanged && insightsOpen) insightsTab?.repaintColours();
     // logScale/colorbarRangeMode: buildMaplessSummary's histogram resolves
     // its own colour range the same way the map's colorbar does (see
     // resolveValueNormalize, maplessSummary.ts) — a change here needs the

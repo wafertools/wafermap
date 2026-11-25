@@ -40,7 +40,7 @@ throughout; shared types live in §11.
 > renderWaferMap(document.getElementById('map'), result);
 > ```
 >
-> That renders with a full interactive toolbar — plot modes, colour schemes,
+> That renders with a full interactive toolbar — plot modes, data colour schemes,
 > zoom, export — with **no options passed at all**. Add `analyzeWaferMap` when
 > you want the findings and summary panel, and `renderWaferGallery` in place of
 > `renderWaferMap` for a lot. That is four functions, and it is the whole story

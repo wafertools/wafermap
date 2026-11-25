@@ -24,7 +24,7 @@ import { exportCsv } from '../tableExport.js';
 import { tableToTsv } from '../../core/tableCsv.js';
 import { plotTable } from '../../stats/plotTable.js';
 import {
-  cardShell, chartCanvasOf, appendGuideCites, observeResize, makeTooltip, attachChartTip, chartFillHeight, applyCanvasFlow, prepareCanvas, positionChartTooltip,
+  cardShell, chartCanvasOf, appendGuideCites, observeResize, onRepaint, makeTooltip, attachChartTip, chartFillHeight, applyCanvasFlow, prepareCanvas, positionChartTooltip,
   resolveChartCanvasColors, makeAxisFormat, horizontalTickSpacing, VERTICAL_TICK_SPACING_PX, makeSeriesLegendItem,
   renderEmptyState, isExpandedCard, makeLabeledSelect, fillTextOnHalo, limitLines, limitExtent, stackLabelRows, placeClearOf, type LabelBox, strokeLimitLine, drawOffAxisLimits, limitLabelPlacement, shouldIncludeLimitsByDefault,
   WAFER_MENU_HINT, type CardChrome, type CardMenuRow, type LimitLine, type SaveImageHandler, type SeriesLegendItem, type WaferContextMenuHandler,
@@ -127,6 +127,8 @@ export interface PlotChartOptions {
   waferLabel: (item: number) => string;
   /** The maps' bin colours: a plot coloured by hard or soft bin draws each bin in its map colour. */
   binColors?: BinColors;
+  /** The bin colours as they are now, read when the reader's colours change so a repaint draws with the new ones. */
+  getBinColors?: () => BinColors | undefined;
   /** The reader's colour preferences (the map's value gradient and Reverse): a measured value takes that gradient. */
   readerColors?: ReaderColors;
   /** Right-click a mark that is one wafer (a wafer's bar or box, a point per wafer): that wafer's menu, as on the maps. */
@@ -200,13 +202,13 @@ function quietOf(el: HTMLElement): QuietColors {
 
 /**
  * The two ends of a colour key, as the card and its saved image print them. A heatmap's ends read as its cells do. A
- * rating's key is clamped at its floor, so its low end reads "≤ 50%": every cell at or below it has the worst colour.
+ * rating's key runs from 0% to 100%, so its ends read "0%" and "100%".
  */
 function colorKeyEnds(scale: NonNullable<ResolvedPlot['colorScale']>, heatmap: boolean): { lo: string; hi: string; mid?: string } {
   // A position in the limits is named by what its ends mean, not by their numbers.
   if (scale.limits) return { lo: 'Low limit', mid: 'Centre', hi: 'High limit' };
   const text = (v: number) => (heatmap ? cellText(v, scale.unit, scale.integer) : fmt(v, scale.unit));
-  return { lo: `${scale.rating ? '≤ ' : ''}${text(scale.lo)}`, hi: text(scale.hi) };
+  return { lo: text(scale.lo), hi: text(scale.hi) };
 }
 
 /** The narrowest a panel of a faceted plot is laid out: the grid fits as many across as this allows. */
@@ -2666,6 +2668,13 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
   });
 
   const resizeHandle = observeResize(card, () => draw());
+  // A change of the reader's data colours repaints this card where it stands: same plot, same place on the page.
+  let gone = false;
+  onRepaint(card, () => {
+    if (gone || !resolved) return;
+    if (options.getBinColors) options.binColors = options.getBinColors();
+    rebuild();
+  });
 
   return {
     card,
@@ -2684,6 +2693,6 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
       chips.forEach((c, k) => c.setState({ selected: active.has(k), dimmed: active.size > 0 && !active.has(k) }));
       draw();
     },
-    destroy() { stopPanelKeys?.(); resizeHandle.disconnect(); pointer?.destroy(); for (const p of panels) p.destroy(); },
+    destroy() { gone = true; stopPanelKeys?.(); resizeHandle.disconnect(); pointer?.destroy(); for (const p of panels) p.destroy(); },
   };
 }

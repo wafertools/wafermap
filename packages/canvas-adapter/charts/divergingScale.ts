@@ -28,7 +28,7 @@ export const ratingRgb = (t: number, quiet: QuietColors = DEFAULT_QUIET, dataCol
  */
 export const shortfallBarColor = (step: 1 | 2 | 3, quiet: QuietColors = DEFAULT_QUIET, dataColors?: string): string =>
   cssRgb(shortfallRgb(step, dataColorsFor(dataColors), isDarkQuiet(quiet)));
-/** The colour of a yield or pass rate, in percent, on the fixed key: ≤ 50% the worst, 100% the best, breakpoints between. */
+/** The colour of a yield or pass rate, in percent, on the fixed key: 0% the worst, 100% the best, breakpoints between. */
 export const yieldColor = (percent: number, quiet?: QuietColors, dataColors?: string): string => cssRgb(ratingRgb(ratingT(percent), quiet, dataColors));
 
 /**
@@ -38,7 +38,7 @@ export const yieldColor = (percent: number, quiet?: QuietColors, dataColors?: st
 export const scaleT = (scale: { lo: number; hi: number; rating?: true }, v: number): number =>
   scale.rating ? ratingT(v) : (v - scale.lo) / (scale.hi - scale.lo || 1);
 
-/** The captions under a rating key: each breakpoint between its ends (70, 80, 90, 95, 98%), at its place along the key. */
+/** The captions under a rating key: each named point between its ends (25, 50, 75%), at its place along the key. */
 export const ratingKeyTicks = (): Array<{ at: number; text: string }> =>
   RATING_BREAKS.slice(1, -1).map((b, i) => ({ at: (i + 1) / (RATING_BREAKS.length - 1), text: `${b}` }));
 

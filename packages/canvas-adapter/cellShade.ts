@@ -6,7 +6,8 @@
 //   - a yield is tinted only when it falls short of its reference, by the one rule the summary report and the docked panel
 //     use (stats/presentation.ts `shortfallStep`): a lot with nothing wrong has no tint at all;
 //   - a Ppk is tinted only when marginal or poor, at the shortfall tint's middle and strongest steps (capable has none);
-//   - a value outside its test's limits is warm.
+//   - a value outside its test's limits is tinted at the shortfall tint's middle step: the bad side of the good-to-bad scale,
+//     never a colour a pass could be mistaken for.
 // The shade is translucent, so it sits on a light or a dark table alike and the cell's own text colour stays legible, and
 // it is only ever a second cue: the number is always printed.
 
@@ -74,7 +75,7 @@ export function capabilityShade(ppk: number | null | undefined): string | undefi
   return ppk >= 1.33 ? undefined : shortfallVar(ppk >= 1.0 ? 2 : 3);
 }
 
-/** A value outside its limits, in the warm hue. */
+/** A value outside its limits, at the shortfall tint's middle step: the bad side of the good-to-bad scale, in any scheme. */
 export function outOfLimitsShade(): string {
-  return signedTint('high', 0.3);
+  return shortfallVar(2);
 }

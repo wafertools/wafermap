@@ -13,6 +13,7 @@ import { NO_DATA_FILL } from '../renderer/colorMap.js';
 import { migrateColorOptions } from '../renderer/dataColors.js';
 import { metadataValueColor } from '../renderer/colorMap.js';
 import { isDarkCanvas, resolveCanvasTheme, sharedCanvasTheme } from './canvasTheme.js';
+import { watchTheme } from './themeWatch.js';
 import { ICONS } from './icons.js';
 import { SHADOW, MOTION, LEADING, TRACKING, controlStyle, wireControlHover, SPACE, EDGE_GUTTER, MAP_CHROME_INSET, RADIUS, FONT, CLR, sevColor, MODE_LABELS, BIN_LEGEND_MODES, STACKED_MODES, applyOverlayZ, getTooltip, hideTooltip, createToolbarHelpers, buildModeMenuEl, openDetachWindow, openFloatingWindow, openModal, copyWmapThemeTokens, syncWmapPopupTheme, makePaletteBtn, setDataColorVars, makeLogScaleBtn, makeLegendStyleBtn, makeOverlaysBtn, makeOrientationBtn, menuLayerFor, saveImageBlob, markMenuTrigger, wireMenuA11y, wireTooltip, requestedPassFailDisplay, overlayMenuRows, anyOverlayActive, openCompactDiagnostics, roomForPanel, logWmapVersionOnce, type ModeEntry, type SaveImageHandler, type SaveTextHandler, type CheckMenuRow, type OverlayHandle , buildDataModeEntries, metadataKeyHasData, metadataModeEntry, plotModeName, wireModeButtonName, type ModeButtonName} from './toolbar.js';
 import { openReportModal, openUserGuideWindow, registerGuideOpener, type UserGuideExtension } from './guideWindow.js';
@@ -702,6 +703,8 @@ export function renderWaferGallery(
   /** The data colour scheme's DOM colours (table tints, panel bars) follow the gallery's choice, on its container. */
   const applyDataVars = (): void => setDataColorVars(container, sharedOpts.dataColors, isDarkCanvas(resolveCanvasTheme(container).background));
   applyDataVars();
+  // The light and dark forms of the signed ends differ, so a theme switch sets them again.
+  const stopWatchingTheme = watchTheme(container.ownerDocument, applyDataVars);
 
   let cardControllers: (CardController | null)[] = [];
   let cardContainers: HTMLDivElement[] = [];      // canvasWrapper per card
@@ -3910,8 +3913,9 @@ export function renderWaferGallery(
     syncPaletteBtn();
     const modeChanged = partial.plotMode !== undefined && partial.plotMode !== prevMode;
     if (COLOR_KEYS.some(k => k in partial) || modeChanged) renderGallerySummaryPanel();
-    // The charts take the reader's colours too, and the Colour scheme menu is in reach while Insights shows.
-    if (COLOR_KEYS.some(k => k in partial) && insightsOpen) insightsTab?.render();
+    // The charts take the reader's colours too, and the Colours menu is in reach while Insights shows: its cards draw again
+    // where they stand, so the page does not flash or move.
+    if (COLOR_KEYS.some(k => k in partial) && insightsOpen) insightsTab?.repaintColours();
     // The shared-colour advisory depends on the plot mode and the palette.
     refreshGalleryWarnings();
     syncLogScaleBtn();
@@ -4857,6 +4861,7 @@ export function renderWaferGallery(
     openUserGuide: () => openGuideWindow(),
 
     destroy(): void {
+      stopWatchingTheme();
       unregisterGuideOpener();
       plotStore.flush();
       cancelTestValueRun();

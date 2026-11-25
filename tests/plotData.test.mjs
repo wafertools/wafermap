@@ -765,7 +765,7 @@ test('a heatmap of a yield or a pass rate is a rating (bad to good); a z-score i
   const yieldMap = resolvePlot(spec('heatmap', { ...rows, y: { builtin: 'yield' } }, { level: 'wafer', aggregate: 'mean' }), lot(), ctx);
   assert.deepEqual(yieldMap.issues, []);
   assert.equal(yieldMap.colorScale.rating, true);
-  assert.deepEqual([yieldMap.colorScale.lo, yieldMap.colorScale.hi], [50, 100], 'on a fixed scale, so the same yield is always the same colour');
+  assert.deepEqual([yieldMap.colorScale.lo, yieldMap.colorScale.hi], [0, 100], 'on a fixed scale, so the same yield is always the same colour');
   const limited = { ...ctx, testDefs: [{ testNumber: 1050, name: 'Vth', unit: 'V', limitLow: 0.3, limitHigh: 0.6 }, DEFS[1]] };
   const pass = resolvePlot(spec('heatmap', { ...rows, y: { passRate: 1050 } }, { level: 'wafer', aggregate: 'mean' }), lot(), limited);
   assert.deepEqual(pass.issues, []);

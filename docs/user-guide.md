@@ -275,6 +275,16 @@ apart in number repeat one — when two of them are on screen together a **Data 
 entry names them, and you can tell them apart with the legend, the tooltip, or by
 highlighting one bin at a time.
 
+### Data colours
+
+**Colours ▾**, a button in the top row beside **Maps | Insights**, chooses the colours that stand for data. One choice reaches every map, chart, table tint, panel bar and report, so a colour means the same thing everywhere. Five sets are built in: **Classic** (the first), **Okabe-Ito** (made for colour-blind readers), **Calm** (soft colours), **Vivid** (strong colours for a bright room) and **Night** (made for dark themes). Each row shows a strip of its colours. An application can add sets of its own.
+
+- **Reverse gradient** appears when the map shows a measured value (a test value, or stacked test values). It flips the value colours, so high values take the colour low values had. It does not change yields, counts or differences, whose colours have a fixed meaning.
+- **Use colours from bin definitions** appears when a bin definition carries a colour. Tick it to draw those bins in the colours the definitions give, and untick it to draw every bin in the set's own colours.
+- **Change colour…** is on a bin's own menu, where the application supports it: right-click a bin in the legend (or press the Menu key or **Shift + F10** on it), or a bin's chip in a chart's key, and choose **Change colour…**. The application then opens its bin definitions at that bin.
+
+In every set a pass bin has its own colours, apart from the colours of the fail bins. A yield or pass rate runs on one fixed scale, from 0% to 100%, and 100% is a colour of its own. A count of zero is the quiet colour of the card, so a bin with no dies never looks like a problem.
+
 ### Overlays
 
 Use the **Overlays** menu to toggle optional display layers on and off:
@@ -1019,8 +1029,8 @@ loaded, so you can follow it from chart to chart. Bars and boxes that already na
 panel's strip of wafers, use the plain quantity colour. A split keeps the same colour in every chart and on the map.
 
 A heatmap's cells and tooltip carry the unit of their value ("71.4%"), as its colour key does. A yield or
-pass-rate heatmap's scale runs from 50% to 100%: every cell at or below 50% has the worst colour, and the
-key reads "≤ 50%" at its low end.
+pass-rate heatmap's scale is linear from 0% to 100%, so every yield has its own colour, equal distances on the key
+are equal differences in yield, and the key names 25, 50 and 75% between its ends.
 
 In a gallery with more than one wafer, a **Group by** control appears whenever
 a *wafer attribute* (lot, product, test program, temperature, split, or a custom
@@ -1127,19 +1137,27 @@ same "Group by" and "Show" scope as the charts.
   field that repeats the wafer's label, are named in a line above the table and kept in the
   export.
 
+**Filtering a table.** Each column heading of the Dies and Wafers tables (and of **Statistics** when it is compared **By** groups) has a small filter button, three short lines like the one in a spreadsheet. A number column opens a **From** and **To** range; either can be left empty, and **Include blank cells** appears when some cells hold no number. Any other column opens a checklist of its values with how often each occurs, a search box, **Select all** and **Select none**; only the first 200 values are listed, and the search finds the rest. Choose **Apply** to filter, or **Clear** to remove that column's filter. Filters on different columns all apply, so the table keeps the rows that meet every one. A filtered column's heading is tinted, the note above the table says "412 of 5,000 dies shown" and names the filters, and **Clear filters** removes them all. A column filter only narrows the table: the maps, the charts and the page filter are not changed. Each table keeps its filters while you look at another view. The **Data tables** window that the Summary panel opens has the same filters and exports; **Plot columns** is on the Insights Data tab only.
+
+![The Dies table filtered to one quadrant: the note, Rows: Filtered | All and Clear filters](images/guide-data-filter.png)
+
+**Plotting columns.** **Plot columns**, beside Copy and Export CSV on the Dies and Wafers tables, puts a tick under each heading that can be plotted: a test, the die's X, Y, site, bin, ring or quadrant, a wafer's yield, its die count or one of its attributes. Tick the columns, then press **Plot**; **Cancel** leaves the choice. The plot builder opens on a chart the columns suggest, which you can change before keeping it: one number is a histogram; one category is a bar of counts; a number and a category is a box plot (a bar of the wafers' means in the Wafers table); two numbers are a scatter; two categories are a bar of counts by the first, stacked by the second; and three or more tests are one box for each. If the ticked columns do not make one chart, the note says what to change. The chart is drawn over the rows left after the column filters. A range on a number, or a list of categories, goes into the chart's own filter, so a chart you keep still has it; a filter that a chart cannot say (cells with no value kept, a list on a number column) is not kept, and the chart's note says "not saved with the chart".
+
+![Hard bin and Ring ticked in the Dies table, with the Plot button](images/guide-data-plot-columns.png)
+
 **Shading.** Where a table compares values, a pale colour sits behind the number and the number is always
 printed: a group's or wafer's mean is one colour below the average of its peers and another above (the signed scale's two colours, as in the
 correlation matrix), a yield (or a share inside limits) is tinted in the scheme's warning colour only when it falls a point or more short of its reference, as in the
 summary report: a wafer short of the lot's median wafer yield, a group short of the best group's share inside limits, and
 nothing at all on a lot with nothing wrong. A Ppk is tinted lighter when marginal and stronger when poor (nothing when capable), and in the Dies table a reading outside its
-test's limits is tinted in the signed scale's upper colour. The **Comparison by**
+test's limits is tinted from the bad side of the good-to-bad scale, the same tint as a short yield, so it is never a colour a pass could be mistaken for. The **Comparison by**
 table in Distributions shades each group's mean among the groups the same way.
 
 In the Dies table, **click a row** to show that die on its map: the table steps
 aside (or Insights closes) and the die is ringed, on its own card in a gallery. The
 ring goes with the next click on the map, or Esc.
 
-**Export CSV** saves the table as shown, in the order shown. Numbers are written
+**Export CSV** saves the table as shown, in the order shown. While a filter is on, **Rows: Filtered | All** appears beside it: **Filtered** (the default) saves only the rows that pass the filters, **All** saves every row of the table, and the note above the table says which. A file of filtered rows has `-filtered` in its name, so it is never mistaken for the whole table. Numbers are written
 in full, as plain numbers, not as the formatted text on screen (`0.5123457`, not
 `512 mV`), with the unit in the column heading. **Copy** puts the table on the
 clipboard as tab-separated text, ready to paste into a spreadsheet; it is offered

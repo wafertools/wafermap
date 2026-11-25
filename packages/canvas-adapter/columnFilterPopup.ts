@@ -157,7 +157,7 @@ export function openFilterPopup(o: FilterPopupOptions): () => void {
     selectNone.addEventListener('click', () => { for (const v of matching()) kept.delete(v.value); draw(); });
     pop.append(search, bulk, list, note);
     draw();
-    collect = () => (kept.size === all.length ? null : { kind: 'values', values: all.filter(v => kept.has(v.value)).map(v => v.value) });
+    collect = () => (all.every(v => kept.has(v.value)) ? null : { kind: 'values', values: all.filter(v => kept.has(v.value)).map(v => v.value) });
   }
 
   const actions = doc.createElement('div');

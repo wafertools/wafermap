@@ -228,6 +228,28 @@ export const VALUE_WIDTH = 100;
 // a shared registry would let one instance's teardown silently disconnect
 // another's observers. Each panel owns and disconnects its own.
 
+// A card that draws with the reader's data colours says how to draw again in place, so a change of colour scheme repaints the
+// cards on screen without tearing them down: the card, its place on the page and the reader's scroll stay where they are.
+// Held in a WeakMap by the card's element, so a card that goes away leaves nothing behind.
+const repaints = new WeakMap<Element, () => void>();
+const REPAINT_ATTR = 'data-wmap-repaints';
+
+/** Register how `card` draws itself again with the reader's current data colours. */
+export function onRepaint(card: HTMLElement, repaint: () => void): void {
+  repaints.set(card, repaint);
+  card.setAttribute(REPAINT_ATTR, '');
+}
+
+/** Repaint every registered card under `root`, in place. Returns how many were repainted. */
+export function repaintCards(root: ParentNode): number {
+  let n = 0;
+  for (const el of Array.from(root.querySelectorAll(`[${REPAINT_ATTR}]`))) {
+    const fn = repaints.get(el);
+    if (fn) { fn(); n++; }
+  }
+  return n;
+}
+
 export function observeResize(el: HTMLElement, onResize: () => void): { disconnect: () => void } {
   // Coalesced onto the next frame rather than run during delivery. Panel
   // redraws write layout (canvas sizing, and `card.style.minHeight` via

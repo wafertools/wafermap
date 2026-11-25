@@ -1101,6 +1101,8 @@ export function renderDataTables(input: DataTablesInput): { el: HTMLElement; des
 
   let view: DataView = views.includes(input.view) ? input.view : views[0];
   let layout: 'wide' | 'long' = 'wide';
+  // Each table keeps its column filters while the reader looks at another view of this window.
+  const filtersByView: Partial<Record<DataView, Record<string, ColumnFilter>>> = {};
   let current: { card: HTMLElement; destroy: () => void } | null = null;
   const draw = (): void => {
     current?.destroy();
@@ -1120,6 +1122,8 @@ export function renderDataTables(input: DataTablesInput): { el: HTMLElement; des
       },
       onViewChange: v => { view = v; draw(); },
       diesLayout: layout, onDiesLayoutChange: l => { layout = l; },
+      tableFilters: filtersByView,
+      onTableFiltersChange: (v, filters) => { filtersByView[v] = filters; },
     });
     host.replaceChildren(current.card);
   };

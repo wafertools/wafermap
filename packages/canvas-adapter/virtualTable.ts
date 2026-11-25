@@ -301,7 +301,7 @@ export function createVirtualTable<R>(opts: VirtualTableOptions<R>): VirtualTabl
       const row = rowAt(i);
       const tr = doc.createElement('tr');
       tr.style.height = `${rowH}px`;
-      tr.setAttribute('aria-rowindex', String(i + 2));      // the header is row 1
+      tr.setAttribute('aria-rowindex', String(i + (selecting ? 3 : 2)));      // the header is row 1 (and the tick row, row 2, while columns are being chosen)
       for (let ci = 0; ci < cols.length; ci++) {
         const c = cols[ci];
         const td = doc.createElement('td');
@@ -406,7 +406,7 @@ export function createVirtualTable<R>(opts: VirtualTableOptions<R>): VirtualTabl
   function refresh(): void {
     applyFilters();
     applySort();
-    table.setAttribute('aria-rowcount', String(count() + 1));
+    table.setAttribute('aria-rowcount', String(count() + (selecting ? 2 : 1)));
     paintFilterButtons();
     scroller.scrollTop = 0;
     draw(true);
@@ -418,14 +418,31 @@ export function createVirtualTable<R>(opts: VirtualTableOptions<R>): VirtualTabl
     notify();
   }
 
+  /** Each text column's distinct values, counted on first use and kept until the rows change (a 400,000-row table is one pass, not one per click). */
+  const distinctCache = new Map<number, ReturnType<typeof distinctValues>>();
+  const distinctOf = (ci: number) => {
+    let d = distinctCache.get(ci);
+    if (!d) { d = distinctValues(rows, cols[ci].get); distinctCache.set(ci, d); }
+    return d;
+  };
+  /** The popup now open, so a second press on its button closes it and a press on another column's replaces it. */
+  let openPopup: { ci: number; close: () => void } | null = null;
   function openFilter(ci: number, btn: HTMLElement): void {
+    const prev = openPopup;
+    openPopup = null;
+    if (prev) {
+      const wasOpen = filterBtns[prev.ci]?.getAttribute('aria-expanded') === 'true';
+      prev.close();
+      if (wasOpen && prev.ci === ci) return;
+    }
     const c = cols[ci];
     const kind = filterKind(c)!;
-    openFilterPopup({
+    const close = openFilterPopup({
       anchor: btn, header: c.header, kind, current: colFilters.get(ci),
-      ...(kind === 'range' ? { extent: numberExtent(rows, numOf(c)) } : { values: distinctValues(rows, c.get) }),
+      ...(kind === 'range' ? { extent: numberExtent(rows, numOf(c)) } : { values: distinctOf(ci) }),
       onApply: f => setFilter(ci, f),
     });
+    openPopup = { ci, close };
   }
 
   let raf = 0;
@@ -441,7 +458,7 @@ export function createVirtualTable<R>(opts: VirtualTableOptions<R>): VirtualTabl
 
   applyFilters();
   applySort();
-  table.setAttribute('aria-rowcount', String(count() + 1));
+  table.setAttribute('aria-rowcount', String(count() + (selecting ? 2 : 1)));
   paintFilterButtons();
   draw(true);
 
@@ -459,6 +476,7 @@ export function createVirtualTable<R>(opts: VirtualTableOptions<R>): VirtualTabl
     },
     setRows(next) {
       rows = next;
+      distinctCache.clear();
       refresh();
       notify();
     },
@@ -483,6 +501,7 @@ export function createVirtualTable<R>(opts: VirtualTableOptions<R>): VirtualTabl
       if (!opts.selectable || on === selecting) return;
       selecting = on;
       pickRow.style.display = on ? '' : 'none';
+      table.setAttribute('aria-rowcount', String(count() + (selecting ? 2 : 1)));
       if (!on) { selected.clear(); for (const cb of pickBoxes) if (cb) cb.checked = false; paintSelection(); }
       draw(true);
       notify();

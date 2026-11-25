@@ -109,3 +109,77 @@ test('a theme switch repaints the Insights tab and keeps the tab the reader is o
   assert.ok(!content.isConnected, 'the content was redrawn');
   tab.destroy();
 });
+
+test('watchTheme ignores a style change on <html> that leaves the theme colours as they were', async () => {
+  const { watchTheme } = await import('../dist/packages/canvas-adapter/themeWatch.js');
+  let n = 0;
+  const stop = watchTheme(document, () => { n++; });
+  document.documentElement.style.setProperty('--host-scroll-offset', '12px');
+  await tick(60);
+  assert.equal(n, 0, 'an unrelated inline style repaints nothing');
+  document.documentElement.style.setProperty('--wmap-canvas-bg', '#101010');
+  await tick(60);
+  assert.equal(n, 1, 'a wafermap token that changed does');
+  stop();
+  document.documentElement.style.removeProperty('--host-scroll-offset');
+  document.documentElement.style.removeProperty('--wmap-canvas-bg');
+});
+
+test('a change of data colours repaints the cards on screen where they stand: the same cards, none torn down', async () => {
+  const colours = { dataColors: 'classic' };
+  const { tab } = mount('overview', { getReaderColors: () => colours });
+  tab.el.style.display = '';
+  await tick(80);
+  const before = [...tab.el.querySelectorAll('[data-wmap-repaints]')];
+  assert.ok(before.length > 0, 'the Overview has cards that can repaint');
+  const first = tab.el.lastElementChild.firstElementChild;
+  colours.dataColors = 'night';
+  tab.repaintColours();
+  await tick(80);
+  const after = [...tab.el.querySelectorAll('[data-wmap-repaints]')];
+  assert.deepEqual(after, before, 'every card is still the same element');
+  assert.ok(before.every(el => el.isConnected), 'none was removed');
+  assert.equal(tab.el.lastElementChild.firstElementChild, first, 'the sub-tab content is the one the reader was on');
+  tab.destroy();
+});
+
+test('a card draws with the reader\'s colours as they are when it draws, not as they were when it was built', async () => {
+  const { renderRegionYieldDiagram } = await import('../dist/packages/canvas-adapter/charts/regionYieldDiagram.js');
+  const { repaintCards } = await import('../dist/packages/canvas-adapter/charts/chartShell.js');
+  const colours = { dataColors: 'classic' };
+  const seen = [];
+  const rows = [{ ring: 1, label: 'Ring 1', yieldPercent: 90, dies: 10, wafers: 1 }];
+  const real = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function () {
+    return new Proxy({}, { get: (_, p) => (p === 'measureText' ? (t) => ({ width: String(t).length * 6 }) : p === 'canvas' ? { width: 600, height: 400 } : () => {}), set: (_, p, v) => { if (p === 'fillStyle') seen.push(String(v)); return true; } });
+  };
+  try {
+    const d = renderRegionYieldDiagram({ title: 'Ring yield', mode: 'ring', rows, onSelectRegion: () => {}, ownerDocument: document, readerColors: colours });
+    document.getElementById('root').appendChild(d.card);
+    await tick(40);
+    const classic = seen.slice();
+    seen.length = 0;
+    colours.dataColors = 'night';
+    assert.ok(repaintCards(d.card.parentElement) >= 1, 'the diagram repaints');
+    assert.notDeepEqual(seen.filter(c => c.startsWith('rgb')), classic.filter(c => c.startsWith('rgb')), 'with the colours chosen since');
+    d.destroy();
+  } finally { HTMLCanvasElement.prototype.getContext = real; }
+});
+
+test('a table card that colours by bin ("Tests behind each bin") takes the bin colours chosen since, where it stands', async () => {
+  const hard = new Map([[2, '#ff0000'], [3, '#00ff00'], [1, '#0000ff']]);
+  const bins = { hard, soft: new Map(), shared: { hard: [], soft: [] }, pass: { hard: new Set([1]), soft: new Set() } };
+  // lotItems fails dies in bins 2 and 3 on tests that have limits; give it a failing test so the card is offered.
+  const { tab } = mount('overview', { getBinColors: () => bins });
+  tab.el.style.display = '';
+  await tick(80);
+  const card = [...tab.el.querySelectorAll('[data-wmap-repaints]')].find(el => /Tests behind each bin/.test(el.textContent));
+  assert.ok(card, 'the Overview offers the card');
+  const shades = () => [...card.querySelectorAll('span')].map(s => s.style.background).filter(b => b.includes('color-mix')).join('|');
+  const before = shades();
+  hard.set(2, '#aa00aa'); hard.set(3, '#00aaaa');
+  tab.repaintColours();
+  assert.ok(card.isConnected, 'the card is the one on screen');
+  assert.notEqual(shades(), before, 'it now shows the new bin colours');
+  tab.destroy();
+});

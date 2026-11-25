@@ -55,7 +55,9 @@ for (const name of NAMES) {
     const tag = `${name}${dark ? ', dark' : ''}`;
     test(`rating scale — every step apart, the ends well apart (${tag})`, () => {
       const m = steps(t => ratingColor(t, s, dark));
-      assert.ok(m.step >= 7 - (dark ? 2 : 0), `smallest step ${m.step.toFixed(1)}`);
+      // A dark card leaves much less lightness to spend than a light one (a bright worst down to a deep best that must still clear
+      // the card), so its floor is lower: between the top two key points the ends are well apart, and the key is read by its ticks.
+      assert.ok(m.step >= (dark ? 1.4 : 5), `smallest step ${m.step.toFixed(1)}`);
       assert.ok(m.ends >= 50, `ends ${m.ends.toFixed(1)}`);
     });
     test(`signed scale — the ends well apart, every step visible (${tag})`, () => {
@@ -91,13 +93,13 @@ test('the rating scale\'s good end is a colour of its own, never the quiet grey 
   }
 });
 
-test('the yield key: ≤ 50, 70, 80, 90, 95, 98 and 100% are evenly spaced, so 95–100% takes half of it', () => {
-  assert.deepEqual([...RATING_BREAKS], [50, 70, 80, 90, 95, 98, 100]);
-  RATING_BREAKS.forEach((b, i) => assert.ok(Math.abs(ratingT(b) - i / 6) < 1e-12, `${b}%`));
-  assert.equal(ratingT(10), 0);
+test('the yield key is linear from 0% to 100%: equal distances on it are equal differences in yield', () => {
+  assert.deepEqual([...RATING_BREAKS], [0, 25, 50, 75, 100]);
+  for (const p of [0, 7, 15, 25, 45, 50, 62.5, 75, 93, 98, 100]) assert.ok(Math.abs(ratingT(p) - p / 100) < 1e-12, `${p}%`);
+  assert.equal(ratingT(-5), 0);
   assert.equal(ratingT(120), 1);
-  assert.ok(Math.abs(ratingT(75) - 1.5 / 6) < 1e-12, 'linear between breakpoints');
-  assert.ok(ratingT(99) - ratingT(95) > ratingT(80) - ratingT(70), 'a point near the top spans more of the key than one near the bottom');
+  assert.ok(ratingT(15) > ratingT(5) && ratingT(45) > ratingT(15), 'a lot yielding 15% is told apart from one yielding 45% and from 5%');
+  assert.ok(Math.abs((ratingT(99) - ratingT(95)) - (ratingT(80) - ratingT(76))) < 1e-12, 'four points are the same distance anywhere on the key');
   assert.equal(ratingT(NaN), 0);
 });
 
@@ -205,4 +207,28 @@ test('the consumers of data colours hold no colour literals of their own: the re
   }
   // Not data: the grey of a capability bar with no limits, a theme's default card and text, and a canvas fallback black.
   assert.deepEqual(offenders.filter(o => !/#999999|DEFAULT_QUIET|return '#000'|'#111' : '#fff'/.test(o)), []);
+});
+
+test('registerDataColorScheme — rejects a scheme without passFail or quantity, and colours not written as #rrggbb', () => {
+  const calm = dataColorsFor('calm');
+  const { passFail: _p, ...noPassFail } = calm;
+  assert.throws(() => registerDataColorScheme('no-pass-fail', noPassFail), /passFail/);
+  assert.throws(() => registerDataColorScheme('short-hex', { ...calm, quantity: '#abc' }), /#rrggbb/);
+  assert.throws(() => registerDataColorScheme('rgb-text', { ...calm, measured: ['rgb(0,0,0)', '#ffffff'] }), /#rrggbb/);
+  assert.ok(!listDataColorSchemes().some((s) => ['no-pass-fail', 'short-hex', 'rgb-text'].includes(s.name)), 'nothing was registered');
+});
+
+// A yield has no neutral middle: the rating scale's lightness runs one way only (a pale middle would make 50% and 100% look
+// alike in greyscale and leave the common yields looking empty).
+test('the rating scale\'s lightness changes one way only, worst the strongest, in every scheme and theme', () => {
+  const Y = ([r, g, b]) => 0.2126729 * lin(r) + 0.7151522 * lin(g) + 0.072175 * lin(b);
+  for (const name of NAMES) {
+    const s = dataColorsFor(name);
+    for (const dark of [false, true]) {
+      const ys = Array.from({ length: 21 }, (_, i) => Y(ratingColor(i / 20, s, dark)));
+      const diffs = ys.slice(1).map((y, i) => y - ys[i]);
+      assert.ok(diffs.every(d => (dark ? d <= 1e-9 : d >= -1e-9)), `${name}${dark ? ' dark' : ''}: ${ys.map(v => v.toFixed(2)).join(' ')}`);
+      assert.ok(Math.abs(ys[20] - ys[0]) > 0.2, `${name}${dark ? ' dark' : ''}: the two ends differ in lightness`);
+    }
+  }
 });

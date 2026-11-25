@@ -1399,8 +1399,8 @@ function isCount(spec: PlotSpec): boolean {
   return spec.aggregate === 'count' || (!spec.fields?.y && !spec.aggregate);
 }
 
-/** The yield or pass rate (in percent) a rating's key starts at: at or below it a cell is the worst colour. */
-const RATING_FLOOR = 50;
+/** The yield or pass rate (in percent) a rating's key starts at: 0, so every yield has its own place on the key. */
+const RATING_FLOOR = 0;
 
 /** Whether the value of a plot's cells is a rating: a yield or a pass rate, where high is good. */
 function isRating(spec: PlotSpec): boolean {

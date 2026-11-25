@@ -17,7 +17,7 @@ import { capabilityColor } from './palette.js';
 import type { ReaderColors } from './divergingScale.js';
 import type { TestDef } from '../../renderer/buildWaferMap.js';
 import { LEADING, SPACE, fontPx, FONT, CLR } from '../toolbar.js';
-import { cardShell, guideCite, isExpandedCard, chartFillHeight, applyCanvasFlow, observeResize, makeTooltip, positionChartTooltip, renderEmptyState, resolveChartCanvasColors, type SaveImageHandler, chartSwatchCss, prepareCanvas, chartDpr } from './chartShell.js';
+import { cardShell, onRepaint, guideCite, isExpandedCard, chartFillHeight, applyCanvasFlow, observeResize, makeTooltip, positionChartTooltip, renderEmptyState, resolveChartCanvasColors, type SaveImageHandler, chartSwatchCss, prepareCanvas, chartDpr } from './chartShell.js';
 import { GUIDE_SECTIONS } from '../../stats/guideSections.js';
 import { fmt } from '../../renderer/fmt.js';
 import { limitSetName } from '../../renderer/valueFilter.js';
@@ -120,7 +120,8 @@ export interface CapabilityPanelHandle {
 export function renderCapabilityPanel(options: CapabilityPanelOptions): CapabilityPanelHandle {
   // Boxes use the fixed capable/marginal/poor hues (palette.ts).
   const { title = 'Process capability', items, testDefs, onSaveImage, onSelectTest } = options;
-  const dc = options.readerColors?.dataColors;
+  /** The data colour scheme now: read each time, so a repaint after a change draws with the reader's current choice. */
+  let dc = options.readerColors?.dataColors;
   /** Test the surrounding section is showing, marked in the plot. */
   let selectedTest: number | null = options.selectedTestNumber ?? null;
   const { card, body, setAbout, setCardId } = cardShell(title, onSaveImage, options.ownerDocument);
@@ -611,6 +612,7 @@ export function renderCapabilityPanel(options: CapabilityPanelOptions): Capabili
 
   const resizeHandle = observeResize(card, () => draw());
   rebuild();
+  onRepaint(card, () => { dc = options.readerColors?.dataColors; rebuild(); });
   return {
     card, hasData,
     setTest: (testNumber: number) => {

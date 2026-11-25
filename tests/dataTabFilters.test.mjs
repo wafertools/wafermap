@@ -78,7 +78,11 @@ const filterButton = (header) => doc.querySelector(`[data-wmap-column-filter-but
 const popup = () => doc.querySelector('[data-wmap-column-filter]');
 const byText = (root, text) => [...root.querySelectorAll('button')].find(b => b.textContent === text);
 const note = () => doc.querySelector('[data-wmap-data-note]').textContent;
-const rowCount = () => Number(doc.querySelector('table').getAttribute('aria-rowcount')) - 1;
+// The headings are one row, or two while the tick row is showing.
+const rowCount = () => {
+  const tickRow = doc.querySelector('table thead tr:nth-child(2)');
+  return Number(doc.querySelector('table').getAttribute('aria-rowcount')) - (tickRow && tickRow.style.display !== 'none' ? 2 : 1);
+};
 
 function filterRange(header, from, to) {
   click(filterButton(header));
@@ -492,4 +496,33 @@ test('a bar of each colour\'s share of its own total says every colour adds up t
   assert.match(shares.aggregation, /^each hard bin adds up to 100% across the bars$/i);
   const stacked = resolvePlot({ id: 'b', chart: 'bar', fields, stack: 'stack' }, items, { testDefs: DEFS });
   assert.ok(!/100%/.test(stacked.aggregation ?? ''), 'a stack has no such note');
+});
+
+test('a filter button pressed twice closes its popup, and one on another column replaces it', () => {
+  mountSection(lot(2, 24));
+  click(filterButton('vth (V)'));
+  assert.equal(doc.querySelectorAll('[data-wmap-column-filter]').length, 1);
+  click(filterButton('vth (V)'));
+  assert.equal(doc.querySelectorAll('[data-wmap-column-filter]').length, 0, 'the second press closes it');
+  click(filterButton('vth (V)'));
+  click(filterButton('idsat (A)'));
+  assert.equal(doc.querySelectorAll('[data-wmap-column-filter]').length, 1, 'only the latest is open');
+  assert.equal(popup().dataset.wmapColumnFilter, 'idsat (A)');
+  popup().remove();
+});
+
+test('the Data tables window keeps each table\'s filters while another view is open', async () => {
+  const { renderDataTables } = await import('../dist/packages/canvas-adapter/dataTab.js');
+  const host = doc.getElementById('host');
+  host.innerHTML = '';
+  const t = renderDataTables({ doc, items: lot(2, 24), testDefs: DEFS, ringCount: 4, view: 'dies' });
+  host.appendChild(t.el);
+  filterRange('vth (V)', '0.41', '0.42');
+  const filtered = rowCount();
+  assert.ok(filtered > 0 && filtered < 48, 'the Dies table is narrowed');
+  click([...doc.querySelectorAll('[role="radiogroup"] button')].find(b => b.textContent === 'Wafers'));
+  click([...doc.querySelectorAll('[role="radiogroup"] button')].find(b => b.textContent === 'Dies'));
+  assert.equal(rowCount(), filtered, 'back on Dies the filter is still on');
+  assert.ok(doc.querySelector('[data-wmap-data-clear-filters]').style.display !== 'none', 'and Clear filters is offered');
+  t.destroy();
 });

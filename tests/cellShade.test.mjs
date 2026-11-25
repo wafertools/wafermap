@@ -38,12 +38,12 @@ test('a yield is tinted only when it falls short of its reference, by the summar
   assert.equal(shortfallShade(undefined), undefined);
 });
 
-test('a Ppk is tinted only when marginal or poor, by the shortfall tint; limits breached are warm', () => {
+test('a Ppk is tinted only when marginal or poor, by the shortfall tint; a reading outside its limits takes the bad side of the good-to-bad scale', () => {
   assert.equal(capabilityShade(1.5), undefined, 'capable: nothing to say');
   assert.match(capabilityShade(1.1), step(2));
   assert.match(capabilityShade(0.5), step(3));
   assert.equal(capabilityShade(null), undefined);
-  assert.match(outOfLimitsShade(), signed('high', 30));
+  assert.match(outOfLimitsShade(), step(2), 'outside its limits is a shortfall tint, never the signed scale\'s upper colour');
 });
 
 test('values the table prints the same are not told apart by colour', () => {

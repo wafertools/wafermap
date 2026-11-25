@@ -227,7 +227,7 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
   const chartHooks = (over: readonly PlotItem[] = items) => ({
     onSaveImage: d.onSaveImage,
     onSaveText: d.onSaveText,
-    binColors: d.getBinColors?.(),
+    binColors: d.getBinColors?.(), getBinColors: d.getBinColors,
     readerColors: d.getReaderColors?.(),
     onWaferMenu: d.waferMenu ? (i: number, testNumber: number | undefined, e: MouseEvent) => d.waferMenu!(over[i].waferIndex ?? i, testNumber, e) : undefined,
     // The wafer opens on the plot's own test, so its map shows the values the plot is about and not the bins. A

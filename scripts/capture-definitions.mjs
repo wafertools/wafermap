@@ -543,6 +543,49 @@ export const CAPTURES = [
     ],
   },
 
+  // ── The Data tab's Dies table with a Quadrant filter on: the note, Rows: Filtered | All and Clear filters ──
+  {
+    file: 'guide-data-filter',
+    group: 'insights',
+    page: '/examples/statistics.html#lot-gallery',
+    wait: 2000,
+    viewport: { width: 1280, height: 900 },
+    screenshotFn: async (page, outFile) => {
+      await page.locator('[data-wmap-view-switch] [role="tab"]', { hasText: 'Insights' }).click();
+      await page.locator('[data-wmap-insights-tab="data"]').click();
+      await page.locator('[role="radiogroup"][aria-label="Table"] button:text-is("Dies")').click();
+      await page.waitForTimeout(800);
+      await page.locator('button[aria-label="Filter Quadrant"]').click();
+      const pop = page.locator('[role="dialog"][aria-label="Filter Quadrant"]');
+      await pop.locator('button:text-is("Select none")').click();
+      await pop.locator('label').nth(0).click();
+      await pop.locator('button:text-is("Apply")').click();
+      await page.waitForTimeout(800);
+      await page.mouse.move(2, 2);
+      await page.locator('#wmap-host').screenshot({ path: outFile });
+    },
+  },
+  // ── The same table in Plot columns mode: ticks under the headings and the Plot button ──
+  {
+    file: 'guide-data-plot-columns',
+    group: 'insights',
+    page: '/examples/statistics.html#lot-gallery',
+    wait: 2000,
+    viewport: { width: 1280, height: 900 },
+    screenshotFn: async (page, outFile) => {
+      await page.locator('[data-wmap-view-switch] [role="tab"]', { hasText: 'Insights' }).click();
+      await page.locator('[data-wmap-insights-tab="data"]').click();
+      await page.locator('[role="radiogroup"][aria-label="Table"] button:text-is("Dies")').click();
+      await page.waitForTimeout(800);
+      await page.locator('button:text-is("Plot columns")').click();
+      await page.locator('input[data-wmap-plot-column="Hard bin"]').click();
+      await page.locator('input[data-wmap-plot-column="Ring"]').click();
+      await page.waitForTimeout(500);
+      await page.mouse.move(2, 2);
+      await page.locator('#wmap-host').screenshot({ path: outFile });
+    },
+  },
+
   // ── The Plot tab (§8): the cards, the editor window, and the saved plots in the right-click menu. Driven by the
   //    real UI, from Examples ▸ Add all, so each picture shows what the library builds. ─────────────────────────────
   {

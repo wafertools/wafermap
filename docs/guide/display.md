@@ -241,7 +241,7 @@ Each colour has one job, decided by what it means, and a scheme supplies a colou
 | Role | Used for | Rule |
 | --- | --- | --- |
 | Measured | Test value maps, stacked value maps, charts coloured by a measurement | A ramp from low to high; Reverse flips it |
-| Good to bad | Yield, pass rate, Ppk class, yield shortfall tints | 100% is a colour of its own; the key's breakpoints (50, 70, 80, 90, 95, 98, 100%) are evenly spaced, so the top of the range has room |
+| Good to bad | Yield, pass rate, Ppk class, yield shortfall tints | Lightness changes one way only, worst strongest, with no pale neutral middle; 100% is a colour of its own; the key is linear from 0% to 100%, so equal distances on it are equal differences in yield |
 | Signed | Difference maps, z-scores, correlation | One hue below, another above, a light neutral between |
 | Counts | Stacked count maps, count heatmaps | Quiet when none, stronger with more |
 | Categories | A split, a lot, a wafer, a metadata value | A short list of clearly different colours; it wraps |
@@ -260,6 +260,12 @@ The **Colours** button is a text button beside Maps | Insights, so it is in reac
 schemes, each with a strip of its colours, then **Reverse gradient** when it applies, then **Use colours from bin
 definitions** when a definition carries a colour. A stacked count map always uses the scheme's counts scale, so a count of
 zero stays quiet.
+
+**Change colour… on one bin.** Pass `onEditBinColor(bin, kind)` (`kind` is `'hard'` or `'soft'`) and a reader can right-click a
+bin's legend entry on a map or in the gallery strip, or a bin's chip in a chart's key (or press the Menu key or
+Shift + F10 on it), and choose **Change colour…**, which calls your function. Open your own bin definitions there; a
+bin's colour itself lives in `BinDef.color`. A left click still selects the bin, and the menu item and its tooltip
+hint appear only when the function is supplied.
 
 Both `dataColors` and `reverseValueScheme` are `WaferPreferences` keys, so `onViewOptionsChange` reports a change with
 category `'preference'`: save them there and pass them back in `viewOptions` to remember a user's choice. The old

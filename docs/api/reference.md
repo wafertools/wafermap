@@ -323,7 +323,7 @@ reports. The built-in schemes are `'classic'` (the default), `'okabe-ito'`, `'ca
 
 ```ts
 listDataColorSchemes(): Array<{ name: string; label: string }>
-registerDataColorScheme(name: string, scheme: DataColorScheme): void   // throws on an incomplete scheme
+registerDataColorScheme(name: string, scheme: DataColorScheme): void   // throws on an incomplete scheme, or a colour not written as #rrggbb
 ```
 
 ```ts
@@ -331,7 +331,7 @@ registerDataColorScheme(name: string, scheme: DataColorScheme): void   // throws
 {
   label:      string                                  // shown in the Colours menu
   measured:   readonly string[]                       // a value with no good or bad end, low to high
-  rating:     { light: string[]; dark: string[] }     // good to bad: worst (a yield of 50% or less) to best (100%)
+  rating:     { light: string[]; dark: string[] }     // good to bad: worst (a yield of 0%) to best (100%)
   signed:     { light: string[]; dark: string[] }     // below to above a centre: lowest, centre, highest
   counts:     { light: string[]; dark: string[] }     // none (the quiet colour) to the most
   categories: readonly string[]                       // which one is this; the list wraps

@@ -74,7 +74,7 @@ renderWaferMap(document.getElementById('map'), result);
 ```
 
 **That is the whole integration.** No options are passed, and the map still renders
-with its full toolbar — plot modes, colour schemes, zoom and pan, die tooltips, PNG
+with its full toolbar — plot modes, data colour schemes, zoom and pan, die tooltips, PNG
 export. Add `analyzeWaferMap` for the findings and summary panel, swap in
 `renderWaferGallery` for a lot, and you have covered what most projects need.
 

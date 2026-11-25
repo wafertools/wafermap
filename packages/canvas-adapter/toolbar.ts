@@ -528,10 +528,6 @@ export function applyOverlayZ(zIndex: number | undefined): () => void {
 // in dark mode. Uses `WMAP_TOKEN_NAMES` (defined above, next to `CLR`) so this
 // copier can't drift out of sync with the tokens `CLR`/canvas-theme actually read.
 
-/** Copy every `--wmap-*` custom property resolved on `src` onto `dest`, so an
- * element in a different document (e.g. a detached popup's `documentElement`)
- * renders with the same theme as the host page instead of silently reverting
- * to light-mode defaults. */
 /** The custom properties a renderer's root carries for its data colour scheme (`setDataColorVars`). */
 const DATA_COLOR_VAR_NAMES = Object.keys(dataColorVars(undefined, false));
 
@@ -553,6 +549,11 @@ export function readDataColors(el: Element): string | undefined {
   return v || undefined;
 }
 
+/** Copy every `--wmap-*` custom property resolved on `src` onto `dest`, so an
+ * element in a different document (e.g. a detached popup's `documentElement`)
+ * renders with the same theme as the host page instead of silently reverting
+ * to light-mode defaults.
+ * The data colour scheme's variables (`setDataColorVars`) are copied too. */
 export function copyWmapThemeTokens(src: Element, dest: HTMLElement): void {
   const computed = getComputedStyle(src);
   for (const name of DATA_COLOR_VAR_NAMES) {

@@ -21,7 +21,7 @@ import { parseRegionKey, parseReticleCellKey } from '../../stats/regions.js';
 import { yieldColor, type ReaderColors } from './divergingScale.js';
 import { fontPx } from '../toolbar.js';
 import { escHtml } from '../../core/utils.js';
-import { makeTooltip, positionChartTooltip, cardShell, resolveChartCanvasColors, observeResize, growCardToFitContent, setChartGrow, isExpandedCard, bodyRoom, renderEmptyState, type SaveImageHandler, type ChartCanvasColors, prepareCanvas } from './chartShell.js';
+import { makeTooltip, positionChartTooltip, cardShell, resolveChartCanvasColors, observeResize, onRepaint, growCardToFitContent, setChartGrow, isExpandedCard, bodyRoom, renderEmptyState, type SaveImageHandler, type ChartCanvasColors, prepareCanvas } from './chartShell.js';
 import { cardAbout, cardKindId } from './cardAbout.js';
 
 export type RegionYieldMode = 'ring' | 'quadrant' | 'reticleCell';
@@ -327,6 +327,7 @@ export function renderRegionYieldDiagram(options: RegionYieldDiagramOptions): Re
   }
 
   const resizeHandle = observeResize(card, () => draw());
+  onRepaint(card, () => draw());
   draw();
   return { card, hasData, destroy: () => resizeHandle.disconnect() };
 }

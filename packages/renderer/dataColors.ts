@@ -4,7 +4,8 @@
 // panel bar that shows the same kind of thing:
 //
 //   measured   a value with no good or bad end (sequential; Reverse applies here only)
-//   rating     good to bad: a yield, a pass rate, a Ppk class, a shortfall tint (the good end is a colour of its own)
+//   rating     good to bad: a yield, a pass rate, a Ppk class, a shortfall tint (lightness runs one way, worst strongest;
+//              the good end is a colour of its own)
 //   signed     below to above a centre: a z-score, a correlation, a difference
 //   counts     none is quiet, more is stronger: a stacked count map, a count heatmap
 //   categories which one is this: a wafer, a split, a metadata value
@@ -28,7 +29,11 @@ export interface DataColorScheme {
   label: string;
   /** A measured value, low to high. */
   measured: readonly string[];
-  /** Good to bad, drawn from the worst (t = 0, a yield of 50% or less) to the best (t = 1, 100%). */
+  /**
+   * Good to bad, drawn from the worst (t = 0, a yield of 0%) to the best (t = 1, 100%). A yield has no neutral
+   * middle, so this is not a two-ended scale: lightness changes one way only, the worst the strongest (dark on a light
+   * card, bright on a dark one) and the best the calmest, and hue only helps.
+   */
   rating: RoleStops;
   /** Below to above a centre: the lowest value (t = 0), the centre (0.5), the highest (1). */
   signed: RoleStops;
@@ -82,7 +87,9 @@ const SCHEMES: Record<string, DataColorScheme> = {
   classic: {
     label: 'Classic',
     measured: ['#440154', '#3b528b', '#21918c', '#5ec962', '#fde725'],
-    rating: twoEnded(['#a50026', '#f46d43', '#f7f1d0', '#74add1', '#313695']),
+    rating: {
+      light: ['#6e0616', '#8c0b13', '#a82309', '#ba4400', '#c76300', '#ca8500', '#c0ab40', '#c0cd89', '#8ce9ff'],
+      dark: ['#ffa390', '#ff9373', '#f5854c', '#dc7f21', '#b77e00', '#887e00', '#4d7b28', '#00707a', '#004794'] },
     signed: twoEnded(['#c51b7d', '#e9a3c9', '#f7f7f7', '#a1d76a', '#4d9221']),
     counts: countStops(['#fdd49e', '#fc8d59', '#d7301f', '#7f0000'], ['#843016', '#c0441f', '#f07a45', '#fdc497']),
     categories: withSecondRound(['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#56B4E9', '#D55E00', '#A06CD5', '#8C6D31']),
@@ -98,7 +105,9 @@ const SCHEMES: Record<string, DataColorScheme> = {
   'okabe-ito': {
     label: 'Okabe-Ito',
     measured: ['#00204d', '#36448a', '#6b6b91', '#b49a6c', '#fde420'],
-    rating: twoEnded(['#b04a00', '#e8873d', '#f5efe3', '#56b4e9', '#0060a0']),
+    rating: {
+      light: ['#67170d', '#871904', '#a42a00', '#bb4300', '#cc6000', '#d38000', '#c9a836', '#c3cd80', '#94e8ff'],
+      dark: ['#ffa589', '#fe956e', '#f28649', '#dd7e1c', '#bc7c00', '#887e00', '#148043', '#007088', '#004890'] },
     signed: twoEnded(['#5e3c99', '#b2abd2', '#f5f5f5', '#fdb863', '#c26a00']),
     counts: countStops(['#fde0b2', '#f0a35e', '#d55e00', '#7a2e00'], ['#7a3a10', '#b5551a', '#e8873d', '#f8cf9c']),
     categories: withSecondRound(['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#56B4E9', '#D55E00', '#A06CD5', '#8C6D31']),
@@ -113,7 +122,9 @@ const SCHEMES: Record<string, DataColorScheme> = {
   calm: {
     label: 'Calm',
     measured: ['#2a1a5e', '#3f5a9e', '#4f9bb0', '#9fd0a0', '#f0f5c8'],
-    rating: twoEnded(['#8c510a', '#d8b365', '#f5f0e1', '#7fb2d6', '#2b5f98']),
+    rating: {
+      light: ['#5a241c', '#742f20', '#8c4223', '#a05826', '#ae7130', '#b78c41', '#b9ac62', '#c3cc93', '#a6e6ff'],
+      dark: ['#f9ab99', '#f19b81', '#e48e63', '#d08447', '#b37f36', '#8f7b2d', '#57793f', '#006d77', '#00457d'] },
     signed: twoEnded(['#762a83', '#c2a5cf', '#f7f7f7', '#acd39e', '#1b7837']),
     counts: countStops(['#ecd9a8', '#c99a4e', '#8c5a1e', '#4a2a06'], ['#5c4020', '#8c6430', '#c49a50', '#efdcae']),
     categories: withSecondRound(['#A06CD5', '#88CCEE', '#44AA99', '#117733', '#999933', '#DDCC77', '#CC6677', '#882255', '#AA4499']),
@@ -128,7 +139,9 @@ const SCHEMES: Record<string, DataColorScheme> = {
   vivid: {
     label: 'Vivid',
     measured: ['#000004', '#57106e', '#bc3754', '#f98e09', '#fcffa4'],
-    rating: twoEnded(['#8b0000', '#ff6a00', '#fff4d6', '#2b8cff', '#00238a']),
+    rating: {
+      light: ['#7a000e', '#9c0008', '#bd0000', '#d51200', '#e24a00', '#dd7a00', '#c7a914', '#c2ce75', '#7feaff'],
+      dark: ['#ff9987', '#ff8569', '#ff7845', '#ed730c', '#c67600', '#848000', '#008356', '#00718c', '#00479e'] },
     signed: twoEnded(['#8e0152', '#de77ae', '#f7f7f7', '#7fbc41', '#276419']),
     counts: countStops(['#ffd39a', '#ff8a3d', '#d42a00', '#6b0000'], ['#7a1e00', '#c43a00', '#ff7a2e', '#ffd2a0']),
     categories: withSecondRound(['#0077BB', '#33BBEE', '#009988', '#EE7733', '#CC3311', '#EE3377', '#BBBBBB', '#5B3A9E']),
@@ -143,7 +156,9 @@ const SCHEMES: Record<string, DataColorScheme> = {
   night: {
     label: 'Night',
     measured: ['#3a2f6b', '#3d6aa8', '#37a0b4', '#6fd6b8', '#def5e5'],
-    rating: twoEnded(['#c0392b', '#ff8a65', '#f3eef4', '#6fc3ff', '#1565c0']),
+    rating: {
+      light: ['#73002d', '#90002f', '#ab192a', '#bd3f22', '#c8621b', '#ca8423', '#c4aa49', '#c4cc87', '#9ae7ff'],
+      dark: ['#ff9aae', '#ff8b8f', '#fa8062', '#e3793d', '#bf791f', '#8b7d12', '#1d8045', '#006f7b', '#004790'] },
     signed: twoEnded(['#6a3d9a', '#b39ddb', '#f2f2f2', '#a5d6a7', '#2e7d32']),
     counts: countStops(['#f4a7c3', '#e0628f', '#ad1457', '#4a0026'], ['#9a3a64', '#c45589', '#e889b0', '#fbd3e3']),
     categories: withSecondRound(['#88CCEE', '#EE8866', '#DDCC77', '#CC6677', '#AA4499', '#44AA99', '#BBCC33', '#DDDDDD']),
@@ -173,6 +188,14 @@ export function registerDataColorScheme(name: string, scheme: DataColorScheme): 
   for (const r of ['rating', 'signed', 'counts'] as const) need(scheme[r].light.length >= 2 && scheme[r].dark.length >= 2, `'${r}' needs at least two light and two dark colours`);
   need(scheme.categories.length >= 1, "'categories' needs at least one colour");
   need(scheme.bins.pass.length >= 1 && scheme.bins.fail.length >= 1, "'bins.pass' and 'bins.fail' must each list at least one colour");
+  const isHex = (c: unknown): boolean => typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c);
+  const allColours = [
+    ...scheme.measured, ...scheme.rating.light, ...scheme.rating.dark, ...scheme.signed.light, ...scheme.signed.dark,
+    ...scheme.counts.light, ...scheme.counts.dark, ...scheme.categories, ...scheme.bins.pass, ...scheme.bins.fail,
+    scheme.passFail?.pass, scheme.passFail?.failLow, scheme.passFail?.failHigh, scheme.quantity,
+  ];
+  need(!!scheme.passFail && !!scheme.quantity, "'passFail' (pass, failLow, failHigh) and 'quantity' are required");
+  need(allColours.every(isHex), 'every colour must be written as #rrggbb');
   registry.set(name, scheme);
 }
 
@@ -193,12 +216,12 @@ export function dataColorsFor(name?: string): DataColorScheme {
 
 // ── Roles ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** The yield and pass-rate key: evenly spaced breakpoints, stretched where most values sit. Fixed, not a setting. */
-export const RATING_BREAKS: readonly number[] = [50, 70, 80, 90, 95, 98, 100];
+/** The yield and pass-rate key: a linear scale from 0% to 100%, named at these points. Fixed, not a setting. */
+export const RATING_BREAKS: readonly number[] = [0, 25, 50, 75, 100];
 
 /**
- * @internal Where a yield or pass rate, in percent, sits on the rating scale: 0 at 50% or less, 1 at 100%, the seven
- * breakpoints evenly spaced between, so 95–100% (where most values sit) takes three of the six intervals.
+ * @internal Where a yield or pass rate, in percent, sits on the rating scale: 0 at 0%, 1 at 100%, linear between, so
+ * equal distances on the key are equal differences in yield and a lot yielding 15% is told apart from one yielding 45%.
  */
 export function ratingT(percent: number): number {
   if (!Number.isFinite(percent) || percent <= RATING_BREAKS[0]) return 0;
@@ -216,7 +239,7 @@ export function ratingPercentAt(t: number): number {
   return RATING_BREAKS[i] + (RATING_BREAKS[i + 1] - RATING_BREAKS[i]) * (u - i);
 }
 
-/** @internal Good to bad: `t` 0 is the worst (a yield of 50% or less), 1 the best. */
+/** @internal Good to bad: `t` 0 is the worst (a yield of 0%), 1 the best (100%). */
 export const ratingColor = (t: number, scheme: DataColorScheme, dark: boolean): Rgb => rampRgb(dark ? scheme.rating.dark : scheme.rating.light, t);
 /** @internal Below to above a centre: `t` 0 is the lowest value, 0.5 the centre. */
 export const signedColor = (t: number, scheme: DataColorScheme, dark: boolean): Rgb => rampRgb(dark ? scheme.signed.dark : scheme.signed.light, Number.isFinite(t) ? t : 0.5);
@@ -232,7 +255,7 @@ export function countColor(t: number, scheme: DataColorScheme, dark: boolean): R
 export const measuredColor = (t: number, scheme: DataColorScheme, reversed = false): Rgb => rampRgb(scheme.measured, reversed ? 1 - (Number.isFinite(t) ? t : 0) : t);
 
 /** Where each shortfall step sits on the rating scale: all on its bad side, so a tint never shows the good colour. */
-const SHORTFALL_T: Readonly<Record<1 | 2 | 3, number>> = { 1: 0.25, 2: 0.12, 3: 0 };
+const SHORTFALL_T: Readonly<Record<1 | 2 | 3, number>> = { 1: 0.625, 2: 0.45, 3: 0.25 };
 /** How much of that colour a table cell takes: a tint, never a fill, so the number stays legible on a light or dark card. */
 export const SHORTFALL_ALPHA: Readonly<Record<1 | 2 | 3, number>> = { 1: 0.14, 2: 0.26, 3: 0.42 };
 
