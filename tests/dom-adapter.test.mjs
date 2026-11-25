@@ -603,7 +603,7 @@ test('getBinColors returns the colours a map and a gallery draw, and binColorsFo
     const drawn = ctrl.getBinColors();
     assert.ok(drawn.pass.hard.has(2), 'the map judges bin 2 by its own pass bins');
     assert.deepEqual([...drawn.hard], [...binColorsForMaps(single).hard], 'a host resolving the same map gets the same colours');
-    ctrl.setOptions({ binColorScheme: 'accessible' });
+    ctrl.setOptions({ dataColors: 'okabe-ito' });
     assert.notDeepEqual([...ctrl.getBinColors().hard], [...drawn.hard], 'and a palette change is reflected');
     ctrl.destroy();
 
@@ -633,7 +633,7 @@ test('a card that inherited gallery bin colours resolves its own palette after a
     });
 
     assert.deepEqual([...ctrl.getBinColors().soft], [...inherited.soft], 'the card starts with gallery colours');
-    ctrl.setOptions({ binColorScheme: 'accessible' });
+    ctrl.setOptions({ dataColors: 'okabe-ito' });
     assert.notDeepEqual([...ctrl.getBinColors().soft], [...inherited.soft],
       'a detached card palette choice must replace its inherited gallery assignment');
     ctrl.destroy();

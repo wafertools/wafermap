@@ -16,7 +16,7 @@ colour, rotate, or flip in the gallery bar applies to every card instantly.
 renderWaferGallery(container: HTMLElement, items: Array<WaferMapDisplayItem | WaferMapDisplayItemFactory>, options?: GalleryOptions): GalleryController
 ```
 
-> **As with `renderWaferMap`, `options` is optional.** `GalleryOptions` has 20
+> **As with `renderWaferMap`, `options` is optional.** `GalleryOptions` has 21
 > top-level fields; tsmap passes the same six it passes to `renderWaferMap`. The
 > two option types deliberately overlap, so what you learned there mostly carries
 > over — this section documents the gallery-only additions (`columns`,
@@ -205,7 +205,7 @@ to be pre-built.
 | Button | Action |
 | --- | --- |
 | Mode | Dropdown: plot mode for all cards |
-| Palette | Menu: bin colour scheme (bin modes) or value gradient (other modes) for all cards — same menu as §5.6. Bin colours are resolved **once across the whole gallery** and handed to every card, so a bin is the same colour on every wafer and in the lot legend. Hidden in `'metadata'` mode — that mode always uses its own dedicated ordered palette (§4.1.12), so the control would have no visible effect. |
+| Palette | Beside Maps \| Insights, in reach in both views. Menu: **Colour-blind safe colours** first, then the bin colour scheme (bin modes) or the reader's value gradient and Reverse (value modes and Insights) for all cards and charts — same menu as §5.6. Bin colours are resolved **once across the whole gallery** and handed to every card, so a bin is the same colour on every wafer and in the lot legend. In `'metadata'` mode only Colour vision shows: that mode always uses its own dedicated ordered palette (§4.1.12). |
 | Log scale | Toggle log₁₀ scale for all cards. Shown only in `value` / `stackedValues` modes, and hidden whenever a solid pass/fail display is active or the active test is functional, since log scale has no effect on pass/fail colouring. |
 | Rings | Toggle ring boundaries on all cards |
 | Quadrants | Toggle quadrant boundaries on all cards |

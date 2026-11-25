@@ -105,7 +105,7 @@ test('a yield row tints its effect when its worst group falls short of the wafer
   p.card.querySelector('[data-wmap-commonality-more="probeCard"]').dispatchEvent(new dom.window.MouseEvent('click'));
   const rows = [...p.card.querySelectorAll('tbody tr')];
   const probe = rows.find(r => /^Probe card/.test(r.textContent));
-  assert.match(probe.cells[1].querySelector('[data-wmap-sentence]').style.background, /^rgba\(190, 60, 60/, 'probe card B: well short of the mean yield');
+  assert.match(probe.cells[1].querySelector('[data-wmap-sentence]').style.background, /--wmap-data-shortfall-/, 'probe card B: well short of the mean yield');
   const bin = rows.find(r => r.dataset.wmapCommonalityRow === 'measure' && /Hard bin 2/.test(r.textContent));
   assert.equal(bin.cells[1].querySelector('[data-wmap-sentence]').style.background, '', 'a bin share is not a yield');
 });

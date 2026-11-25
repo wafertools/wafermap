@@ -2,7 +2,10 @@ import type { Die } from '../core/dies.js';
 import { diePassStatus } from '../core/dies.js';
 import { itemPassBins, requirePassBins } from '../core/passBins.js';
 import type { BinDef, WaferWarning } from './buildWaferMap.js';
-import { getBinColorScheme, type BinColorScheme } from './colorSchemes.js';
+import { dataColorsFor } from './dataColors.js';
+
+/** A bin palette: the pass and fail lists of a data colour scheme. */
+type BinColorScheme = { pass: readonly string[]; fail: readonly string[] };
 import { arrayEqual, mapEqual, setEqual } from '../core/utils.js';
 
 /**
@@ -36,8 +39,8 @@ export interface BinColors {
 export interface BinColorOptions {
   /** Which bins pass: the map's `passBins`. Required (no default); must match the `passBins` behind the yield figure. */
   passBins: readonly number[];
-  /** Registered bin palette name (`registerBinColorScheme`). Default `'default'`. */
-  binColorScheme?: string;
+  /** Data colour scheme whose bin palette colours the bins (`listDataColorSchemes`). Default Classic. */
+  dataColors?: string;
   hbinDefs?: readonly BinDef[];
   sbinDefs?: readonly BinDef[];
   /**
@@ -98,8 +101,8 @@ export interface BinColorSource {
 
 /** Display choices for `binColorsForMaps` — the palette and whether defined colours win. */
 export interface MapBinColorOptions {
-  /** Registered bin palette name (`registerBinColorScheme`). Default `'default'`. */
-  binColorScheme?: string;
+  /** Data colour scheme whose bin palette colours the bins (`listDataColorSchemes`). Default Classic. */
+  dataColors?: string;
   /** Honour `BinDef.color`. Default true. */
   useDefinedBinColors?: boolean;
 }
@@ -171,7 +174,7 @@ export function resolveBinColorsByWafer(
   groups: Iterable<BinPassGroup>,
   options: Omit<BinColorOptions, 'passBins'> = {},
 ): { colors: BinColors; mixedHardBins: number[] } {
-  const scheme = getBinColorScheme(options.binColorScheme);
+  const scheme = dataColorsFor(options.dataColors).bins;
   const useDefined = options.useDefinedBinColors ?? true;
   const t = tallyGroups(groups);
   const hard = assign(t.hardBins, bin => t.pass.hard.has(bin), scheme, useDefined ? options.hbinDefs : undefined, false);

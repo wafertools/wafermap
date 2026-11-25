@@ -288,7 +288,7 @@ test('Wafers: a wafer short of the lot\'s yield is tinted by the summary report\
   const tab = mount(items, lot, 'data');
   choose(tab, 'wafers');
   const yields = cellsOf(dataRoot(tab), 'Yield %').map(shadeOf);
-  assert.equal(yields[2], 'rgba(190, 60, 60, 0.32)', 'the short wafer, four points or more below, strongest');
+  assert.match(yields[2], /--wmap-data-shortfall-3/, 'the short wafer, four points or more below, strongest');
   assert.equal(yields[0], '', 'a wafer above the lot is not tinted');
   tab.destroy();
 });
@@ -299,8 +299,8 @@ test('Wafers: each test mean is blue below the lot\'s average and warm above', (
   choose(tab, 'wafers');
   const root = dataRoot(tab);
   const means = cellsOf(root, 'vth (V) mean');
-  assert.match(shadeOf(means[0]), /^rgba\(0, 114, 178/, 'the lowest wafer is blue');
-  assert.match(shadeOf(means[2]), /^rgba\(213, 94, 0/, 'the highest is warm');
+  assert.match(shadeOf(means[0]), /--wmap-data-signed-low/, 'the lowest wafer is blue');
+  assert.match(shadeOf(means[2]), /--wmap-data-signed-high/, 'the highest is warm');
   assert.equal(shadeOf(means[1]), '', 'the middle one, at the average, is not shaded');
   tab.destroy();
 });
@@ -317,7 +317,7 @@ test('Statistics compared across groups: the mean among the groups is shaded, an
   // Two groups differ: one is blue and the other warm, for each test that differs.
   const shaded = means.map(shadeOf).filter(Boolean);
   assert.ok(shaded.length >= 2, `some means are shaded: ${means.map(shadeOf)}`);
-  assert.ok(shaded.some(x => /^rgba\(0, 114, 178/.test(x)) && shaded.some(x => /^rgba\(213, 94, 0/.test(x)), 'one group below, one above');
+  assert.ok(shaded.some(x => /--wmap-data-signed-low/.test(x)) && shaded.some(x => /--wmap-data-signed-high/.test(x)), 'one group below, one above');
   assert.ok(cellsOf(box, 'Limit yield %').every(c => shadeOf(c) === ''), 'groups with the same share inside limits are not tinted: nothing is wrong');
   tab.destroy();
 });
@@ -334,7 +334,7 @@ test('Comparison by group: each group\'s mean is shaded among the groups, blue b
   const shades = groupCells.map(shadeOf);
   assert.ok(shades.every(Boolean), `both group means are shaded: ${shades}`);
   assert.notEqual(shades[0], shades[1]);
-  assert.ok(shades.some(x => /^rgba\(0, 114, 178/.test(x)) && shades.some(x => /^rgba\(213, 94, 0/.test(x)), 'one below, one above');
+  assert.ok(shades.some(x => /--wmap-data-signed-low/.test(x)) && shades.some(x => /--wmap-data-signed-high/.test(x)), 'one below, one above');
   tab.destroy();
 });
 

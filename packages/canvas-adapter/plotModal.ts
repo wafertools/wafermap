@@ -81,7 +81,7 @@ export function openPlotEditor(o: PlotEditorWindowOptions): void {
     if (sweep) {
       const panel = renderSweepPanel({
         spec: plotToSweep(current)!, dies: o.items.flatMap(it => it.dies), testDefs: o.ctx.testDefs ? [...o.ctx.testDefs] : undefined, population: o.rawPopulation ?? o.population,
-        onSaveImage: o.chart.onSaveImage, onSelectPoint: o.onSelectLevel, ownerDocument: doc,
+        onSaveImage: o.chart.onSaveImage, onSelectPoint: o.onSelectLevel, ownerDocument: doc, readerColors: o.chart.readerColors,
       });
       return { card: panel.card, setPlot: spec => panel.setSpec(plotToSweep(spec)!), destroy: () => panel.destroy() };
     }

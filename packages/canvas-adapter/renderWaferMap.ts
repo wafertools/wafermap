@@ -1,5 +1,6 @@
 import { isDarkCanvas, resolveCanvasTheme, type CanvasTheme } from './canvasTheme.js';
 import { createViewSwitch, type ViewSwitch } from './viewSwitch.js';
+import type { ReaderColors } from './charts/divergingScale.js';
 import { createSummaryToggle, type SummaryToggle } from './summaryToggle.js';
 import type { View, ViewOptions, PlotMode } from '../renderer/buildView.js';
 import { buildView, buildHoverText, findTestDef, resolveTestNumber, buildMapTitle } from '../renderer/buildView.js';
@@ -11,7 +12,7 @@ import { buildWaferMap, computeCoverage, computeYield, defaultBinMode, getTestPa
 import type { TestDef, BinDef, MetadataFieldDef, ReticleConfig, WaferMapResult } from '../renderer/buildWaferMap.js';
 import type { StatsFinding, StatsSummary } from '../stats/types.js';
 import { analyzeWaferMap } from '../stats/analyzeWaferMap.js';
-import { SHADOW, LEADING, wireControlHover, SPACE, EDGE_GUTTER, RADIUS, FONT, CLR, applyOverlayZ, getTooltip, hideTooltip, positionTooltip, createToolbarHelpers, buildModeMenuEl, openReparentedModal, makePaletteBtn, makeLogScaleBtn, makeLegendStyleBtn, makeOverlaysBtn, makeOrientationBtn, menuLayerFor, saveImageBlob, markMenuTrigger, wireMenuA11y, wireExpandToggle, nextFrame, requestedPassFailDisplay, overlayMenuRows, anyOverlayActive, openCompactDiagnostics, roomForPanel, logWmapVersionOnce, type ModeEntry, type SaveImageHandler, type SaveTextHandler, type CheckMenuRow, type OverlayHandle , buildDataModeEntries, metadataKeyHasData, metadataModeEntry, plotModeName, wireModeButtonName, type ModeButtonName} from './toolbar.js';
+import { SHADOW, LEADING, wireControlHover, SPACE, EDGE_GUTTER, RADIUS, FONT, CLR, applyOverlayZ, getTooltip, hideTooltip, positionTooltip, createToolbarHelpers, buildModeMenuEl, openReparentedModal, makePaletteBtn, setDataColorVars, makeLogScaleBtn, makeLegendStyleBtn, makeOverlaysBtn, makeOrientationBtn, menuLayerFor, saveImageBlob, markMenuTrigger, wireMenuA11y, wireExpandToggle, nextFrame, requestedPassFailDisplay, overlayMenuRows, anyOverlayActive, openCompactDiagnostics, roomForPanel, logWmapVersionOnce, type ModeEntry, type SaveImageHandler, type SaveTextHandler, type CheckMenuRow, type OverlayHandle , buildDataModeEntries, metadataKeyHasData, metadataModeEntry, plotModeName, wireModeButtonName, type ModeButtonName} from './toolbar.js';
 import { openUserGuideWindow, registerGuideOpener, type UserGuideExtension } from './guideWindow.js';
 import { waferIdentityLabel } from '../core/waferLabel.js';
 import { metadataDisplayValue } from '../core/metadata.js';
@@ -43,6 +44,7 @@ import type { PageFilterController } from './pageFilter.js';
 import { buildDieListSection, type DieListDisplayOptions } from './dieList.js';
 import { buildMaplessSummary } from './maplessSummary.js';
 import { resolveBinColors, binColorWarning, type BinColors } from '../renderer/binColors.js';
+import { migrateColorOptions, type LegacyColorOptions } from '../renderer/dataColors.js';
 import { isPassBin, requirePassBins } from '../core/passBins.js';
 import { PAT_MODE_FIELD, PAT_MODE_KEY, isPatMode, patModeOffered, withPatField, withPatVerdicts } from './patMode.js';
 import { requireRingCount } from '../core/ringCount.js';
@@ -57,21 +59,15 @@ import { buildCompactMap, compactLayoutOffered, type CompactMap } from '../core/
  */
 export interface WaferPreferences {
   /**
-   * Bin palette for hard/soft-bin maps — a name from `listBinColorSchemes()`.
-   * Default `'default'`. Independent of `valueColorScheme`: each mode keeps
-   * its own choice, and switching modes never resets either.
+   * The data colour scheme — a name from `listDataColorSchemes()`. Default `'classic'`. One choice for every colour that
+   * stands for data: bin colours, the measured ramp, counts, the signed scale, yield and pass-rate colours, the
+   * pass/fail display, categories, and the bars and tints of the charts, tables and reports.
    */
-  binColorScheme?:         string;
+  dataColors?:             string;
   /**
-   * Value gradient for value and stacked maps — a name from
-   * `listValueColorSchemes()`. Default `'default'`.
-   */
-  valueColorScheme?:       string;
-  /**
-   * Flip the value gradient so high values take its low-end colour. Default
-   * false — every built-in gradient reads low = dark, high = light. Offered in
-   * the Colour scheme menu as "Reverse gradient"; applies to the dies, the
-   * colorbar and the mapless summary together.
+   * Flip the scheme's measured ramp so high values take its low-end colour. Default false. Offered in the Data colours
+   * menu as "Reverse gradient"; applies to the dies, the colorbar and the mapless summary together. Has no effect on the
+   * counts, signed and rating scales, whose direction is their meaning.
    */
   reverseValueScheme?:     boolean;
   /**
@@ -227,7 +223,7 @@ export interface WaferDisplayState {
  * Use the `category` hint in {@link RenderOptions.onViewOptionsChange} to decide
  * whether a change is worth persisting.
  */
-export type WaferViewOptions = WaferPreferences & WaferDisplayState;
+export type WaferViewOptions = WaferPreferences & WaferDisplayState & LegacyColorOptions;
 
 /**
  * The drawing parameters `renderWaferMap` forwards to the canvas, listed
@@ -255,6 +251,13 @@ type ForwardedDrawOptions = Pick<ToCanvasOptions,
   | 'metadataFields'>;
 
 export interface RenderOptions extends ForwardedDrawOptions {
+  /**
+   * Lets the reader change one bin's colour from where they see it. Right-click (or the ContextMenu key, Shift+F10) on a
+   * bin's legend entry opens a menu with **Change colour…**, which calls this with the bin and its type; the host
+   * opens its own bin definitions there. A left click is unchanged (it selects or filters the bin). The menu item and
+   * its tooltip hint appear only when this is supplied; a bin's colour itself lives in the host's `BinDef.color`.
+   */
+  onEditBinColor?: (bin: number, kind: 'hard' | 'soft') => void;
   /** Initial scene display options. All are overridable via the toolbar. */
   viewOptions?: WaferViewOptions;
   /** Called when the user hovers over a die. Null when leaving a die. */
@@ -487,7 +490,7 @@ export interface WaferMapController {
  */
 // A record over every key of the type, so the list below cannot leave one out.
 const PREFERENCE_KEY_SET: Record<keyof WaferPreferences, true> = {
-  binColorScheme: true, valueColorScheme: true, reverseValueScheme: true, useDefinedBinColors: true,
+  dataColors: true, reverseValueScheme: true, useDefinedBinColors: true,
   showDieLabels: true, showRingBoundaries: true, showQuadrantBoundaries: true, showReticle: true, showXYIndicator: true,
   showAxes: true, legendPosition: true, colorbarRangeMode: true, markFailingDies: true, fallbackFormat: true,
   chartAxisIncludesLimits: true, chartClipOutliers: true, chartLimitLines: true,
@@ -498,7 +501,7 @@ const PREFERENCE_KEYS = new Set<keyof WaferViewOptions>(WAFER_PREFERENCE_KEYS);
 /** Options that change die colours without changing what the view contains —
  *  any of them means every colour-bearing surface (panels, footer) redraws. */
 export const COLOR_KEYS: readonly (keyof CardViewOptions)[] = [
-  'binColorScheme', 'valueColorScheme', 'reverseValueScheme', 'useDefinedBinColors', 'binColors',
+  'dataColors', 'reverseValueScheme', 'useDefinedBinColors', 'binColors',
 ];
 
 export function classifyChanged(keys: (keyof WaferViewOptions)[]): 'preference' | 'state' | 'mixed' {
@@ -558,6 +561,8 @@ export interface CardSharedState {
    * so all cards share one grid and stay comparable. A lone map builds its own from its dies.
    */
   compactMap?: CompactMap;
+  /** The map shows a signed quantity (the difference map): the signed gradient, whatever the reader chose. */
+  signedValues?: boolean;
 }
 
 /** @internal */
@@ -663,7 +668,7 @@ export function findingPlotMode(finding: StatsFinding, current: PlotMode | undef
 }
 
 export function toPublicViewOptions(opts: CardViewOptions): WaferViewOptions {
-  const { metadataValueOrder: _order, binColors: _colors, lotSize: _lotSize, compactMap: _compactMap, ...rest } = opts;
+  const { metadataValueOrder: _order, binColors: _colors, lotSize: _lotSize, compactMap: _compactMap, signedValues: _signed, ...rest } = opts;
   return rest;
 }
 
@@ -900,8 +905,9 @@ export function renderWaferMapCard(
         hbinDefs,
         sbinDefs,
         binColors: currentView.binColors,
-        valueColorScheme: viewOpts.valueColorScheme,
-        reverseValueScheme: viewOpts.reverseValueScheme,
+        // The view's resolved gradient, so the summary's bars and the map's dies cannot differ.
+        dataColors: currentView.dataColors,
+        reverseValueScheme: currentView.reverseValueScheme,
         logScale: effectiveLogScale,
         colorbarRangeMode: viewOpts.colorbarRangeMode,
         // Full population (positioned + unpositioned), not just
@@ -1213,7 +1219,9 @@ export function renderWaferMapCard(
   // none, right-click stays the browser's (or host's).
   // The reader's saved plots, one list for the Plot tab and for the drilldown menu.
   const plotStore = (insightsOpts as WithPlotStore | undefined)?.plotStore ?? plotStoreFor(insightsOpts);
-  const drilldownCtx: DrilldownContext = { plots: plotStore, getBinColors: () => currentView.binColors, attributes: options.attributes, onSaveImage: exportHooks.onSaveImage, onSaveText: exportHooks.onSaveText, onLocateDie: (die, _wi, tn) => locateDieOnTest(die, tn) };
+  /** The reader's colour preferences, for the charts this map opens (Insights, My charts, a selection's plots). */
+  const readerColors = (): ReaderColors => ({ dataColors: viewOpts.dataColors, reverseValueScheme: viewOpts.reverseValueScheme, onEditBinColor: options.onEditBinColor });
+  const drilldownCtx: DrilldownContext = { plots: plotStore, getBinColors: () => currentView.binColors, getReaderColors: readerColors, attributes: options.attributes, onSaveImage: exportHooks.onSaveImage, onSaveText: exportHooks.onSaveText, onLocateDie: (die, _wi, tn) => locateDieOnTest(die, tn) };
   /** Read live: `testDefs` changes with `setData`. */
   const drilldownOffered = (): boolean => !isMapless;
   let closeDrilldownMenu: (() => void) | null = null;
@@ -1356,7 +1364,7 @@ export function renderWaferMapCard(
     flipX:                  false,
     flipY:                  false,
     legendPosition:         'default',
-    ...initialViewOptions };
+    ...migrateColorOptions(initialViewOptions) };
 
   // ── Insights tab (opt-in) ────────────────────────────────────────────────────
   // Same shared chart suite `renderWaferGallery`'s own `insights` shows for a
@@ -1398,6 +1406,7 @@ export function renderWaferMapCard(
         statsSummary: currentStatsSummary }],
       getSynthesisSummary: () => statsNow(),
       getBinColors: () => currentView.binColors,
+      getReaderColors: readerColors,
       getRingCount: () => requireRingCount(currentResult, 'renderWaferMap'),
       onSaveImage: exportHooks.onSaveImage,
       onSaveText: exportHooks.onSaveText,
@@ -1718,6 +1727,7 @@ export function renderWaferMapCard(
 
   function rebuildView(): void {
     const so = viewOpts;
+    setDataColorVars(container, so.dataColors, mapIsDark());
     // The canvas draw list only ever shows positioned dies — an unpositioned
     // die is never placed on the map, only surfaced via the die-list.
     // The PAT verdict mode draws copies of the dies carrying their verdict, judged over the dies the filter keeps.
@@ -1727,8 +1737,8 @@ export function renderWaferMapCard(
     currentView = buildView(wafer, positioned, {
       compact:                viewOpts.compact ? (viewOpts.compactMap ?? buildCompactMap(positioned)) : undefined,
       plotMode:               so.plotMode,
-      binColorScheme:         so.binColorScheme,
-      valueColorScheme:       so.valueColorScheme,
+      dataColors:             so.dataColors,
+      signedValues:           so.signedValues,
       darkTheme:              mapIsDark(),
       reverseValueScheme:     so.reverseValueScheme,
       useDefinedBinColors:    so.useDefinedBinColors,
@@ -1737,7 +1747,7 @@ export function renderWaferMapCard(
       // show the rest, and they must colour a bin exactly as the map does. A
       // gallery supplies its gallery-wide assignment instead.
       binColors: so.binColors ?? resolveBinColors(currentDies, {
-        passBins, binColorScheme: so.binColorScheme, hbinDefs, sbinDefs,
+        passBins, dataColors: so.dataColors, hbinDefs, sbinDefs,
         useDefinedBinColors: so.useDefinedBinColors }),
       // Sets ViewRect.binFail and picks pass vs fail colours against the
       // caller's own pass/fail definition, so neither can disagree with the
@@ -2132,6 +2142,8 @@ export function renderWaferMapCard(
   // Called after every option change to keep the legend style button in sync.
   let syncLegendStyleBtnFn: (() => void) | null = null;
   let syncPaletteBtnFn: (() => void) | null = null;
+  /** The Colour scheme button when it sits in the chrome row (beside Maps | Insights), so `setViewControlsVisible` reaches it. */
+  let paletteInChromeRow: HTMLButtonElement | null = null;
   // Called after every option change to keep the log scale button in sync.
   let syncLogScaleBtnFn: (() => void) | null = null;
   // Called after every option change to keep the colorbar range mode button in sync.
@@ -2412,7 +2424,7 @@ export function renderWaferMapCard(
         markMenuTrigger(btnMode, false);
         const { btn: btnPalette, sync: syncPalette } = makePaletteBtn(
           tbHelpers,
-          () => ({ ...viewOpts, plotMode: viewOpts.plotMode ?? 'hardBin' }),
+          () => ({ ...viewOpts, plotMode: viewOpts.plotMode ?? 'hardBin', insightsOpen }),
           () => hasDefinedBinColors,
           applyOpts,
         );
@@ -2506,7 +2518,10 @@ export function renderWaferMapCard(
         // functional controls here, not canvas-only ones — their own
         // sync functions (syncLogScaleBtnFn/syncColorbarRangeBtnFn) already
         // gate visibility by plot mode/limits regardless of isMapless.
-        mapViewControlsEl!.appendChild(btnPalette);
+        // Just after Maps | Insights when there is the switch, as in the gallery, so it stays in reach in both views (its
+        // bin and value colours apply to the charts too); else with the map's other view controls.
+        if (viewSwitch) { chromeRowEl.insertBefore(btnPalette, viewSwitch.el.nextSibling); paletteInChromeRow = btnPalette; }
+        else mapViewControlsEl!.appendChild(btnPalette);
         mapViewControlsEl!.appendChild(btnLogScale);
         mapViewControlsEl!.appendChild(btnColorbarRange);
         if (!isMapless) {
@@ -2743,7 +2758,8 @@ export function renderWaferMapCard(
     // over binColorScheme and the menu appears to do nothing. The gallery's
     // own update path always supplies its freshly resolved binColors in the
     // same patch, so preserve that authoritative assignment.
-    if (('binColorScheme' in partial || 'useDefinedBinColors' in partial)
+    partial = migrateColorOptions(partial);
+    if (('dataColors' in partial || 'useDefinedBinColors' in partial)
         && !('binColors' in partial) && viewOpts.binColors !== undefined) {
       partial = { ...partial, binColors: undefined };
     }
@@ -2778,6 +2794,8 @@ export function renderWaferMapCard(
     const modeChanged = partial.plotMode !== undefined && partial.plotMode !== prevMode;
     const colorsChanged = COLOR_KEYS.some(k => k in partial);
     if (colorsChanged || modeChanged) renderSummaryPanel();
+    // The charts take the reader's colours too, and the Colour scheme menu is in reach while Insights shows.
+    if (colorsChanged && insightsOpen) insightsTab?.render();
     // logScale/colorbarRangeMode: buildMaplessSummary's histogram resolves
     // its own colour range the same way the map's colorbar does (see
     // resolveValueNormalize, maplessSummary.ts) — a change here needs the
@@ -3144,7 +3162,8 @@ export function renderWaferMapCard(
     if (legendRow) {
       canvas.style.cursor = 'pointer';
       if (tooltip) {
-        tooltip.textContent   = legendRow.label ?? `Bin ${legendRow.bin}`; // bin names come from input files: text, never HTML
+        const hint = options.onEditBinColor && typeof legendRow.bin === 'number' && (viewOpts.plotMode === undefined || viewOpts.plotMode === 'hardBin' || viewOpts.plotMode === 'softBin') ? ' · right-click to change its colour' : '';
+        tooltip.textContent   = (legendRow.label ?? `Bin ${legendRow.bin}`) + hint; // bin names come from input files: text, never HTML
         tooltip.style.display = 'block';
         positionTooltip(tooltip, canvas, e.clientX, e.clientY, { followPointer: true });
       }
@@ -3394,14 +3413,20 @@ export function renderWaferMapCard(
    * what is shown, a drilldown is a snapshot of dies.
    */
   function openBinLegendMenu(bin: number, at: { x: number; y: number }): void {
-    if (!drilldownOffered()) return;
     const kind = viewOpts.plotMode === 'softBin' ? 'soft' : 'hard';
+    const edit = options.onEditBinColor;
+    const changeColour = edit ? () => edit(bin, kind) : undefined;
+    if (!drilldownOffered()) {
+      // No chart or table to offer: the legend entry's own menu is just Change colour…, where the host supports it.
+      if (changeColour) void import('./drilldown.js').then(({ openChangeColourMenu }) => { if (!destroyed) closeDrilldownMenu = openChangeColourMenu(at, canvas, changeColour); });
+      return;
+    }
     const lit = asList(viewOpts.highlightBin);
     const bins = lit.length > 1 && lit.includes(bin) ? [...lit] : [bin];
     const share = [{ label: mapIdentity() ?? 'this wafer', dies: currentDies, wafer: currentResult.wafer, passBins, ringCount: requireRingCount(currentResult, 'renderWaferMap') }];
     const source = sourceFromBins(share, kind, bins, testDefs);
     if (!source) return;
-    const ctx: DrilldownContext = { ...drilldownCtx };
+    const ctx: DrilldownContext = { ...drilldownCtx, changeColour };
     const own = bins.length > 1 ? sourceFromBins(share, kind, [bin], testDefs) : null;
     if (own) ctx.narrower = { label: `Only ${kind} bin ${bin}`, backLabel: 'All filtered bins', source: own, ctx: drilldownCtx };
     const anchor = canvas;
@@ -3458,6 +3483,14 @@ export function renderWaferMapCard(
     e.stopPropagation();
     const fromKeyboard = keyboardMenuPending;
     keyboardMenuPending = false;
+    // A bin's legend entry offers Change colour… whenever the host supports it, even where no chart could be opened.
+    const binMode = viewOpts.plotMode === undefined || viewOpts.plotMode === 'hardBin' || viewOpts.plotMode === 'softBin';
+    if (!fromKeyboard && options.onEditBinColor && !insightsOpen && binMode && !currentResult.isLotStack) {
+      const box = canvas.getBoundingClientRect();
+      const lx = e.clientX - box.left, ly = e.clientY - box.top;
+      const row = binLegendRows.find(r => lx >= r.x && lx < r.x + r.w && ly >= r.y && ly < r.y + r.h);
+      if (row && typeof row.bin === 'number') { e.preventDefault(); openBinLegendMenu(row.bin, { x: e.clientX, y: e.clientY }); return; }
+    }
     if (!drilldownOffered() || insightsOpen) return;
     const rect = canvas.getBoundingClientRect();
     if (!fromKeyboard) {
@@ -3815,6 +3848,7 @@ export function renderWaferMapCard(
 
     setViewControlsVisible(visible: boolean): void {
       if (sceneControlsEl) sceneControlsEl.style.display = visible ? 'flex' : 'none';
+      if (paletteInChromeRow) paletteInChromeRow.style.display = visible ? '' : 'none';
     },
 
     setExpandVisible(visible: boolean): void {

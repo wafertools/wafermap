@@ -3,7 +3,6 @@
 // geometry and orientation, so a position on it is where it is on every other map; its colours run symmetrically about
 // zero, so no difference and a difference of the opposite sign never look alike.
 
-import { ensureDivergingScheme } from './charts/divergingScale.js';
 import { NEGLIGIBLE_SPREAD } from '../core/utils.js';
 import { differenceMap, type DifferenceMeasure } from '../stats/differenceMap.js';
 import { isParametricTest, type TestDef } from '../renderer/buildWaferMap.js';
@@ -102,9 +101,8 @@ export function renderDifferenceMapPanel(o: DifferenceMapPanelOptions): { card: 
     const range: [number, number] = [-(reach || 1), reach || 1];
     // Set up as a gallery card is: the card already supplies the inset, the view controls are not offered (the scale and
     // the mode are what make this a difference map), and Expand is the card's own, so the toolbar fits one row of a card.
-    ensureDivergingScheme();
     map = renderWaferMapCard(host, item, {
-      viewOptions: { plotMode: 'value', activeTest: 0, valueRange: range, valueColorScheme: 'diverging' },
+      viewOptions: { plotMode: 'value', activeTest: 0, valueRange: range, signedValues: true },
       showIdentity: false, insights: { enabled: false }, onSaveImage: o.onSaveImage, chromeInset: MAP_CHROME_INSET,
       onExpand: () => card.querySelector<HTMLButtonElement>('[data-wmap-card-expand]')?.click(),
     });

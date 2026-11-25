@@ -49,11 +49,11 @@ test('settings that describe the data on screen are state, not preferences', () 
     assert.ok(!WAFER_PREFERENCE_KEYS.includes(key), `${key} is not a preference`);
     assert.equal(classifyChanged([key]), 'state', key);
   }
-  for (const key of ['binColorScheme', 'showRingBoundaries', 'legendPosition', 'chartClipOutliers', 'chartLimitLines']) {
+  for (const key of ['dataColors', 'showRingBoundaries', 'legendPosition', 'chartClipOutliers', 'chartLimitLines']) {
     assert.ok(WAFER_PREFERENCE_KEYS.includes(key), `${key} is a preference`);
     assert.equal(classifyChanged([key]), 'preference', key);
   }
-  assert.equal(classifyChanged(['binColorScheme', 'rotation']), 'mixed');
+  assert.equal(classifyChanged(['dataColors', 'rotation']), 'mixed');
 });
 
 test('the charts\' axis settings are set like any preference, reported, and redraw no map', () => {

@@ -1,16 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { listBinColorSchemes, listValueColorSchemes, registerBinColorScheme } from '../dist/index.js';
+import { listDataColorSchemes, registerDataColorScheme } from '../dist/index.js';
 import { resolveBinColors as resolveBinColorsRaw } from '../dist/packages/renderer/binColors.js';
 
 // No default pass bins exist: a test of the colours states the ones it judges by (an explicit `passBins` wins).
 const resolveBinColors = (dies, options = {}) => resolveBinColorsRaw(dies, { passBins: [1], ...options });
-import { getBinColorScheme } from '../dist/packages/renderer/colorSchemes.js';
+import { dataColorsFor } from '../dist/packages/renderer/dataColors.js';
 import { buildView } from './fixtures/buildViewStated.mjs';
 import { createWafer } from '../dist/packages/core/wafer.js';
 import { generateDies } from '../dist/packages/core/dies.js';
 
-const PAL = getBinColorScheme('default');
+const PAL = dataColorsFor('classic').bins;
 const dies = (spec) => spec.flatMap(([hbin, sbin, n = 1]) => Array.from({ length: n }, () => ({ hbin, sbin })));
 
 // ── Pass/fail comes from passBins, never the bin number ──────────────────────
@@ -97,9 +97,9 @@ test('resolveBinColors — hard and soft bins are resolved in separate number sp
 });
 
 test('resolveBinColors — hard bin n and soft bin n are different colours', () => {
-  for (const name of ['default', 'accessible']) {
+  for (const name of ['classic', 'okabe-ito', 'calm', 'vivid', 'night']) {
     for (let n = 1; n <= 16; n++) {
-      const c = resolveBinColors(dies([[n, n, 1]]), { binColorScheme: name });
+      const c = resolveBinColors(dies([[n, n, 1]]), { dataColors: name });
       assert.notEqual(c.hard.get(n), c.soft.get(n), `${name}: hard and soft bin ${n}`);
     }
   }
@@ -164,27 +164,22 @@ test('resolveBinColors — a defined colour equal to a palette colour is reporte
 
 // ── Registries ───────────────────────────────────────────────────────────────
 
-test('bin palettes and value gradients are separate registries', () => {
-  const bins = listBinColorSchemes().map((s) => s.name);
-  const values = listValueColorSchemes().map((s) => s.name);
-  assert.deepEqual(bins.slice(0, 2), ['default', 'accessible']);
-  assert.ok(!bins.includes('viridis'), 'a gradient is not a bin palette');
-  assert.ok(values.includes('cividis') && values.includes('mako'));
-  assert.ok(!values.includes('thermal'), 'thermal duplicated default exactly and was removed');
-  assert.ok(!values.includes('viridis'), 'viridis IS the default — a separate row would draw the same map twice');
+test('the schemes a reader can choose: Classic first, then Okabe-Ito, Calm, Vivid and Night', () => {
+  assert.deepEqual(listDataColorSchemes().map((s) => s.name).slice(0, 5), ['classic', 'okabe-ito', 'calm', 'vivid', 'night']);
 });
 
-test('registerBinColorScheme — rejects an empty pass or fail list', () => {
-  assert.throws(() => registerBinColorScheme('empty-fail', { label: 'x', pass: ['#0f0'], fail: [] }));
-  assert.throws(() => registerBinColorScheme('empty-pass', { label: 'x', pass: [], fail: ['#f00'] }));
+test('registerDataColorScheme — rejects an empty pass or fail list', () => {
+  const base = dataColorsFor('classic');
+  assert.throws(() => registerDataColorScheme('empty-fail', { ...base, bins: { pass: ['#0f0'], fail: [] } }));
+  assert.throws(() => registerDataColorScheme('empty-pass', { ...base, bins: { pass: [], fail: ['#f00'] } }));
 });
 
-test('registerBinColorScheme — a registered palette is used by name', () => {
-  registerBinColorScheme('test-brand', { label: 'Brand', pass: ['#00ff00'], fail: ['#ff0000', '#0000ff'] });
-  const c = resolveBinColors(dies([[1, undefined, 1], [2, undefined, 1]]), { binColorScheme: 'test-brand' });
+test('registerDataColorScheme — a registered scheme\'s bin palette is used by name', () => {
+  registerDataColorScheme('test-brand', { ...dataColorsFor('classic'), label: 'Brand', bins: { pass: ['#00ff00'], fail: ['#ff0000', '#0000ff'] } });
+  const c = resolveBinColors(dies([[1, undefined, 1], [2, undefined, 1]]), { dataColors: 'test-brand' });
   assert.equal(c.hard.get(1), '#00ff00');
   assert.equal(c.hard.get(2), '#ff0000');
-  assert.ok(listBinColorSchemes().some((s) => s.name === 'test-brand'));
+  assert.ok(listDataColorSchemes().some((s) => s.name === 'test-brand'));
 });
 
 // ── buildView ────────────────────────────────────────────────────────────────
@@ -211,8 +206,8 @@ test('buildView — die fills come from the resolved colours exposed on the view
   const v = buildView(wafer, ds, { plotMode: 'hardBin', passBins: [1] });
   assert.equal(v.rectangles[0].fill, v.binColors.hard.get(1));
   assert.equal(v.rectangles[1].fill, v.binColors.hard.get(2));
-  assert.equal(v.binColorScheme, 'default');
-  assert.equal(v.valueColorScheme, 'default');
+  assert.equal(v.dataColors, 'classic');
+  assert.equal(v.valueRole, 'measured');
 });
 
 test('buildView — a supplied lot-wide assignment is used when it covers every bin', () => {

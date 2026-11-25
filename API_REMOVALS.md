@@ -840,3 +840,14 @@ Options (not exports) that still work and log a one-time notice through `noticeO
   rename: `{ id, title, ...rest }` becomes `{ id, title, chart: 'sweep', sweep: rest }`.
 - **Verdict.** Keep deprecated; remove in a later minor once tsmap has moved over (its saved sweeps file is migrated into
   its plots once).
+
+# Part 3: value gradients retired in 0.41.0
+
+| Item | Why it left | Danger of restoring | Verdict |
+|---|---|---|---|
+| `'plasma'` value gradient | Measured 2026-11-24 under simulated colour blindness: the weakest of the set for tritanopia (smallest step 3.3 ΔE) and close to Inferno (mean 32 ΔE along the scale), so it added a choice without adding a different reading. | Two near-identical gradients in the menu; a weaker one for some readers. | **Keep removed: duplicate** (Inferno) |
+| `'mako'` value gradient | Close to Greyscale with a tint (mean 28 ΔE); its near-black low end reads as an unfilled die on a light page. | As above, and a low end that hides data. | **Keep removed: duplicate** (Greyscale) |
+| `'counts'` and `'diverging'` in `listValueColorSchemes()` | Still registered, no longer listed: their meaning is fixed (a count map, a signed map), so a reader choosing one for a measured value drew a misleading map (low values looking like "none", or half the dies looking "below"). | A count or signed scale on a measured value, carried there by a mode switch. | **Keep removed: unsafe** (as choices) |
+
+A saved name of a retired gradient draws Viridis with a console notice (`valueSchemeFor`, `renderer/colorSchemes.ts`).
+

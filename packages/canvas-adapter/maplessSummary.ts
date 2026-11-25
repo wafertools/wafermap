@@ -18,7 +18,7 @@ import type { PlotMode } from '../renderer/buildView.js';
 import { resolveTestNumber, findTestDef } from '../renderer/buildView.js';
 import { buildBinSection } from './summaryPanel.js';
 import { buildTestHistogramData, type HistogramBucket } from '../stats/histogram.js';
-import { resolveValueColorFn } from '../renderer/colorSchemes.js';
+import { valueColorFn } from '../renderer/dataColors.js';
 import type { BinColors } from '../renderer/binColors.js';
 import { TRACKING, SPACE, RADIUS, FONT, CLR, wireTooltip } from './toolbar.js';
 import { fmt as fmtValue } from '../renderer/fmt.js';
@@ -30,8 +30,8 @@ export interface MaplessSummaryOptions {
   sbinDefs?: BinDef[];
   /** The map's resolved bin colours (`View.binColors`), so bars match its legend and judge by the map's own pass bins. Required: there is no default to resolve them by. */
   binColors: BinColors;
-  /** The map's value gradient name, so histogram bars match its colorbar. */
-  valueColorScheme?: string;
+  /** The map's data colour scheme (`View.dataColors`), so histogram bars match its colorbar. */
+  dataColors?: string;
   /** The map's `View.reverseValueScheme` — must travel with the name, or the
    *  bars read opposite to the colorbar they are meant to match. */
   reverseValueScheme?: boolean;
@@ -107,7 +107,7 @@ function resolveValueNormalize(
 
 function buildMiniHistogram(
   buckets: HistogramBucket[], testDef: TestDef | undefined, testNumber: number,
-  valueColorScheme: string | undefined, reverseValueScheme: boolean | undefined, rangeDies: Die[],
+  dataColors: string | undefined, reverseValueScheme: boolean | undefined, rangeDies: Die[],
   colorbarRangeMode: 'data' | 'spec', logScale: boolean,
 ): HTMLDivElement {
   // flex:1;minHeight:0 — lets this stretch to fill whatever height its
@@ -132,7 +132,7 @@ function buildMiniHistogram(
   // value-mode colorbar uses — so a bar and the map (or the map's colour
   // legend) agree on what a given reading looks like regardless of the
   // log-scale/colorbar-range toggles currently active.
-  const forValue = resolveValueColorFn(valueColorScheme, reverseValueScheme);
+  const forValue = valueColorFn(dataColors, 'measured', !!reverseValueScheme, false);
   const normalize = resolveValueNormalize(rangeDies, testNumber, testDef, colorbarRangeMode, logScale);
   const maxCount = Math.max(1, ...buckets.map(b => b.count));
   const barsRow = el('div', {
@@ -224,7 +224,7 @@ export function buildMaplessSummary(
   options: MaplessSummaryOptions,
 ): HTMLElement {
   const {
-    plotMode, activeTest, hbinDefs, sbinDefs, binColors, valueColorScheme, reverseValueScheme,
+    plotMode, activeTest, hbinDefs, sbinDefs, binColors, dataColors, reverseValueScheme,
     logScale = false, colorbarRangeMode = 'spec', valueRangeDies,
   } = options;
 
@@ -240,7 +240,7 @@ export function buildMaplessSummary(
     const buckets = buildTestHistogramData([{ dies }], testNumber, 12, testDef?.limitLow, testDef?.limitHigh);
     if (buckets.length) {
       return buildMiniHistogram(
-        buckets, testDef, testNumber, valueColorScheme, reverseValueScheme,
+        buckets, testDef, testNumber, dataColors, reverseValueScheme,
         valueRangeDies ?? dies, colorbarRangeMode, logScale,
       );
     }

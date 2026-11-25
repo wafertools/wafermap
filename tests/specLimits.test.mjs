@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { passFailFillsFor } from '../dist/packages/renderer/dataColors.js';
+const PF = passFailFillsFor('classic');
 import { buildWaferMap } from '../dist/packages/renderer/buildWaferMap.js';
 import { buildView } from './fixtures/buildViewStated.mjs';
 import { analyzeWaferMap } from '../dist/packages/stats/analyzeWaferMap.js';
@@ -184,9 +186,9 @@ test("passFailDisplay 'spec' — rectangles are colored by pass/fail category", 
   assert.ok(failLRect, 'fail-low die rect not found');
   assert.ok(failHRect, 'fail-high die rect not found');
 
-  assert.equal(passRect.fill,  '#2ecc71', 'pass color should be green');
-  assert.equal(failLRect.fill, '#3498db', 'fail-low color should be blue');
-  assert.equal(failHRect.fill, '#e74c3c', 'fail-high color should be red');
+  assert.equal(passRect.fill,  PF.pass, 'pass color should be green');
+  assert.equal(failLRect.fill, PF.failLow, 'fail-low color should be blue');
+  assert.equal(failHRect.fill, PF.failHigh, 'fail-high color should be red');
 });
 
 test('value mode — out-of-spec dies keep the gradient fill but carry a specMark under colorbarRangeMode: data', () => {
@@ -220,8 +222,8 @@ test('value mode — out-of-spec dies keep the gradient fill but carry a specMar
   const inSpec   = getRectForDie(0, 0);
 
   // Out-of-spec dies keep the gradient (NOT the solid spec-fail colours)…
-  assert.notEqual(failLow.fill,  '#3498db', 'fail-low die should use the gradient, not solid blue, in data mode');
-  assert.notEqual(failHigh.fill, '#e74c3c', 'fail-high die should use the gradient, not solid red, in data mode');
+  assert.notEqual(failLow.fill,  PF.failLow, 'fail-low die should use the gradient, not solid blue, in data mode');
+  assert.notEqual(failHigh.fill, PF.failHigh, 'fail-high die should use the gradient, not solid red, in data mode');
   // …but are flagged via specMark so they are never shown as plain in-spec.
   assert.equal(failLow.specMark,  'failLow',  'fail-low die must carry specMark failLow');
   assert.equal(failHigh.specMark, 'failHigh', 'fail-high die must carry specMark failHigh');
@@ -251,8 +253,8 @@ test('value mode — out-of-spec dies keep the gradient fill and carry a specMar
     return die ? scene.rectangles.find(r => Math.abs(r.x - die.physX) < 0.1 && Math.abs(r.y - die.physY) < 0.1) : null;
   };
 
-  assert.notEqual(getRectForDie(1, 0).fill,  '#3498db', 'fail-low die uses the gradient, not solid blue, in spec mode');
-  assert.notEqual(getRectForDie(-1, 0).fill, '#e74c3c', 'fail-high die uses the gradient, not solid red, in spec mode');
+  assert.notEqual(getRectForDie(1, 0).fill,  PF.failLow, 'fail-low die uses the gradient, not solid blue, in spec mode');
+  assert.notEqual(getRectForDie(-1, 0).fill, PF.failHigh, 'fail-high die uses the gradient, not solid red, in spec mode');
   assert.equal(getRectForDie(1, 0).specMark,  'failLow',  'fail-low die must carry specMark failLow in spec mode');
   assert.equal(getRectForDie(-1, 0).specMark, 'failHigh', 'fail-high die must carry specMark failHigh in spec mode');
   assert.equal(getRectForDie(0, 0).specMark,  undefined, 'in-spec die must not carry a specMark');
@@ -277,9 +279,9 @@ test("value mode — passFailDisplay 'spec' keeps solid spec fills (no specMark)
     return die ? scene.rectangles.find(r => Math.abs(r.x - die.physX) < 0.1 && Math.abs(r.y - die.physY) < 0.1) : null;
   };
 
-  assert.equal(getRectForDie(1, 0).fill,  '#3498db', "fail-low solid blue under passFailDisplay 'spec'");
-  assert.equal(getRectForDie(-1, 0).fill, '#e74c3c', "fail-high solid red under passFailDisplay 'spec'");
-  assert.equal(getRectForDie(0, 0).fill,  '#2ecc71', "in-spec solid green under passFailDisplay 'spec'");
+  assert.equal(getRectForDie(1, 0).fill,  PF.failLow, "fail-low solid blue under passFailDisplay 'spec'");
+  assert.equal(getRectForDie(-1, 0).fill, PF.failHigh, "fail-high solid red under passFailDisplay 'spec'");
+  assert.equal(getRectForDie(0, 0).fill,  PF.pass, "in-spec solid green under passFailDisplay 'spec'");
   assert.equal(getRectForDie(1, 0).specMark, undefined, "passFailDisplay 'spec' emits no marker");
 });
 
@@ -463,10 +465,10 @@ test('value mode — out-of-spec dies keep the gradient fill and are flagged via
 
   // All dies use the gradient fill (never the solid fail colours); out-of-spec
   // dies are flagged with a ▽/△ marker via specMark instead.
-  assert.notEqual(inSpec.fill,   '#3498db', 'in-spec die should not be fail-low color');
-  assert.notEqual(inSpec.fill,   '#e74c3c', 'in-spec die should not be fail-high color');
-  assert.notEqual(failLow.fill,  '#3498db', 'fail-low die uses the gradient, not solid blue');
-  assert.notEqual(failHigh.fill, '#e74c3c', 'fail-high die uses the gradient, not solid red');
+  assert.notEqual(inSpec.fill,   PF.failLow, 'in-spec die should not be fail-low color');
+  assert.notEqual(inSpec.fill,   PF.failHigh, 'in-spec die should not be fail-high color');
+  assert.notEqual(failLow.fill,  PF.failLow, 'fail-low die uses the gradient, not solid blue');
+  assert.notEqual(failHigh.fill, PF.failHigh, 'fail-high die uses the gradient, not solid red');
   assert.equal(inSpec.specMark,   undefined, 'in-spec die carries no marker');
   assert.equal(failLow.specMark,  'failLow',  'fail-low die flagged via specMark');
   assert.equal(failHigh.specMark, 'failHigh', 'fail-high die flagged via specMark');

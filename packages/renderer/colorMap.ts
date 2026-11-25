@@ -1,14 +1,6 @@
 import { categorical } from './categoryColors.js';
 import { clamp01 } from '../core/utils.js';
 /**
- * Spec pass/fail die colours, shared by the value-map renderer and the spec legend so both use one
- * definition. Pass = green, fail-low (below limitLow) = blue, fail-high (above limitHigh) = red.
- */
-export const SPEC_PASS_FILL  = '#2ecc71';
-export const SPEC_FAIL_LOW   = '#3498db';
-export const SPEC_FAIL_HIGH  = '#e74c3c';
-
-/**
  * Fill for a die with no value for what is being plotted — no bin in a bin
  * mode, no reading in a value mode. Shared by the map and every surface that
  * draws a "no data" swatch, so the two can never disagree.
@@ -129,8 +121,8 @@ export const VIRIDIS: readonly [number, number, number][] = [
  * the whole lot's values, listed in the order every surface lists them (natural order, never die order). The same palette as
  * the charts' Group by (`categorical`), so a value is one colour on the map and in every chart.
  */
-export function metadataValueColor(index: number): string {
-  return categorical(index);
+export function metadataValueColor(index: number, dataColors?: string): string {
+  return categorical(index, dataColors);
 }
 
 /** Map t ∈ [0, 1] to a greyscale rgb string (range 30–230 to avoid pure black/white). */

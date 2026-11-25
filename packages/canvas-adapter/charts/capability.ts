@@ -14,6 +14,7 @@
 
 import { buildCapabilityData, type CapabilityDatum, type CapabilityItem } from '../../stats/capability.js';
 import { capabilityColor } from './palette.js';
+import type { ReaderColors } from './divergingScale.js';
 import type { TestDef } from '../../renderer/buildWaferMap.js';
 import { LEADING, SPACE, fontPx, FONT, CLR } from '../toolbar.js';
 import { cardShell, guideCite, isExpandedCard, chartFillHeight, applyCanvasFlow, observeResize, makeTooltip, positionChartTooltip, renderEmptyState, resolveChartCanvasColors, type SaveImageHandler, chartSwatchCss, prepareCanvas, chartDpr } from './chartShell.js';
@@ -73,6 +74,8 @@ export interface CapabilityPanelOptions {
   items: CapabilityItem[];
   testDefs: TestDef[];
   onSaveImage?: SaveImageHandler;
+  /** The reader's colours: the panel draws from their data colour scheme. */
+  readerColors?: ReaderColors;
   /** Test to mark as the section's current one, if any. */
   selectedTestNumber?: number;
   /** Clicking a test's box calls this — the Analysis tab wires it to drive the boxplot panel's selected test in place, mirroring tsmap's original capability→boxplot link. */
@@ -117,6 +120,7 @@ export interface CapabilityPanelHandle {
 export function renderCapabilityPanel(options: CapabilityPanelOptions): CapabilityPanelHandle {
   // Boxes use the fixed capable/marginal/poor hues (palette.ts).
   const { title = 'Process capability', items, testDefs, onSaveImage, onSelectTest } = options;
+  const dc = options.readerColors?.dataColors;
   /** Test the surrounding section is showing, marked in the plot. */
   let selectedTest: number | null = options.selectedTestNumber ?? null;
   const { card, body, setAbout, setCardId } = cardShell(title, onSaveImage, options.ownerDocument);
@@ -208,9 +212,9 @@ export function renderCapabilityPanel(options: CapabilityPanelOptions): Capabili
     } as Partial<CSSStyleDeclaration>);
 
     const entries: Array<{ color: string; label: string; dashed?: boolean }> = allUnspec ? [] : [
-      { color: capabilityColor(2),    label: 'Capable · Ppk ≥ 1.33' },
-      { color: capabilityColor(1.1),  label: 'Marginal · Ppk ≥ 1.0' },
-      { color: capabilityColor(0.5),  label: 'Poor · Ppk < 1.0' },
+      { color: capabilityColor(2, dc),    label: 'Capable · Ppk ≥ 1.33' },
+      { color: capabilityColor(1.1, dc),  label: 'Marginal · Ppk ≥ 1.0' },
+      { color: capabilityColor(0.5, dc),  label: 'Poor · Ppk < 1.0' },
     ];
     if (includeUnspec) entries.push({ color: CLR.label, label: 'No limits · no Ppk', dashed: true });
 
@@ -459,7 +463,7 @@ export function renderCapabilityPanel(options: CapabilityPanelOptions): Capabili
         // Spec'd tests use the fixed capable/marginal/poor hues (palette.ts)
         // against the conventional Ppk 1.33/1.0 thresholds, not the map's
         // value ramp (whose colours carry no capability meaning).
-        const color = d.hasSpec ? capabilityColor(d.ppk) : theme.textMuted;
+        const color = d.hasSpec ? capabilityColor(d.ppk, dc) : theme.textMuted;
         const yMin = yFor(d.min, plotTop, plotH);
         const yQ1 = yFor(d.q1, plotTop, plotH);
         const yMedian = yFor(d.median, plotTop, plotH);

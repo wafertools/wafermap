@@ -30,11 +30,12 @@ import {
   WAFER_MENU_HINT, type CardChrome, type CardMenuRow, type LimitLine, type SaveImageHandler, type SeriesLegendItem, type WaferContextMenuHandler,
 } from './chartShell.js';
 import { guideCitesText } from '../../stats/guideSections.js';
-import { categorical, QUANTITY, QUANTITY_MIX } from './palette.js';
+import { categorical, quantityColor, QUANTITY_MIX } from './palette.js';
 import { mixCssColors } from '../../renderer/colorMap.js';
 import { NO_DATA_FILL } from '../../renderer/colorMap.js';
 import type { BinColors } from '../../renderer/binColors.js';
-import { darkTextOnColor, plotGradient, type QuietColors } from './divergingScale.js';
+import { darkTextOnColor, plotGradient, ratingKeyTicks, scaleT, shortfallBarColor, type QuietColors, type ReaderColors } from './divergingScale.js';
+import { shortfallStep } from '../../stats/presentation.js';
 import { wirePointInteractions, type DrawnPoint } from './pointInteractions.js';
 import { plotAbout } from './cardAbout.js';
 
@@ -126,6 +127,8 @@ export interface PlotChartOptions {
   waferLabel: (item: number) => string;
   /** The maps' bin colours: a plot coloured by hard or soft bin draws each bin in its map colour. */
   binColors?: BinColors;
+  /** The reader's colour preferences (the map's value gradient and Reverse): a measured value takes that gradient. */
+  readerColors?: ReaderColors;
   /** Right-click a mark that is one wafer (a wafer's bar or box, a point per wafer): that wafer's menu, as on the maps. */
   onWaferMenu?: WaferContextMenuHandler;
   /**
@@ -392,8 +395,11 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
   let bottomMargin = BOTTOM;
   // Margins of this draw: the defaults, unless a horizontal box or bar plot needs room for its labels (set in `draw`).
   let LEFT = LEFT_DEFAULT, TOP = TOP_DEFAULT;
-  /** A PAT verdict has a colour that says what it is (the outliers amber, the fails red); any other value takes the palette's. */
-  const VERDICT_COLOUR: Record<string, string> = { [PAT_VERDICT_LABEL.outlier]: '#e69f00', [PAT_VERDICT_LABEL.fails]: '#c0392b' };
+  /** A PAT verdict has a colour that says what it is (outliers and fails take the rating scale's bad side); any other value takes the palette's. */
+  const verdictColour = (label: string): string | undefined => {
+    const dc = options.readerColors?.dataColors;
+    return label === PAT_VERDICT_LABEL.outlier ? shortfallBarColor(1, undefined, dc) : label === PAT_VERDICT_LABEL.fails ? shortfallBarColor(3, undefined, dc) : undefined;
+  };
   /** The words the plot on screen is said in. */
   const wordsNow = (): PlotWords => resolved?.words ?? WAFER_WORDS;
   /** What the units of the plot on screen are called: its items at item level, its rows otherwise. */
@@ -411,10 +417,29 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     const byWafer = resolved?.colorRepeatsX && !!resolved.spec.fields?.color && 'builtin' in resolved.spec.fields.color && resolved.spec.fields.color.builtin === 'wafer';
     // Likewise one series with no colour: an amount, not an identity.
     const single = resolved && resolved.groups.length <= 1 && !resolved.colorLabel && !resolved.colorBins;
-    if (byWafer || single) return (paleQuantity ??= mixCssColors(resolveChartCanvasColors(card).bg, QUANTITY, QUANTITY_MIX / 100) ?? QUANTITY);
-    return VERDICT_COLOUR[label] ?? resolved?.groupColorOwn?.[g] ?? categorical(resolved?.groupColorIndex?.[g] ?? g);
+    if (byWafer || single) return (paleQuantity ??= mixCssColors(resolveChartCanvasColors(card).bg, quantityColor(options.readerColors?.dataColors), QUANTITY_MIX / 100) ?? quantityColor(options.readerColors?.dataColors));
+    return verdictColour(label) ?? resolved?.groupColorOwn?.[g] ?? categorical(resolved?.groupColorIndex?.[g] ?? g, options.readerColors?.dataColors);
   };
   const groupLabel = (g: number): string => resolved?.groups[g] || '';
+
+  /**
+   * A bar's own colour when the plot colours its bars (`colorBars`), for a theme: by its value on the plot's colour key, or,
+   * for a yield short of the yield of all the bars (`shortfallFrom`), one of three strengths of the attention colour.
+   * Undefined keeps the bar's group colour (a bar that is not short, or no such setting).
+   */
+  const barColouring = (theme: { bg: string; text: string }): ((v: number) => string | undefined) | undefined => {
+    const r = resolved;
+    if (!r || r.marks?.type !== 'bar' || ('stack' in r.marks && r.marks.stack)) return undefined;
+    const quiet = { card: theme.bg, text: theme.text };
+    if (r.shortfallFrom !== undefined) {
+      const from = r.shortfallFrom;
+      return v => { const step = shortfallStep(v - from); return step ? shortfallBarColor(step, quiet, options.readerColors?.dataColors) : undefined; };
+    }
+    const scale = r.colorScale;
+    if (r.spec.colorBars !== 'value' || !scale) return undefined;
+    const gradient = plotGradient(r.spec.colorGradient, r.spec.colorReverse, scale.diverging, scale.rating, quiet, scale.counts, options.readerColors);
+    return v => gradient(scaleT(scale, v));
+  };
 
   /** The chart's size: as wide as the card, and the usual height for that width, whatever it holds (more scrolls). */
   function dims(): { w: number; h: number; plotW: number; plotH: number } {
@@ -794,7 +819,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     const all = resolved.marks.points;
     const visible = active.size === 0 ? all : all.filter(p => active.has(p.group));
     const scale = resolved.colorScale;
-    const gradient = plotGradient(resolved.spec.colorGradient, resolved.spec.colorReverse, scale?.diverging, scale?.rating, { card: theme.bg, text: theme.text }, scale?.counts);
+    const gradient = plotGradient(resolved.spec.colorGradient, resolved.spec.colorReverse, scale?.diverging, scale?.rating, { card: theme.bg, text: theme.text }, scale?.counts, options.readerColors);
     const xLines = linesOf(resolved.x), yLines = linesOf(resolved.y);
     const x = makeScale(withLimits(spanOf(all.map(p => p.x), resolved.x), xLines, resolved.x), zoomAxis('x', resolved.x));
     const y = makeScale(withLimits(spanOf(all.map(p => p.y), resolved.y), yLines, resolved.y), zoomAxis('y', resolved.y));
@@ -827,7 +852,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
         drawn.push({ p, cx, cy });
         ctx.beginPath();
         ctx.arc(cx, cy, 2.5, 0, Math.PI * 2);
-        ctx.fillStyle = scale && p.value !== undefined ? gradient((p.value - scale.lo) / (scale.hi - scale.lo || 1)) : colorOf(p.group);
+        ctx.fillStyle = scale && p.value !== undefined ? gradient(scaleT(scale, p.value)) : colorOf(p.group);
         ctx.fill();
       }
     }
@@ -1160,6 +1185,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
         }
       }
     }
+    const ownBar = barColouring(theme);
     for (let g = 0; g < groups && !stacked; g++) {
       if (active.size > 0 && !active.has(g)) continue;
       const color = colorOf(g);
@@ -1171,7 +1197,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
           const v = m.values[g][c];
           if (!Number.isFinite(v)) continue;
           const p = vp(v);
-          ctx.fillStyle = color;
+          ctx.fillStyle = ownBar?.(v) ?? color;
           ctx.globalAlpha = 0.9;
           ctx.fillRect(...box(a0 + 1, a0 + gw - 1, base, p));
           ctx.globalAlpha = 1;
@@ -1537,14 +1563,13 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     const cw = plotW / m.cols.length, ch = plotH / m.rows.length;
     heat = { left, cw, ch, rows: m.rows.length, cols: m.cols.length };
     const scale = resolved.colorScale;
-    const gradient = plotGradient(resolved.spec.colorGradient, resolved.spec.colorReverse, scale?.diverging, scale?.rating, { card: theme.bg, text: theme.text }, scale?.counts);
-    const span = scale ? scale.hi - scale.lo || 1 : 1;
-    ctx.font = `${fontPx(-1)}px system-ui, sans-serif`;
+    const gradient = plotGradient(resolved.spec.colorGradient, resolved.spec.colorReverse, scale?.diverging, scale?.rating, { card: theme.bg, text: theme.text }, scale?.counts, options.readerColors);
+        ctx.font = `${fontPx(-1)}px system-ui, sans-serif`;
     for (let r = 0; r < m.rows.length; r++) {
       for (let c = 0; c < m.cols.length; c++) {
         const v = m.values[r][c];
         const x0 = left + c * cw, y0 = TOP + r * ch;
-        const fill = Number.isFinite(v) && scale ? gradient((v - scale.lo) / span) : theme.track;
+        const fill = Number.isFinite(v) && scale ? gradient(scaleT(scale, v)) : theme.track;
         ctx.fillStyle = fill;
         ctx.fillRect(x0, y0, cw, ch);
         // The value itself, where the cell has room for it: dark text on a light cell, white on a dark one.
@@ -2097,7 +2122,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     strip.width = 200; strip.height = 10;
     Object.assign(strip.style, { width: '200px', height: '10px', borderRadius: RADIUS.control, flex: '0 0 auto' } as Partial<CSSStyleDeclaration>);
     const g = strip.getContext('2d');
-    const gradient = plotGradient(resolved?.spec.colorGradient, resolved?.spec.colorReverse, scale.diverging, scale.rating, quietOf(card), scale.counts);
+    const gradient = plotGradient(resolved?.spec.colorGradient, resolved?.spec.colorReverse, scale.diverging, scale.rating, quietOf(card), scale.counts, options.readerColors);
     if (g) for (let i = 0; i < 200; i++) { g.fillStyle = gradient(i / 199); g.fillRect(i, 0, 1, 10); }
     const ends = colorKeyEnds(scale, resolved?.marks?.type === 'heatmap');
     const lo = doc.createElement('span'); lo.textContent = ends.lo;
@@ -2111,6 +2136,20 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
       const mid = doc.createElement('span'); mid.textContent = ends.mid;
       Object.assign(mid.style, { position: 'absolute', left: '50%', top: '100%', transform: 'translateX(-50%)', fontSize: FONT.body, lineHeight: LEADING.tight, whiteSpace: 'nowrap' } as Partial<CSSStyleDeclaration>);
       wrap.append(strip, mid);
+      row.style.marginBottom = SPACE.xxl;
+      row.append(name, lo, wrap, hi);
+      return row;
+    }
+    if (scale.rating) {
+      // The key's breakpoints, named under the strip where they fall: it is not an even run from 50 to 100.
+      const wrap = doc.createElement('span');
+      Object.assign(wrap.style, { position: 'relative', display: 'inline-block', lineHeight: LEADING.none } as Partial<CSSStyleDeclaration>);
+      for (const tk of ratingKeyTicks()) {
+        const cap = doc.createElement('span'); cap.textContent = tk.text;
+        Object.assign(cap.style, { position: 'absolute', left: `${tk.at * 100}%`, top: '100%', transform: 'translateX(-50%)', fontSize: FONT.body, lineHeight: LEADING.tight, whiteSpace: 'nowrap' } as Partial<CSSStyleDeclaration>);
+        wrap.appendChild(cap);
+      }
+      wrap.prepend(strip);
       row.style.marginBottom = SPACE.xxl;
       row.append(name, lo, wrap, hi);
       return row;
@@ -2214,13 +2253,29 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
       r.groups.forEach((g, i) => {
         const chip = makeSeriesLegendItem(g || '(none)', colorOf(i), doc);
         const fitNote = chipFitNotes.get(i);
-        attachChartTip(chip.el, card, tooltip, fitNote ? `${fitNote} — click to filter` : `${g || '(none)'} — click to filter`);
+        const editHint = options.readerColors?.onEditBinColor && resolved?.colorBins ? ' · right-click to change its colour' : '';
+        attachChartTip(chip.el, card, tooltip, (fitNote ? `${fitNote} — click to filter` : `${g || '(none)'} — click to filter`) + editHint);
         if (fitNote) chip.el.setAttribute('aria-description', fitNote);
         chip.el.addEventListener('click', () => {
           if (active.has(i)) active.delete(i); else active.add(i);
           chips.forEach((c, k) => c.setState({ selected: active.has(k), dimmed: active.size > 0 && !active.has(k) }));
           if (panels.length) for (const p of panels) p.setActiveGroups(active); else draw();
         });
+        // A bin's chip: right-click (or the ContextMenu key, Shift+F10) offers Change colour…, where the host supports it.
+        const editBin = options.readerColors?.onEditBinColor;
+        const chipBin = resolved?.colorBins && editBin ? binOfLabel(g, wordsNow()) : undefined;
+        if (editBin && chipBin !== undefined && resolved?.colorBins) {
+          const kind = resolved.colorBins;
+          const open = (at: { x: number; y: number }): void => { void import('../drilldown.js').then(({ openChangeColourMenu }) => { if (chip.el.isConnected) openChangeColourMenu(at, chip.el, () => editBin(chipBin, kind)); }); };
+          chip.el.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); open({ x: e.clientX, y: e.clientY }); });
+          chip.el.addEventListener('keydown', e => {
+            if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return;
+            e.preventDefault();
+            const rc = chip.el.getBoundingClientRect();
+            open({ x: rc.left + rc.width / 2, y: rc.bottom });
+          });
+          chip.el.setAttribute('aria-description', `${fitNote ? `${fitNote}. ` : ''}Right-click to change its colour`);
+        }
         chips.push(chip);
         legend!.appendChild(chip.el);
       });
@@ -2230,6 +2285,25 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
 
     if (r.colorScale && !options.panel) {
       legend = colorbar(r.colorScale);
+      if (options.chrome?.legend !== false) above.appendChild(legend);
+    }
+
+    // Bars against the yield of all of them: a key of the three strengths, naming that yield.
+    if (r.shortfallFrom !== undefined && !options.panel) {
+      legend = doc.createElement('div');
+      legend.dataset.wmapPlotShortfallKey = '1';
+      Object.assign(legend.style, { display: 'flex', flexWrap: 'wrap', gap: SPACE.md, marginTop: SPACE.md, marginBottom: SPACE.xl, fontSize: FONT.body, color: CLR.text } as Partial<CSSStyleDeclaration>);
+      const quiet = { card: resolveChartCanvasColors(card).bg, text: resolveChartCanvasColors(card).text };
+      const all = `${r.shortfallFrom.toFixed(1)}%`;
+      for (const [step, words] of [[1, `1 to 2 points below ${all}`], [2, '2 to 4 points below'], [3, '4 or more points below']] as const) {
+        const item = doc.createElement('span');
+        Object.assign(item.style, { display: 'inline-flex', alignItems: 'center', gap: SPACE.xs } as Partial<CSSStyleDeclaration>);
+        const sw = doc.createElement('span');
+        Object.assign(sw.style, { width: '12px', height: '12px', borderRadius: RADIUS.control, background: shortfallBarColor(step, quiet, options.readerColors?.dataColors) } as Partial<CSSStyleDeclaration>);
+        item.append(sw, doc.createTextNode(words));
+        legend.appendChild(item);
+      }
+      attachChartTip(legend, card, tooltip, `${all} is the yield of all the bars together: passing dies over judged dies.`);
       if (options.chrome?.legend !== false) above.appendChild(legend);
     }
 
@@ -2583,11 +2657,11 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
   setPngDecor(() => {
     const r = resolved;
     if (!r || !r.marks) return undefined;
-    const gradient = plotGradient(r.spec.colorGradient, r.spec.colorReverse, r.colorScale?.diverging, r.colorScale?.rating, quietOf(card), r.colorScale?.counts);
+    const gradient = plotGradient(r.spec.colorGradient, r.spec.colorReverse, r.colorScale?.diverging, r.colorScale?.rating, quietOf(card), r.colorScale?.counts, options.readerColors);
     return {
       caption: [plotFootnote(r), ...(r.fitNotes ?? []), ...r.notes, ...guideCitesText(plotGuideSections(r))],
       legend: r.groups.length > 1 && !r.colorRepeatsX ? r.groups.map((g, i) => ({ label: g || '(none)', color: colorOf(i) })) : undefined,
-      colorbar: r.colorScale ? { label: r.colorScale.label, ...colorKeyEnds(r.colorScale, r.marks.type === 'heatmap'), color: gradient } : undefined,
+      colorbar: r.colorScale ? { label: r.colorScale.label, ...colorKeyEnds(r.colorScale, r.marks.type === 'heatmap'), ticks: r.colorScale.rating ? ratingKeyTicks() : undefined, color: gradient } : undefined,
     };
   });
 

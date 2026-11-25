@@ -25,7 +25,6 @@ import { attachJsonSuggestions } from './plotJsonSuggest.js';
 import { copyText, createTextHistory } from './plotJsonHistory.js';
 import { createSweepEditor } from './sweepEditor.js';
 import { listValueColorSchemes } from '../renderer/colorSchemes.js';
-import { PLOT_GRADIENTS } from './charts/divergingScale.js';
 import type { CompletionSource } from './plotJsonComplete.js';
 
 export interface PlotEditorOptions {
@@ -469,8 +468,22 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
   /** A heatmap's cells, or a scatter coloured by a number: the plots whose colour is a gradient, so there is one to choose. */
   function hasContinuousColour(): boolean {
     if (plot.chart === 'heatmap') return true;
+    if (plot.chart === 'bar' && plot.colorBars === 'value') return true;
     const c = plot.fields?.color;
     return plot.chart === 'scatter' && !!c && isField(c) && factsOf(c)?.kind === 'numeric';
+  }
+
+  /** Whether a bar chart's bars take a colour of their own: by their value, or a yield's shortfall from all of them. */
+  function barColoursBlock(): HTMLElement {
+    const options: ListSelectOption[] = [
+      { value: AUTO, label: 'None' },
+      { value: 'value', label: 'By their value' },
+      { value: 'shortfall', label: 'Short of the overall yield' },
+    ];
+    const sel = makeListSelect(options, plot.colorBars ?? AUTO, key => edit(d => { if (key === AUTO) delete d.colorBars; else d.colorBars = key as 'value' | 'shortfall'; }),
+      { maxWidth: '100%', ownerDocument: doc, ariaLabel: 'Colour bars', hook: 'plot-color-bars' });
+    sel.style.width = '100%';
+    return row('Colour bars', sel, 'By their value: each bar coloured on a key, as a heatmap cell is (a yield or count is quiet when nothing is wrong and warmer the further from it). Short of the overall yield, for a yield or pass rate: bars keep their colour, and a bar 1, 2, or 4 or more points below the yield of all the bars together turns orange, stronger the further below.');
   }
 
   /** The gradient of that colour and which way it runs. */
@@ -479,13 +492,14 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
     Object.assign(wrap.style, { display: 'flex', flexDirection: 'column', gap: SPACE.md } as Partial<CSSStyleDeclaration>);
     const options: ListSelectOption[] = [
       { value: AUTO, label: 'Automatic' },
-      ...PLOT_GRADIENTS.map(g => ({ value: g.name, label: g.label })),
-      ...listValueColorSchemes().filter(g => !PLOT_GRADIENTS.some(p => p.name === g.name)).map(g => ({ value: g.name, label: g.label })),
+      ...listValueColorSchemes().map(g => ({ value: g.name, label: g.label })),
     ];
-    const sel = makeListSelect(options, plot.colorGradient ?? AUTO, key => edit(d => { if (key === AUTO) delete d.colorGradient; else d.colorGradient = key; }),
+    // A saved name that is no longer a choice (a fixed-meaning scale, a retired gradient) draws as Automatic, so it shows so.
+    const chosen = plot.colorGradient && options.some(o => o.value === plot.colorGradient) ? plot.colorGradient : AUTO;
+    const sel = makeListSelect(options, chosen, key => edit(d => { if (key === AUTO) delete d.colorGradient; else d.colorGradient = key; }),
       { maxWidth: '100%', ownerDocument: doc, ariaLabel: 'Colours', hook: 'plot-colours' });
     sel.style.width = '100%';
-    wrap.appendChild(row('Colours', sel, 'Automatic is blue to orange around zero for values rescaled around zero, vermillion to pale green for a yield or pass rate, pale to dark red for counts, and the map’s gradient for any other. Cividis is the map gradient that is safe for colour-blind readers.'));
+    wrap.appendChild(row('Colours', sel, 'Automatic: a yield, pass rate or count is quiet when nothing is wrong and warmer the further from it; values rescaled around zero run blue to orange; any other value takes your value colours from the Colour scheme menu. Cividis is made for colour-blind readers.'));
     wrap.appendChild(makeToggle('Reverse colours', !!plot.colorReverse, v => edit(d => { if (v) d.colorReverse = true; else delete d.colorReverse; }), doc));
     return wrap;
   }
@@ -711,7 +725,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
     /** What the suggestions know of the lot: its tests and wafer fields, and a line for each word a setting can take. */
     const suggestSource = (): CompletionSource => ({
       tests: o.testDefs?.map(d => ({ number: d.testNumber, name: d.name })),
-      gradients: [...PLOT_GRADIENTS, ...listValueColorSchemes().filter(g => !PLOT_GRADIENTS.some(p => p.name === g.name))],
+      gradients: listValueColorSchemes(),
       metaKeys: o.catalogue.flatMap(f => ('meta' in f.field ? [{ key: f.field.meta, label: f.name }] : [])),
       describe: (setting, value) => {
         if (setting === 'chart') return chartOptions.find(c => c[0] === value)?.[2];
@@ -1072,6 +1086,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
       panel.appendChild(row('Title', titleBoxEl));
       panel.appendChild(driftEl);
       syncDrift();
+      if (plot.chart === 'bar' && !plot.stack) panel.appendChild(barColoursBlock());
       if (hasContinuousColour()) panel.appendChild(coloursBlock());
       const auto = o.autoText();
       const categorical = plot.chart === 'box' || plot.chart === 'bar';

@@ -1,110 +1,80 @@
-// The colours a plot can give a continuous value: the map's gradients, and two that suit plots.
-//
-// The map's value gradients run from dark to light and say "low to high". A value that runs either side of zero (a
-// z-score) needs a middle that is a colour of its own: blue below, a light neutral at zero and warm above, the same two
-// hues as every signed scale (palette.ts), so an average cell fades into the page rather than competing with the
-// extremes. A rating (a pass rate, a yield) runs from vermillion for bad to pale green for good, so it survives the common
-// kinds of colour blindness. Any of the map's own gradients (Viridis, Cividis, Plasma, Traffic…) can be chosen as well.
+// The colours a plot can give a continuous value, all from the reader's data colour scheme (renderer/dataColors.ts):
+// the scheme's measured ramp for a value with no good or bad end, its rating scale for a yield or pass rate (a key
+// stretched where most values sit: `ratingT`), its signed scale for a value either side of zero, and its counts scale
+// for a count. Lightness carries the order in each, so it survives every common kind of colour blindness.
 //
 // `plotGradient` is the one place a plot's gradient is resolved, so the cells, the points, the colour key and the saved
 // image cannot disagree about what a colour means.
 
-import { registerValueColorScheme, resolveValueColorFn } from '../../renderer/colorSchemes.js';
+import { resolveValueColorFn } from '../../renderer/colorSchemes.js';
+import { countColor, cssRgb, dataColorsFor, measuredColor, ratingColor, ratingT, RATING_BREAKS, shortfallRgb, signedColor, type Rgb } from '../../renderer/dataColors.js';
 import { parseCssColor, relativeLuminance as luminanceOf } from '../../renderer/colorMap.js';
-import { SIGNED_HIGH, SIGNED_LOW } from './palette.js';
 
-type Rgb = [number, number, number];
-
-const fromHex = (h: string): Rgb => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-const NEUTRAL: Rgb = [247, 247, 247];
-const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-const LOW = fromHex(SIGNED_LOW), HIGH = fromHex(SIGNED_HIGH);
-/** From the lowest value (t = 0) to the highest (t = 1): the signed scale's blue, a tint, a neutral, a tint, its vermillion. */
-const DIVERGING: Rgb[] = [LOW, mix(LOW, NEUTRAL, 0.5), NEUTRAL, mix(HIGH, NEUTRAL, 0.5), HIGH];
-/** The same scale on a dark theme, where a near-white middle would glow: the middle is the card colour nudged towards the text. */
-const divergingStopsDark = (card: Rgb, text: Rgb): Rgb[] => { const n = mix(card, text, 0.08); return [LOW, mix(LOW, n, 0.5), n, mix(HIGH, n, 0.5), HIGH]; };
-const AMBER = fromHex('#E69F00'), GOOD = fromHex('#009E73');
-
-/** The card and text colours a theme draws with: the pale end of the yield scale is made from them. */
+/** The card and text colours a theme draws with: whether it is dark picks the form of the scales. */
 export interface QuietColors { card: string; text: string }
 const DEFAULT_QUIET: QuietColors = { card: '#f5f5f5', text: '#111111' };
 
-const parseCss = (color: string): Rgb | null => parseCssColor(color);
+/** Whether a theme's card colour is dark, so the dark forms of the scales are used. */
+const isDarkQuiet = (q: QuietColors): boolean => { const c = parseCssColor(q.card); return !!c && luminanceOf(c) < 0.2; };
+
+/** The colour at `t` in [0, 1] on the signed scale (the lowest value at 0, the centre at 0.5), in the form for a theme. */
+export const divergingRgb = (t: number, dataColors?: string, quiet: QuietColors = DEFAULT_QUIET): Rgb => signedColor(t, dataColorsFor(dataColors), isDarkQuiet(quiet));
+export const divergingColor = (t: number, dataColors?: string, quiet?: QuietColors): string => cssRgb(divergingRgb(t, dataColors, quiet));
+/** The colour at `t` on the rating scale, `t` = 0 the floor (worst) and 1 the best, in the form for a theme's card. */
+export const ratingRgb = (t: number, quiet: QuietColors = DEFAULT_QUIET, dataColors?: string): Rgb => ratingColor(Number.isFinite(t) ? t : 1, dataColorsFor(dataColors), isDarkQuiet(quiet));
+/**
+ * A bar's colour for a yield `step` short of the yield of all the bars together (1: a point or more, 2: two, 3: four),
+ * from the rating scale's bad side: opaque, so a bar stays a solid mark.
+ */
+export const shortfallBarColor = (step: 1 | 2 | 3, quiet: QuietColors = DEFAULT_QUIET, dataColors?: string): string =>
+  cssRgb(shortfallRgb(step, dataColorsFor(dataColors), isDarkQuiet(quiet)));
+/** The colour of a yield or pass rate, in percent, on the fixed key: ≤ 50% the worst, 100% the best, breakpoints between. */
+export const yieldColor = (percent: number, quiet?: QuietColors, dataColors?: string): string => cssRgb(ratingRgb(ratingT(percent), quiet, dataColors));
 
 /**
- * A yield or pass rate: vermillion at the lowest value, amber, pale amber, then a pale green of its own at the highest.
- * The pale stops are the theme's card colour nudged towards its text, so the normal state is quiet and what needs attention
- * carries the strong colour. Pale is not empty: the best yield keeps its green, so it never takes the card colour.
+ * Where a value sits on a plot's colour key, in [0, 1]: a rating (a yield, a pass rate) by its breakpoints, which are
+ * evenly spaced along the key and stretched where most values sit (`ratingT`); any other value linearly over its range.
  */
-function ratingStops(quiet: QuietColors): Rgb[] {
-  const card = parseCss(quiet.card) ?? parseCss(DEFAULT_QUIET.card)!, text = parseCss(quiet.text) ?? parseCss(DEFAULT_QUIET.text)!;
-  const n = mix(card, text, 0.08);
-  const dark = relativeLuminance(card) < 0.2;
-  return [fromHex(SIGNED_HIGH), AMBER, mix(AMBER, n, 0.6), mix(GOOD, n, dark ? 0.45 : 0.62)];
+export const scaleT = (scale: { lo: number; hi: number; rating?: true }, v: number): number =>
+  scale.rating ? ratingT(v) : (v - scale.lo) / (scale.hi - scale.lo || 1);
+
+/** The captions under a rating key: each breakpoint between its ends (70, 80, 90, 95, 98%), at its place along the key. */
+export const ratingKeyTicks = (): Array<{ at: number; text: string }> =>
+  RATING_BREAKS.slice(1, -1).map((b, i) => ({ at: (i + 1) / (RATING_BREAKS.length - 1), text: `${b}` }));
+
+/** The reader's colour preferences a chart follows: the data colour scheme and Reverse for a measured value. */
+export interface ReaderColors {
+  dataColors?: string;
+  reverseValueScheme?: boolean;
+  /** The host's hook for changing one bin's colour: a bin's chip in a chart key then offers **Change colour…** on right-click. */
+  onEditBinColor?: (bin: number, kind: 'hard' | 'soft') => void;
 }
-
-function along(stops: readonly Rgb[], t: number): Rgb {
-  const u = Math.min(1, Math.max(0, Number.isFinite(t) ? t : 0.5)) * (stops.length - 1);
-  const i = Math.min(stops.length - 2, Math.floor(u));
-  const f = u - i;
-  const a = stops[i], b = stops[i + 1];
-  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
-}
-
-/** The signed scale's colour at `t` for a theme: the dark form on a dark card, else the one fixed scale. */
-function divergingFor(t: number, quiet?: QuietColors): Rgb {
-  const card = quiet && parseCss(quiet.card), text = quiet && parseCss(quiet.text);
-  return card && text && relativeLuminance(card) < 0.2 ? along(divergingStopsDark(card, text), t) : along(DIVERGING, t);
-}
-
-const css = ([r, g, b]: Rgb): string => `rgb(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)})`;
-
-/** The colour at `t` in [0, 1] on the signed scale (blue below, warm above), where 0.5 is zero. */
-export const divergingRgb = (t: number): Rgb => along(DIVERGING, t);
-export const divergingColor = (t: number): string => css(divergingRgb(t));
-/** The colour at `t` on the rating scale (vermillion for bad to pale green for good) in a theme's card and text colours. */
-export const ratingRgb = (t: number, quiet: QuietColors = DEFAULT_QUIET): Rgb => along(ratingStops(quiet), t);
-/** The colour of a yield or pass rate, in percent, on the fixed scale from `floor` (full vermillion) to 100%. */
-export const yieldColor = (percent: number, quiet?: QuietColors, floor = 50): string => css(ratingRgb((percent - floor) / (100 - floor), quiet));
-
-/** The gradients only a plot offers, beside the map's own (`listValueColorSchemes`). */
-export const PLOT_GRADIENTS: ReadonlyArray<{ name: string; label: string }> = [
-  { name: 'diverging', label: 'Blue to orange, around zero' },
-  { name: 'rating', label: 'Rating: vermillion to pale green (colour-blind safe)' },
-];
-
-// Registered too, so a map of a signed quantity (the difference map) can use it and any map's colour menu lists it.
-// The map has no card colour to hand, so its dark form uses the dark theme's usual card and text.
-const DARK_CARD = { card: '#2a2a2d', text: '#eeeeee' };
-const DIVERGING_SCHEME = { label: PLOT_GRADIENTS[0].label, forValue: divergingColor, forDarkValue: (t: number) => css(divergingFor(t, DARK_CARD)) };
-registerValueColorScheme('diverging', DIVERGING_SCHEME);
 
 /**
- * Registers the `diverging` gradient (a no-op when it already is). A caller that names the scheme calls this, so a
- * bundler that drops a module with no used exports (`"sideEffects": false`) cannot leave the name unregistered.
+ * The colour of a value at `t` in [0, 1] of a plot's key. A value rescaled around zero (`diverging`) takes the signed
+ * scale, a rating (a yield, a pass rate) the rating scale and a count the counts scale, all of the reader's data colour
+ * scheme, and any other value its measured ramp with the reader's Reverse. `scheme` is a plot's own choice of gradient
+ * (`listValueColorSchemes`) and wins over all of these. `reversed` is the plot's own flip.
  */
-export function ensureDivergingScheme(): void { registerValueColorScheme('diverging', DIVERGING_SCHEME); }
-
-/**
- * The colour of a value at `t` in [0, 1] of a plot's key. `scheme` is a name from `PLOT_GRADIENTS` or a map gradient;
- * unset, a value rescaled around zero (`diverging`) takes the signed scale, a rating (a yield, a pass rate) the rating
- * scale, and any other the map's default. `reversed` flips the key.
- */
-export function plotGradient(scheme: string | undefined, reversed: boolean | undefined, diverging: boolean | undefined, rating?: boolean, quiet?: QuietColors, counts?: boolean): (t: number) => string {
-  const name = scheme ?? (diverging ? 'diverging' : rating ? 'rating' : counts ? 'counts' : undefined);
-  const base = name === 'diverging' ? (t: number) => css(divergingFor(t, quiet))
-    : name === 'rating' ? (t: number) => css(ratingRgb(t, quiet))
-    : resolveValueColorFn(name, false, quiet ? isDarkQuiet(quiet) : false);
-  return reversed ? (t: number) => base(1 - t) : base;
+export function plotGradient(scheme: string | undefined, reversed: boolean | undefined, diverging: boolean | undefined, rating?: boolean, quiet?: QuietColors, counts?: boolean, reader: ReaderColors = {}): (t: number) => string {
+  const dark = quiet ? isDarkQuiet(quiet) : false;
+  const colors = dataColorsFor(reader.dataColors);
+  const own = scheme || undefined;
+  let base: (t: number) => string;
+  let flip = !!reversed;
+  if (own) base = resolveValueColorFn(own, false, dark);
+  else if (diverging) base = (t: number) => cssRgb(signedColor(t, colors, dark));
+  else if (rating) base = (t: number) => cssRgb(ratingColor(Number.isFinite(t) ? t : 1, colors, dark));
+  else if (counts) base = (t: number) => cssRgb(countColor(t, colors, dark));
+  else {
+    base = (t: number) => cssRgb(measuredColor(t, colors));
+    if (reader.reverseValueScheme) flip = !flip;
+  }
+  return flip ? (t: number) => base(1 - t) : base;
 }
-
-/** Whether a theme's card colour is dark, so the counts gradient takes its dark form. */
-const isDarkQuiet = (q: QuietColors): boolean => { const c = parseCss(q.card); return !!c && relativeLuminance(c) < 0.2; };
-
-const relativeLuminance = (rgb: Rgb): number => luminanceOf(rgb);
 
 /** Whether dark text reads better than white on `rgb` (WCAG relative luminance: the crossover of the two contrasts). */
-export const darkTextOn = (rgb: Rgb): boolean => relativeLuminance(rgb) > 0.179;
+export const darkTextOn = (rgb: Rgb): boolean => luminanceOf(rgb) > 0.179;
 
 /** Whether dark text reads better on a CSS colour (`rgb(...)` or `#rgb`/`#rrggbb`); white when the colour cannot be read. */
 export function darkTextOnColor(color: string): boolean {

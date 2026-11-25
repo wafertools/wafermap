@@ -5,19 +5,25 @@
 //     average and warm above it, the signed scale's two hues (palette.ts), fading to nothing at the average;
 //   - a yield is tinted only when it falls short of its reference, by the one rule the summary report and the docked panel
 //     use (stats/presentation.ts `shortfallStep`): a lot with nothing wrong has no tint at all;
-//   - a Ppk takes the capable, marginal and poor colours the capability chart uses;
+//   - a Ppk is tinted only when marginal or poor, at the shortfall tint's middle and strongest steps (capable has none);
 //   - a value outside its test's limits is warm.
 // The shade is translucent, so it sits on a light or a dark table alike and the cell's own text colour stays legible, and
 // it is only ever a second cue: the number is always printed.
 
-import { SIGNED_HIGH, SIGNED_LOW, capabilityColor } from './charts/palette.js';
+import { cssRgb, dataColorsFor, shortfallTint, signedColor } from '../renderer/dataColors.js';
 import { NEGLIGIBLE_SPREAD, maxOf, minOf } from '../core/utils.js';
-import { shortfallColor, shortfallStep } from '../stats/presentation.js';
+import { shortfallStep } from '../stats/presentation.js';
 
-type Rgb = [number, number, number];
-
-const fromHex = (h: string): Rgb => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-const rgba = ([r, g, b]: Rgb, alpha: number): string => `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${alpha.toFixed(2)})`;
+// The colours come from the reader's data colour scheme through custom properties its renderer sets on its root
+// (`setDataColorVars`, toolbar.ts), so a table needs no plumbing and a scheme change restyles every cell at once. The
+// fallback inside each `var()` is Classic's value, for a table drawn where no renderer set them.
+const CLASSIC = dataColorsFor('classic');
+const SIGNED_FALLBACK = { low: cssRgb(signedColor(0, CLASSIC, false)), high: cssRgb(signedColor(1, CLASSIC, false)) };
+/** A colour of the scheme's signed scale at a share of full strength, translucent over whatever the cell sits on. */
+const signedTint = (side: 'low' | 'high', share: number): string =>
+  `color-mix(in srgb, var(--wmap-data-signed-${side}, ${SIGNED_FALLBACK[side]}) ${(share * 100).toFixed(0)}%, transparent)`;
+/** The scheme's shortfall tint for a step, as the custom property its renderer sets. */
+const shortfallVar = (step: 1 | 2 | 3): string => `var(--wmap-data-shortfall-${step}, ${shortfallTint(step, CLASSIC)})`;
 
 /** The strongest a shade gets: a cell is tinted, never filled. */
 const STRONGEST = 0.42;
@@ -32,7 +38,7 @@ export function signedShade(fraction: number): string | undefined {
   if (!Number.isFinite(fraction)) return undefined;
   const f = Math.max(-1, Math.min(1, fraction));
   if (Math.abs(f) < QUIET) return undefined;
-  return rgba(fromHex(f < 0 ? SIGNED_LOW : SIGNED_HIGH), STRONGEST * Math.abs(f));
+  return signedTint(f < 0 ? 'low' : 'high', STRONGEST * Math.abs(f));
 }
 
 /**
@@ -59,16 +65,16 @@ export function shadesAmong(values: readonly number[], show?: (v: number) => str
 export function shortfallShade(points: number | null | undefined): string | undefined {
   if (points === null || points === undefined || !Number.isFinite(points)) return undefined;
   const step = shortfallStep(points);
-  return step ? shortfallColor(step) : undefined;
+  return step ? shortfallVar(step) : undefined;
 }
 
-/** A Ppk as capable (1.33 and over), marginal (1.0 and over) or poor, in the capability chart's colours. */
+/** A Ppk tinted when marginal (under 1.33) or poor (under 1.0), by the shortfall tint's middle and strongest steps; capable has none. */
 export function capabilityShade(ppk: number | null | undefined): string | undefined {
   if (ppk === null || ppk === undefined || !Number.isFinite(ppk)) return undefined;
-  return rgba(fromHex(capabilityColor(ppk)), 0.3);
+  return ppk >= 1.33 ? undefined : shortfallVar(ppk >= 1.0 ? 2 : 3);
 }
 
 /** A value outside its limits, in the warm hue. */
 export function outOfLimitsShade(): string {
-  return rgba(fromHex(SIGNED_HIGH), 0.3);
+  return signedTint('high', 0.3);
 }

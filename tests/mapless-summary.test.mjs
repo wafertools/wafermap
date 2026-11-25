@@ -14,7 +14,7 @@ const { buildMaplessSummary } = await import('../dist/packages/canvas-adapter/ma
 const { buildBinSection } = await import('../dist/packages/canvas-adapter/summaryPanel.js');
 const { resolveBinColors } = await import('../dist/packages/renderer/binColors.js');
 const { buildTestHistogramData } = await import('../dist/packages/stats/histogram.js');
-const { getValueColorScheme } = await import('../dist/packages/renderer/colorSchemes.js');
+const { valueColorFn } = await import('../dist/packages/renderer/dataColors.js');
 const { getTooltip } = await import('../dist/packages/canvas-adapter/toolbar.js');
 
 function die(overrides) {
@@ -80,7 +80,7 @@ test('buildMaplessSummary — value mode bars are coloured by value through the 
     die({ testValues: { 1001: 10.0 } }),
   ];
   const testDefs = [{ testNumber: 1001, name: 'Vdd' }];
-  const el = buildMaplessSummary(dies, testDefs, { plotMode: 'value', activeTest: 1001, valueColorScheme: 'mako' });
+  const el = buildMaplessSummary(dies, testDefs, { plotMode: 'value', activeTest: 1001, dataColors: 'night' });
   const els = bars(el);
   const colors = new Set(els.map((b) => b.style.background));
   // At least two distinct colours across the bucket range — proves bars are
@@ -92,7 +92,7 @@ test('buildMaplessSummary — value mode bars are coloured by value through the 
   const buckets = buildTestHistogramData([{ dies }], 1001, 12);
   const spanLow = buckets[0].rangeLow, spanHigh = buckets[buckets.length - 1].rangeHigh;
   const midT = ((buckets[0].rangeLow + buckets[0].rangeHigh) / 2 - spanLow) / (spanHigh - spanLow);
-  const scheme = getValueColorScheme('mako');
+  const scheme = { forValue: valueColorFn('night', 'measured', false, false) };
   // Round-trip the expected colour through a scratch element's style too —
   // jsdom's CSSOM normalizes "rgb(a,b,c)" to "rgb(a, b, c)" on read, so
   // comparing a raw forValue() string against els[0].style.background
@@ -111,8 +111,8 @@ test('buildMaplessSummary — value mode bar colours change with logScale (match
   ];
   const testDefs = [{ testNumber: 1001, name: 'Vdd' }];
   const colorsOf = (el) => bars(el).map((b) => b.style.background);
-  const linear = buildMaplessSummary(dies, testDefs, { plotMode: 'value', activeTest: 1001, valueColorScheme: 'mako', logScale: false });
-  const logged = buildMaplessSummary(dies, testDefs, { plotMode: 'value', activeTest: 1001, valueColorScheme: 'mako', logScale: true });
+  const linear = buildMaplessSummary(dies, testDefs, { plotMode: 'value', activeTest: 1001, dataColors: 'night', logScale: false });
+  const logged = buildMaplessSummary(dies, testDefs, { plotMode: 'value', activeTest: 1001, dataColors: 'night', logScale: true });
   assert.notDeepEqual(colorsOf(linear), colorsOf(logged), 'log-scale toggle should change the colour mapping');
 });
 
@@ -124,8 +124,8 @@ test('buildMaplessSummary — value mode bar colours change with colorbarRangeMo
   ];
   const testDefs = [{ testNumber: 1001, name: 'Vdd', limitLow: 0, limitHigh: 100 }];
   const colorsOf = (el) => bars(el).map((b) => b.style.background);
-  const specRange = buildMaplessSummary(dies, testDefs, { plotMode: 'value', activeTest: 1001, valueColorScheme: 'mako', colorbarRangeMode: 'spec' });
-  const dataRange = buildMaplessSummary(dies, testDefs, { plotMode: 'value', activeTest: 1001, valueColorScheme: 'mako', colorbarRangeMode: 'data' });
+  const specRange = buildMaplessSummary(dies, testDefs, { plotMode: 'value', activeTest: 1001, dataColors: 'night', colorbarRangeMode: 'spec' });
+  const dataRange = buildMaplessSummary(dies, testDefs, { plotMode: 'value', activeTest: 1001, dataColors: 'night', colorbarRangeMode: 'data' });
   assert.notDeepEqual(colorsOf(specRange), colorsOf(dataRange), 'colorbar range mode should change the colour mapping when limits exist');
 });
 
@@ -174,10 +174,12 @@ test('mini histogram — reverseValueScheme flips the bars, matching the map col
     die({ testValues: { 1001: 10.0 } }),
   ];
   const testDefs = [{ testNumber: 1001, name: 'Vdd' }];
-  const base = { plotMode: 'value', activeTest: 1001, valueColorScheme: 'mako' };
+  const base = { plotMode: 'value', activeTest: 1001, dataColors: 'vivid' };
   const plain = bars(buildMaplessSummary(dies, testDefs, base)).map(b => b.style.background);
   const flipped = bars(buildMaplessSummary(dies, testDefs, { ...base, reverseValueScheme: true }))
     .map(b => b.style.background);
   assert.equal(plain.length, flipped.length);
-  assert.deepEqual(flipped, [...plain].reverse());
+  // The same colours in the other order, to within a unit of rounding (a bar's colour is sampled at its own position).
+  const rgb = c => c.match(/\d+/g).map(Number);
+  [...plain].reverse().forEach((c, i) => assert.ok(rgb(c).every((v, k) => Math.abs(v - rgb(flipped[i])[k]) <= 1), `bar ${i}: ${c} against ${flipped[i]}`));
 });

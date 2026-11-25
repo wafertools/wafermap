@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { buildWaferMap, getTestPassStatus } from '../dist/packages/renderer/buildWaferMap.js';
 import { buildView } from './fixtures/buildViewStated.mjs';
 import { buildMapTitle, buildHoverText } from '../dist/packages/renderer/buildView.js';
-import { SPEC_PASS_FILL, SPEC_FAIL_HIGH } from '../dist/packages/renderer/colorMap.js';
+import { passFailFillsFor } from '../dist/packages/renderer/dataColors.js';
+const SPEC_PASS_FILL = passFailFillsFor('classic').pass, SPEC_FAIL_HIGH = passFailFillsFor('classic').failHigh;
 
 const waferConfig = { diameter: 300 };
 const dieConfig   = { width: 10, height: 10 };

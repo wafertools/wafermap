@@ -7,7 +7,7 @@ import {
   contrastTextColor,
   metadataValueColor,
 } from '../dist/packages/renderer/colorMap.js';
-import { getBinColorScheme } from '../dist/packages/renderer/colorSchemes.js';
+import { dataColorsFor } from '../dist/packages/renderer/dataColors.js';
 
 // ── lerpKp ───────────────────────────────────────────────────────────────────
 
@@ -130,7 +130,7 @@ test('metadataValueColor — returns a CSS colour string for any index', () => {
 });
 
 test('metadataValueColor — never returns the bin palette\'s leading pass/fail colours', () => {
-  const bins = getBinColorScheme('default');
+  const bins = dataColorsFor('classic').bins;
   for (let i = 0; i < 12; i++) {
     assert.notEqual(metadataValueColor(i), bins.pass[0]); // green "pass"
     assert.notEqual(metadataValueColor(i), bins.fail[0]); // red "fail"

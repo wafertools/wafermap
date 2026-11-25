@@ -5,8 +5,6 @@ import {
   resolveValueColorFn,
   listValueColorSchemes,
   registerValueColorScheme,
-  getBinColorScheme,
-  listBinColorSchemes,
 } from '../dist/packages/renderer/colorSchemes.js';
 
 // Bin palettes and value gradients are separate registries. Resolution of bin
@@ -15,11 +13,13 @@ import {
 
 // ── Value gradients ──────────────────────────────────────────────────────────
 
-test('listValueColorSchemes — includes every built-in gradient', () => {
+test('listValueColorSchemes — the reader\'s gradients for a measured value, and only those', () => {
   const names = listValueColorSchemes().map(s => s.name);
-  for (const expected of ['default', 'cividis', 'greyscale', 'plasma', 'inferno', 'mako', 'traffic', 'jet']) {
+  for (const expected of ['default', 'cividis', 'greyscale', 'inferno', 'traffic', 'jet']) {
     assert.ok(names.includes(expected), `missing gradient: ${expected}`);
   }
+  for (const gone of ['plasma', 'mako']) assert.ok(!names.includes(gone), `${gone} is not offered`);
+  for (const fixed of ['counts', 'diverging']) assert.ok(!names.includes(fixed), `${fixed} has a fixed meaning, so it is not a choice`);
 });
 
 test('listValueColorSchemes — returns human-readable labels', () => {
@@ -59,18 +59,6 @@ test('registerValueColorScheme — a registered gradient is retrievable and list
   registerValueColorScheme('test-custom-gradient', { label: 'Test Custom', forValue: () => '#ddeeff' });
   assert.equal(getValueColorScheme('test-custom-gradient').label, 'Test Custom');
   assert.ok(listValueColorSchemes().some(s => s.name === 'test-custom-gradient'));
-});
-
-// ── Bin palettes ─────────────────────────────────────────────────────────────
-
-test('listBinColorSchemes — default and colour-blind safe palettes, labelled', () => {
-  const map = Object.fromEntries(listBinColorSchemes().map(s => [s.name, s.label]));
-  assert.equal(map['default'], 'Default');
-  assert.equal(map['accessible'], 'Colour-blind safe');
-});
-
-test('getBinColorScheme — unknown name falls back to default', () => {
-  assert.equal(getBinColorScheme('does-not-exist').label, getBinColorScheme('default').label);
 });
 
 // ── Direction ────────────────────────────────────────────────────────────────

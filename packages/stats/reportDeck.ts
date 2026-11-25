@@ -9,7 +9,8 @@
 
 import type { ReportBadge, ReportBlock, ReportCell, ReportDocument, ReportFigure, ReportMetric, ReportSection, ReportSwatch } from './reportBlocks.js';
 import { findingRows, synthesisRows, synthesisLowStrengthLine } from './reportHtml.js';
-import { SEVERITY_MARK, SHORTFALL_ALPHA, SHORTFALL_RGB, barPercent, formatPoints, shortfallColor, shortfallStep } from './presentation.js';
+import { SEVERITY_MARK, SHORTFALL_ALPHA, barPercent, formatPoints, shortfallColor, shortfallStep } from './presentation.js';
+import { barOnWhite, dataColorsFor, shortfallRgb } from '../renderer/dataColors.js';
 import { escHtml } from '../core/utils.js';
 
 /** The program that made the report, named on the title page and the data details slide. */
@@ -127,16 +128,24 @@ export interface SlideColours {
   medium: string;
   /** A shortfall's tint on white, steps 1 to 3 (`SlideCell.shortfall`). */
   shortfall: readonly [string, string, string];
+  /** The same tints as translucent colours, for the HTML deck's styles (Classic's when absent). */
+  shortfallTints?: readonly [string, string, string];
 }
 
 /** A shortfall's translucent tint as the colour it makes on white. */
-const onWhite = (alpha: number): string => '#' + SHORTFALL_RGB.split(',')
-  .map((c) => Math.round(255 - alpha * (255 - Number(c))).toString(16).padStart(2, '0')).join('');
+const onWhite = (alpha: number, rgb: readonly number[]): string => '#' + rgb
+  .map((c) => Math.round(255 - alpha * (255 - c)).toString(16).padStart(2, '0')).join('');
 
-export const SLIDE_COLOURS: SlideColours = {
-  ink: '#1f2328', muted: '#5c6570', line: '#d8dee6', surface: '#f7f8fa', bar: '#9db8d3', high: '#b4372f', medium: '#a8741a',
-  shortfall: [onWhite(SHORTFALL_ALPHA[1]), onWhite(SHORTFALL_ALPHA[2]), onWhite(SHORTFALL_ALPHA[3])],
-};
+/** The deck's colours: the report's own ink and lines, with the bars and shortfall tints from a data colour scheme. */
+export function slideColours(dataColors?: string): SlideColours {
+  const scheme = dataColorsFor(dataColors);
+  const tint = (step: 1 | 2 | 3): string => onWhite(SHORTFALL_ALPHA[step], shortfallRgb(step, scheme));
+  return {
+    ink: '#1f2328', muted: '#5c6570', line: '#d8dee6', surface: '#f7f8fa', bar: barOnWhite(scheme.quantity), high: '#b4372f', medium: '#a8741a',
+    shortfall: [tint(1), tint(2), tint(3)],
+    shortfallTints: [shortfallColor(1, dataColors), shortfallColor(2, dataColors), shortfallColor(3, dataColors)],
+  };
+}
 
 /** The report as slides. */
 export interface ReportSlides {
@@ -717,7 +726,7 @@ export function layoutReportSlides(doc: ReportDocument, options: ReportDeckOptio
     // 1-based, and one further on for the contents slide itself.
     slides.splice(1, 0, { kind: 'contents', entries: contents.map((c) => ({ title: c.title, slide: c.at + 2, ...(c.part ? { part: true } : {}) })) });
   }
-  return { title: doc.title, colours: SLIDE_COLOURS, generator: madeWith(options).replace(/^Made with /, ''), slides };
+  return { title: doc.title, colours: slideColours(doc.dataColors), generator: madeWith(options).replace(/^Made with /, ''), slides };
 }
 
 // ── The HTML writer ────────────────────────────────────────────────────────────
@@ -822,7 +831,7 @@ export function slidesHtml(deck: ReportSlides): string {
 <meta name="generator" content="${esc(deck.generator)}">
 <title>${esc(deck.title)}</title>
 <style>
-${deckStyles()}
+${deckStyles(deck.colours)}
 </style>
 </head>
 <body>
@@ -893,13 +902,12 @@ const DECK_SCRIPT = `(function () {
   flashHint();
 })();`;
 
-function deckStyles(): string {
-  const C = SLIDE_COLOURS;
+function deckStyles(C: SlideColours): string {
   return `
   :root {
     --ink: ${C.ink}; --muted: ${C.muted}; --line: ${C.line}; --surface: ${C.surface};
     --bar: ${C.bar}; --high: ${C.high}; --medium: ${C.medium};
-    --low-1: ${shortfallColor(1)}; --low-2: ${shortfallColor(2)}; --low-3: ${shortfallColor(3)};
+    --low-1: ${(C.shortfallTints ?? [shortfallColor(1), shortfallColor(2), shortfallColor(3)])[0]}; --low-2: ${(C.shortfallTints ?? [shortfallColor(1), shortfallColor(2), shortfallColor(3)])[1]}; --low-3: ${(C.shortfallTints ?? [shortfallColor(1), shortfallColor(2), shortfallColor(3)])[2]};
     --scale: 1;
     color-scheme: light;
   }

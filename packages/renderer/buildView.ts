@@ -13,8 +13,9 @@ import {
   type Affine, affineRotation, affineMirror, affineCompose,
   affinePoint, affineVector, affineSwapsAxes,
 } from '../core/transforms.js';
-import { contrastTextColor, SPEC_PASS_FILL, SPEC_FAIL_LOW, SPEC_FAIL_HIGH } from './colorMap.js';
-import { resolveValueColorFn } from './colorSchemes.js';
+import { contrastTextColor } from './colorMap.js';
+import type { PassFailFills } from './dataColors.js';
+import { dataColorsName, passFailFillsFor, valueColorFn, valueSchemeFor, type ValueRole } from './dataColors.js';
 import { resolveBinColors, binColorsCover, type BinColors } from './binColors.js';
 import { NO_DATA_FILL } from './colorMap.js';
 import { diePassStatus, isYieldEligibleDie } from '../core/dies.js';
@@ -185,17 +186,19 @@ export interface View {
   overlays: ViewOverlay[];
   /** The plot mode this view was built for. Colours in `rectangles` follow it. */
   plotMode: PlotMode;
-  /** Bin palette used for hard/soft-bin modes, as registered with `registerBinColorScheme`. */
-  binColorScheme: string;
-  /** Value gradient used for value and stacked modes, as registered with `registerValueColorScheme`. */
-  valueColorScheme: string;
+  /** The data colour scheme every colour of this view was drawn from (`registerDataColorScheme`). */
+  dataColors: string;
+  /** Which role of that scheme colours the dies of a value or stacked map (`valueSchemeFor`). */
+  valueRole: ValueRole;
+  /** The pass/fail display's fills, for the dies and the legend alike (`passFailFillsFor`). */
+  passFailFills: PassFailFills;
   /** Whether the dark form of that gradient was used (see `BuildViewOptions.darkTheme`). */
   darkTheme: boolean;
   /**
-   * Whether that gradient was flipped (high value takes the gradient's low-end
-   * colour). Any surface colouring by value must pass this to
-   * `resolveValueColorFn` alongside {@link valueColorScheme}, or it will
-   * disagree with the die fills.
+   * Whether the measured ramp was flipped (high value takes the ramp's low-end
+   * colour). Any surface colouring by value must pass this to `valueColorFn`
+   * alongside {@link dataColors} and {@link valueRole}, or it will disagree with
+   * the die fills.
    */
   reverseValueScheme: boolean;
   /**
@@ -334,14 +337,14 @@ export interface ViewOptions {
   showRingBoundaries?: boolean;
   showQuadrantBoundaries?: boolean;
   showXYIndicator?: boolean;
-  /** Bin palette for `hardBin`/`softBin` — any name registered via `registerBinColorScheme()`. Default `'default'`. */
-  binColorScheme?: string;
   /**
-   * Value gradient for `value` and the stacked modes — any name registered via `registerValueColorScheme()`. Default
-   * `'default'`, except in the stacked count modes (`stackedBins`, `stackedSoftBins`, `stackedFails`), where it is
-   * `'counts'`: none is the quiet colour and the colour grows with the count. A gradient named here always wins.
+   * The data colour scheme (`listDataColorSchemes()`): bin colours, the measured ramp, counts, the signed scale and the
+   * pass/fail display all come from it. Default Classic. The stacked count modes (`stackedBins`, `stackedSoftBins`,
+   * `stackedFails`) take its counts role and a signed map (`signedValues`) its signed role; the rule is `valueSchemeFor`.
    */
-  valueColorScheme?: string;
+  dataColors?: string;
+  /** @internal The map shows a signed quantity (a difference): it takes the signed scale, centred on its range. */
+  signedValues?: boolean;
   /** The map is drawn on a dark theme: a gradient that has a dark form (`counts`) uses it. Default false. */
   darkTheme?: boolean;
   /**
@@ -495,6 +498,8 @@ export interface ViewOptions {
 interface ColorFns {
   forValue: (t: number) => string;
   forBin: (bin: number) => string;
+  /** The pass/fail display's fills (`passFailFills`). */
+  passFail: PassFailFills;
 }
 
 const PARTIAL_DIE_FILL = '#d3d6db';
@@ -1031,7 +1036,7 @@ export function generateTextOverlay(
       const p = getTestPassStatus(die, tn, testDef);
       if (p === undefined) return [];
       text = p ? 'P' : 'F';
-      color = contrastTextColor(p ? SPEC_PASS_FILL : SPEC_FAIL_HIGH);
+      color = contrastTextColor(p ? options.colorFns.passFail.pass : options.colorFns.passFail.failHigh);
     } else if (plotMode === 'value') {
       const v = getDieTestValue(die, tn);
       if (v === undefined) return [];
@@ -1324,7 +1329,7 @@ function pushDieRectangles(
     // with no recorded verdict are no-data grey, never fail.
     if (passFailDisplay === 'test') {
       const p = getTestPassStatus(die, testNumber, activeTestDef);
-      const fill = p === undefined ? NO_DATA_FILL : p ? SPEC_PASS_FILL : SPEC_FAIL_HIGH;
+      const fill = p === undefined ? NO_DATA_FILL : p ? colorFns.passFail.pass : colorFns.passFail.failHigh;
       rectangles.push({ x: physX, y: physY, width: sw, height: sh, fill, type: 'value', metadata: die.metadata });
       return;
     }
@@ -1343,9 +1348,9 @@ function pushDieRectangles(
     if (value === undefined) {
       fill = NO_DATA_FILL;
     } else if (passFailDisplay === 'spec') {
-      fill = spec === 'failLow' ? SPEC_FAIL_LOW
-           : spec === 'failHigh' ? SPEC_FAIL_HIGH
-           : SPEC_PASS_FILL;
+      fill = spec === 'failLow' ? colorFns.passFail.failLow
+           : spec === 'failHigh' ? colorFns.passFail.failHigh
+           : colorFns.passFail.pass;
     } else {
       fill = colorFns.forValue(normalize(value));
       if (spec === 'failLow' || spec === 'failHigh') specMark = spec;
@@ -1417,10 +1422,10 @@ export function buildView(
     showRingBoundaries = false,
     showQuadrantBoundaries = false,
     showXYIndicator = false,
-    binColorScheme = 'default',
-    valueColorScheme: valueSchemeOpt,
+    dataColors: dataColorsOpt,
+    signedValues = false,
     darkTheme = false,
-    reverseValueScheme = false,
+    reverseValueScheme: reverseOpt = false,
     useDefinedBinColors = true,
     binColors: binColorsOpt,
     passBins: passBinsOpt,
@@ -1443,8 +1448,11 @@ export function buildView(
   } = options;
 
   const requestedPassFail: 'off' | 'spec' | 'test' = passFailDisplayOpt ?? 'off';
-  // A count of none is the normal state of a stacked count map, so its default gradient keeps none quiet.
-  const valueColorScheme = valueSchemeOpt ?? (plotMode === 'stackedBins' || plotMode === 'stackedSoftBins' || plotMode === 'stackedFails' ? 'counts' : 'default');
+  // Which role of the scheme this map draws: one rule for every map, its toolbar and its colour bar (`valueSchemeFor`).
+  const scheme = valueSchemeFor(plotMode, { signed: signedValues });
+  const valueRole = scheme.role;
+  const dataColors = dataColorsName(dataColorsOpt);
+  const reverseValueScheme = scheme.reversible && reverseOpt;
 
   const hbinDefs = binDefs?.hbinDefs;
   const sbinDefs = binDefs?.sbinDefs;
@@ -1470,14 +1478,15 @@ export function buildView(
 
   const binColors = binColorsOpt && binColorsCover(binColorsOpt, dies)
     ? binColorsOpt
-    : resolveBinColors(dies, { passBins, binColorScheme, hbinDefs, sbinDefs, useDefinedBinColors });
+    : resolveBinColors(dies, { passBins, dataColors, hbinDefs, sbinDefs, useDefinedBinColors });
   const activeBinColors = plotMode === 'softBin' ? binColors.soft : binColors.hard;
 
   const colorFns: ColorFns = {
-    forValue: buildColorLut(resolveValueColorFn(valueColorScheme, reverseValueScheme, darkTheme)),
+    forValue: buildColorLut(valueColorFn(dataColors, valueRole, reverseValueScheme, darkTheme)),
     // Every bin on these dies has an entry (resolved from them, or checked by
     // binColorsCover), so the fallback is unreachable for a real bin.
     forBin:   (bin) => activeBinColors.get(bin) ?? NO_DATA_FILL,
+    passFail: passFailFillsFor(dataColors),
   };
 
   // Resolve activeTest (toolbar cursor) → canonical test number for getDieTestValue.
@@ -1705,7 +1714,7 @@ export function buildView(
       : local;
     metadataColorMap = new Map(sorted.map((value, index) => [
       value,
-      activeMetadataFieldDef?.values?.find(v => v.value === value)?.color ?? metadataValueColor(index),
+      activeMetadataFieldDef?.values?.find(v => v.value === value)?.color ?? metadataValueColor(index, dataColors),
     ]));
   }
 
@@ -1782,10 +1791,11 @@ export function buildView(
     texts,
     overlays,
     plotMode,
-    binColorScheme,
-    valueColorScheme,
+    dataColors,
+    valueRole,
     darkTheme,
     reverseValueScheme,
+    passFailFills: colorFns.passFail,
     binColors,
     metadata: wafer.metadata ?? null,
     dies,

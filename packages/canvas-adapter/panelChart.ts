@@ -7,6 +7,7 @@ import type { CardSpec } from '../stats/cardSpec.js';
 import type { SynthesisItem } from '../stats/synthesis.js';
 import { synthesisKey } from '../stats/synthesis.js';
 import type { TestDef } from '../renderer/buildWaferMap.js';
+import { readDataColors } from './toolbar.js';
 import type { FacetCuration } from '../stats/facets.js';
 
 /** Draws `item`'s chart into `holder`; returns its teardown. */
@@ -18,7 +19,7 @@ export function drawPanelChart(
     doc: holder.ownerDocument, items: toPlotItems(wafers),
     ctx: { testDefs: testDefs ?? [], curation: attributes },
     spec: { id: `panel-${synthesisKey(item)}`, ...item.chart } as CardSpec,
-    chart: {},
+    chart: { readerColors: { dataColors: readDataColors(holder) } },
   });
   holder.appendChild(card.card);
   return card.destroy;

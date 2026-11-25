@@ -11,7 +11,8 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getBinColorScheme } from '../dist/packages/renderer/colorSchemes.js';
+import { dataColorsFor } from '../dist/packages/renderer/dataColors.js';
+const getBinColorScheme = (name) => dataColorsFor(name).bins;
 import { NO_DATA_FILL } from '../dist/packages/renderer/colorMap.js';
 
 // ── Colour maths (sRGB → CIELAB, CIEDE2000, Machado 2009 CVD simulation) ─────
@@ -81,40 +82,60 @@ const isGreenish = (hex) => {
 // three are buildView.ts's private constants, mirrored here deliberately.
 const RESERVED = [NO_DATA_FILL, '#e8e9ea', '#d3d6db', '#aab0ba'];
 
-// ── Default palette ──────────────────────────────────────────────────────────
+// ── Every scheme's palette ───────────────────────────────────────────────────
+// Each data colour scheme carries a full bin palette, picked by the greedy max–min rule and measured here (the lists and
+// their floors are recorded in the design notes: notes/design/colour-system-2026-11-24.md, "Full bin palettes").
 
-test('default bin palette — every pass/fail pair ≥ 15 ΔE00 for normal vision', () => {
-  const s = getBinColorScheme('default');
-  const { min, pair } = closestPair([...s.pass, ...s.fail], ['normal']);
-  assert.ok(min >= 15, `closest pair ${pair} is only ΔE ${min.toFixed(1)}`);
-});
+// Floors are a little under what each pick measured: the closest pair of all pass and fail colours, normal vision, ΔE00.
+const FLOORS = { classic: 12, calm: 15, vivid: 15.5, night: 12 };
 
-test('default bin palette — no fail colour is green, every pass colour is', () => {
-  const s = getBinColorScheme('default');
-  for (const c of s.fail) assert.ok(!isGreenish(c), `fail colour ${c} reads as green (pass)`);
-  for (const c of s.pass) assert.ok(isGreenish(c), `pass colour ${c} does not read as green`);
-});
+for (const [name, floor] of Object.entries(FLOORS)) {
+  test(`${name} bin palette — every pair of pass and fail colours ≥ ${floor} ΔE00 for normal vision`, () => {
+    const s = getBinColorScheme(name);
+    const { min, pair } = closestPair([...s.pass, ...s.fail], ['normal']);
+    assert.ok(min >= floor, `closest pair ${pair} is only ΔE ${min.toFixed(1)}`);
+  });
 
-test('default bin palette — clear of the neutral no-data/dim/partial/edge fills', () => {
-  const s = getBinColorScheme('default');
-  for (const c of [...s.pass, ...s.fail]) {
-    for (const r of RESERVED) {
-      const d = separation(c, r, ['normal']);
-      assert.ok(d >= 12, `${c} is only ΔE ${d.toFixed(1)} from reserved fill ${r}`);
+  test(`${name} bin palette — no fail colour is green, and a fail never sits near a pass colour`, () => {
+    const s = getBinColorScheme(name);
+    for (const c of s.fail) assert.ok(!isGreenish(c), `fail colour ${c} reads as green (pass)`);
+    for (const p of s.pass) for (const f of s.fail) assert.ok(separation(p, f, ['normal']) >= floor, `pass ${p} vs fail ${f}`);
+  });
+
+  test(`${name} bin palette — clear of the neutral no-data/dim/partial/edge fills`, () => {
+    const s = getBinColorScheme(name);
+    for (const c of [...s.pass, ...s.fail]) {
+      for (const r of RESERVED) {
+        const d = separation(c, r, ['normal']);
+        assert.ok(d >= 12, `${c} is only ΔE ${d.toFixed(1)} from reserved fill ${r}`);
+      }
     }
+  });
+}
+
+test('Classic: the first fail colour stays far from its pass colour under every vision (the bin 1 / bin 2 map)', () => {
+  const s = getBinColorScheme('classic');
+  const d = separation(s.pass[0], s.fail[0], ['normal', 'deutan', 'protan', 'tritan']);
+  assert.ok(d >= 12, `bin 1 against bin 2: ΔE00 ${d.toFixed(1)}`);
+});
+
+test('every scheme\'s pass colours are told apart from one another', () => {
+  for (const name of Object.keys(FLOORS)) {
+    const { min, pair } = closestPair(getBinColorScheme(name).pass, ['normal']);
+    assert.ok(min >= 12, `${name}: ${pair} ${min.toFixed(1)}`);
   }
 });
 
-// ── Colour-blind safe palette ────────────────────────────────────────────────
+// ── Okabe-Ito palette (the colour-blind safe one) ────────────────────────────
 
-test('accessible bin palette — every pair ≥ 8.5 ΔE00 under deutan, protan and tritan simulation', () => {
-  const s = getBinColorScheme('accessible');
+test('okabe-ito bin palette — every pair ≥ 8.5 ΔE00 under deutan, protan and tritan simulation', () => {
+  const s = getBinColorScheme('okabe-ito');
   const { min, pair } = closestPair([...s.pass, ...s.fail], ['normal', 'deutan', 'protan', 'tritan']);
   assert.ok(min >= 8.5, `closest pair ${pair} is only ΔE ${min.toFixed(1)} under some form of CVD`);
 });
 
-test('accessible bin palette — pass colours stay apart from every fail colour under CVD', () => {
-  const s = getBinColorScheme('accessible');
+test('okabe-ito bin palette — pass colours stay apart from every fail colour under CVD', () => {
+  const s = getBinColorScheme('okabe-ito');
   for (const p of s.pass) {
     for (const f of s.fail) {
       const d = separation(p, f, ['normal', 'deutan', 'protan', 'tritan']);
@@ -123,12 +144,20 @@ test('accessible bin palette — pass colours stay apart from every fail colour 
   }
 });
 
-test('accessible bin palette — clear of the neutral fills under CVD', () => {
-  const s = getBinColorScheme('accessible');
+test('okabe-ito bin palette — clear of the neutral fills under CVD', () => {
+  const s = getBinColorScheme('okabe-ito');
   for (const c of [...s.pass, ...s.fail]) {
     for (const r of RESERVED) {
       const d = separation(c, r, ['normal', 'deutan', 'protan', 'tritan']);
       assert.ok(d >= 9, `${c} is only ΔE ${d.toFixed(1)} from reserved fill ${r} under some form of CVD`);
     }
+  }
+});
+
+// No black or near-black bin colour: it reads as a hole or missing data, and vanishes on a dark theme.
+test('no scheme\'s bin palette has a black or near-black colour (L* under 25)', () => {
+  for (const name of ['classic', 'okabe-ito', 'calm', 'vivid', 'night']) {
+    const s = getBinColorScheme(name);
+    for (const c of [...s.pass, ...s.fail]) assert.ok(lab(toRgb(c))[0] >= 25, `${name}: ${c} is L* ${lab(toRgb(c))[0].toFixed(0)}`);
   }
 });

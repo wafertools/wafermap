@@ -4,6 +4,7 @@
 // copies of those rules is how the panel and the report come to disagree about the same figure.
 
 import type { StatsSeverity } from './types.js';
+import { dataColorsFor, shortfallTint } from '../renderer/dataColors.js';
 import { strengthOf, type ImpactTier, type Synthesis, type SynthesisCategory, type SynthesisItem } from './synthesis.js';
 
 /** The three steps severity and impact are drawn in. */
@@ -61,15 +62,14 @@ export function shortfallStep(points: number): 0 | 1 | 2 | 3 {
 }
 
 /**
- * The tint of a shortfall, one colour at three strengths, as an alpha over whatever the surface is
- * (a translucent wash reads on the report's white and on any panel theme alike). Full ink stays on
- * every step: the strongest is still under a third opaque.
+ * The tint of a shortfall: three steps of the data colour scheme's rating scale, always from its bad side, as an alpha over
+ * whatever the surface is (a translucent wash reads on the report's white and on any panel theme alike). Full ink stays
+ * on every step. `dataColors` names the scheme (Classic when unnamed).
  */
-export const SHORTFALL_RGB = '190, 60, 60';
-export const SHORTFALL_ALPHA: Readonly<Record<1 | 2 | 3, number>> = { 1: 0.10, 2: 0.20, 3: 0.32 };
+export { SHORTFALL_ALPHA } from '../renderer/dataColors.js';
 
 /** The CSS colour for a shortfall step. */
-export const shortfallColor = (step: 1 | 2 | 3): string => `rgba(${SHORTFALL_RGB}, ${SHORTFALL_ALPHA[step]})`;
+export const shortfallColor = (step: 1 | 2 | 3, dataColors?: string): string => shortfallTint(step, dataColorsFor(dataColors));
 
 /** A signed difference in yield points: `+1.2`, `−1.2` (a true minus sign), `0.0`. */
 export function formatPoints(points: number): string {

@@ -160,6 +160,7 @@ export const PLOT_CHOICES = {
   barNorm: ['count', 'percent'],
   histNorm: ['count', 'percent'],
   orientation: ['vertical', 'horizontal'],
+  colorBars: ['value', 'shortfall'],
   spread: ['sd', 'ci95', 'iqr', 'minmax'],
   fit: ['linear', 'orthogonal'],
   probabilityAxis: ['normal', 'linear'],
@@ -290,6 +291,14 @@ export interface PlotSpec {
   colorGradient?: string;
   /** Flip that gradient, so the high end takes the colour the low end had. */
   colorReverse?: boolean;
+  /**
+   * A bar chart's bars coloured by their own value, with a key. `value`: on the scale the value calls for (a yield, pass
+   * rate or count is quiet when nothing is wrong and warmer the further from it; a value rescaled around zero runs blue to
+   * orange; any other takes the reader's gradient). `shortfall`, for a yield or pass rate: the bars keep the quantity
+   * colour, and a bar 1, 2, or 4 or more points below the yield of all the bars together takes one of three strengths of
+   * the warm attention colour, the rule the tables and the Summary report use. Not for stacked bars. Absent = neither.
+   */
+  colorBars?: 'value' | 'shortfall';
   /** The definition of a `sweep` chart: ordered runs of tests read as curves. Such a plot has no `fields`. */
   sweep?: SweepPayload;
 }
@@ -384,7 +393,7 @@ const PLOT_KEYS: Record<keyof PlotSpec, true> = {
   id: true, title: true, chart: true, fields: true, level: true, aggregate: true, axes: true, bins: true, limits: true,
   probabilityAxis: true, stack: true, sort: true, top: true, barNorm: true, orientation: true, valueLabels: true,
   cumulative: true, spread: true, fit: true, identity: true, histNorm: true, normalCurve: true, whatIf: true,
-  baseline: true, where: true, normalize: true, sweep: true, colorGradient: true, colorReverse: true,
+  baseline: true, where: true, normalize: true, sweep: true, colorGradient: true, colorReverse: true, colorBars: true,
 };
 const FIELD_ROLES: Record<keyof NonNullable<PlotSpec['fields']>, true> = { x: true, y: true, color: true, rows: true, facet: true };
 

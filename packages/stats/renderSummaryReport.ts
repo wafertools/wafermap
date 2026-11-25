@@ -1398,9 +1398,9 @@ function scopePlots(sections: ReportSection[], scope: string, wafers: number[] |
 export function waferReportOf(
   map: ReportMap & { yield: YieldSummary; dataCoverage: SummaryReportParams['dataCoverage'] },
   summary?: StatsSummary,
-  options: ReportContentOptions & { /** @internal */ binColors?: BinColors; /** @internal */ live?: boolean; /** @internal */ presentation?: boolean } = {},
+  options: ReportContentOptions & { /** @internal */ binColors?: BinColors; /** @internal */ live?: boolean; /** @internal */ presentation?: boolean; /** @internal */ dataColors?: string } = {},
 ): ReportDocument {
-  return buildWaferReport({
+  return { ...buildWaferReport({
     wafer:        map.wafer,
     dies:         map.dies,
     yieldSummary: map.yield,
@@ -1416,7 +1416,7 @@ export function waferReportOf(
     source:       isBuiltMap(map) ? map : undefined,
     sections:     options.sections,
     charts:       options.charts,
-  }, { title: options.title, maps: options.maps, tests: options.tests, valueMaps: options.valueMaps, topics: options.topics, items: options.items, presentation: options.presentation });
+  }, { title: options.title, maps: options.maps, tests: options.tests, valueMaps: options.valueMaps, topics: options.topics, items: options.items, presentation: options.presentation }), dataColors: options.dataColors };
 }
 
 /**
@@ -1429,7 +1429,7 @@ export function waferReportOf(
 export function renderWaferReportHtml(
   map: ReportMap & { yield: YieldSummary; dataCoverage: SummaryReportParams['dataCoverage'] },
   summary?: StatsSummary,
-  options: { title?: string; /** @internal */ binColors?: BinColors; /** @internal */ live?: boolean } = {},
+  options: { title?: string; /** @internal */ binColors?: BinColors; /** @internal */ live?: boolean; /** @internal */ dataColors?: string } = {},
 ): string {
   return renderReportHtml(waferReportOf(map, summary, options), new Date().toLocaleString());
 }
@@ -1438,12 +1438,12 @@ export function renderWaferReportHtml(
 /** The lot report of several built maps, as a document of sections for any writer (`renderLotReportHtml` writes it as HTML). */
 export function lotReportOf(
   maps: readonly ReportMap[],
-  options: ReportContentOptions & { analyzeOptions?: AnalyzeWaferMapOptions; /** @internal */ binColors?: BinColors; /** @internal */ live?: boolean; /** @internal */ attributes?: Record<string, FacetCuration>; /** @internal */ presentation?: boolean } = {},
+  options: ReportContentOptions & { analyzeOptions?: AnalyzeWaferMapOptions; /** @internal */ binColors?: BinColors; /** @internal */ live?: boolean; /** @internal */ attributes?: Record<string, FacetCuration>; /** @internal */ presentation?: boolean; /** @internal */ dataColors?: string } = {},
 ): ReportDocument {
   const hbinDefs = mergeBinDefs(maps.map(m => m.hbinDefs));
   const sbinDefs = mergeBinDefs(maps.map(m => m.sbinDefs));
   const testDefs = maps.some(m => m.testDefs?.length) ? mergeTestDefs([...maps]).defs : undefined;
-  return buildLotReport({
+  return { ...buildLotReport({
     items: maps.map((m, i) => ({
       label:        waferDisplayLabel(m, i),
       wafer:        m.wafer,
@@ -1463,7 +1463,7 @@ export function lotReportOf(
     attributes: options.attributes,
     sections: options.sections,
     charts: options.charts,
-  }, { title: options.title, maps: options.maps, tests: options.tests, valueMaps: options.valueMaps, topics: options.topics, items: options.items, presentation: options.presentation });
+  }, { title: options.title, maps: options.maps, tests: options.tests, valueMaps: options.valueMaps, topics: options.topics, items: options.items, presentation: options.presentation }), dataColors: options.dataColors };
 }
 
 /**
@@ -1474,7 +1474,7 @@ export function lotReportOf(
  */
 export function renderLotReportHtml(
   maps: readonly ReportMap[],
-  options: { title?: string; analyzeOptions?: AnalyzeWaferMapOptions; /** @internal */ binColors?: BinColors; /** @internal */ live?: boolean; /** @internal */ attributes?: Record<string, FacetCuration> } = {},
+  options: { title?: string; analyzeOptions?: AnalyzeWaferMapOptions; /** @internal */ binColors?: BinColors; /** @internal */ live?: boolean; /** @internal */ attributes?: Record<string, FacetCuration>; /** @internal */ dataColors?: string } = {},
 ): string {
   return renderReportHtml(lotReportOf(maps, options), new Date().toLocaleString());
 }

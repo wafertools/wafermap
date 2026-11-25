@@ -16,13 +16,13 @@ hover — wafermap-specific controls always in the same place.
 renderWaferMap(container: HTMLElement, result: RenderableWaferMap, options?: RenderOptions): WaferMapController
 ```
 
-> **`options` is optional, and mostly stays that way.** `RenderOptions` has 24
+> **`options` is optional, and mostly stays that way.** `RenderOptions` has 25
 > top-level fields and this section documents all of them, but the call above
 > works with none: you get the toolbar, plot modes, colour schemes, zoom and pan,
 > tooltips, die selection and PNG export by default.
 >
 > For calibration, **tsmap** — a full desktop application on this library — passes
-> **8**: `viewOptions` (initial plot mode and colour scheme), `summaryPanel`,
+> **9**: `viewOptions` (initial plot mode and colour scheme), `summaryPanel`,
 > `insights`, `downloadFilename`, `userGuideExtension` and `showHelpButton`. Those
 > six, plus `onSaveImage`/`onSaveText` if you want exports routed through your own
 > save dialog, cover the overwhelming majority of integrations.
@@ -87,7 +87,7 @@ renderWaferMap(container, result, {
   viewOptions: {
     plotMode:      'value',
     activeTest:    1060,       // testNumber to show (must match a testDef.testNumber)
-    valueColorScheme: 'mako',
+    valueColorScheme: 'cividis',
     showDieLabels: true,
   },
 });
@@ -107,9 +107,10 @@ ctrl.setOptions({ plotMode: 'softBin' });  // merge — only listed keys change
 | Field | Type | Default | Notes |
 |---|---|---|---|
 | `plotMode` | `PlotMode` | `'hardBin'` | `'hardBin'` \| `'softBin'` \| `'value'` \| `'stackedValues'` \| `'stackedBins'` \| `'stackedSoftBins'` \| `'stackedFails'` \| `'metadata'` |
-| `binColorScheme` | `string` | `'default'` | Bin palette for `hardBin`/`softBin`. Built-in: `'default'`, `'accessible'` (colour-blind safe). Custom palettes via `registerBinColorScheme()` (§10.6). Pass bins take the palette's pass (green) colours and fail bins its fail colours, each chosen by bin number so a bin is the same colour in every lot — see §10.6. |
-| `valueColorScheme` | `string` | `'default'` | Value gradient for `value` and the stacked modes (a stacked-bin map is a value map: each position's occurrence rate). Built-in: `'default'` (Viridis), `'cividis'` (colour-blind safe), `'greyscale'`, `'plasma'`, `'inferno'`, `'mako'`, `'traffic'`, `'jet'`. Every one but `'traffic'` and `'jet'` reads low = dark, high = light. Custom gradients via `registerValueColorScheme()`. Separate from `binColorScheme`, so switching plot mode never resets either. Neither applies in `'metadata'` mode (always the dedicated ordered palette + `MetadataFieldDef.values[].color` overrides — §4.1.12). |
-| `reverseValueScheme` | `boolean` | `false` | Flip the value gradient so high values take its low-end colour. The Colour scheme menu offers it as **Reverse gradient**. Use it for a parameter whose *low* end is the notable one, or for monochrome print where more ink should mean more. Applies to the dies, the colour bar and the mapless summary together — resolve any gradient of your own through `resolveValueColorFn(name, reversed)` so it cannot disagree with them. |
+| `binColorScheme` | `string` | `'default'` | Bin palette for `hardBin`/`softBin`. Built-in: `'default'`, `'accessible'` (colour-blind safe); unset with `colorBlindSafe` on, `'accessible'`. Custom palettes via `registerBinColorScheme()` (§10.6). Pass bins take the palette's pass (green) colours and fail bins its fail colours, each chosen by bin number so a bin is the same colour in every lot — see §10.6. |
+| `valueColorScheme` | `string` | `'default'` | The reader's gradient for a measured value: `value` and `stackedValues` maps, and the Insights and My charts charts that colour by a measurement. Built-in: `'default'` (Viridis), `'cividis'` (colour-blind safe), `'greyscale'`, `'inferno'`, `'traffic'` and `'jet'` (both labelled not colour-blind safe). Every one but `'traffic'` and `'jet'` reads low = dark, high = light. The stacked count modes (`stackedBins`, `stackedSoftBins`, `stackedFails`) always use the counts scale, where none is quiet, and a name that is not one of these (a retired gradient, the counts or signed scale) draws Viridis. Custom gradients via `registerValueColorScheme()`. Separate from `binColorScheme`, so switching plot mode never resets either. Neither applies in `'metadata'` mode (always the dedicated ordered palette + `MetadataFieldDef.values[].color` overrides — §4.1.12). |
+| `reverseValueScheme` | `boolean` | `false` | Flip the reader's gradient so high values take its low-end colour (never the counts or signed scale, whose direction is their meaning). The Colour scheme menu offers it as **Reverse gradient**. Use it for a parameter whose *low* end is the notable one, or for monochrome print where more ink should mean more. Applies to the dies, the colour bar and the mapless summary together — resolve any gradient of your own through `resolveValueColorFn(name, reversed)` so it cannot disagree with them. |
+| `colorBlindSafe` | `boolean` | `false` | Colours that survive the common kinds of colour blindness, on maps and charts: the bin palette defaults to `'accessible'` (a palette named in `binColorScheme` still wins), the pass/fail display uses bluish green, blue and vermillion, and `'traffic'` and `'jet'` are neither offered nor drawn (Viridis is drawn instead). The Colour scheme menu offers it first, as **Colour-blind safe colours**. |
 | `useDefinedBinColors` | `boolean` | `true` | Honour `BinDef.color` where a bin definition supplies one. The Palette menu offers it as **Use colours from bin definitions**, only when some definition carries a colour. |
 | `activeTest` | `number` | `0` | testNumber to display in `value` mode — must match a `testDef.testNumber`, not a positional index |
 | `activeMetadataKey` | `string` | — | `die.metadata` key to display in `'metadata'` mode — must match a `metadataFields[].key` (§4.1.12) |
@@ -138,7 +139,7 @@ ctrl.setOptions({ plotMode: 'softBin' });  // merge — only listed keys change
 #### Persisting user preferences
 
 `WaferViewOptions` is the intersection of two named sub-types:
-- **`WaferPreferences`** — how the reader likes to see maps in general, safe to carry from one lot to the next: bin and value colour schemes, the bin-definition colour toggle, overlays, axis labels, legend position, number format, failing-die hatching, colour bar range mode, and the Insights charts' axis settings. Their keys are exported as `WAFER_PREFERENCE_KEYS`.
+- **`WaferPreferences`** — how the reader likes to see maps in general, safe to carry from one lot to the next: bin and value colour schemes, the colour-blind setting, the bin-definition colour toggle, overlays, axis labels, legend position, number format, failing-die hatching, colour bar range mode, and the Insights charts' axis settings. Their keys are exported as `WAFER_PREFERENCE_KEYS`.
 - **`WaferDisplayState`** — this view of this data: plot mode, active test and metadata key, value range, highlights, and the settings that depend on the data shown. Rotation and mirroring are relative to the data's own orientation, the compact layout suits a multi-project wafer, and log scale follows the test; carried to another lot, each would describe it wrongly.
 
 `onViewOptionsChange` receives a `category` hint (`'preference' | 'state' | 'mixed'`). To keep preferences between sessions, save the preference keys of every change, including a mixed one, and pass them back as `viewOptions`:
@@ -858,7 +859,7 @@ Choose the right update method:
 | Zoom − | Zoom out centred on canvas |
 | Reset | Return to fitted view (also: double-click canvas) |
 | Mode | Grouped dropdown: **Test value** section (one entry per test — labelled by `testDef.name` when provided, otherwise `Test {N}` using the testNumber; cascade submenu when > 6 tests) · **Bins** section (Hard bin, Soft bin) · **Lot Aggregation** section (Stacked test values, Stacked hard bins, Stacked soft bins). Only modes for which data is actually present are shown. |
-| Palette | Menu: in Hard/Soft bin mode, the registered bin colour schemes (plus **Use colours from bin definitions** when a `BinDef` carries a colour); in every other mode, the registered value gradients. Hidden in `'metadata'` mode. |
+| Palette | Beside Maps \| Insights, so it stays in reach in both views (with the map's other view controls when there is no Insights). Menu: **Colour-blind safe colours** first, then in Hard/Soft bin mode the registered bin colour schemes (plus **Use colours from bin definitions** when a `BinDef` carries a colour); in a value mode and in Insights, the reader's value gradients and **Reverse gradient**; on a stacked count map, those gradients with a note that the counts keep their own scale; in `'metadata'` mode, Colour vision only. |
 | Log scale | Toggle log₁₀ scale for the colour bar and value normalization. Shown only in `value` / `stackedValues` modes, and hidden (not just dimmed) whenever a solid pass/fail display is active or the active test is functional, since log scale has no effect on pass/fail colouring. Overrides the per-test `TestDef.logScale` default. Silently falls back to linear when vMin ≤ 0. |
 | Colour bar range | Toggle colour bar range between the **limits** (`[limitLow, limitHigh]`) and the **data** (actual min/max). Only shown in `value` mode when the active testDef has at least one limit defined. Active (highlighted) = limit range; inactive = data range. In both states all dies keep the gradient fill and dies outside the limits are flagged with a triangle marker (▽ below `limitLow`, △ above `limitHigh`) over that fill. |
 | Rings | Toggle ring boundary overlay |
@@ -927,7 +928,7 @@ const ctrl = renderWaferMap(document.getElementById('map'), result, {
 ctrl.setResult(newResult);
 
 // Programmatically change display mode:
-ctrl.setOptions({ plotMode: 'value', valueColorScheme: 'plasma' });
+ctrl.setOptions({ plotMode: 'value', valueColorScheme: 'inferno' });
 
 // Clean up:
 ctrl.destroy();

@@ -11,6 +11,7 @@
 // initial /render chunk must not carry (tests/bundle-size.test.mjs).
 
 import type { Die } from '../core/dies.js';
+import type { ReaderColors } from './charts/divergingScale.js';
 import { isYieldEligibleDie } from '../core/dies.js';
 import { testValue } from '../core/dieTable.js';
 import { isParametricTest, type TestDef } from '../renderer/buildWaferMap.js';
@@ -42,6 +43,10 @@ export interface DrilldownContext {
   plots?: PlotStore;
   /** The maps' bin colours, read when a plot is drawn: a plot coloured by bin draws each bin in its map colour. */
   getBinColors?: () => BinColors;
+  /** The reader's colour preferences, read when a plot is drawn: a measured value takes the reader's gradient. */
+  getReaderColors?: () => ReaderColors;
+  /** Set on a menu opened from a bin's legend entry when the host can change a bin's colour: adds **Change colour…**. */
+  changeColour?: () => void;
   onSaveImage?: SaveImageHandler;
   /** The host's CSV save hook, for the tables' Export CSV. */
   onSaveText?: SaveTextHandler;
@@ -153,7 +158,7 @@ function distributionTargets(source: DrilldownSource, ctx: DrilldownContext, anc
       doc, items: toPlotItems(plotItems), ctx: { testDefs: defs, curation: ctx.attributes, ...(populationLabel ? { populationLabel } : {}) }, extras: [picker],
       spec: { choices: [], build: () => ({ id: `drill-${chart}${compare ? '-compare' : ''}`, title, chart, fields, ...(compare && chart === 'box' ? { axes: { x: { label: 'Dies' } } } : {}) }) },
       slots: () => ({ test }),
-      chart: { onSaveImage: ctx.onSaveImage, binColors: ctx.getBinColors?.() },
+      chart: { onSaveImage: ctx.onSaveImage, binColors: ctx.getBinColors?.(), readerColors: ctx.getReaderColors?.() },
       // The same values as a plot of its own, over the same dies, to change the axes, colour or limits, and to keep.
       // The histogram's window closes first, so the editor is not stacked on a copy of what it shows.
       editAsPlot: openPlot ? plot => { closeWindow?.(); openPlot(plot, true)(); } : undefined,
@@ -174,7 +179,7 @@ function distributionTargets(source: DrilldownSource, ctx: DrilldownContext, anc
     open: () => {
       const panel = renderCapabilityPanel({
         title: 'Process capability', items, testDefs: defs, selectedTestNumber: source.activeTest,
-        onSaveImage: ctx.onSaveImage, ownerDocument: doc,
+        onSaveImage: ctx.onSaveImage, ownerDocument: doc, readerColors: ctx.getReaderColors?.(),
       });
       const caution = eligible.length < PPK_MIN_DIES
         ? ` · fewer than ${PPK_MIN_DIES} dies, so each Ppk is a rough estimate`
@@ -242,6 +247,7 @@ function plotOpener(source: DrilldownSource, ctx: DrilldownContext, anchor: Elem
       chart: {
         onSaveImage: ctx.onSaveImage,
         binColors: ctx.getBinColors?.(),
+        readerColors: ctx.getReaderColors?.(),
         // A drag on the plot opens this menu again on the dies inside it.
         onSelectPoints: (points, at, el) => {
           const sub = sourceFromPoints(points, items, source.testDefs);
@@ -341,6 +347,20 @@ function targetsFor(source: DrilldownSource, ctx: DrilldownContext, anchor: Elem
   ];
 }
 
+/** The **Change colour…** row a bin's legend entry adds to its menu (the host's dialog opens, so the menu closes first). */
+function changeColourRows(run: () => void, close: () => void): CheckMenuRow[] {
+  return [{ section: 'Colour' }, { label: 'Change colour…', active: false, action: true, enabled: true, closeMenu: true, onClick: () => { close(); run(); } }];
+}
+
+/**
+ * A bin legend entry's own small menu, for where no chart or table can be offered: just **Change colour…**. The same row
+ * the drilldown menu carries, so the choice is there whenever the host supplies the hook.
+ */
+export function openChangeColourMenu(at: { x: number; y: number }, anchor: HTMLElement, run: () => void): () => void {
+  const close: () => void = openCommandMenu(new DOMRect(at.x, at.y - 4, 0, 0), anchor, changeColourRows(run, () => close()), 'Bin colour', { hook: 'wmapBinColourMenu' });
+  return close;
+}
+
 /**
  * Open the drilldown menu for `source` at viewport point `at`.
  *
@@ -358,6 +378,7 @@ export function openDrilldownMenu(
 ): () => void {
   const targets = targetsFor(source, ctx, anchor);
   const rows: CheckMenuRow[] = [];
+  if (ctx.changeColour) rows.push(...changeColourRows(ctx.changeColour, () => close()));
   if (ctx.onInvertSelection) {
     const invert = ctx.onInvertSelection;
     rows.push({ section: 'Selection' });

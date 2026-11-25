@@ -18,7 +18,7 @@
 
 import type { RegionYieldDatum } from '../../stats/regions.js';
 import { parseRegionKey, parseReticleCellKey } from '../../stats/regions.js';
-import { yieldColor } from './divergingScale.js';
+import { yieldColor, type ReaderColors } from './divergingScale.js';
 import { fontPx } from '../toolbar.js';
 import { escHtml } from '../../core/utils.js';
 import { makeTooltip, positionChartTooltip, cardShell, resolveChartCanvasColors, observeResize, growCardToFitContent, setChartGrow, isExpandedCard, bodyRoom, renderEmptyState, type SaveImageHandler, type ChartCanvasColors, prepareCanvas } from './chartShell.js';
@@ -36,6 +36,8 @@ export interface RegionYieldDiagramOptions {
   /** Click a region: called with it and the click, so the host can pick out the dies it counts and open a menu there. */
   onSelectRegion?: (row: RegionYieldDatum, e: MouseEvent) => void;
   onSaveImage?: SaveImageHandler;
+  /** The reader's colours: the panel draws from their data colour scheme. */
+  readerColors?: ReaderColors;
   /** Document to build this panel's DOM into. Default `document` — pass the
    *  host's own `ownerDocument` when the container might live in a
    *  different document (e.g. a gallery card detached into its own popup
@@ -208,7 +210,7 @@ export function renderRegionYieldDiagram(options: RegionYieldDiagramOptions): Re
     const theme = resolveChartCanvasColors(card);
     // The fixed yield scale (divergingScale.ts), the one every yield heatmap uses, not the map's value scheme:
     // same yield ⇒ same colour, everywhere, always.
-    const fillFor = (y: number): string => yieldColor(y, { card: theme.bg, text: theme.text });
+    const fillFor = (y: number): string => yieldColor(y, { card: theme.bg, text: theme.text }, options.readerColors?.dataColors);
 
     if (mode === 'reticleCell') { drawCells(ctx, size, theme, fillFor); return; }
 

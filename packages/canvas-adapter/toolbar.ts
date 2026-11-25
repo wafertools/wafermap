@@ -10,7 +10,7 @@ import { dieHasTestData } from '../renderer/buildWaferMap.js';
 import { testLabel, markedTestLabel, isDerivedTest, DERIVED_MARK, DERIVED_KEY } from '../renderer/testLabel.js';
 import { prettyKey } from '../core/utils.js';
 import { diagnoseMpwLayout, formatMpwDiagnostics } from '../core/compact.js';
-import { listBinColorSchemes, listValueColorSchemes } from '../renderer/colorSchemes.js';
+import { dataColorVars, dataColorsFor, dataColorsName, listDataColorSchemes } from '../renderer/dataColors.js';
 import { ICONS } from './icons.js';
 import { WMAP_VERSION, WMAP_BUILD_TIME } from './version.js';
 import type { StatsSeverity } from '../stats/types.js';
@@ -532,8 +532,33 @@ export function applyOverlayZ(zIndex: number | undefined): () => void {
  * element in a different document (e.g. a detached popup's `documentElement`)
  * renders with the same theme as the host page instead of silently reverting
  * to light-mode defaults. */
+/** The custom properties a renderer's root carries for its data colour scheme (`setDataColorVars`). */
+const DATA_COLOR_VAR_NAMES = Object.keys(dataColorVars(undefined, false));
+
+/**
+ * Put the data colour scheme's DOM-facing colours (the quantity bar, the shortfall tints, the signed ends) on `el`, so a
+ * table tint or a panel bar anywhere beneath it reads the reader's scheme with no plumbing, and a scheme change is one
+ * style update. The default values the readers fall back to are Classic's.
+ */
+export function setDataColorVars(el: HTMLElement, dataColors: string | undefined, dark: boolean): void {
+  for (const [name, value] of Object.entries(dataColorVars(dataColors, dark))) el.style.setProperty(name, value);
+}
+
+/**
+ * The data colour scheme the renderer above `el` set (`setDataColorVars`), for a surface that draws charts or reports of its
+ * own (the Summary panel's chart view and report buttons) and has no option carrying it. Undefined where none was set.
+ */
+export function readDataColors(el: Element): string | undefined {
+  const v = el.ownerDocument?.defaultView?.getComputedStyle(el).getPropertyValue('--wmap-data-scheme').trim();
+  return v || undefined;
+}
+
 export function copyWmapThemeTokens(src: Element, dest: HTMLElement): void {
   const computed = getComputedStyle(src);
+  for (const name of DATA_COLOR_VAR_NAMES) {
+    const value = computed.getPropertyValue(name).trim();
+    if (value) dest.style.setProperty(name, value);
+  }
   for (const name of WMAP_TOKEN_NAMES) {
     const value = computed.getPropertyValue(`--wmap-${name}`).trim();
     if (value) dest.style.setProperty(`--wmap-${name}`, value);
@@ -1953,6 +1978,8 @@ export type CheckMenuRow =
        * one to a screen reader.
        */
       action?: boolean;
+      /** Colours drawn as a small strip after the label, so a choice between colour schemes can be seen. Decoration: the label names the choice. */
+      swatches?: readonly string[];
       onClick: (e: MouseEvent) => void;
     };
 
@@ -2040,6 +2067,17 @@ export function buildCheckMenuEl(
       lbl.textContent = row.label;
       el.appendChild(tick);
       el.appendChild(lbl);
+      if (row.swatches?.length) {
+        const strip = doc.createElement('span');
+        strip.setAttribute('aria-hidden', 'true');
+        Object.assign(strip.style, { display: 'inline-flex', marginLeft: 'auto', paddingLeft: SPACE.md, borderRadius: RADIUS.control, overflow: 'hidden', flexShrink: '0' });
+        for (const c of row.swatches) {
+          const sw = doc.createElement('span');
+          Object.assign(sw.style, { width: '10px', height: '12px', background: c });
+          strip.appendChild(sw);
+        }
+        el.appendChild(strip);
+      }
       if (enabled) {
         el.addEventListener('mouseenter', () => { if (!row.active) el.style.background = CLR.menuHover; });
         el.addEventListener('mouseleave', () => { el.style.background = row.active ? CLR.menuActive : 'transparent'; });
@@ -3279,89 +3317,61 @@ export function openReparentedModal(elements: HTMLElement[], opts: ReparentModal
 // any circular imports. Each returns { btn, sync } — call sync() after any
 // view-options change to update button visibility/active state.
 
-/**
- * `sync()` hides the button entirely in `'metadata'` mode — that mode never
- * consults `colorFns`/the active colour scheme at all (always the dedicated
- * ordered palette + `MetadataFieldDef.values[].color` overrides, see
- * `pushDieRectangles`), so every scheme choice would be a real control with
- * zero visible effect, not just a restricted one — worse than the existing
- * hardBin/softBin restriction (which still changes the die colours, just from
- * a smaller scheme set).
- */
-/** The colour preferences the palette menu reads and writes. */
+/** The colour preferences the Data colours menu reads and writes. */
 export interface PaletteState {
   plotMode: PlotMode;
-  binColorScheme?: string;
-  valueColorScheme?: string;
+  dataColors?: string;
   reverseValueScheme?: boolean;
   useDefinedBinColors?: boolean;
+  /** The Insights view is showing, so the menu is about the charts' colours, not this map's. */
+  insightsOpen?: boolean;
 }
 
 /**
- * Colour-scheme picker. Lists bin palettes in `hardBin`/`softBin` and value
- * gradients everywhere else — including the stacked modes, whose maps are
- * values (a bin's occurrence rate per position), not bin categories. The two
- * are separate preferences, so choosing a gradient for values leaves the bin
- * palette alone and vice versa; nothing is reset on a mode switch.
+ * The Data colours menu. It sits beside Maps | Insights, so it is reachable from both views, and it is the same menu in
+ * a map, the gallery and Insights: one choice, a complete data colour scheme, that reaches every map, chart, table tint
+ * and panel bar. Each row carries a small strip of the scheme's colours so the choice can be seen. Below the list:
  *
- * Colours that arrive with the data (`BinDef.color`) are a layer over the bin
- * palette, not a pseudo-palette: the "Use colours from bin definitions" row
- * appears only when some definition carries a colour, and turning it off
- * shows the palette's own colours for those bins.
+ * - **Reverse gradient**, when the map shows a measured value (a value map or stacked values; not in Insights, whose charts
+ *   have their own Reverse colours where they colour a measurement); it flips the scheme's measured ramp only;
+ * - **Use colours from bin definitions**, when some definition carries a colour.
  *
- * "Mark failing dies" used to live here too; it is in Overlays, beside the
- * pass/fail display rows it belongs with.
+ * Which entry is ticked comes from the rule the map draws by (`dataColorsName`).
  */
 export function makePaletteBtn(
   helpers: ToolbarHelpers,
   getState: () => PaletteState,
   hasDefinedBinColors: () => boolean,
-  apply: (partial: {
-    binColorScheme?: string; valueColorScheme?: string;
-    reverseValueScheme?: boolean; useDefinedBinColors?: boolean;
-  }) => void,
+  apply: (partial: { dataColors?: string; reverseValueScheme?: boolean; useDefinedBinColors?: boolean }) => void,
 ): { btn: HTMLButtonElement; sync: () => void } {
   const btn = helpers.makeCheckMenuBtn(
-    'palette', 'Colour scheme',
+    'palette', 'Data colours',
     () => {
       const state = getState();
-      const rows: CheckMenuRow[] = [];
-      if (state.plotMode === 'hardBin' || state.plotMode === 'softBin') {
-        const current = state.binColorScheme ?? 'default';
-        rows.push({ section: 'Bin colours' });
-        for (const s of listBinColorSchemes()) {
-          rows.push({ label: s.label, active: current === s.name, onClick: () => apply({ binColorScheme: s.name }) });
-        }
-        if (hasDefinedBinColors()) {
-          const useDefined = state.useDefinedBinColors ?? true;
-          rows.push({ section: 'Bin definitions' });
-          rows.push({
-            label: 'Use colours from bin definitions',
-            active: useDefined,
-            onClick: () => apply({ useDefinedBinColors: !useDefined }) });
-        }
-      } else {
-        const current = state.valueColorScheme ?? (state.plotMode === 'stackedBins' || state.plotMode === 'stackedSoftBins' || state.plotMode === 'stackedFails' ? 'counts' : 'default');
-        rows.push({ section: 'Value colours' });
-        for (const s of listValueColorSchemes()) {
-          rows.push({ label: s.label, active: current === s.name, onClick: () => apply({ valueColorScheme: s.name }) });
-        }
-        // One flag rather than a reversed twin of every gradient: it doubles no
-        // list, and a host's own registered gradient gets it without asking.
+      const current = dataColorsName(state.dataColors);
+      const rows: CheckMenuRow[] = [{ section: 'Data colours' }];
+      for (const s of listDataColorSchemes()) {
+        const c = dataColorsFor(s.name);
+        const swatches = [c.measured[0], c.measured[2], c.measured[4], c.rating.light[0], c.rating.light[4], c.signed.light[0], c.signed.light[4], c.bins.fail[0]]
+          .filter((x): x is string => !!x);
+        rows.push({ label: s.label, active: current === s.name, swatches, onClick: () => apply({ dataColors: s.name }) });
+      }
+      // Not in Insights: its charts show yields, counts and differences, whose direction is their meaning, and a plot coloured by a
+      // measurement has its own Reverse colours; a row there would change nothing on screen.
+      const measured = !state.insightsOpen && (state.plotMode === 'value' || state.plotMode === 'stackedValues');
+      if (measured) {
         const reversed = state.reverseValueScheme ?? false;
-        rows.push({ section: 'Direction' });
-        rows.push({
-          label: 'Reverse gradient',
-          active: reversed,
-          onClick: () => apply({ reverseValueScheme: !reversed }) });
+        rows.push({ label: 'Reverse gradient', active: reversed, onClick: () => apply({ reverseValueScheme: !reversed }) });
+      }
+      if (hasDefinedBinColors()) {
+        const useDefined = state.useDefinedBinColors ?? true;
+        rows.push({ label: 'Use colours from bin definitions', active: useDefined, onClick: () => apply({ useDefinedBinColors: !useDefined }) });
       }
       return rows;
     },
     () => { /* the menu carries the state, not the button */ },
   );
-  function sync(): void {
-    btn.style.display = getState().plotMode === 'metadata' ? 'none' : '';
-  }
+  function sync(): void { /* shown in every mode and view */ }
   return { btn, sync };
 }
 

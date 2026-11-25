@@ -18,7 +18,8 @@ import { buildCoFailureMatrix } from '../../stats/coFailure.js';
 import { buildCorrelationMatrix, demeanWithinGroups, groupMeans, filterCorrelationMatrix, correlationSampleNote, type CorrelationMatrix, type CorrelationTestInfo } from '../../stats/correlation.js';
 import { maxOf } from '../../core/utils.js';
 import { parseCssColor } from '../../renderer/colorMap.js';
-import { CORRELATION_POSITIVE, CORRELATION_NEGATIVE } from './palette.js';
+import { signedEnds } from './palette.js';
+import type { ReaderColors } from './divergingScale.js';
 import { mixedFieldLabels, mixedFieldsWarning, type FacetItem, type FacetCuration } from '../../stats/facets.js';
 import type { Die } from '../../core/dies.js';
 import type { TestDef } from '../../renderer/buildWaferMap.js';
@@ -43,6 +44,8 @@ export interface CorrelationPanelOptions {
   items: CorrelationItem[];
   testDefs: TestDef[];
   onSaveImage?: SaveImageHandler;
+  /** The reader's colours: the panel draws from their data colour scheme. */
+  readerColors?: ReaderColors;
   /**
    * Grouping is NOT this panel's concern — the Insights tab owns one "Show:"
    * scope for every view and hands each panel the population it names. This
@@ -100,6 +103,8 @@ function blendTowardBg(colour: string, bg: [number, number, number], t: number):
 export function renderCorrelationPanel(options: CorrelationPanelOptions): CorrelationPanelHandle {
   // Cells use the fixed sign-aware correlation hues (palette.ts).
   const { title = 'Test correlation matrix', items, testDefs, onSaveImage, onSelectPair } = options;
+  const ends = signedEnds(options.readerColors?.dataColors);
+  const CORRELATION_NEGATIVE = ends.low, CORRELATION_POSITIVE = ends.high;
   const { card, body, controlsRow, setPngDecor, setAbout, setCardId } = cardShell(title, onSaveImage, options.ownerDocument);
   setCardId(cardKindId('correlation'));
   setAbout(cardAbout('correlation'));

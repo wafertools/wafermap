@@ -52,7 +52,11 @@ const EXPECTED = [];
 // A name deprecated after REMOVAL was scheduled goes here with its own later
 // removal version: a removal must follow a release in which the name shipped
 // deprecated.
-const LATER = {};
+const LATER = {
+  // Replaced by data colour schemes in 0.41.0; removed in 0.42.0.
+  registerBinColorScheme: '0.42.0', listBinColorSchemes: '0.42.0', registerValueColorScheme: '0.42.0',
+  listValueColorSchemes: '0.42.0', resolveValueColorFn: '0.42.0',
+};
 const ALL = [...EXPECTED, ...Object.keys(LATER)];
 const removalOf = (name) => LATER[name] ?? REMOVAL;
 
@@ -86,9 +90,8 @@ const REMOVED = [
 const KEPT = [
   'buildWaferMap', 'analyzeWaferMap', 'analyzeWaferLot', 'renderWaferMap', 'renderWaferGallery',
   'getDieKey', 'getTestPassStatus', 'diePassStatus', 'isYieldEligibleDie', 'hasPosition', 'filterFindings',
-  'resolveValueColorFn', 'FACET_NONE_VALUE', 'setReportOpener', 'setDetachWindowOpener',
+  'FACET_NONE_VALUE', 'setReportOpener', 'setDetachWindowOpener',
   'buildFacetTable', 'facetValueOf', 'mergeTestDefs', 'collectWarnings', 'severityOf',
-  'registerBinColorScheme', 'registerValueColorScheme', 'listBinColorSchemes', 'listValueColorSchemes',
   'binColorsForMaps', 'renderWaferReportHtml', 'renderLotReportHtml',
   // Deprecated in 0.30.0, withdrawn in 0.30.1 on review (API_REMOVALS.md, Part 2).
   'visibleFindings', 'openReportModal', 'metadataDisplayValue', 'getReticleCell',

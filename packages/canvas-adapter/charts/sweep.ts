@@ -19,6 +19,7 @@ import type { TestDef } from '../../renderer/buildWaferMap.js';
 import { fmt } from '../../renderer/fmt.js';
 import { SPACE, fontPx, FONT, CLR, ALPHA } from '../toolbar.js';
 import { categorical } from './palette.js';
+import type { ReaderColors } from './divergingScale.js';
 import {
   cardShell, observeResize, makeTooltip, positionChartTooltip, renderEmptyState,
   chartFillHeight, populationPhrase, PADDING, prepareCanvas, makeAxisFormat, VERTICAL_TICK_SPACING_PX, type SaveImageHandler,
@@ -82,6 +83,8 @@ export interface SweepPanelOptions {
    */
   onSelectPoint?: (sel: { testNumbers: number[]; label: string }, e: MouseEvent) => void;
   ownerDocument?: Document;
+  /** The reader's colours: a series without a colour of its own takes the next colour of their data colour scheme. */
+  readerColors?: ReaderColors;
 }
 
 export interface SweepPanelHandle {
@@ -132,7 +135,7 @@ export function renderSweepPanel(options: SweepPanelOptions): SweepPanelHandle {
   /** Colour for series `i` — the caller's own, else the CVD-safe categorical
    *  palette. A hardcoded hex in a shared spec would not theme, so it is a
    *  deliberate override rather than the normal case. */
-  const colorOf = (i: number): string => spec.series[i]?.color ?? categorical(i);
+  const colorOf = (i: number): string => spec.series[i]?.color ?? categorical(i, options.readerColors?.dataColors);
 
   function rebuild(): void {
     body.innerHTML = '';

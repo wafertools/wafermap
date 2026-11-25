@@ -53,7 +53,7 @@ import { worthItems } from '../stats/worthItems.js';
 import { binBreakdownRows, binBreakdownTitle, binCountsFrom, totalOf } from '../stats/binRows.js';
 import { poolFunctionalYield } from '../stats/testPassRate.js';
 import { makeSegmented, chartSwatchCss } from './charts/chartShell.js';
-import { SHADOW, MOTION, LEADING, TRACKING, wireControlHover, controlStyle, SPACE, RADIUS, FONT, CLR, sevColor, openModal, wireTooltip, Z_ABOVE2, importanceMark, type SaveTextHandler } from './toolbar.js';
+import { SHADOW, MOTION, LEADING, TRACKING, wireControlHover, controlStyle, SPACE, RADIUS, FONT, CLR, sevColor, openModal, wireTooltip, readDataColors, Z_ABOVE2, importanceMark, type SaveTextHandler } from './toolbar.js';
 import { openReportModal } from './guideWindow.js';
 import type { DieListDisplayOptions } from './dieList.js';
 import type { DataTablesInput } from './dataTab.js';
@@ -336,7 +336,7 @@ function progressRow(
   const row = el('div', { marginBottom: '5px' });
   if (read && read.step > 0) {
     Object.assign(row.style, {
-      background: shortfallColor(read.step as 1 | 2 | 3),
+      background: `var(--wmap-data-shortfall-${read.step}, ${shortfallColor(read.step as 1 | 2 | 3)})`,
       borderRadius: RADIUS.container,
       padding: '2px 4px',
       marginLeft: '-4px',
@@ -3414,7 +3414,7 @@ export function* renderWaferSummaryContentSteps(
             hbinDefs, sbinDefs, testDefs,
             passBins,
             ringCount,
-          }, statsSummary, { binColors, live: !!onFindingClick }), {
+          }, statsSummary, { binColors, live: !!onFindingClick, dataColors: readDataColors(panel) }), {
             anchor: panel,
             onFinding: (id, handle) => showFindingFromReport(panel, statsSummary?.findings ?? [], id, handle, onFindingClick),
           });
@@ -3639,7 +3639,7 @@ export function* renderLotSummaryContentSteps(
     // comment). The on-screen panel above still uses the pooled `lotSummary`
     // param for its own display, which is a separate, unaffected concern.
     void import('../stats/renderSummaryReport.js').then(({ renderLotReportHtml }) => {
-      openReportModal(renderLotReportHtml(reportMapsFromItems(items, ringCountOpt, passBins), { binColors, live: !!onFindingClick, attributes }), {
+      openReportModal(renderLotReportHtml(reportMapsFromItems(items, ringCountOpt, passBins), { binColors, live: !!onFindingClick, attributes, dataColors: readDataColors(panel) }), {
         anchor: panel,
         onFinding: (id, handle) => showFindingFromReport(panel, lotSummary.findings, id, handle, onFindingClick),
       });

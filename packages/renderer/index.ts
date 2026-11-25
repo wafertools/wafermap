@@ -18,8 +18,12 @@ export type { DieColumns } from './columnarInput.js';
 // DieResult.metadata) — re-export them here so consumers building renderer input
 // don't have to reach into /core for the types.
 export type { WaferMetadata, DieMetadata } from '../core/metadata.js';
-export { registerValueColorScheme, listValueColorSchemes, resolveValueColorFn, registerBinColorScheme, listBinColorSchemes } from './colorSchemes.js';
-export type { ValueColorScheme, BinColorScheme } from './colorSchemes.js';
+export { registerDataColorScheme, listDataColorSchemes } from './dataColors.js';
+export type { DataColorScheme, RoleStops } from './dataColors.js';
+// Replaced by data colour schemes; kept for one release (deprecated.ts).
+export { registerValueColorScheme, listValueColorSchemes, resolveValueColorFn, registerBinColorScheme, listBinColorSchemes } from './deprecated.js';
+export type { BinColorScheme } from './deprecated.js';
+export type { ValueColorScheme } from './colorSchemes.js';
 export type { BinColors, BinColorSource, MapBinColorOptions } from './binColors.js';
 export { binColorsForMaps } from './binColors.js';
 // The derived-test mark and its key, for a host that lists tests in its own UI

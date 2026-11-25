@@ -92,7 +92,7 @@ test('the panel reads regions against the wafer, as the report does', () => {
   });
   // Ring 4 (the failing edge) is far below the wafer, so it carries a negative difference and a tint
   assert.match(section.textContent, /Ring 4 \(edge\) \(N=\d+\)\d+\.\d%−\d+\.\d/);
-  const tinted = [...section.querySelectorAll('div')].filter(d => d.style.background.includes('rgba(190, 60, 60'));
+  const tinted = [...section.querySelectorAll('div')].filter(d => d.style.background.includes('--wmap-data-shortfall-'));
   assert.ok(tinted.length >= 1, 'the shortfall ring is tinted');
 });
 

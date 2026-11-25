@@ -248,7 +248,12 @@ export interface ResolvedPlot {
   y?: ResolvedAxis;
   /** Colour groups in legend order; `['']` when there is no colour (or the colour is continuous, see `colorScale`). */
   groups: string[];
-  /** Set when a scatter is coloured by a continuous field: the range its colourbar covers. */
+  /**
+   * The yield of every bar together, when the bars are coloured by their shortfall from it (`colorBars: 'shortfall'`): a
+   * bar 1, 2, or 4 or more points below takes the attention colour's three strengths.
+   */
+  shortfallFrom?: number;
+  /** Set when a scatter is coloured by a continuous field, or bars by their value (`colorBars`): the range its colourbar covers. */
   colorScale?: {
     label: string; unit?: string; lo: number; hi: number;
     /** Every value is a whole number (a count): shown without decimals. */
@@ -1399,10 +1404,14 @@ const RATING_FLOOR = 50;
 
 /** Whether the value of a plot's cells is a rating: a yield or a pass rate, where high is good. */
 function isRating(spec: PlotSpec): boolean {
-  const y = spec.fields?.y;
   if (spec.aggregate === 'yield') return true;
-  if (!y) return false;
-  return ('builtin' in y && y.builtin === 'yield') || 'passRate' in y;
+  return isRatingField(spec.fields?.y);
+}
+
+/** Whether a field's values are a rating: a yield or a pass rate, in percent, where high is good. */
+function isRatingField(field: unknown): boolean {
+  if (!field || typeof field !== 'object') return false;
+  return ('builtin' in field && (field as { builtin?: unknown }).builtin === 'yield') || 'passRate' in field;
 }
 
 // ── heatmap ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -1874,6 +1883,7 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
   let aggregation: string | undefined;
   let correlation: ResolvedPlot['correlation'];
   let colorScale: ResolvedPlot['colorScale'];
+  let shortfallFrom: number | undefined;
   let fitNotes: string[] | undefined;
   let plotted = 0;
   const groupCount = groups.length;
@@ -1892,7 +1902,11 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
     plotted = points.length;
     if (colorValues && points.length) {
       const vs = points.map(p => p.value!);
-      colorScale = { label: colorCol!.label, unit: colorCol!.unit, lo: minOf(vs), hi: maxOf(vs) };
+      // A yield or pass rate takes the rating scale on its fixed key, as a heatmap of it does: the same yield is the same
+      // colour in every chart.
+      colorScale = isRatingField(spec.fields?.color)
+        ? { label: colorCol!.label, unit: colorCol!.unit, lo: RATING_FLOOR, hi: 100, rating: true }
+        : { label: colorCol!.label, unit: colorCol!.unit, lo: minOf(vs), hi: maxOf(vs) };
     }
     // A fitted line per colour (one for the population with a single colour or a gradient), and y = x where the axes
     // measure one quantity.
@@ -2160,6 +2174,20 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
       ...(nest ? { nest } : {}), ...(spec.stack && groupCount > 1 ? { stack: spec.stack } : {}), ...(cumulative ? { cumulative } : {}),
       ...(mark === 'bar' && level === 'die' && yCol?.perDie ? { passFail: yCol.failSide?.some(v => v !== 0) ? { failSide: yCol.failSide } : {} } : {}),
     };
+    // Bars coloured by their own value (`colorBars`): a key on the scale the value calls for, as a heatmap's cells take;
+    // or a yield's bars against the yield of every bar together (passing over judged dies, the one pooled rule).
+    if (mark === 'bar' && spec.colorBars && !(spec.stack && groupCount > 1)) {
+      const finite = values.flat().filter(Number.isFinite);
+      if (spec.colorBars === 'value' && finite.length) colorScale = heatmapColorScale(yCol?.label ?? 'Count', yCol?.unit, finite, spec);
+      else if (spec.colorBars === 'shortfall' && how === 'yield' && yCol?.weights && yCol.num) {
+        let sw = 0, sv = 0;
+        for (let i = 0; i < yCol.num.length; i++) {
+          const w = yCol.weights[i], v = yCol.num[i];
+          if (w > 0 && Number.isFinite(v)) { sw += w; sv += v * w; }
+        }
+        if (sw > 0) shortfallFrom = sv / sw;
+      }
+    }
     const perWhat = list(xCols.map(c => c.label.toLowerCase()));
     xAxis = { label: spec.axes?.x?.label ?? xCols.map(c => c.label).join(' › '), scale: 'linear' };
     if (mark === 'bar') {
@@ -2279,6 +2307,7 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
     ...(usesPat ? { usesPat: true as const } : {}),
     ...(fitNotes?.length ? { fitNotes } : {}),
     ...(whatIf ? { whatIf } : {}),
+    ...(shortfallFrom !== undefined ? { shortfallFrom } : {}),
     ...(excludedSet ? { excluded: { limitSet: excludedSet, fields: excludedFields } } : {}),
     autoTitle: title(), x: xAxis && xCol ? withWaferNames(xAxis, xCol.field, items, wordsOf(ctx)) : xAxis, y: yAxis, groups, colorScale, colorLabel, aggregation, ...(correlation ? { correlation } : {}),
     ...(colorCol && !continuous && 'builtin' in colorCol.field && (colorCol.field.builtin === 'hbin' || colorCol.field.builtin === 'sbin')

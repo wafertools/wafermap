@@ -2,6 +2,7 @@
 // slides.
 
 import type { WaferMapResult } from '../renderer/buildWaferMap.js';
+import { binColorsForMaps } from '../renderer/binColors.js';
 import type { PlotSpec } from '../stats/plotSpec.js';
 import { analyzeWaferMap } from '../stats/analyzeWaferMap.js';
 import { lotReportOf, waferReportOf } from '../stats/renderSummaryReport.js';
@@ -18,15 +19,18 @@ import type { ReportContents, ReportDeckRequest } from './reportExport.js';
 
 function reportOf(maps: readonly WaferMapResult[], scope: ReportScope, request: Pick<ReportDeckRequest, 'sections' | 'charts' | 'title' | 'gallery' | 'maps' | 'tests' | 'valueMaps' | 'topics' | 'items'>): ReportDocument {
   if (!maps.length) throw new Error('A report needs at least one map.');
+  // The bin maps in the app's palette: the reader's named one.
+  const view = request.gallery?.viewOptions;
+  const binColors = binColorsForMaps([...maps], { dataColors: view?.dataColors, useDefinedBinColors: view?.useDefinedBinColors });
   if (scope === 'wafer') {
     if (maps.length !== 1) throw new Error('A wafer report is of one map; pass the lot’s maps with scope "lot".');
-    return waferReportOf(maps[0], analyzeWaferMap(maps[0]), { ...request, presentation: true });
+    return waferReportOf(maps[0], analyzeWaferMap(maps[0]), { ...request, presentation: true, binColors, dataColors: view?.dataColors });
   }
   // The value maps combine the wafers as the app's stacked maps do (the gallery's aggregation method).
   const asked = request.gallery?.viewOptions?.aggregationMethod;
   const method = (['mean', 'median', 'stddev', 'min', 'max', 'count'] as const).find((m) => m === asked);
   // Made for slides (`ReportLayout.presentation`): the printed Summary report is written by renderLotSummaryReportHtml.
-  return lotReportOf(maps, { ...request, presentation: true, attributes: request.gallery?.attributes, valueMaps: { ...request.valueMaps, ...(method ? { method } : {}) } });
+  return lotReportOf(maps, { ...request, presentation: true, binColors, dataColors: view?.dataColors, attributes: request.gallery?.attributes, valueMaps: { ...request.valueMaps, ...(method ? { method } : {}) } });
 }
 
 function abortIf(signal: AbortSignal | undefined): void {

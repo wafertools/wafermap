@@ -25,6 +25,8 @@ const SNAPSHOTS = {
     'analyzeWaferLot', 'analyzeWaferLotAsync', 'analyzeWaferMap', 'attributeLabel', 'buildFacetTable', 'buildWaferMap',
     'diePassStatus', 'facetValueOf', 'FACET_NONE_VALUE', 'filterFindings',
     'getDieKey', 'getReticleCell', 'getReticleShot', 'getTestPassStatus', 'hasPosition', 'isYieldEligibleDie',
+    // Data colour schemes (0.41): a host adds a scheme to match its own theme, and lists the choices.
+    'listDataColorSchemes', 'registerDataColorScheme',
     'listBinColorSchemes', 'listValueColorSchemes', 'mergeTestDefs', 'metadataDisplayValue',
     'registerBinColorScheme', 'registerValueColorScheme', 'resolveValueColorFn',
     'setReportOpener', 'visibleFindings',
@@ -48,6 +50,7 @@ const SNAPSHOTS = {
     'fmtExact',
     'checkDerivedExpression',
     'buildWaferMap', 'getDieKey', 'getTestPassStatus',
+    'listDataColorSchemes', 'registerDataColorScheme',
     'listBinColorSchemes', 'listValueColorSchemes', 'registerBinColorScheme', 'registerValueColorScheme',
     'resolveValueColorFn',
   ],

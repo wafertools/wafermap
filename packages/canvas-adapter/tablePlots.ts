@@ -21,7 +21,7 @@ import type { PlotSpec } from '../stats/plotSpec.js';
 import { dataTableItems, type DataTable } from '../stats/dataTable.js';
 import { createPlotSection, type TableSelection, type TableTarget } from './plotTab.js';
 import { createPlotStore, type PlotStore } from './plotStore.js';
-import { CLR, FONT, SPACE } from './toolbar.js';
+import { CLR, FONT, SPACE, readDataColors } from './toolbar.js';
 
 export type { TableSelection, TableTarget, DataTable };
 export type { PlotWordsInput } from '../stats/plotWords.js';
@@ -233,7 +233,7 @@ export function renderCharts(o: ChartsOptions): ChartsHandle {
     o.container.appendChild(wrap);
     for (const plot of plots) {
       const chart = renderPlotChart({
-        ownerDocument: doc, waferLabel: i => items[i]?.label ?? '', binColors, chrome,
+        ownerDocument: doc, waferLabel: i => items[i]?.label ?? '', binColors, chrome, readerColors: { dataColors: readDataColors(o.container) },
         ...(clickable ? {
           onSelectPoints: (points, at, anchor, info) => select(points, at, anchor, info),
           selectActionLabel: o.targets?.length ? `choose what to do with those ${words.row.many}` : `see those ${words.row.many}`,

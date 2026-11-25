@@ -151,9 +151,14 @@ const dist = resolve(root, 'dist');
 //   2026-11-20: root raised 301,000 -> 307,000 minified (measured 303,295; 104.5 KB gzipped). The slide contract: a table
 //   fitted to a slide with what it leaves out described (fitTable), the findings and items capped and counted, statement
 //   slides, Findings by wafer as one table. Legitimate library growth.
+//   2026-11-25: root raised 307,000 -> 312,000 minified (measured 308,514; 106.8 KB gzipped). Five data colour schemes
+//   (a full set of stops each, with a bin palette of up to 23 colours) replace two registries of one scheme each.
+//   2026-11-25: render (initial) raised 511,000 -> 516,000 (measured 511,984; 173.2 KB gzipped): the five schemes' stops and
+//   bin palettes, the rating key's breakpoints and ticks, the Data colours menu's swatch strips, and the bin-colour hook
+//   (Change colour… on a legend entry or chart chip).
 const THRESHOLDS = {
-  'wafermap (root)':            307_000,  // minified bytes — measured 303,295 (104.5 KB gzipped)
-  'wafermap/render (initial)':  511_000,  // minified bytes — measured 495,996 (167.5 KB gzipped); plot store, the cards' caption and print support included; guide, Insights, drilldown, data tab and report builders excluded
+  'wafermap (root)':            312_000,  // minified bytes — measured 308,514 (106.8 KB gzipped)
+  'wafermap/render (initial)':  516_000,  // minified bytes — measured 511,984 (173.2 KB gzipped); plot store, the cards' caption and print support included; guide, Insights, drilldown, data tab and report builders excluded
 };
 
 async function bundleSize(entryPoint, plugins = []) {

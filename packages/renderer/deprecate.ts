@@ -57,7 +57,7 @@ export function deprecated<F extends (...args: never[]) => unknown>(
   DEPRECATED_REMOVALS.set(name, removal);
   const call = fn as unknown as (...args: unknown[]) => unknown;
   return ((...args: unknown[]) => {
-    noticeOnce(name, `${name} is deprecated and will be removed in ${removal}. ${advice}`);
+    noticeOnce(name, `${name} is deprecated and will be removed in ${removal}. ${advice} If you still need it, say so at https://github.com/wafertools/wafermap/issues.`);
     return call(...args);
   }) as unknown as F;
 }

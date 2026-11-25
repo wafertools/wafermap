@@ -1,5 +1,6 @@
 import { createViewSwitch, type ViewSwitch } from './viewSwitch.js';
 import { waferOpenMode } from './openWaferMode.js';
+import type { ReaderColors } from './charts/divergingScale.js';
 import { createSummaryToggle, type SummaryToggle } from './summaryToggle.js';
 import type { PlotMode } from '../renderer/buildView.js';
 import { getUniqueTestNumbers, resolveTestNumber, findTestDef, collectMetadataValues } from '../renderer/buildView.js';
@@ -9,10 +10,11 @@ import { commonPassBins, itemPassBins } from '../core/passBins.js';
 import { PAT_MODE_FIELD, PAT_MODE_KEY, PAT_MODE_ORDER, isPatMode, patModeOffered, withPatField, withPatVerdicts } from './patMode.js';
 import { requireRingCount } from '../core/ringCount.js';
 import { NO_DATA_FILL } from '../renderer/colorMap.js';
+import { migrateColorOptions } from '../renderer/dataColors.js';
 import { metadataValueColor } from '../renderer/colorMap.js';
-import { resolveCanvasTheme, sharedCanvasTheme } from './canvasTheme.js';
+import { isDarkCanvas, resolveCanvasTheme, sharedCanvasTheme } from './canvasTheme.js';
 import { ICONS } from './icons.js';
-import { SHADOW, MOTION, LEADING, TRACKING, controlStyle, wireControlHover, SPACE, EDGE_GUTTER, MAP_CHROME_INSET, RADIUS, FONT, CLR, sevColor, MODE_LABELS, BIN_LEGEND_MODES, STACKED_MODES, applyOverlayZ, getTooltip, hideTooltip, createToolbarHelpers, buildModeMenuEl, openDetachWindow, openFloatingWindow, openModal, copyWmapThemeTokens, syncWmapPopupTheme, makePaletteBtn, makeLogScaleBtn, makeLegendStyleBtn, makeOverlaysBtn, makeOrientationBtn, menuLayerFor, saveImageBlob, markMenuTrigger, wireMenuA11y, wireTooltip, requestedPassFailDisplay, overlayMenuRows, anyOverlayActive, openCompactDiagnostics, roomForPanel, logWmapVersionOnce, type ModeEntry, type SaveImageHandler, type SaveTextHandler, type CheckMenuRow, type OverlayHandle , buildDataModeEntries, metadataKeyHasData, metadataModeEntry, plotModeName, wireModeButtonName, type ModeButtonName} from './toolbar.js';
+import { SHADOW, MOTION, LEADING, TRACKING, controlStyle, wireControlHover, SPACE, EDGE_GUTTER, MAP_CHROME_INSET, RADIUS, FONT, CLR, sevColor, MODE_LABELS, BIN_LEGEND_MODES, STACKED_MODES, applyOverlayZ, getTooltip, hideTooltip, createToolbarHelpers, buildModeMenuEl, openDetachWindow, openFloatingWindow, openModal, copyWmapThemeTokens, syncWmapPopupTheme, makePaletteBtn, setDataColorVars, makeLogScaleBtn, makeLegendStyleBtn, makeOverlaysBtn, makeOrientationBtn, menuLayerFor, saveImageBlob, markMenuTrigger, wireMenuA11y, wireTooltip, requestedPassFailDisplay, overlayMenuRows, anyOverlayActive, openCompactDiagnostics, roomForPanel, logWmapVersionOnce, type ModeEntry, type SaveImageHandler, type SaveTextHandler, type CheckMenuRow, type OverlayHandle , buildDataModeEntries, metadataKeyHasData, metadataModeEntry, plotModeName, wireModeButtonName, type ModeButtonName} from './toolbar.js';
 import { openReportModal, openUserGuideWindow, registerGuideOpener, type UserGuideExtension } from './guideWindow.js';
 import { waferDisplayLabel, waferIdentityLabel } from '../core/waferLabel.js';
 import type { FilterSource, PageFilterController } from './pageFilter.js';
@@ -110,6 +112,13 @@ export interface WaferMapDisplayItem extends RenderableWaferMap {
 export type WaferMapDisplayItemFactory = () => WaferMapDisplayItem;
 
 export interface GalleryOptions {
+  /**
+   * Lets the reader change one bin's colour from where they see it. Right-click (or the ContextMenu key, Shift+F10) on a
+   * bin's legend entry opens a menu with **Change colour…**, which calls this with the bin and its type; the host
+   * opens its own bin definitions there. A left click is unchanged (it selects or filters the bin). The menu item and
+   * its tooltip hint appear only when this is supplied; a bin's colour itself lives in the host's `BinDef.color`.
+   */
+  onEditBinColor?: (bin: number, kind: 'hard' | 'soft') => void;
   /** Initial shared scene options applied to all cards. */
   viewOptions?:         WaferViewOptions;
   /** Called whenever a shared gallery option changes. */
@@ -507,6 +516,8 @@ function renderLegendSwatchRow(
     percent?: number;
     /** Right-click, or the Menu key / Shift+F10, on the entry: where, and the element to anchor to. */
     onMenu?: (at: { x: number; y: number }, anchor: HTMLElement) => void;
+    /** A tooltip for the entry: where its right-click menu changes the bin's colour, it says so. */
+    hint?: string;
   },
 ): void {
   const entry = container.ownerDocument.createElement('div');
@@ -556,6 +567,7 @@ function renderLegendSwatchRow(
     }
   }
 
+  if (opts.hint) wireTooltip(entry, opts.hint);
   entry.setAttribute('role', 'button');
   entry.setAttribute('aria-pressed', opts.isActive ? 'true' : 'false');
   entry.tabIndex = 0;
@@ -685,7 +697,11 @@ export function renderWaferGallery(
     rotation:               0,
     flipX:                  false,
     flipY:                  false,
-    ...options.viewOptions };
+    ...migrateColorOptions(options.viewOptions ?? {}) };
+
+  /** The data colour scheme's DOM colours (table tints, panel bars) follow the gallery's choice, on its container. */
+  const applyDataVars = (): void => setDataColorVars(container, sharedOpts.dataColors, isDarkCanvas(resolveCanvasTheme(container).background));
+  applyDataVars();
 
   let cardControllers: (CardController | null)[] = [];
   let cardContainers: HTMLDivElement[] = [];      // canvasWrapper per card
@@ -1270,7 +1286,7 @@ export function renderWaferGallery(
         activeTest: view.plotMode === 'value' ? view.activeTest : undefined,
         notMeasuredReason: stacked ? LOT_STACK_REASON : undefined,
       },
-      ctx: { plots: plotStore, getBinColors: () => sharedOpts.binColors ?? lotBinColors(), attributes: options.attributes, onSaveImage: exportHooks.onSaveImage, onSaveText: exportHooks.onSaveText, onLocateDie: (die, wi, tn) => locateOnCard(wi, die, tn) },
+      ctx: { plots: plotStore, getBinColors: () => sharedOpts.binColors ?? lotBinColors(), getReaderColors: readerColors, attributes: options.attributes, onSaveImage: exportHooks.onSaveImage, onSaveText: exportHooks.onSaveText, onLocateDie: (die, wi, tn) => locateOnCard(wi, die, tn) },
     };
   }
 
@@ -1298,7 +1314,7 @@ export function renderWaferGallery(
         activeTest: view.plotMode === 'value' ? view.activeTest : undefined,
         notMeasuredReason: stacked ? LOT_STACK_REASON : undefined,
       },
-      ctx: { plots: plotStore, getBinColors: () => sharedOpts.binColors ?? lotBinColors(), attributes: options.attributes, onSaveImage: exportHooks.onSaveImage, onSaveText: exportHooks.onSaveText, onLocateDie: (die, wi, tn) => locateOnCard(wi, die, tn) },
+      ctx: { plots: plotStore, getBinColors: () => sharedOpts.binColors ?? lotBinColors(), getReaderColors: readerColors, attributes: options.attributes, onSaveImage: exportHooks.onSaveImage, onSaveText: exportHooks.onSaveText, onLocateDie: (die, wi, tn) => locateOnCard(wi, die, tn) },
     };
   }
 
@@ -1326,7 +1342,7 @@ export function renderWaferGallery(
       ?? (finding ? wholeWafersSource(findingWaferIndices(finding)) : undefined);
     if (!sel) return;
     void import('./drilldown.js').then(({ openDrilldownMenu }) => {
-      if (anchor.isConnected) openDrilldownMenu(at, anchor, sel.source, { plots: plotStore, getBinColors: () => sharedOpts.binColors ?? lotBinColors(), attributes: options.attributes, ...sel.ctx });
+      if (anchor.isConnected) openDrilldownMenu(at, anchor, sel.source, { plots: plotStore, getBinColors: () => sharedOpts.binColors ?? lotBinColors(), getReaderColors: readerColors, attributes: options.attributes, ...sel.ctx });
     });
   }
 
@@ -1346,8 +1362,13 @@ export function renderWaferGallery(
     });
     const defs = mergedTestDefs().defs;
     const source = sourceFromBins(shares, kind, bins, defs, undefined, stacked);
-    if (!source) return;
-    const base: DrilldownContext = { plots: plotStore, getBinColors: () => sharedOpts.binColors ?? lotBinColors(), attributes: options.attributes, onSaveImage: exportHooks.onSaveImage, onSaveText: exportHooks.onSaveText, onLocateDie: (die, wi, tn) => locateOnCard(wi, die, tn) };
+    const edit = options.onEditBinColor;
+    const changeColour = edit ? () => edit(bin, kind) : undefined;
+    if (!source) {
+      if (changeColour) void import('./drilldown.js').then(({ openChangeColourMenu }) => { if (anchor.isConnected) openChangeColourMenu(at, anchor, changeColour); });
+      return;
+    }
+    const base: DrilldownContext = { changeColour, plots: plotStore, getBinColors: () => sharedOpts.binColors ?? lotBinColors(), getReaderColors: readerColors, attributes: options.attributes, onSaveImage: exportHooks.onSaveImage, onSaveText: exportHooks.onSaveText, onLocateDie: (die, wi, tn) => locateOnCard(wi, die, tn) };
     const own = bins.length > 1 ? sourceFromBins(shares, kind, [bin], defs, undefined, stacked) : null;
     const ctx: DrilldownContext = own ? { ...base, narrower: { label: `Only ${kind} bin ${bin}`, backLabel: 'All filtered bins', source: own, ctx: base } } : base;
     void import('./drilldown.js').then(({ openDrilldownMenu }) => {
@@ -1375,7 +1396,7 @@ export function renderWaferGallery(
         activeTest: view.plotMode === 'value' ? view.activeTest : undefined,
         notMeasuredReason: stacked ? LOT_STACK_REASON : undefined,
       },
-      ctx: { plots: plotStore, getBinColors: () => sharedOpts.binColors ?? lotBinColors(), attributes: options.attributes, onSaveImage: exportHooks.onSaveImage, onSaveText: exportHooks.onSaveText, onLocateDie: (die, wi, tn) => locateOnCard(wi, die, tn) },
+      ctx: { plots: plotStore, getBinColors: () => sharedOpts.binColors ?? lotBinColors(), getReaderColors: readerColors, attributes: options.attributes, onSaveImage: exportHooks.onSaveImage, onSaveText: exportHooks.onSaveText, onLocateDie: (die, wi, tn) => locateOnCard(wi, die, tn) },
     };
   }
 
@@ -1494,7 +1515,7 @@ export function renderWaferGallery(
   function openLotSummaryReport(): void {
     // Loaded when opened, not with the gallery.
     void import('../stats/renderSummaryReport.js').then(({ renderLotReportHtml }) => {
-      openReportModal(renderLotReportHtml(reportMapsFromItems(activeItems(), lotRingCount())), { anchor: container });
+      openReportModal(renderLotReportHtml(reportMapsFromItems(activeItems(), lotRingCount()), { dataColors: sharedOpts.dataColors }), { anchor: container });
     });
   }
 
@@ -2080,7 +2101,7 @@ export function renderWaferGallery(
 
   const { btn: btnPalette, sync: syncPaletteBtn } = makePaletteBtn(
     tbHelpers,
-    () => ({ ...sharedOpts, plotMode: sharedOpts.plotMode ?? 'hardBin' }),
+    () => ({ ...sharedOpts, plotMode: sharedOpts.plotMode ?? 'hardBin', insightsOpen }),
     itemsHaveDefinedBinColors,
     partial => updateShared(partial),
   );
@@ -2297,13 +2318,17 @@ export function renderWaferGallery(
    * pass on one wafer and fail on another are recorded in `lotMixedPassBins` for
    * the `pass-bins-mixed` warning — one colour cannot be right for both.
    */
+  /** The reader's colour preferences, for the charts the gallery opens (Insights, My charts, a selection's plots). */
+  function readerColors(): ReaderColors {
+    return { dataColors: sharedOpts.dataColors, reverseValueScheme: sharedOpts.reverseValueScheme, onEditBinColor: options.onEditBinColor };
+  }
   let lotMixedPassBins: number[] = [];
   function lotBinColors(): BinColors {
     // The same rule binColorsForMaps gives a host, so the colours a host reads
     // for its own surfaces are the ones these cards draw.
     const { colors, mixedHardBins } = resolveBinColorsForMaps(
       activeItems().filter((it): it is WaferMapDisplayItem => it != null),
-      { binColorScheme: sharedOpts.binColorScheme, useDefinedBinColors: sharedOpts.useDefinedBinColors });
+      { dataColors: sharedOpts.dataColors, useDefinedBinColors: sharedOpts.useDefinedBinColors });
     lotMixedPassBins = mixedHardBins;
     return colors;
   }
@@ -2502,7 +2527,8 @@ export function renderWaferGallery(
   barEl.appendChild(galleryViewControlsEl);
 
   galleryViewControlsEl.appendChild(btnMode);
-  galleryViewControlsEl.appendChild(btnPalette);
+  // With Insights, the button sits just after Maps | Insights (placed with the switch below), in reach in both views.
+  if (!insightsEnabled) galleryViewControlsEl.appendChild(btnPalette);
   galleryViewControlsEl.appendChild(btnAggrMethod);
   galleryViewControlsEl.appendChild(btnLogScale);
   galleryViewControlsEl.appendChild(btnColorbarRange);
@@ -2763,7 +2789,7 @@ export function renderWaferGallery(
       getItems: () => originalItems,
       getLotStats: () => currentLotStats,
       getSynthesisSummary: () => lotStats(),
-      getBinColors: () => sharedOpts.binColors ?? lotBinColors(),
+      getBinColors: () => sharedOpts.binColors ?? lotBinColors(), getReaderColors: readerColors,
       getRingCount: () => requireRingCount({ ringCount: lotRingCount() }, 'the Insights tab'),
       defaultView: options.insights?.defaultView,
       plotStore, onPickPlotsFile: options.insights?.onPickPlotsFile, report: options.insights?.report,
@@ -3349,6 +3375,10 @@ export function renderWaferGallery(
   if (insightsEnabled) {
     viewSwitch = createViewSwitch(container.ownerDocument, 'Maps', 'lot', open => setInsightsOpen(open));
     chromeRowEl.appendChild(viewSwitch.el);
+    // The Colour scheme button just after the switch, ordered with it (`order: 1`), as on a single map: its bin
+    // and value colours apply to the maps and the charts, so it stays in reach in both views.
+    btnPalette.style.order = '1';
+    chromeRowEl.appendChild(btnPalette);
   }
   // Filter: the page filter's editor, last in the row, so it keeps one place (the trailing edge) in the gallery, the map
   // and Insights alike, whichever buttons before it come and go. Its band appears above the view once a filter exists.
@@ -3529,7 +3559,7 @@ export function renderWaferGallery(
       metadataValues.forEach((value, index) => {
         const isActive = activeMetadataValues.includes(value);
         const valueDef = activeMetadataFieldDef?.values?.find(v => v.value === value);
-        const color = valueDef?.color ?? metadataValueColor(index);
+        const color = valueDef?.color ?? metadataValueColor(index, sharedOpts.dataColors);
         const count = metaTally.counts.get(value) ?? 0;
         renderLegendSwatchRow(binsRow, {
           color, isActive, label: valueDef?.label ?? value,
@@ -3573,6 +3603,7 @@ export function renderWaferGallery(
         count,
         percent: binTally.total > 0 ? (count / binTally.total) * 100 : undefined,
         onMenu: (at, anchor) => openBinLegendMenu(mode === 'softBin' ? 'soft' : 'hard', bin, at, anchor),
+        hint: options.onEditBinColor ? `${binDef?.name ? `${bin} · ${binDef.name}` : `Bin ${bin}`} · right-click to change its colour` : undefined,
         onClick: (additive) => {
           const next = toggleHighlight(sharedOpts.highlightBin, bin, additive);
           releaseLotFindingForLegend();
@@ -3783,6 +3814,8 @@ export function renderWaferGallery(
   // fireCallback=true (default) fires onViewOptionsChange — used for toolbar interactions.
   // fireCallback=false is used by the public setOptions API to avoid re-entrant callbacks.
   function updateShared(partial: Partial<CardViewOptions>, { fireCallback = true } = {}): void {
+    partial = migrateColorOptions(partial);
+    if ('dataColors' in partial) queueMicrotask(applyDataVars);
     // What the caller asked to change — reported to onViewOptionsChange as-is,
     // before `partial` gains the derived `binColors` below.
     const requested = Object.keys(partial) as (keyof WaferViewOptions)[];
@@ -3809,7 +3842,7 @@ export function renderWaferGallery(
     // separate preferences. A change to the bin palette or the defined-colour
     // toggle re-resolves the gallery-wide assignment here and rides along in the
     // same partial, so each card rebuilds once rather than twice.
-    if ('binColorScheme' in partial || 'useDefinedBinColors' in partial) {
+    if ('dataColors' in partial || 'useDefinedBinColors' in partial) {
       const binColors = lotBinColors();
       sharedOpts = { ...sharedOpts, binColors };
       partial = { ...partial, binColors };
@@ -3876,6 +3909,8 @@ export function renderWaferGallery(
     syncPaletteBtn();
     const modeChanged = partial.plotMode !== undefined && partial.plotMode !== prevMode;
     if (COLOR_KEYS.some(k => k in partial) || modeChanged) renderGallerySummaryPanel();
+    // The charts take the reader's colours too, and the Colour scheme menu is in reach while Insights shows.
+    if (COLOR_KEYS.some(k => k in partial) && insightsOpen) insightsTab?.render();
     // The shared-colour advisory depends on the plot mode and the palette.
     refreshGalleryWarnings();
     syncLogScaleBtn();
@@ -4062,8 +4097,8 @@ export function renderWaferGallery(
         // The card's own hook, so the charts are named for its wafer, as on a single map.
         if (card.isConnected) {
           openDrilldownMenu(at, card, source, across
-            ? { plots: plotStore, getBinColors: () => sharedOpts.binColors ?? lotBinColors(), attributes: options.attributes, ...across.ctx }
-            : { plots: plotStore, getBinColors: () => sharedOpts.binColors ?? lotBinColors(), attributes: options.attributes, onSaveImage: ctrl.getSaveImageHook(), onSaveText: ctrl.getSaveTextHook(), onLocateDie: (die, _wi, tn) => locateOnCard(cardIndex, die, tn) });
+            ? { plots: plotStore, getBinColors: () => sharedOpts.binColors ?? lotBinColors(), getReaderColors: readerColors, attributes: options.attributes, ...across.ctx }
+            : { plots: plotStore, getBinColors: () => sharedOpts.binColors ?? lotBinColors(), getReaderColors: readerColors, attributes: options.attributes, onSaveImage: ctrl.getSaveImageHook(), onSaveText: ctrl.getSaveTextHook(), onLocateDie: (die, _wi, tn) => locateOnCard(cardIndex, die, tn) });
         }
       });
     });

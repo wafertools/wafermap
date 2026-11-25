@@ -6,9 +6,9 @@ import { sortBinsForDisplay } from '../stats/binPareto.js';
 import type { Die } from '../core/dies.js';
 import { type Affine, affineInvert, affineVector } from '../core/transforms.js';
 import { asList, compareNatural, maxOf, minOf } from '../core/utils.js';
-import { resolveValueColorFn } from '../renderer/colorSchemes.js';
+import { valueColorFn } from '../renderer/dataColors.js';
 import { NO_DATA_FILL } from '../renderer/colorMap.js';
-import { SPEC_PASS_FILL, SPEC_FAIL_LOW, SPEC_FAIL_HIGH, contrastTextColor } from '../renderer/colorMap.js';
+import { contrastTextColor } from '../renderer/colorMap.js';
 import { fmt, fmtColorbarAxis } from '../renderer/fmt.js';
 import { resolveCanvasTheme, type CanvasTheme } from './canvasTheme.js';
 import { hitGridDims } from './hitGrid.js';
@@ -302,16 +302,16 @@ export function drawMapCanvas(
   if (drawSpecLegend && view.passFailDisplay === 'test') {
     // Recorded test verdict: a single undirected fail category.
     const pc = view.passFailCounts!;
-    specSwatches.push({ key: -1, color: SPEC_PASS_FILL, label: 'Pass', compactLabel: 'Pass', count: pc.pass, tooltip: `Pass · ${pc.pass} dies` });
-    specSwatches.push({ key: -2, color: SPEC_FAIL_HIGH, label: 'Fail', compactLabel: 'Fail', count: pc.fail, tooltip: `Fail · ${pc.fail} dies` });
+    specSwatches.push({ key: -1, color: view.passFailFills.pass, label: 'Pass', compactLabel: 'Pass', count: pc.pass, tooltip: `Pass · ${pc.pass} dies` });
+    specSwatches.push({ key: -2, color: view.passFailFills.failHigh, label: 'Fail', compactLabel: 'Fail', count: pc.fail, tooltip: `Fail · ${pc.fail} dies` });
   } else if (drawSpecLegend) {
     const sc = view.specCounts!;
     const td = findTestDef(view.testDefs, view.activeTest);
-    specSwatches.push({ key: -1, color: SPEC_PASS_FILL, label: 'Pass', compactLabel: 'Pass', count: sc.pass, tooltip: `Pass · ${sc.pass} dies` });
+    specSwatches.push({ key: -1, color: view.passFailFills.pass, label: 'Pass', compactLabel: 'Pass', count: sc.pass, tooltip: `Pass · ${sc.pass} dies` });
     if (td?.limitHigh !== undefined)
-      specSwatches.push({ key: -2, color: SPEC_FAIL_HIGH, label: 'Fail high', compactLabel: 'Fail hi', count: sc.failHigh, tooltip: `Fail high · ${sc.failHigh} dies` });
+      specSwatches.push({ key: -2, color: view.passFailFills.failHigh, label: 'Fail high', compactLabel: 'Fail hi', count: sc.failHigh, tooltip: `Fail high · ${sc.failHigh} dies` });
     if (td?.limitLow !== undefined)
-      specSwatches.push({ key: -3, color: SPEC_FAIL_LOW, label: 'Fail low', compactLabel: 'Fail lo', count: sc.failLow, tooltip: `Fail low · ${sc.failLow} dies` });
+      specSwatches.push({ key: -3, color: view.passFailFills.failLow, label: 'Fail low', compactLabel: 'Fail lo', count: sc.failLow, tooltip: `Fail low · ${sc.failLow} dies` });
   }
   // Row count used for layout reserves applies to whichever legend is active.
   const legendEntryCount = drawSpecLegend ? specSwatches.length
@@ -840,7 +840,7 @@ export function drawMapCanvas(
 
   // ── Draw colorbar ──────────────────────────────────────────────────────────
   if (drawColorbar) {
-    const forValue  = resolveValueColorFn(view.valueColorScheme, view.reverseValueScheme, view.darkTheme);
+    const forValue  = valueColorFn(view.dataColors, view.valueRole, view.reverseValueScheme, view.darkTheme);
     const labelGap  = colorbarLabelGap;
     // Bar occupies ~75% of the usable height, centred in that area.
     const cbUsableH = drawH;

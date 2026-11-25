@@ -1517,7 +1517,9 @@ test('Customise offers the colours of a heatmap or a scatter coloured by a numbe
   click(sel);
   const rows = [...document.querySelectorAll('[role="option"]')];
   const labelsOf = rows.map(r => r.textContent);
-  assert.ok(labelsOf.some(l => l.startsWith('Automatic')) && labelsOf.some(l => l.includes('Blue to orange')) && labelsOf.some(l => l.includes('Rating')) && labelsOf.some(l => l.includes('Cividis')) && labelsOf.some(l => l.includes('Traffic')) && labelsOf.some(l => l.includes('Plasma')), labelsOf.join('|'));
+  // Automatic and the reader's gradients: the fixed-meaning scales (signed, rating, counts) come with Automatic, never as a pick.
+  assert.ok(labelsOf.some(l => l.startsWith('Automatic')) && labelsOf.some(l => l.includes('Cividis')) && labelsOf.some(l => l.includes('Traffic')), labelsOf.join('|'));
+  assert.ok(!labelsOf.some(l => l.includes('Blue to orange') || l.includes('Rating') || l.includes('Counts') || l.includes('Plasma')), labelsOf.join('|'));
   click(rows.find(r => r.textContent.includes('Cividis')));
   assert.equal(heat.emitted.at(-1).colorGradient, 'cividis', 'a map gradient, by its name');
   const rev = [...heat.e.el.querySelectorAll('input[type="checkbox"], [role="switch"]')].find(x => (x.closest('label')?.textContent ?? x.getAttribute('aria-label') ?? '').includes('Reverse colours'));

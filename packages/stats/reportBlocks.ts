@@ -217,4 +217,6 @@ export interface ReportDocument {
   facts?: ReportMetric[];
   /** The settings that make its figures what they are (pass bins, ring count), so a reader can trace one back. */
   details?: ReportMetric[];
+  /** The data colour scheme its tints and bars are drawn in (Classic when unnamed). */
+  dataColors?: string;
 }

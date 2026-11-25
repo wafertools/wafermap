@@ -4,6 +4,7 @@
 // it reads none of the host's theme and takes the map's light defaults, on a white ground like a slide's.
 
 import { buildView } from '../renderer/buildView.js';
+import type { ReaderColors } from './charts/divergingScale.js';
 import { isPositionedDie } from '../core/dies.js';
 import { toCanvas, type ViewportTransform } from './toCanvas.js';
 import type { ReportBinMap, ReportDocument, ReportFigure, ReportValueMap } from '../stats/reportBlocks.js';
@@ -22,7 +23,7 @@ const CELL = { width: 320, height: 320 };
  * One figure as a PNG `data:` URL, at a size in CSS pixels (drawn at the window's pixel density). A bin map has no legend
  * of its own (the report writes it); a value map carries its colour bar, which is its legend.
  */
-export function drawReportFigure(figure: ReportBinMap | ReportValueMap, size: { width: number; height: number }, doc: Document = document): string | undefined {
+export function drawReportFigure(figure: ReportBinMap | ReportValueMap, size: { width: number; height: number }, doc: Document = document, colors: ReaderColors = {}): string | undefined {
   const map = figure.map;
   const dies = map.dies.filter(isPositionedDie);
   if (!dies.length) return undefined;
@@ -37,6 +38,8 @@ export function drawReportFigure(figure: ReportBinMap | ReportValueMap, size: { 
     ...(value
       ? {
         activeTest: figure.test,
+        // The reader's gradient and Reverse, so a report's maps are coloured as the app's are.
+        dataColors: colors.dataColors, reverseValueScheme: colors.reverseValueScheme,
         // A stack takes the gallery's stacked-card options: a count's range is 0 to the wafers stacked.
         ...(figure.lotSize !== undefined ? { isLotStack: true, lotSize: figure.lotSize, aggrMethod: figure.aggrMethod } : {}),
         // A count of wafers: 0 to the wafers stacked, as the gallery's stacked count cards.
@@ -65,12 +68,12 @@ export function drawReportFigure(figure: ReportBinMap | ReportValueMap, size: { 
  * Draws every figure a report asks for, once each, and returns the lookup a writer takes (`ReportDeckOptions.figureSrc`).
  * A map on its own is drawn large; a map in a grid small.
  */
-export function drawReportFigures(report: ReportDocument, doc: Document = document): (figure: ReportFigure) => string | undefined {
+export function drawReportFigures(report: ReportDocument, doc: Document = document, colors: ReaderColors = {}): (figure: ReportFigure) => string | undefined {
   // A grid of a few maps to a slide, or one each, has room for them larger.
   const drawn = new Map<ReportFigure, string | undefined>();
   const draw = (figure: ReportFigure, size: { width: number; height: number }): void => {
     if (figure.kind === 'chart' || figure.kind === 'plot') return;
-    if (!drawn.has(figure)) drawn.set(figure, drawReportFigure(figure, size, doc));
+    if (!drawn.has(figure)) drawn.set(figure, drawReportFigure(figure, size, doc, colors));
   };
   for (const part of report.parts) {
     for (const section of part.sections) {
@@ -96,7 +99,8 @@ export async function reportPictures(
   options: CaptureChartsOptions = {},
   doc: Document = document,
 ): Promise<{ figureSrc: FigureSource; missingCharts: string[]; missingPlots: string[] }> {
-  const binMaps = drawReportFigures(report, doc);
+  const view = options.gallery?.viewOptions;
+  const binMaps = drawReportFigures(report, doc, { dataColors: view?.dataColors, reverseValueScheme: view?.reverseValueScheme });
   const ids = [...new Set(report.parts.flatMap((p) => p.sections.flatMap((s) => s.blocks.flatMap((b) => (b.kind === 'charts' ? b.charts.map((c) => chartKey(c.cardId, c.test)) : [])))))];
   const charts = await captureInsightsCharts(maps, ids, options, doc);
   // The charts made for the report: the items' own, as the Summary panel draws them, and a group comparison's.

@@ -22,6 +22,7 @@
 // were by default, from the first render, whenever "Group by" was set.
 
 import type { Die, PositionedDie } from '../core/dies.js';
+import type { ReaderColors } from './charts/divergingScale.js';
 import type { Wafer } from '../core/wafer.js';
 import type { LotStatsSummary, StatsSummary } from '../stats/types.js';
 import { LEVEL_WORD } from '../stats/presentation.js';
@@ -210,6 +211,11 @@ export interface InsightsTabDeps {
    * picked up, and so a bin is the same colour in a chart as on the map.
    */
   getBinColors: () => BinColors;
+  /**
+   * The reader's colour preferences (the map's value gradient and Reverse), read fresh each
+   * render: a chart of a measured value takes the reader's gradient, as the maps do.
+   */
+  getReaderColors?: () => ReaderColors;
   /** Read fresh each render — used by the Overview tab's ring/quadrant regional yield cards. Default 4. */
   getRingCount: () => number;
   onSaveImage?: SaveImageHandler;
@@ -385,6 +391,7 @@ function testNumberNamed(defs: readonly TestDef[], label: string | undefined): n
 
 export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
   const { getItems, getLotStats, getBinColors, getRingCount, onSaveImage, onSaveText, openWafer, focusTest, locateDie } = deps;
+  const getReaderColors = (): ReaderColors => deps.getReaderColors?.() ?? {};
   // Every wafer attribute this tab lists, labels or reads is judged by the host's curation over the defaults.
   const curation: Record<string, FacetCuration> = { ...DEFAULT_FACET_CURATION, ...deps.attributes };
   const showMetadataStrip = deps.showMetadataStrip ?? true;
@@ -593,7 +600,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     void import('./plotModal.js').then(({ openPlotEditor }) => openPlotEditor({
       doc, anchor: rootEl, store: plotStore, plot, draft: true, items: [...over.items], ctx: over.ctx,
       title: plot.title ? `New chart from “${plot.title}”` : 'New chart',
-      chart: { onSaveImage, binColors: getBinColors() },
+      chart: { onSaveImage, binColors: getBinColors(), readerColors: getReaderColors() },
     }));
   };
   // Sweeps are plots now: the old Sweeps tab opens the Plot tab, where they are.
@@ -638,7 +645,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
   type AxisPrefsPanel = { setAxisPrefs: (p: AxisPrefs) => void };
   /** A plot card whose chart saves its data through the host's text handler, like every other export here. */
   const renderCardWithSave = (o: Parameters<typeof renderPlotCard>[0]): ReturnType<typeof renderPlotCard> =>
-    renderPlotCard({ ...o, chart: { onSaveText, ...o.chart } });
+    renderPlotCard({ ...o, chart: { onSaveText, readerColors: getReaderColors(), ...o.chart } });
   /** The axis choices every value-axis card shares, as the spec fields they set; `log` draws that axis on a log scale. */
   const axisSpec = (role: 'x' | 'y', p: AxisPrefs, log: boolean): Pick<CardSpec, 'limits' | 'axes'> => ({
     limits: p.limits ?? 'both',
@@ -721,7 +728,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
         waferLabel: it.identity, testDefs: it.testDefs,
         activeTest: testNumber ?? activeSectionTest ?? undefined, waferIndex, wafer: it.wafer, passBins: it.passBins, ringCount: getRingCount(),
       });
-      openDrilldownMenu({ x: e.clientX, y: e.clientY }, e.target as HTMLElement, source, { plots: plotStore, getBinColors, onSaveImage, onSaveText, onLocateDie: locateDie });
+      openDrilldownMenu({ x: e.clientX, y: e.clientY }, e.target as HTMLElement, source, { plots: plotStore, getBinColors, getReaderColors, onSaveImage, onSaveText, onLocateDie: locateDie });
     };
   }
 
@@ -762,7 +769,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     const source = sourceFromDies(items.map(it => ({ label: it.identity ?? it.label, dies: it.dies, waferIndex: it.waferIndex, wafer: it.wafer, passBins: it.passBins, ringCount: getRingCount() })),
       what, keep, mergeTestDefs(items).defs, activeTest);
     if (!source) return;
-    openDrilldownMenu(at, anchor, source, { plots: plotStore, getBinColors, onSaveImage, onSaveText, onLocateDie: locateDie });
+    openDrilldownMenu(at, anchor, source, { plots: plotStore, getBinColors, getReaderColors, onSaveImage, onSaveText, onLocateDie: locateDie });
   }
 
   function testLeafAction(items: Item[]): { open: (waferIndex: number, testNumber: number) => void; label?: string } | null {
@@ -881,6 +888,8 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       // Ungrouped, every bar takes the quantity colour (the wafer is on the axis); grouped, the group's colour.
       fields: { x: nested ? [{ slot: 'groupBy' }, { builtin: 'wafer' }] : { slot: 'groupBy' }, y: { builtin: 'yield' }, color: groups ? { follow: 'groupBy' } : { none: true } },
       ...(nested ? {} : { valueLabels: true }), ...(sort && !nested ? { sort: 'value' as const } : {}),
+      // Ungrouped, a wafer short of the lot's yield stands out: the tables' and the report's shortfall rule, on its bar.
+      ...(groups ? {} : { colorBars: 'shortfall' as const }),
       ...(bars >= 3 ? { axes: { y: { references: [{ stat: 'median' as const }] } } } : {}),
     });
     const barCount = groups ? groups.length : items.length;
@@ -944,7 +953,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       doc, editAsPlot, items: plotItems, ctx: plotCtx,
       spec: groups ? { choices: [binChoice, shareChoice], build: ([bin, share]) => paretoOf(bin, share) } : { choices: [binChoice], build: ([bin]) => paretoOf(bin, undefined) },
       chart: {
-        onSaveImage, binColors,
+        onSaveImage, binColors, readerColors: getReaderColors(),
         // Named for its bin and group ("in hard bin 3 of POR"), and exactly the dies the bar counts (no partial or
         // edge-excluded ones).
         onSelectPoints: (points, at, anchor, info) => {
@@ -1173,7 +1182,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     // Each wafer judged by its own pass bins — index-aligned with allWafers above.
     const ringRows = buildRegionYieldData(diesByWafer, allWafers, ringCount, wi => items[wi].passBins, buildRingRegions);
     const ring = ringRows.length
-      ? renderRegionYieldDiagram({ title: 'Ring yield', mode: 'ring', rows: ringRows, onSelectRegion: regionClick(buildRingRegions), onSaveImage, ownerDocument: doc })
+      ? renderRegionYieldDiagram({ title: 'Ring yield', mode: 'ring', rows: ringRows, onSelectRegion: regionClick(buildRingRegions), onSaveImage, ownerDocument: doc, readerColors: getReaderColors() })
       : undefined;
     if (ring) destroyFns.push(ring.destroy);
     // The same regions wafer by wafer (or group by group): whether a pattern is on every wafer or on one. A plot
@@ -1197,7 +1206,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     else if (ring) { elements.push(ring.card); named.ring = ring.card; }
     const quadrantRows = buildRegionYieldData(diesByWafer, allWafers, ringCount, wi => items[wi].passBins, buildQuadrantRegions);
     if (quadrantRows.length) {
-      const quadrant = renderRegionYieldDiagram({ title: 'Quadrant yield', mode: 'quadrant', rows: quadrantRows, onSelectRegion: regionClick(buildQuadrantRegions), onSaveImage, ownerDocument: doc });
+      const quadrant = renderRegionYieldDiagram({ title: 'Quadrant yield', mode: 'quadrant', rows: quadrantRows, onSelectRegion: regionClick(buildQuadrantRegions), onSaveImage, ownerDocument: doc, readerColors: getReaderColors() });
       destroyFns.push(quadrant.destroy);
       if (items.length >= 2) regionByWafer('card-quadrant-wafer', 'quadrant', 'Quadrant', quadrant);
       else { elements.push(quadrant.card); named.quadrant = quadrant.card; }
@@ -1212,7 +1221,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       if (cellRows.length) {
         const cells = renderRegionYieldDiagram({
           title: 'Reticle cell yield', mode: 'reticleCell', rows: cellRows, grid: { width: Math.max(1, Math.floor(reticle.width)), height: Math.max(1, Math.floor(reticle.height)) },
-          onSelectRegion: regionClick(cellBuilder), onSaveImage, ownerDocument: doc,
+          onSelectRegion: regionClick(cellBuilder), onSaveImage, ownerDocument: doc, readerColors: getReaderColors(),
         });
         elements.push(cells.card);
         named.reticle = cells.card;
@@ -1662,7 +1671,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
         items: toPlotItems(items.map(it => ({ label: it.identity ?? it.label, dies: it.dies, waferIndex: it.waferIndex, wafer: it.wafer, passBins: it.passBins, ringCount: getRingCount() }))),
         spec: { id: 'card-bins-by-wafer', title: 'Bins by wafer', chart: 'bar', stack: 'percent',
           fields: { x: groups ? [{ slot: 'groupBy' }, { builtin: 'wafer' }] : { builtin: 'wafer' }, color: { builtin: binFieldOf(items.map(it => it.dies)) } } } as CardSpec,
-        chart: { onSaveImage, binColors: getBinColors(), onWaferMenu: waferContextMenu(items),
+        chart: { onSaveImage, binColors: getBinColors(), readerColors: getReaderColors(), onWaferMenu: waferContextMenu(items),
           onOpenWafer: openWafer ? (i, tn, view) => openWaferDetailModal(items[i]?.waferIndex ?? i, `Wafer ${items[i]?.label}`, tn, view) : undefined },
       });
       binsByWafer.card.style.minHeight = '320px';
@@ -1806,7 +1815,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       if (gone) return;
       const section = createPlotSection({
         doc, store: plotStore, items, testDefs: allTestDefs, ringCount: getRingCount(), attributes: deps.attributes,
-        groupBy, groupLabel, onSaveImage, onSaveText, getBinColors, waferMenu: waferContextMenu(items),
+        groupBy, groupLabel, onSaveImage, onSaveText, getBinColors, getReaderColors, waferMenu: waferContextMenu(items),
         openWafer: openWafer ? (wi, label, test, view) => openWafer(wi, label, test, view) : undefined,
         focusTest, locateDie, pickPlotsFile: deps.onPickPlotsFile,
       });
@@ -2202,7 +2211,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       items, testDefs, onSaveImage,
       selectedTestNumber: activeSectionTest ?? undefined,
       onSelectTest: (testNumber) => selectTestEverywhere(testNumber),
-      ownerDocument: doc,
+      ownerDocument: doc, readerColors: getReaderColors(),
     });
     // No manual card.style.minHeight here — capability/histogram grow their
     // own card via ensureCardFits (chartShell.ts) once they have real
@@ -2339,7 +2348,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       }) },
       ...(sx === undefined ? { unavailable: 'No parametric test has values to plot' } : {}),
       chart: {
-        onSaveImage, binColors: getBinColors(),
+        onSaveImage, binColors: getBinColors(), readerColors: getReaderColors(),
         // A point is a die: click opens its wafer on the X test, as the box plot and trend do.
         onOpenWafer: leaf ? (i, tn) => leaf.open(plotItems[i]?.waferIndex ?? i, tn ?? sx ?? 0) : undefined,
         openActionLabel: leaf?.label,
@@ -2361,7 +2370,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
             ? `selected on ${picked[0].label} in the scatter`
             : `selected in the scatter, across ${picked.length} wafers`;
           openDrilldownMenu(at, anchor, { items: picked, population, testDefs, activeTest: sx },
-            { plots: plotStore, getBinColors, onSaveImage, onSaveText, onLocateDie: locateDie });
+            { plots: plotStore, getBinColors, getReaderColors, onSaveImage, onSaveText, onLocateDie: locateDie });
         },
       },
     });
@@ -2371,7 +2380,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       items, testDefs, onSaveImage, onSaveText,
       attributes: deps.attributes,
       onSelectPair: (x, y) => scatter.setXY(x, y),
-      ownerDocument: doc,
+      ownerDocument: doc, readerColors: getReaderColors(),
     });
     // No manual card.style.minHeight here — scatter grows its own card via
     // ensureCardFits (chartShell.ts); correlation sizes compactly to its

@@ -17,8 +17,9 @@ renderWaferMap(container, result, {
   viewOptions: {
     plotMode:                'hardBin',
     binColorScheme:          'default',     // bin maps: 'default' | 'accessible' (colour-blind safe)
-    valueColorScheme:        'default',     // value maps: 'default' (Viridis) | 'cividis' | 'plasma' | 'mako' | …
+    valueColorScheme:        'default',     // measured values: 'default' (Viridis) | 'cividis' | 'greyscale' | 'inferno' | …
     reverseValueScheme:      false,         // flip the gradient end-for-end
+    colorBlindSafe:          false,         // colours that survive the common kinds of colour blindness
     showRingBoundaries:      true,
     showQuadrantBoundaries:  false,
     showDieLabels:           false,         // die index labels
@@ -236,26 +237,46 @@ The **data palette** (the bin/value colours of the dies) is separate — it's co
 
 ### Custom colour schemes
 
+Every colour scale has one job, decided by what the colours mean:
+
+| Role | Used for | Scale | Chosen by the reader? |
+| --- | --- | --- | --- |
+| A measured value | Test value maps, stacked value maps, charts coloured by a measurement | `valueColorScheme` | Yes, one preference for maps and charts |
+| Attention | Stacked count maps, count and yield heatmaps, yield shortfall, Ppk class | Quiet when nothing is wrong, warmer and stronger the further from it | No: fixed by meaning |
+| Signed | Difference maps, z-scores, correlation | Blue below, orange above | No: fixed by meaning |
+
+The attention and signed scales are drawn by what a map or chart shows, so a choice made for a
+measured value never reaches a count map, and a count scale never reaches a test. Every scale's
+order is carried by lightness, so it reads under the common kinds of colour blindness and in
+greyscale.
+
 Bin maps and value maps have **separate** colour schemes, each its own view option and its own
-registry, so a user can keep Mako for values and the colour-blind-safe palette for bins
+registry, so a user can keep Cividis for values and the colour-blind-safe palette for bins
 without either resetting the other on a mode switch:
 
 - **`binColorScheme`** — `'default'` or `'accessible'` (colour-blind safe). Used by Hard bin and
   Soft bin maps.
-- **`valueColorScheme`** — `'default'` (Viridis), `'cividis'` (colour-blind safe), `'greyscale'`,
-  `'plasma'`, `'inferno'`, `'mako'`, `'traffic'` (green→yellow→red, low=good) and
-  `'jet'` (the MATLAB rainbow). Used by Test value maps and all three stacked modes — a stacked-bin
-  map is a value map, showing how often a bin occurs at each position.
-- **`reverseValueScheme`** — flips whichever gradient is selected, offered in the menu as
+- **`valueColorScheme`** — the reader's gradient for a measured value: `'default'` (Viridis),
+  `'cividis'` (colour-blind safe), `'greyscale'`, `'inferno'`, `'traffic'` (green→yellow→red,
+  low=good) and `'jet'` (the MATLAB rainbow). Traffic and Jet are labelled "not colour-blind
+  safe". Used by Test value maps, stacked value maps and charts of a measured value; the stacked
+  count maps always use the counts scale.
+- **`reverseValueScheme`** — flips the reader's gradient, offered in the menu as
   **Reverse gradient**. One flag rather than a reversed twin of every ramp, so it works on a
-  gradient you registered yourself too.
+  gradient you registered yourself too. The counts and signed scales are never reversed: their
+  direction is their meaning.
+- **`colorBlindSafe`** — **Colour-blind safe colours**, at the top of the menu. Bin maps use the
+  colour-blind safe palette unless a palette is chosen by name, the pass/fail display uses bluish
+  green, blue and vermillion, and Traffic and Jet are not offered or drawn (Viridis is drawn
+  instead). It applies to the maps and the charts.
+
+The Colour scheme button sits beside Maps | Insights, so it is in reach from both views. Its
+menu starts with Colour vision, then shows what fits the view: bin palettes on a bin map, the
+value gradients and Reverse on a value map and in Insights.
 
 Every built-in but `'traffic'` and `'jet'` reads **low = dark, high = light** — the direction
-matplotlib and seaborn define these ramps with. It is worth knowing why, because it is easy to
-assume the opposite is friendlier: on a stacked map the healthy bulk of the wafer (fail count 0)
-sits back as dark ground and an edge ring or a scratch lights up. Reversed, the defects become
-dark specks on a glowing field, which is the harder read. Set `reverseValueScheme` when your
-parameter genuinely has its notable end at the bottom.
+matplotlib and seaborn define these ramps with. Set `reverseValueScheme` when your parameter
+genuinely has its notable end at the bottom.
 
 #### Registering your own
 
@@ -278,7 +299,8 @@ ctrl.setOptions({ binColorScheme: 'my-brand', valueColorScheme: 'my-brand' });
 ```
 
 Register your schemes once, before any `renderWaferMap` call.
-They are global and persist for the lifetime of the page. Both choices are `WaferPreferences`,
+They are global and persist for the lifetime of the page. Every colour choice (`binColorScheme`,
+`valueColorScheme`, `reverseValueScheme`, `colorBlindSafe`) is a `WaferPreferences` key,
 so `onViewOptionsChange` reports a change to either with category `'preference'` — save them
 there and pass them back in `viewOptions` to remember a user's choice.
 

@@ -1,58 +1,41 @@
-// Chart-only colour vocabulary for the Insights panels.
+// Chart colour vocabulary for the Insights panels, all from the reader's data colour scheme (renderer/dataColors.ts):
 //
-// Deliberately decoupled from the wafer map's registered colour schemes
-// (renderer/colorSchemes.ts): those ramps encode *die values on the map*,
-// and reusing them for chart quantities misfires badly — the default
-// thermal ramp rendered a 95% yield ring saturated red (alarm colour for
-// an objectively good number), and a data-range-normalized ramp let a
-// *better* wafer draw redder than a worse one. Charts instead follow three
-// fixed rules:
+// - **Quantity** (bar lengths, box fills, histogram mass): the scheme's one neutral fill. The geometry already carries
+//   the value; colour variation would only add false meaning.
+// - **Identity** (which bin, which group): bins keep the map's colours (`View.binColors`) so the same bin is the same
+//   colour in both views; groups take the scheme's categories.
+// - **Semantics** (capable/marginal/poor, correlated/anti-correlated): the rating scale's bad side and the signed scale's
+//   ends, always reinforced by position or a label so colour is never the sole carrier.
 //
-// - **Quantity** (bar lengths, box fills, histogram mass): one neutral
-//   colour. The geometry already carries the value; colour variation would
-//   only add false meaning. Inherently colour-vision-safe.
-// - **Identity** (which bin, which group): bins keep the *map's* scheme
-//   (`forBin`) so the same bin is the same colour in both views — including
-//   the accessible scheme when the user selects it. Facet groups, which
-//   have no map identity, use the Okabe-Ito colour-blind-safe categorical
-//   palette below.
-// - **Semantics** (capable/marginal/poor, correlated/anti-correlated):
-//   fixed Okabe-Ito hues, always reinforced by position or a label so
-//   colour is never the sole carrier.
-//
-// This is why Insights has no colour-scheme picker of its own: identity
-// colours follow the map's picker automatically, and everything else is
-// CVD-safe by construction.
+// Every function takes the scheme's name (`ReaderColors.dataColors`); none reads a colour of its own.
 
-/** Neutral single fill for "how much" encodings (bars, boxes, histogram). */
-export const QUANTITY = '#4e79a7';
+import { dataColorsFor, ratingColor, cssRgb, signedColor } from '../../renderer/dataColors.js';
 
-/** How much of `QUANTITY` a bar or mark takes against the card colour, in percent: pale, but strong enough to read as a mark. */
+/** The neutral single fill for "how much" encodings (bars, boxes, histogram). */
+export const quantityColor = (dataColors?: string): string => dataColorsFor(dataColors).quantity;
+
+/** How much of the quantity colour a bar or mark takes against the card colour, in percent: pale, but strong enough to read as a mark. */
 export const QUANTITY_MIX = 78;
 
-export { categorical, CATEGORICAL_COUNT } from '../../renderer/categoryColors.js';
+export { categorical } from '../../renderer/categoryColors.js';
 
 /**
- * Semantic capability colour from Ppk against the conventional 1.33
- * threshold: capable (≥1.33), marginal (≥1.0), poor (<1.0). Okabe-Ito
- * hues (bluish green / orange / vermillion) rather than pure green/red so
- * the distinction survives the common colour-vision deficiencies; the
- * per-column Ppk value in the tooltip and the worst-first sort carry the
- * same information positionally.
+ * Capability colour from Ppk against the conventional 1.33 threshold: capable (≥ 1.33) is the quantity colour, as any
+ * normal bar is; marginal (≥ 1.0) and poor (< 1.0) are two steps of the rating scale's bad side, so what needs attention
+ * carries the colour and no class rests on telling green from orange. The per-column Ppk in the tooltip and the
+ * worst-first sort carry the same information positionally.
  */
-export function capabilityColor(ppk: number | null): string {
+export function capabilityColor(ppk: number | null, dataColors?: string, dark = false): string {
   if (ppk === null) return '#999999';
-  return ppk >= 1.33 ? '#009E73' : ppk >= 1.0 ? '#E69F00' : '#D55E00';
+  const scheme = dataColorsFor(dataColors);
+  return ppk >= 1.33 ? scheme.quantity : cssRgb(ratingColor(ppk >= 1.0 ? 0.2 : 0, scheme, dark));
 }
 
 /**
- * The two ends of every signed scale (a correlation, a z-score, a difference): warm is positive or above average, blue is
- * negative or below, so one colour never means "high" on one chart and "low" on the next. Okabe-Ito blue and vermillion,
- * which stay far apart under every common colour-vision deficiency.
+ * The two ends of every signed scale (a correlation, a z-score, a difference): the scheme's below and above, so one colour
+ * never means "high" on one chart and "low" on the next.
  */
-export const SIGNED_LOW = '#0072B2';
-export const SIGNED_HIGH = '#D55E00';
-
-/** Correlation sign hues (vermillion = positive, blue = negative); |r| sets intensity via background blend. */
-export const CORRELATION_POSITIVE = SIGNED_HIGH;
-export const CORRELATION_NEGATIVE = SIGNED_LOW;
+export function signedEnds(dataColors?: string, dark = false): { low: string; high: string } {
+  const scheme = dataColorsFor(dataColors);
+  return { low: cssRgb(signedColor(0, scheme, dark)), high: cssRgb(signedColor(1, scheme, dark)) };
+}

@@ -2,6 +2,7 @@ import type { StatsFinding, StatsSeverity } from './types.js';
 import { type Synthesis, type SynthesisItem, type SynthesisTarget } from './synthesis.js';
 import { formatFindingTooltip, findingMetricLabel, isProportionFinding } from './findingText.js';
 import { arrangeFindings } from './filterFindings.js';
+import { dataColorsFor, barOnWhite } from '../renderer/dataColors.js';
 import { SEVERITY_MARK, meterGlyphs, itemCostText, shortfallColor, shortfallStep, formatPoints, barPercent, LEVEL_WORD, type MeterTier } from './presentation.js';
 import { worthItems } from './worthItems.js';
 
@@ -196,7 +197,7 @@ export function renderReportHtml(doc: ReportDocument, now: string): string {
 <meta charset="UTF-8">
 <title>${escHtml(doc.title)}</title>
 <style>
-${reportStyles()}
+${reportStyles(doc.dataColors)}
 </style>
 </head>
 <body>`;
@@ -489,7 +490,7 @@ export function formatFindingCoverage(
   return `${finding.stats.sampleSizeLeft}/${finding.stats.sampleSizeRight}`;
 }
 
-export function reportStyles(): string {
+export function reportStyles(dataColors?: string): string {
   return `
   :root {
     --report-font: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -509,10 +510,10 @@ export function reportStyles(): string {
     --report-tier-medium-edge: #a8741a;
     --report-tier-low-bg: #edf2f7;
     --report-tier-low-edge: #5f7f9f;
-    --report-low-1: ${shortfallColor(1)};
-    --report-low-2: ${shortfallColor(2)};
-    --report-low-3: ${shortfallColor(3)};
-    --report-bar: #9db8d3;
+    --report-low-1: ${shortfallColor(1, dataColors)};
+    --report-low-2: ${shortfallColor(2, dataColors)};
+    --report-low-3: ${shortfallColor(3, dataColors)};
+    --report-bar: ${barOnWhite(dataColorsFor(dataColors).quantity)};
     /* Importance: attention, not failure (red is the fail bins'). */
     --report-attention-edge: #92400e;
   }

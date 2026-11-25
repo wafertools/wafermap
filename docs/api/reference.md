@@ -315,29 +315,29 @@ The one rule for bin colour, used by the map, its legends, the summary panels, t
 
 `renderWaferGallery` resolves once over every wafer it shows, so a bin is the same colour on every card.
 
-#### Colour scheme registries
+#### Data colour schemes
 
-Bin palettes and value gradients are separate registries, chosen by `binColorScheme` and `valueColorScheme`.
+One choice, `dataColors`, sets every colour that stands for data: bin colours, the measured ramp, counts, the signed
+scale, yield and pass-rate colours, the pass/fail display, categories, and the bars and tints of charts, tables and
+reports. The built-in schemes are `'classic'` (the default), `'okabe-ito'`, `'calm'`, `'vivid'` and `'night'`.
 
 ```ts
-registerBinColorScheme(name: string, scheme: BinColorScheme): void      // throws on an empty pass or fail list
-listBinColorSchemes(): Array<{ name: string; label: string }>
-
-registerValueColorScheme(name: string, scheme: ValueColorScheme): void
-listValueColorSchemes(): Array<{ name: string; label: string }>
-resolveValueColorFn(name?: string, reversed?: boolean): (t: number) => string
+listDataColorSchemes(): Array<{ name: string; label: string }>
+registerDataColorScheme(name: string, scheme: DataColorScheme): void   // throws on an incomplete scheme
 ```
 
-**Built-in gradients all read low = dark, high = light** — the direction matplotlib
-and seaborn define them with, and the one that puts the rare end of a map at the
-bright end: on a stacked map the healthy bulk of the wafer sits back as dark
-ground while an edge ring or scratch lights up. `'traffic'` and `'jet'` are the
-exceptions, and are not lightness ramps at all.
+`DataColorScheme` lists a colour set for each role (`measured`, `rating`, `signed`, `counts`, `categories`,
+`bins`, `passFail`, `quantity`). Register one at startup to match your own theme. `reverseValueScheme` flips the
+measured ramp only. The old `binColorScheme` and `valueColorScheme` options are read for one release as a hint
+(`'accessible'` is `'okabe-ito'`) and the registries below are deprecated.
 
-**Colour by value with `resolveValueColorFn`.** It is the one place `reverseValueScheme` is
-applied, so a legend, chart or export built on it shows a reading in the same colour as the
-map. Pass the map's `valueColorScheme` and `reverseValueScheme` (`WaferViewOptions`, §5.1)
-together — they always travel as a pair. Unknown names fall back to `'default'`.
+```ts
+registerBinColorScheme(name: string, scheme: BinColorScheme): void      // deprecated: registers a data colour scheme
+listBinColorSchemes(): Array<{ name: string; label: string }>           // deprecated
+registerValueColorScheme(name: string, scheme: ValueColorScheme): void  // deprecated: offered to a plot that names it
+listValueColorSchemes(): Array<{ name: string; label: string }>         // deprecated
+resolveValueColorFn(name?: string, reversed?: boolean): (t: number) => string   // deprecated
+```
 
 ```ts
 // BinColorScheme

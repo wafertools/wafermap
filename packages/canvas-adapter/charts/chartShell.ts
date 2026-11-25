@@ -803,7 +803,7 @@ export interface PngDecor {
   /** The colour key of a chart coloured by category. */
   legend?: ReadonlyArray<{ label: string; color: string }>;
   /** The colour key of a chart coloured on a gradient. */
-  colorbar?: { label: string; lo: string; hi: string; mid?: string; color: (t: number) => string };
+  colorbar?: { label: string; lo: string; hi: string; mid?: string; /** Captions under the strip, at their place along it (0 to 1). */ ticks?: ReadonlyArray<{ at: number; text: string }>; color: (t: number) => string };
 }
 
 export interface PngHeader {
@@ -887,9 +887,10 @@ export function composeChartPng(canvas: HTMLCanvasElement, header?: PngHeader): 
       ops.push({ kind: 'strip', x, y: y + 1 * s, w: 200 * s, h: 10 * s, color: cb.color });
       // The centre caption sits under the strip; the high label stays beside the strip's end.
       if (cb.mid) ops.push({ kind: 'text', text: cb.mid, x: x + 100 * s - measure(cb.mid, f) / 2, y: y + 22 * s, font: f, alpha: 0.75 });
+      if (cb.ticks) for (const tk of cb.ticks) ops.push({ kind: 'text', text: tk.text, x: x + tk.at * 200 * s - measure(tk.text, f) / 2, y: y + 22 * s, font: f, alpha: 0.75 });
       x += 206 * s;
       ops.push({ kind: 'text', text: cb.hi, x, y: y + 10 * s, font: f, alpha: 0.75 });
-      y += (cb.mid ? 32 : 20) * s;
+      y += (cb.mid || cb.ticks ? 32 : 20) * s;
     }
     y += 6 * s;
   }

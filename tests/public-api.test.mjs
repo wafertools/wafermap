@@ -11,7 +11,8 @@ import { contrastTextColor, valueToGreyscale } from '../dist/packages/renderer/c
 import { createWafer } from '../dist/packages/core/wafer.js';
 import { generateDies } from '../dist/packages/core/dies.js';
 import { generateReticleGrid } from '../dist/packages/core/reticle.js';
-import { getBinColorScheme, getValueColorScheme } from '../dist/packages/renderer/colorSchemes.js';
+import { getValueColorScheme } from '../dist/packages/renderer/colorSchemes.js';
+import { dataColorsFor } from '../dist/packages/renderer/dataColors.js';
 import { resolveBinColors } from '../dist/packages/renderer/binColors.js';
 import { buildView } from './fixtures/buildViewStated.mjs';
 import { fmt, fmtColorbarAxis } from '../dist/packages/renderer/fmt.js';
@@ -219,14 +220,14 @@ test('aggregation, inference, classification, formatting, and color helpers are 
 
   // Bin colour follows passBins, not the number: bin 1 passes by default.
   const binColors = resolveBinColors([{ hbin: 1 }, { hbin: 2 }, { hbin: 2 }], { passBins: [1] });
-  assert.equal(binColors.hard.get(1), getBinColorScheme('default').pass[0]);
-  assert.equal(binColors.hard.get(2), getBinColorScheme('default').fail[0]);
+  assert.equal(binColors.hard.get(1), dataColorsFor('classic').bins.pass[0]);
+  assert.equal(binColors.hard.get(2), dataColorsFor('classic').bins.fail[0]);
   assert.equal(valueToGreyscale(1), 'rgb(230,230,230)');
   assert.equal(contrastTextColor('#ffffff'), '#000000');
   assert.equal(contrastTextColor('#000000'), '#ffffff');
 
-  assert.equal(getBinColorScheme('default').label, 'Default');
-  assert.ok(listBinColorSchemes().some((scheme) => scheme.name === 'accessible'));
+  assert.equal(dataColorsFor('classic').label, 'Classic');
+  assert.ok(listBinColorSchemes().some((scheme) => scheme.name === 'okabe-ito'));
   assert.ok(listValueColorSchemes().some((scheme) => scheme.name === 'default'));
 
   registerValueColorScheme('custom-suite', {

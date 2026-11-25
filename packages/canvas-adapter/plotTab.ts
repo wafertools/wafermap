@@ -9,6 +9,7 @@
 // dropped: the plots are the reader's, not the lot's.
 
 import type { Die } from '../core/dies.js';
+import type { ReaderColors } from './charts/divergingScale.js';
 import { WAFER_WORDS, type PlotWords } from '../stats/plotWords.js';
 import type { TestDef } from '../renderer/buildWaferMap.js';
 import type { BinColors } from '../renderer/binColors.js';
@@ -51,6 +52,8 @@ export interface PlotSectionDeps {
   onSaveText?: SaveTextHandler;
   /** The maps' bin colours: a plot coloured by bin draws each bin in its map colour. */
   getBinColors?: () => BinColors;
+  /** The reader's colour preferences (value gradient and Reverse), read when a plot is drawn. */
+  getReaderColors?: () => ReaderColors;
   /** Right-click a wafer's own mark: that wafer's menu, by its index in the host's list. */
   waferMenu?: WaferContextMenuHandler;
   /** Click a point: open its wafer, on a test's values when the plot is about one. */
@@ -225,6 +228,7 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
     onSaveImage: d.onSaveImage,
     onSaveText: d.onSaveText,
     binColors: d.getBinColors?.(),
+    readerColors: d.getReaderColors?.(),
     onWaferMenu: d.waferMenu ? (i: number, testNumber: number | undefined, e: MouseEvent) => d.waferMenu!(over[i].waferIndex ?? i, testNumber, e) : undefined,
     // The wafer opens on the plot's own test, so its map shows the values the plot is about and not the bins. A
     // single-wafer host has no wafer to open: it shows the test on its own map.
@@ -239,7 +243,7 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
     ...(table ? { selectActionLabel: `choose what to do with those ${(d.words ?? WAFER_WORDS).row.many}`, selectRangeLabel: (d.words ?? WAFER_WORDS).row.many, openActionLabel: `choose what to do with this ${(d.words ?? WAFER_WORDS).row.one}` } : {}),
   });
 
-  const menuContext = () => ({ plots: store, getBinColors: d.getBinColors, onSaveImage: d.onSaveImage, onSaveText: d.onSaveText, onLocateDie: d.locateDie });
+  const menuContext = () => ({ plots: store, getBinColors: d.getBinColors, getReaderColors: d.getReaderColors, onSaveImage: d.onSaveImage, onSaveText: d.onSaveText, onLocateDie: d.locateDie });
 
   function selectPoints(points: PlotPoint[], at: { x: number; y: number }, anchor: HTMLElement, info?: { category?: string; group?: string }, over: readonly PlotItem[] = items): void {
     if (table) {
@@ -357,7 +361,7 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
       }
       let card: { card: HTMLElement; actions: HTMLElement; destroy: () => void };
       if (example.chart === 'sweep') {
-        const panel = renderSweepPanel({ spec: plotToSweep(example)!, dies: items.flatMap(it => it.dies), testDefs: d.testDefs, onSaveImage: d.onSaveImage, ownerDocument: doc, onSelectPoint: selectLevel });
+        const panel = renderSweepPanel({ spec: plotToSweep(example)!, dies: items.flatMap(it => it.dies), testDefs: d.testDefs, onSaveImage: d.onSaveImage, ownerDocument: doc, onSelectPoint: selectLevel, readerColors: d.getReaderColors?.() });
         card = panel;
       } else {
         const chart = renderPlotChart({ ownerDocument: doc, waferLabel: i => items[i]?.label ?? '', ...chartHooks() });
@@ -463,7 +467,7 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
     const dies = items.flatMap(it => it.dies);
     const panel = renderSweepPanel({
       spec: first, dies, testDefs: d.testDefs, onSaveImage: d.onSaveImage, ownerDocument: doc,
-      onSelectPoint: selectLevel,
+      onSelectPoint: selectLevel, readerColors: d.getReaderColors?.(),
     });
     panel.card.dataset.wmapPlotId = plot.id;
     panel.card.dataset.wmapSweepPlot = '1';

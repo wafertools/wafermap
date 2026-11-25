@@ -10,6 +10,27 @@ release first. Each release's full list of changes is in the
 each removal, and whether it could come back, are in
 [API_REMOVALS.md](https://github.com/wafertools/wafermap/blob/main/API_REMOVALS.md).
 
+## 0.41.0
+
+### Plasma and Mako are no longer value gradients
+
+`valueColorScheme` and a plot's `colorGradient` take `'default'` (Viridis), `'cividis'`, `'greyscale'`, `'inferno'`,
+`'traffic'` or `'jet'`. A saved `'plasma'` or `'mako'` draws Viridis and logs a notice once; replace it with
+`'inferno'` (closest to Plasma) or `'greyscale'` (closest to Mako).
+
+### A count map keeps the counts scale
+
+The stacked count modes (`stackedBins`, `stackedSoftBins`, `stackedFails`) always draw on the counts scale, where a
+count of zero is quiet. `valueColorScheme` and `reverseValueScheme` apply to measured values only. If you set
+`valueColorScheme: 'counts'` to get the counts scale, remove it: it is automatic, and on a measured value it now draws
+Viridis. `listValueColorSchemes()` no longer lists `'counts'` or `'diverging'`.
+
+### Colour-blind safe colours
+
+`colorBlindSafe: true` (a `WaferPreferences` key, so a host that saves preferences saves it) switches the bin palette to
+the colour-blind safe one when none is named, the pass/fail display to bluish green, blue and vermillion, and hides
+Traffic and Jet. Pass the same flag to `binColorsForMaps` for colours of your own that match the map.
+
 ## 0.38.0
 
 ### The Summary panel docks right or left
