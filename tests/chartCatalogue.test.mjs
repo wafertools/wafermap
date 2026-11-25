@@ -115,3 +115,16 @@ test('the chart reference: each entry on the page is a catalogue entry under its
     assert.deepEqual(linked, entry.see ?? [], `${entry.id}: See also is the catalogue's`);
   }
 });
+
+test('every tile that opens an enlarged view names a whole-card image that exists, and is a button the keyboard reaches', async () => {
+  const { readFileSync, existsSync } = await import('node:fs');
+  const html = readFileSync(new URL('../docs/examples/insights.html', import.meta.url), 'utf8');
+  const tiles = [...html.matchAll(/<div class="tile enlarge"[^>]*>/g)].map(m => m[0]);
+  assert.ok(tiles.length > 30, 'most tiles open an enlarged view');
+  for (const t of tiles) {
+    const full = /data-full="([^"]+)"/.exec(t)?.[1];
+    assert.ok(full && existsSync(new URL(`../docs/examples/${full}`, import.meta.url)), `${full} exists`);
+    assert.match(t, /role="button" tabindex="0"/, 'reachable and operable from the keyboard');
+    assert.match(t, /aria-label="Enlarge: /, 'named for a screen reader');
+  }
+});

@@ -100,7 +100,6 @@ Controls:
   · Columns  [opens menu]
   · 0  [aria="Select the same dies on every wafer: off (click to turn on)"]
   · Download gallery PNG
-  · User guide
   · Summary
   · Maps
       hint: The wafer maps
@@ -109,6 +108,7 @@ Controls:
   · Colours ▾  [aria="Data colours", opens menu]
   · Filter…
       hint: Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab
+  · User guide
   · 1 · Pass3,39485.6%
       hint: Right-click: charts and tables for these dies
   · 2 · Contact Open2606.6%
@@ -127,6 +127,7 @@ Controls:
   · Pan (drag to move)   (×6)
   · Select (drag to select dies)   (×6)
   · Charts and tables for this wafer (or right-click)  [opens menu]   (×6)
+  · Expand (E)   (×6)
   · W02 · 93.2%▾  [aria="Wafer info for W02 · 93.2%. Click to expand."]
   · W03 · 86.2%▾  [aria="Wafer info for W03 · 86.2%. Click to expand."]
   · W04 · 86.7%▾  [aria="Wafer info for W04 · 86.7%. Click to expand."]
@@ -212,7 +213,6 @@ Menu — Charts and tables for this wafer (or right-click):
 ## Insights tab
 
 Controls:
-  · User guide
   · Maps
       hint: The wafer maps
   · Insights
@@ -220,6 +220,7 @@ Controls:
   · Colours ▾  [aria="Data colours", opens menu]
   · Filter…
       hint: Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab
+  · User guide
   · Overview
       hint: Yield, bins and what stands out
   · Distributions
@@ -298,7 +299,6 @@ Menu — Chart actions:
 ## Insights tab › Distributions
 
 Controls:
-  · User guide
   · Maps
       hint: The wafer maps
   · Insights
@@ -306,6 +306,7 @@ Controls:
   · Colours ▾  [aria="Data colours", opens menu]
   · Filter…
       hint: Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab
+  · User guide
   · Overview
       hint: Yield, bins and what stands out
   · Distributions
@@ -361,7 +362,6 @@ Menu — Wafer:
 ## Insights tab › Correlation
 
 Controls:
-  · User guide
   · Maps
       hint: The wafer maps
   · Insights
@@ -369,6 +369,7 @@ Controls:
   · Colours ▾  [aria="Data colours", opens menu]
   · Filter…
       hint: Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab
+  · User guide
   · Overview
       hint: Yield, bins and what stands out
   · Distributions
@@ -410,7 +411,6 @@ Menu — Chart actions:
 ## Insights tab › Data
 
 Controls:
-  · User guide
   · Maps
       hint: The wafer maps
   · Insights
@@ -418,6 +418,7 @@ Controls:
   · Colours ▾  [aria="Data colours", opens menu]
   · Filter…
       hint: Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab
+  · User guide
   · Overview
       hint: Yield, bins and what stands out
   · Distributions
@@ -464,7 +465,6 @@ Menu — By:
 ## Sweeps
 
 Controls:
-  · User guide
   · Maps
       hint: The wafer maps
   · Insights
@@ -472,6 +472,7 @@ Controls:
   · Colours ▾  [aria="Data colours", opens menu]
   · Filter…
       hint: Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab
+  · User guide
   · Overview
       hint: Yield, bins and what stands out
   · Distributions
@@ -517,7 +518,6 @@ Controls:
   · Columns  [opens menu]
   · 0  [aria="Select the same dies on every wafer: off (click to turn on)"]
   · Download gallery PNG
-  · User guide
   · Summary
   · Maps
       hint: The wafer maps
@@ -526,6 +526,7 @@ Controls:
   · Colours ▾  [aria="Data colours", opens menu]
   · Filter…
       hint: Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab
+  · User guide
   · W01▾  [aria="Wafer info for W01. Click to expand."]
   · Open full view   (×4)
   · Download PNG   (×4)
@@ -536,6 +537,7 @@ Controls:
   · Pan (drag to move)   (×4)
   · Select (drag to select dies)   (×4)
   · Charts and tables for this wafer (or right-click)  [opens menu]   (×4)
+  · Expand (E)   (×4)
   · W02▾  [aria="Wafer info for W02. Click to expand."]
   · W03▾  [aria="Wafer info for W03. Click to expand."]
   · W04▾  [aria="Wafer info for W04. Click to expand."]

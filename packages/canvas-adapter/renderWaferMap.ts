@@ -839,6 +839,13 @@ export function renderWaferMapCard(
     flexShrink: '0', minWidth: '0' } as Partial<CSSStyleDeclaration>);
   outerFrame.appendChild(chromeRowEl);
   outerFrame.appendChild(mapBox);
+  // Takes the row's free space, so Summary, Maps | Insights, Colours, Filter… and Expand keep the trailing edge in both views,
+  // even when the map tools are hidden (in Insights) and nothing else would push them there. The identity (first) and the
+  // map tools (after it) are ordered either side of it.
+  const chromeSpacerEl = ownerDocument.createElement('div');
+  chromeSpacerEl.dataset.wmapChromeSpacer = '1';
+  Object.assign(chromeSpacerEl.style, { flex: '1 1 0', minWidth: '0' } as Partial<CSSStyleDeclaration>);
+  chromeRowEl.appendChild(chromeSpacerEl);
 
   /**
    * Hide the chrome row outright when it holds nothing visible.
@@ -856,7 +863,7 @@ export function renderWaferMapCard(
    */
   function syncChromeRowVisibility(): void {
     const hasVisibleChild = [...chromeRowEl.children]
-      .some(child => (child as HTMLElement).style.display !== 'none');
+      .some(child => (child as HTMLElement).style.display !== 'none' && !(child as HTMLElement).dataset.wmapChromeSpacer);
     chromeRowEl.style.display = hasVisibleChild ? 'flex' : 'none';
   }
   const canvasWrap = ownerDocument.createElement('div');
@@ -2096,6 +2103,8 @@ export function renderWaferMapCard(
   // ── Toolbar ────────────────────────────────────────────────────────────────
   let toolbar:          HTMLDivElement    | null = null;
   let sceneControlsEl:  HTMLDivElement    | null = null;
+  /** Expand and Help: window actions, a small group of their own at the row's trailing edge, the same in every view. */
+  let windowGroupEl:    HTMLDivElement    | null = null;
   /** Hides scene-bar separators with no visible control on one side; set once the toolbar is built. */
   let syncSceneSeparators: (() => void) | null = null;
   // Map-specific controls (zoom/pan/select, mode/palette/overlays/etc.) — hidden
@@ -2258,6 +2267,7 @@ export function renderWaferMapCard(
       const tbHelpers = createToolbarHelpers(tbTooltip);
       const { makeBtn, setActive, makeSep, syncSeparators, syncToolbarVisible, makeMenuRow, makeMenuSection, closeOpenMenu, getOpenMenu, setOpenMenu } = tbHelpers;
       syncSceneSeparators = () => {
+        if (windowGroupEl) { syncSeparators(windowGroupEl); syncToolbarVisible(windowGroupEl, 'flex'); }
         if (sceneControlsEl) syncSeparators(sceneControlsEl);
         if (toolbar) syncToolbarVisible(toolbar, 'flex');
         syncChromeRowVisibility();
@@ -2520,10 +2530,17 @@ export function renderWaferMapCard(
         // sync functions (syncLogScaleBtnFn/syncColorbarRangeBtnFn) already
         // gate visibility by plot mode/limits regardless of isMapless.
         // Just after Maps | Insights when there is the switch, as in the gallery, so it stays in reach in both views (its
-        // bin and value colours apply to the charts too); else with the map's other view controls.
-        if (viewSwitch) chromeRowEl.insertBefore(btnPalette, viewSwitch.el.nextSibling);
-        else chromeRowEl.appendChild(btnPalette);
-        paletteInChromeRow = btnPalette;
+        // bin and value colours apply to the charts too); without Insights there is nothing to sit beside, so it joins the
+        // map's other view controls.
+        if (viewSwitch) {
+          // Ordered with the Summary button, the view switch and Filter (`order: 1`), or it would sit before the icon toolbar
+          // (`order: 0`) at the far left, away from Maps | Insights.
+          btnPalette.style.order = '1';
+          chromeRowEl.insertBefore(btnPalette, viewSwitch.el.nextSibling);
+          paletteInChromeRow = btnPalette;
+        } else {
+          mapViewControlsEl!.appendChild(btnPalette);
+        }
         mapViewControlsEl!.appendChild(btnLogScale);
         mapViewControlsEl!.appendChild(btnColorbarRange);
         if (!isMapless) {
@@ -2581,10 +2598,17 @@ export function renderWaferMapCard(
         // rather than in the metadata header it was briefly moved to. It was
         // only ever put there because the header existed and could be made to
         // resemble a gallery card; nothing about the action needed it.
+        // They are window actions, not map tools: a small group of their own after Filter…, at the row's trailing edge, so
+        // they do not move when the map tools give way to Insights, and sit where the gallery's Help sits.
+        windowGroupEl = ownerDocument.createElement('div');
+        windowGroupEl.dataset.wmapToolbar = 'window';
+        Object.assign(windowGroupEl.style, {
+          order: '2', flexShrink: '0', display: 'flex', alignItems: 'center',
+          background: CLR.menuBg, border: `1px solid ${CLR.menuBorder}`, borderRadius: RADIUS.control,
+          boxShadow: SHADOW.panel, pointerEvents: 'auto' } as Partial<CSSStyleDeclaration>);
         if (showExpandButton) {
-          sceneControlsEl!.appendChild(makeSep());
           btnExpand = makeBtn('expand', 'Expand (E)', onExpand ?? openExpandModal);
-          sceneControlsEl!.appendChild(btnExpand);
+          windowGroupEl.appendChild(btnExpand);
         }
 
         // Help button — opens the end-user guide in a non-modal window (opt-in).
@@ -2593,9 +2617,9 @@ export function renderWaferMapCard(
         // programmatically (e.g. from its own combined help menu) whether or
         // not `showHelpButton` ever rendered a wmap toolbar button at all.
         if (showHelpButton) {
-          sceneControlsEl!.appendChild(makeSep());
+          if (btnExpand) windowGroupEl.appendChild(makeSep());
           btnHelp = makeBtn('help', 'User guide', () => openGuideWindow());
-          sceneControlsEl!.appendChild(btnHelp);
+          windowGroupEl.appendChild(btnHelp);
         }
         syncSceneSeparators?.();
       }
@@ -2604,7 +2628,8 @@ export function renderWaferMapCard(
       // share width with a docked summary panel (wrapWithSummaryPanel wraps
       // it in a flex row), and the Insights overlay covers the *full*
       chromeRowEl.appendChild(toolbar);
-      // The toolbar joins the row after the Filter button was placed; Filter stays last.
+      chromeRowEl.appendChild(windowGroupEl);
+      // The toolbar joins the row after the Filter button was placed; Filter stays last of the buttons, Expand and Help after it.
       if (filterButtonEl) chromeRowEl.appendChild(filterButtonEl);
       syncChromeRowVisibility();
 

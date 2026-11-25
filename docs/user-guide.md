@@ -225,6 +225,8 @@ shows die tooltips — a separate thing from the toolbar, which is always presen
 
 ### Single map
 
+The top row reads, left to right: the wafer's name, the map tools below, then **Summary**, **Maps | Insights**, **Colours** and **Filter…**, and last **Expand** and **Help** in a group of their own at the right edge. The gallery's top row has the same order. Expand and Help stay in place when you switch to Insights.
+
 |                                                               | Control            | Description                                                                                                                                                                                                                                                                                            |
 | ------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | <img src="images/icons/mode.svg" width="20" height="20">      | Plot mode          | Switches the active plot mode (see [Plot modes](#2-plot-modes)). When the toolbar has room on one row, the button also names the current mode (**Hard bin ▾**, or the test's name); otherwise it is the icon alone, and its tooltip says **Plot mode:** and the mode. When multiple tests are available, a test selector appears alongside it.                                                                                                                                                               |

@@ -1574,6 +1574,32 @@ test('renderWaferMap: summaryPanel option renders a docked Summary panel whose W
   }
 });
 
+test('a single map\'s top row ends with Expand and Help as a group of their own, the same in the Map and Insights views', async () => {
+  const { window, root, cleanup } = setupDom();
+  try {
+    const container = window.document.createElement('div');
+    Object.assign(container.style, { position: 'relative', width: '900px', height: '600px' });
+    root.appendChild(container);
+    const { wafer, statsSummary } = buildWaferWithFinding();
+    const ctrl = renderWaferMap(container, wafer, { statsSummary, insights: { enabled: true }, showHelpButton: true });
+    const row = root.querySelector('[data-wmap-view-switch]').parentElement;
+    const group = row.querySelector('[data-wmap-toolbar="window"]');
+    const tools = row.querySelector('[data-wmap-toolbar="single"]');
+    assert.ok(group, 'Expand and Help have a group of their own');
+    assert.equal(group.style.order, '2', 'ordered after Summary, Maps | Insights, Colours and Filter…');
+    assert.ok(group.querySelector('[aria-label="Expand (E)"]') && group.querySelector('[aria-label="User guide"]'), 'it holds Expand and Help');
+    assert.equal(tools.querySelector('[aria-label="Expand (E)"]'), null, 'the map tools no longer hold Expand');
+    assert.equal(tools.querySelector('[aria-label="User guide"]'), null, 'nor Help');
+    ctrl.setInsightsOpen(true);
+    assert.ok(await waitForInsights(root));
+    assert.notEqual(group.style.display, 'none', 'Expand and Help are still there in Insights');
+    assert.ok(row.querySelector('[data-wmap-chrome-spacer]'), 'a spacer keeps the buttons at the trailing edge when the map tools hide');
+    ctrl.destroy();
+  } finally {
+    cleanup();
+  }
+});
+
 test('renderWaferMap: insights option renders a full-takeover tab with Overview/Distributions/Correlation sub-tabs, and hides the Summary button while open', async () => {
   const { window, root, cleanup } = setupDom();
   try {
@@ -1596,6 +1622,12 @@ test('renderWaferMap: insights option renders a full-takeover tab with Overview/
     assert.ok(insightsBtn, 'the Maps | Insights switch has an Insights tab');
     assert.equal(buttons.find((btn) => btn.ariaLabel === 'Insights'), undefined, 'the toolbar has no Insights button of its own');
     assert.ok(summaryBtn, 'Summary toolbar button should exist alongside Insights');
+    // Colours sits beside Maps | Insights: in the same group of the chrome row (order 1), right after the switch, not at the far
+    // left before the icon toolbar.
+    const coloursBtn = root.querySelector('[data-wmap-colours-button]');
+    assert.ok(coloursBtn, 'the Colours button is in the chrome row');
+    assert.equal(coloursBtn.style.order, '1', 'ordered with the Summary button and the switch');
+    assert.equal(root.querySelector('[data-wmap-view-switch]').nextElementSibling, coloursBtn, 'right after Maps | Insights');
 
     ctrl.setInsightsOpen(true);
     assert.ok(await waitForInsights(root), 'Insights tab should render once its chunk resolves');

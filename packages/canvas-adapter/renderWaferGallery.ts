@@ -2639,9 +2639,17 @@ export function renderWaferGallery(
   }
   // A card's "How to read this" link opens this renderer's guide (its host's extension) while it is mounted.
   const unregisterGuideOpener = registerGuideOpener(section => openGuideWindow(section));
+  // Help is a window action, not a lot tool: a small group of its own at the row's trailing edge, after Filter…, as Expand and
+  // Help are on a single map, so it does not move between the maps and Insights.
+  let windowGroupEl: HTMLDivElement | null = null;
   if (showHelpButton) {
-    barEl.appendChild(makeSep());
-    barEl.appendChild(makeBtn('help', 'User guide', () => openGuideWindow()));
+    windowGroupEl = container.ownerDocument.createElement('div');
+    windowGroupEl.dataset.wmapToolbar = 'window';
+    Object.assign(windowGroupEl.style, {
+      order: '2', flexShrink: '0', display: 'inline-flex', alignItems: 'center',
+      background: CLR.menuBg, border: `1px solid ${CLR.menuBorder}`, borderRadius: RADIUS.control,
+      boxShadow: SHADOW.panel } as Partial<CSSStyleDeclaration>);
+    windowGroupEl.appendChild(makeBtn('help', 'User guide', () => openGuideWindow()));
   }
 
   // ── Bin legend strip ───────────────────────────────────────────────────────
@@ -3394,6 +3402,7 @@ export function renderWaferGallery(
     filterButtonEl.style.order = '1';
     chromeRowEl.appendChild(filterButtonEl);
   }
+  if (windowGroupEl) chromeRowEl.appendChild(windowGroupEl);
   stickyHeaderEl.appendChild(chromeRowEl);
   stickyHeaderEl.appendChild(legendEl);
   container.appendChild(stickyHeaderEl);

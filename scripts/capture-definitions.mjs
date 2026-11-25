@@ -670,11 +670,15 @@ export const CAPTURES = [
       const { mkdirSync, writeFileSync } = await import('node:fs');
       const { dirname, join } = await import('node:path');
       const dir = join(dirname(outFile), '..', 'examples', 'thumbs');
+      const fullDir = join(dirname(outFile), '..', 'examples', 'full');
       mkdirSync(dir, { recursive: true });
+      mkdirSync(fullDir, { recursive: true });
       // A card is cropped to its top left corner, 560 by 420: a wide card (a table, a comparison) would otherwise shrink to
       // unreadable text in a tile, and a tall one is mostly scrolling.
       const MAX_W = 560;
       const MAX_H = 420;
+      // The whole card as well, for the page's enlarged view (docs/examples/full/), scaled to this wide.
+      const FULL_W = 1100;
       // At twice the pixel density, and scaled down once at the end (to twice a tile's width), so the text in a thumbnail is
       // crisp where a 1x capture shrunk by the browser is a blur. The harness's own page is 1x, so this opens another.
       const browser = harnessPage.context().browser();
@@ -718,21 +722,25 @@ export const CAPTURES = [
         await page.mouse.move(2, 2);
         await page.waitForTimeout(250);
         const box = await locator.boundingBox();
-        const png = await page.screenshot({ clip: { x: box.x, y: box.y, width: Math.min(box.width, MAX_W), height: Math.min(box.height, maxHeight) }, scale: 'device' });
-        // A tile shows it about 300 px wide: scaled down once, to twice that, as WebP so thirty-odd thumbnails stay small files.
-        const small = await page.evaluate(async ([b64, width]) => {
+        // Scaled down once, as WebP so a few dozen images stay small files.
+        const toWebp = (png, width) => page.evaluate(async ([b64, w]) => {
           const img = new Image();
           img.src = `data:image/png;base64,${b64}`;
           await img.decode();
-          const k = Math.min(1, width / img.width);
+          const k = Math.min(1, w / img.width);
           const c = document.createElement('canvas');
           c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
           const g = c.getContext('2d');
           g.imageSmoothingQuality = 'high';
           g.drawImage(img, 0, 0, c.width, c.height);
-          return c.toDataURL('image/webp', 0.92).split(',')[1];
-        }, [png.toString('base64'), 600]);
-        writeFileSync(join(dir, `${id}.webp`), Buffer.from(small, 'base64'));
+          return c.toDataURL('image/webp', 0.9).split(',')[1];
+        }, [png.toString('base64'), width]);
+        // The tile: the top left corner, about 300 px wide on the page, so scaled to twice that.
+        const png = await page.screenshot({ clip: { x: box.x, y: box.y, width: Math.min(box.width, MAX_W), height: Math.min(box.height, maxHeight) }, scale: 'device' });
+        writeFileSync(join(dir, `${id}.webp`), Buffer.from(await toWebp(png, 600), 'base64'));
+        // The enlarged view: the whole card.
+        const whole = await locator.screenshot({ scale: 'device' });
+        writeFileSync(join(fullDir, `${id}.webp`), Buffer.from(await toWebp(whole, FULL_W), 'base64'));
       };
       const card = (m) => (typeof m === 'string'
         ? page.locator(`[data-wmap-plot-id="${m}"]`)

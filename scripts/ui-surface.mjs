@@ -151,6 +151,8 @@ function normalise(text) {
 const controlsIn = (scope) => `
   [...${scope}.querySelectorAll('button,[role="button"],[role="menuitem"],[role="menuitemradio"],[role="menuitemcheckbox"],[role="option"],[role="tab"],input[type="checkbox"],input[type="radio"],input[type="number"],input[type="range"],select')]
     .filter(e => e.offsetParent !== null)
+    // The demo page's own chart tiles (the Chart gallery's index) are page content, not the library's controls.
+    .filter(e => !e.closest('.chart-index'))
     .map(e => {
       const isInput = e.tagName === 'INPUT' || e.tagName === 'SELECT';
       const beside = isInput

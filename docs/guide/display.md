@@ -273,7 +273,7 @@ category `'preference'`: save them there and pass them back in `viewOptions` to 
 
 #### Registering your own
 
-A scheme is a colour set for each role. Start from a built-in one and change what you need:
+A scheme is a colour set for each role. Start from a built-in one and change what you need. Give `rating` (a yield or pass rate, 0% to 100%) a lightness that changes one way only: the worst yields the strongest, so on a light card they are the darkest and the best the palest, and on a dark card they are the brightest and the best the deepest. A yield has no neutral middle, and a pale middle makes 50% and 100% look alike in greyscale. Every colour is written `#rrggbb`.
 
 ```ts
 import { registerDataColorScheme, listDataColorSchemes } from '@wafertools/wafermap';
@@ -281,8 +281,8 @@ import { registerDataColorScheme, listDataColorSchemes } from '@wafertools/wafer
 registerDataColorScheme('my-brand', {
   label: 'My Brand',
   measured:   ['#1b2a49', '#2f6690', '#3a7ca5', '#81c3d7', '#f2f7f2'],                 // low to high
-  rating:     { light: ['#9c1c1c', '#e07a3f', '#f4efe2', '#7fb2d6', '#1f4e8c'],         // worst to best
-                dark:  ['#e07a3f', '#7a4a3a', '#3e3e42', '#3a5a7a', '#7fb2d6'] },
+  rating:     { light: ['#7a1414', '#d4552a', '#e8a33a', '#c9d98a', '#a9dcf2'],         // worst to best, darkest to palest
+                dark:  ['#ff9a80', '#e0883a', '#9a8a2c', '#2a8a8a', '#1c4a90'] },       // worst to best, brightest to deepest
   signed:     { light: ['#6a3d9a', '#c2a5cf', '#f7f7f7', '#acd39e', '#1b7837'],         // below to above
                 dark:  ['#c2a5cf', '#5a4a6a', '#3e3e42', '#4a6a4a', '#acd39e'] },
   counts:     { light: ['#e3e3e3', '#fdd49e', '#fc8d59', '#d7301f', '#7f0000'],         // none to the most

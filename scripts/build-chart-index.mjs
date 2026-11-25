@@ -31,25 +31,31 @@ const GROUPS = [
 export async function renderIndex() {
   const { CHART_CATALOGUE } = await import(pathToFileURL(resolve(root, 'dist/packages/stats/chartCatalogue.js')).href);
   const thumb = id => existsSync(resolve(root, `docs/examples/thumbs/${id}.webp`));
-  // A tile: the chart's thumbnail, its name and what it shows. Clicking it opens the live chart below (data-tab names the
-  // Insights tab; the page script does the rest). A chart with no thumbnail is a name only.
-  const tile = e => {
-    const tab = e.tab === 'plots' ? 'plot' : e.tab;
+  const full = id => existsSync(resolve(root, `docs/examples/full/${id}.webp`));
+  // A tile: the chart's thumbnail, its name and what it shows. A thumbnail shows the card's top left corner, so a tile with a
+  // whole-card image (docs/examples/full/) opens it enlarged on click (the page script does the rest; the tile is a button for
+  // the keyboard). A chart with a page of its own is a link to it. A chart with no thumbnail is a name only.
+  const tile = (e, href) => {
     const img = thumb(e.id) ? `<img src="thumbs/${e.id}.webp" alt="" loading="lazy">` : '';
-    return `        <a class="tile" href="#live" data-tab="${tab}" data-id="${e.id}" title="${esc(e.about)}">${img}<strong>${esc(e.title)}</strong><span>${esc(e.about)}</span></a>`;
+    const inner = `${img}<strong>${esc(e.title)}</strong><span>${esc(e.about)}</span>`;
+    return href
+      ? `        <a class="tile link" href="${href}" data-id="${e.id}" title="${esc(e.about)}">${inner}</a>`
+      : full(e.id)
+        ? `        <div class="tile enlarge" role="button" tabindex="0" data-id="${e.id}" data-full="full/${e.id}.webp" aria-label="Enlarge: ${esc(e.title)}" title="${esc(e.about)}">${inner}</div>`
+        : `        <div class="tile" data-id="${e.id}" title="${esc(e.about)}">${inner}</div>`;
   };
   const sections = GROUPS.map(g => {
     const entries = CHART_CATALOGUE.filter(e => e.tab === g.tab && e.id !== 'sweep');
     const n = entries.length;
-    return `    <section>\n      <h3>${g.title} &mdash; ${n} ${g.unit}${n === 1 ? '' : 's'}</h3>\n      <p>${esc(g.blurb)}</p>\n      <div class="tiles">\n${entries.map(tile).join('\n')}\n      </div>\n    </section>`;
+    return `    <section>\n      <h3>${g.title} &mdash; ${n} ${g.unit}${n === 1 ? '' : 's'}</h3>\n      <p>${esc(g.blurb)}</p>\n      <div class="tiles">\n${entries.map(e => tile(e)).join('\n')}\n      </div>\n    </section>`;
   });
   // The ways of colouring the wafer, a sweep and the picked-dies menu have their own pages: this page links to them rather than
   // drawing them again.
   const elsewhere = CHART_CATALOGUE.filter(e => (e.kind === 'map' && e.example) || e.id === 'sweep' || e.tab === 'drilldown');
   const pageOf = e => e.example ?? (e.id === 'sweep' ? 'sweeps.html' : 'drilldown.html');
   const chip = e => `        <a class="chip" href="${pageOf(e)}" title="${esc(e.about)}">${esc(e.title)}</a>`;
-  // A chart on its own page keeps its thumbnail, and a tile with no data-tab opens that page instead of the live view below.
-  const pageTile = e => tile(e).replace('href="#live" data-tab="' + (e.tab === 'plots' ? 'plot' : e.tab) + '"', `href="${pageOf(e)}"`);
+  // A chart on its own page keeps its thumbnail and links to that page.
+  const pageTile = e => tile(e, pageOf(e));
   const charts = elsewhere.filter(e => e.kind === 'chart');
   const others = elsewhere.filter(e => e.kind !== 'chart');
   sections.push(`    <section>\n      <h3>Shown on their own pages</h3>\n      <p>The maps, the sweeps and the menu on picked dies are not on this page; each has its own.</p>\n      <div class="tiles">\n${charts.map(pageTile).join('\n')}\n      </div>\n      <div class="chips">\n${others.map(chip).join('\n')}\n      </div>\n    </section>`);
