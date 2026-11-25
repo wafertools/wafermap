@@ -104,20 +104,20 @@ A bin's colour comes from its number and whether it passes, never from how many 
 bin 7 is the same colour in every lot, gallery and screenshot of a program. One rule
 (which every surface uses — map, legend, summary panel, Insights charts) applies it:
 
-- **Pass bins are green, fail bins are not.** Which bins pass comes from `passBins`, so a failing
-  bin 1 is never green and a passing bin 3 always is. A soft bin counts as passing when every die
+- **Pass bins take the scheme's pass colours (greens, or teal or cyan in some schemes); fail bins never do.** Which bins pass comes from `passBins`, so a failing
+  bin 1 never takes a pass colour and a passing bin 3 always does. A soft bin counts as passing when every die
   carrying it passes.
 - **The bin number picks the colour.** Bin 1 takes the palette's first pass colour and bin 2 its
   first fail colour, then on through each list, wrapping round. The front of each list is the
   most distinct, so the low bin numbers most programs use get the clearest colours.
 - **Hard and soft bins are coloured separately.** Soft bins start half a palette further on, so
   hard bin 3 and soft bin 3 are different colours.
-- **Bins a palette-length apart share a colour** (fail bins 2 and 21 in the default palette).
+- **Bins a palette-length apart share a colour** (fail bins 2 and 25 in Classic's palette).
   When both are on screen the map raises a `bin-colors-shared` warning naming them rather than
   letting two bins look identical.
 - **Colours from bin definitions win.** A `BinDef.color` (a site's standard bin colour sheet, say)
   overrides the palette for that bin; the viewer can switch that off with **Use colours from bin
-  definitions** in the Palette menu, and back on again.
+  definitions** in the Colours menu, and back on again.
 
 ### Using bin colours in your own UI
 
@@ -125,12 +125,12 @@ When your application shows bins next to the map — a table with colour swatche
 a slide — use the colours the map draws rather than picking your own:
 
 ```ts
-const colors = ctrl.getBinColors();   // a live map or gallery, with the palette the user chose
+const colors = ctrl.getBinColors();   // a live map or gallery, with the data colours the user chose
 colors.hard.get(7);                   // hard bin 7's colour
 colors.pass.hard.has(2);              // whether hard bin 2 passes on this map
 
 import { binColorsForMaps } from '@wafertools/wafermap';
-const exportColors = binColorsForMaps(results, { binColorScheme: 'accessible' });  // no map on screen
+const exportColors = binColorsForMaps(results, { dataColors: 'okabe-ito' });  // no map on screen
 ```
 
 `binColorsForMaps` judges each map by its own `passBins`, so bins keep the colours they have on

@@ -98,7 +98,7 @@ if (!block) {
 const MUST_EXIST = [
   'buildWaferMap', 'renderWaferMap', 'renderWaferGallery',
   'analyzeWaferMap', 'analyzeWaferLot', 'createWafermapWorker',
-  'getTestPassStatus', 'getDieKey', 'registerBinColorScheme', 'registerValueColorScheme',
+  'getTestPassStatus', 'getDieKey', 'registerDataColorScheme', 'dataColors',
   'testValues', 'testNumber', 'passFailDisplay', 'activeTest', 'passBins',
   'retestCount', 'retestPolicy', 'isLotStack', 'dieConfig', 'waferConfig',
   'binColorsForMaps', 'WaferMapDisplayItem', 'RenderOptions', 'WaferMapController',

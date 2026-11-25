@@ -841,13 +841,16 @@ Options (not exports) that still work and log a one-time notice through `noticeO
 - **Verdict.** Keep deprecated; remove in a later minor once tsmap has moved over (its saved sweeps file is migrated into
   its plots once).
 
-# Part 3: value gradients retired in 0.41.0
+# Part 4: replaced by data colour schemes in 0.41.0
 
-| Item | Why it left | Danger of restoring | Verdict |
+One choice, `dataColors`, now sets every colour that stands for data. The two options and the registries behind them are
+deprecated for one release and removed in 0.42.0 (`tests/deprecations.test.mjs` holds the date).
+
+| Item | Why it is leaving | Danger of keeping or restoring | Verdict |
 |---|---|---|---|
-| `'plasma'` value gradient | Measured 2026-11-24 under simulated colour blindness: the weakest of the set for tritanopia (smallest step 3.3 ΔE) and close to Inferno (mean 32 ΔE along the scale), so it added a choice without adding a different reading. | Two near-identical gradients in the menu; a weaker one for some readers. | **Keep removed: duplicate** (Inferno) |
-| `'mako'` value gradient | Close to Greyscale with a tint (mean 28 ΔE); its near-black low end reads as an unfilled die on a light page. | As above, and a low end that hides data. | **Keep removed: duplicate** (Greyscale) |
-| `'counts'` and `'diverging'` in `listValueColorSchemes()` | Still registered, no longer listed: their meaning is fixed (a count map, a signed map), so a reader choosing one for a measured value drew a misleading map (low values looking like "none", or half the dies looking "below"). | A count or signed scale on a measured value, carried there by a mode switch. | **Keep removed: unsafe** (as choices) |
-
-A saved name of a retired gradient draws Viridis with a console notice (`valueSchemeFor`, `renderer/colorSchemes.ts`).
-
+| `binColorScheme` and `valueColorScheme` options (`WaferPreferences`, `RenderOptions`, `GalleryOptions`) | Two saved choices, one for bins and one for values, left the rest of the data colours (yield, counts, signed, categories, tints) with no choice at all, and a reader could not tell which of two lists a colour came from. | A host that keeps setting them gets no effect after 0.42.0. Until then a saved `binColorScheme: 'accessible'` is read as `dataColors: 'okabe-ito'`, and any other value is ignored with a console notice once. | **Remove in 0.42.0.** Use `dataColors`. |
+| `registerBinColorScheme`, `listBinColorSchemes` | A bin palette is one part of a scheme. | A palette alone has no measured ramp, rating or signed scale to go with it. `registerBinColorScheme` still works until 0.42.0 by registering Classic with the given bin palette as a scheme. | **Remove in 0.42.0.** Use `registerDataColorScheme`, `listDataColorSchemes`. |
+| `registerValueColorScheme`, `listValueColorSchemes`, `resolveValueColorFn` | A gradient is one part of a scheme, and what a map draws now comes from the scheme's roles. | A gradient registered here is offered only to a plot that names it (`colorGradient`); the maps and the other charts never use it. | **Remove in 0.42.0.** Use `registerDataColorScheme`. |
+| `'plasma'` and `'mako'` plot gradients | Measured 2026-11-24 under simulated colour blindness: Plasma is the weakest of the set for tritanopia (smallest step 3.3 ΔE) and close to Inferno; Mako is close to Greyscale and its near-black low end reads as an unfilled die. | A plot naming either draws Viridis. Restoring them adds two near-duplicates and a low end that hides data. | **Keep removed.** Use `'inferno'` or `'greyscale'`. |
+| `'counts'` and `'diverging'` as value gradients | Their meaning is fixed (a count map, a signed map), so they are roles of a scheme, not a reader's choice for a measured value. | A reader who chose one for a measured value drew a count scale on a measurement. | **Keep removed.** A map takes them by what it shows. |
+| The grey wafer disc and `--wmap-wafer-bg` default | A ground darker than the canvas made pale bin colours and the die gaps harder to see. | The token still sets a ground outright; unset, the disc is the canvas colour, as in 0.40.1. | **Keep the token, no default tint.** |

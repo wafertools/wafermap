@@ -54,7 +54,7 @@ Some pages cover several related topics; those links point at the relevant secti
 ## Building it: display, interaction and scale
 
 - [Display control](display-control.html) — rotation, flip, plot mode, colour scheme · [Guide: Controlling the display](../guide/display.md#controlling-the-display)
-- [Custom colour schemes](display-control.html#custom-schemes) — register your own bin palette with `registerBinColorScheme` and value gradient with `registerValueColorScheme` · [Guide: Custom colour schemes](../guide/display.md#custom-colour-schemes)
+- [Data colour schemes](display-control.html#custom-schemes) — register your own data colour scheme with `registerDataColorScheme` · [Guide: Data colours](../guide/display.md#data-colours)
 - [Theming](theming.html) — theme the chrome and canvas with `--wmap-*` custom properties (light, dark, Nord, Solarized, brand green) · [Guide: Controlling the display](../guide/display.md#controlling-the-display)
 - [Interaction API](interaction.html) — hover, click, box-select, controller methods · [Guide: Responding to user interaction](../guide/display.md#responding-to-user-interaction)
 - [Web Worker](worker.html) — off-main-thread build for large datasets · [Guide: Processing large datasets with a Web Worker](../guide/layouts.md#processing-large-datasets-with-a-web-worker)

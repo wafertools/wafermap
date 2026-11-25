@@ -390,11 +390,11 @@
       "id": "color-schemes",
       "file": "display-control.html",
       "anchor": "#custom-schemes",
-      "title": "Custom colour schemes",
-      "blurb": "register your own bin palette with `registerBinColorScheme` and value gradient with `registerValueColorScheme`",
+      "title": "Data colour schemes",
+      "blurb": "register your own data colour scheme with `registerDataColorScheme`",
       "guide": {
-        "label": "Guide: Custom colour schemes",
-        "href": "../guide/display.md#custom-colour-schemes"
+        "label": "Guide: Data colours",
+        "href": "../guide/display.md#data-colours"
       },
       "dataFiles": []
     },

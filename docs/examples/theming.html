@@ -44,8 +44,7 @@
            demo.css) — so the surrounding page chrome (header, intro, this
            switcher) matches, for a cohesive look. These are DEMO styling, NOT
            part of wmap; a real integrator only needs the --wmap-* half.
-       The data palette (bin/value die colours) is separate (binColorScheme /
-       valueColorScheme) and
+       The data colours (dies, charts and tints) are separate (dataColors) and
        intentionally does NOT follow the accent.
 
        Map every --wmap-* token, not just the obvious surfaces. An unmapped
@@ -143,8 +142,8 @@
     <code>--wmap-*</code> CSS custom properties, each with a light default. Set them
     on any ancestor of the render container and everything wmap draws follows —
     switch themes below to watch the gallery re-theme live. The <strong>data
-    palette</strong> (bin and value colours of the dies) is separate
-    (<code>binColorScheme</code> / <code>valueColorScheme</code>)
+    colours</strong> (dies, charts and tints) are separate
+    (<code>dataColors</code>)
     and deliberately does not follow the chrome accent. See the token reference in
     the <a href="https://wafertools.github.io/wafermap/api/render-map/#541-theming-wmap-custom-properties">API docs</a>.
   </div>

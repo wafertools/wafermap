@@ -16,10 +16,8 @@ Pass `viewOptions` to `renderWaferMap` to set the initial state:
 renderWaferMap(container, result, {
   viewOptions: {
     plotMode:                'hardBin',
-    binColorScheme:          'default',     // bin maps: 'default' | 'accessible' (colour-blind safe)
-    valueColorScheme:        'default',     // measured values: 'default' (Viridis) | 'cividis' | 'greyscale' | 'inferno' | …
-    reverseValueScheme:      false,         // flip the gradient end-for-end
-    colorBlindSafe:          false,         // colours that survive the common kinds of colour blindness
+    dataColors:              'classic',     // every data colour: 'classic' | 'okabe-ito' | 'calm' | 'vivid' | 'night' | your own
+    reverseValueScheme:      false,         // flip the measured ramp end-for-end
     showRingBoundaries:      true,
     showQuadrantBoundaries:  false,
     showDieLabels:           false,         // die index labels
@@ -49,7 +47,7 @@ ctrl.setResult(newResult);
 
 // Read current state:
 const opts = ctrl.getOptions();
-console.log(opts.plotMode, opts.binColorScheme, opts.valueColorScheme);
+console.log(opts.plotMode, opts.dataColors);
 
 // Return to default zoom:
 ctrl.resetZoom();
@@ -67,7 +65,7 @@ const ctrl = renderWaferMap(container, result, {
   viewOptions: { plotMode: 'hardBin' },
   onViewOptionsChange: (opts) => {
     modeDropdown.value     = opts.plotMode;
-    schemeDropdown.value   = opts.valueColorScheme ?? 'default';
+    schemeDropdown.value   = opts.dataColors ?? 'classic';
     ringsCheckbox.checked  = opts.showRingBoundaries ?? false;
   },
 });
@@ -156,7 +154,7 @@ bar above the gallery grid.  Which buttons appear depends on the context and the
 | <img src="../images/icons/pan.svg" width="20" height="20"> | Pan mode | Always | Drag to pan |
 | <img src="../images/icons/boxSelect.svg" width="20" height="20"> | Box select | Always | Drag to select a group of dies; fires `onSelect` when provided |
 | <img src="../images/icons/mode.svg" width="20" height="20"> | Plot mode | Always | Opens mode menu: Test value, Hard bin, Soft bin, and Stacked modes (only when map was built with `lotStack`) |
-| <img src="../images/icons/palette.svg" width="20" height="20"> | Colour palette | Always | Opens colour scheme picker |
+| Colours | Colours ▾ | Always | A text button in the top row, beside Maps \| Insights: opens the data colour schemes, Reverse gradient and Use colours from bin definitions |
 | <img src="../images/icons/logScale.svg" width="20" height="20"> | Log scale | Value / stacked-values mode only | Toggles log₁₀ colour normalisation; disabled when min ≤ 0; hidden whenever a solid pass/fail display is active or the active test is functional (log scale has no effect on pass/fail colouring) |
 | <img src="../images/icons/specRange.svg" width="20" height="20"> | Colour bar range | Value mode, test has `limitLow` or `limitHigh`, pass/fail display off | Toggles the colour bar's numeric range between the test-limit range (`[limitLow, limitHigh]`) and the data range (actual min/max). Dies outside the limits are flagged with ▽/△ markers in both. |
 | <img src="../images/icons/overlays.svg" width="20" height="20"> | Overlays | Always | Dropdown: Ring boundaries, Quadrant lines, Die labels, Reticle grid (when reticles present), XY indicator, Limit pass/fail (value mode, test has limits), Test pass/fail (value mode, active test is functional or has recorded verdicts) |
@@ -187,7 +185,7 @@ The gallery control bar is always visible above the card grid.
 | | Button | Condition | What it does |
 | --- | --- | --- | --- |
 | <img src="../images/icons/mode.svg" width="20" height="20"> | Plot mode | Always | Same mode menu as single map; stacked modes always available in the gallery |
-| <img src="../images/icons/palette.svg" width="20" height="20"> | Colour palette | Always | Colour scheme picker; applies to all cards |
+| Colours | Colours ▾ | Always | The same menu, in the top row; applies to all cards and charts |
 | <img src="../images/icons/aggr.svg" width="20" height="20"> | Aggregation method | Stacked test values mode only | Selects mean, median, std dev, min, max, or count; re-aggregates all cards immediately |
 | <img src="../images/icons/logScale.svg" width="20" height="20"> | Log scale | Value / stacked-values mode only | Applies to all cards |
 | <img src="../images/icons/specRange.svg" width="20" height="20"> | Colour bar range | Value mode, active test has `limitLow` or `limitHigh`, pass/fail display off | Toggles the colour bar's numeric range: test-limit range ↔ data range. Dies outside the limits are flagged with ▽/△ markers in both; applies to all cards |
@@ -230,84 +228,78 @@ wmap's chrome — the toolbar, gallery cards, summary panel, menus, tooltip — 
 
 To follow the OS preference, put the light values on `:root` and override in a `@media (prefers-color-scheme: dark)` block. Canvas colours are re-resolved on a theme change or light/dark flip, so the wafer repaints to match.
 
-The **data palette** (the bin/value colours of the dies) is separate — it's controlled by `binColorScheme` and `valueColorScheme` (see [Custom colour schemes](#custom-colour-schemes)), not these tokens, and does not follow the chrome accent.
+The **data colours** (the colours of the dies, charts and tints) are separate: they are controlled by `dataColors` (see [Data colours](#data-colours)), not these tokens, and do not follow the chrome accent. The wafer itself is drawn on the canvas colour, so it follows the theme.
 
 **→ [Demo: Theming with `--wmap-*` tokens](../examples/theming.html)** · full token reference in the [API docs](../api/render-map.md#541-theming-wmap-custom-properties)
 
 
-### Custom colour schemes
+### Data colours
 
-Every colour scale has one job, decided by what the colours mean:
+One choice, `dataColors`, sets every colour that stands for data, on every map, chart, table tint, panel bar and report.
+Each colour has one job, decided by what it means, and a scheme supplies a colour set for each:
 
-| Role | Used for | Scale | Chosen by the reader? |
-| --- | --- | --- | --- |
-| A measured value | Test value maps, stacked value maps, charts coloured by a measurement | `valueColorScheme` | Yes, one preference for maps and charts |
-| Attention | Stacked count maps, count and yield heatmaps, yield shortfall, Ppk class | Quiet when nothing is wrong, warmer and stronger the further from it | No: fixed by meaning |
-| Signed | Difference maps, z-scores, correlation | Blue below, orange above | No: fixed by meaning |
+| Role | Used for | Rule |
+| --- | --- | --- |
+| Measured | Test value maps, stacked value maps, charts coloured by a measurement | A ramp from low to high; Reverse flips it |
+| Good to bad | Yield, pass rate, Ppk class, yield shortfall tints | 100% is a colour of its own; the key's breakpoints (50, 70, 80, 90, 95, 98, 100%) are evenly spaced, so the top of the range has room |
+| Signed | Difference maps, z-scores, correlation | One hue below, another above, a light neutral between |
+| Counts | Stacked count maps, count heatmaps | Quiet when none, stronger with more |
+| Categories | A split, a lot, a wafer, a metadata value | A short list of clearly different colours; it wraps |
+| Bins | Hard and soft bin colours, the pass/fail display of a value map | Pass colours and fail colours, by bin number |
 
-The attention and signed scales are drawn by what a map or chart shows, so a choice made for a
-measured value never reaches a count map, and a count scale never reaches a test. Every scale's
-order is carried by lightness, so it reads under the common kinds of colour blindness and in
-greyscale.
+Five schemes are built in: **Classic** (the default), **Okabe-Ito** (colour-blind safe for bins and for pass against
+fail), **Calm** (muted, for low-glare themes), **Vivid** (strong colours for bright rooms) and **Night** (made for dark
+themes). Every ramp carries its order in lightness, so it reads under the common kinds of colour blindness and in
+greyscale, and no bin colour is black or near-black. `listDataColorSchemes()` lists them.
 
-Bin maps and value maps have **separate** colour schemes, each its own view option and its own
-registry, so a user can keep Cividis for values and the colour-blind-safe palette for bins
-without either resetting the other on a mode switch:
+- **`dataColors`** — the scheme's name. A change reaches every map, chart and table at once.
+- **`reverseValueScheme`** — flips the measured ramp, offered in the menu as **Reverse gradient** when a map shows a
+  measured value. The counts, signed and good-to-bad scales are never reversed: their direction is their meaning.
 
-- **`binColorScheme`** — `'default'` or `'accessible'` (colour-blind safe). Used by Hard bin and
-  Soft bin maps.
-- **`valueColorScheme`** — the reader's gradient for a measured value: `'default'` (Viridis),
-  `'cividis'` (colour-blind safe), `'greyscale'`, `'inferno'`, `'traffic'` (green→yellow→red,
-  low=good) and `'jet'` (the MATLAB rainbow). Traffic and Jet are labelled "not colour-blind
-  safe". Used by Test value maps, stacked value maps and charts of a measured value; the stacked
-  count maps always use the counts scale.
-- **`reverseValueScheme`** — flips the reader's gradient, offered in the menu as
-  **Reverse gradient**. One flag rather than a reversed twin of every ramp, so it works on a
-  gradient you registered yourself too. The counts and signed scales are never reversed: their
-  direction is their meaning.
-- **`colorBlindSafe`** — **Colour-blind safe colours**, at the top of the menu. Bin maps use the
-  colour-blind safe palette unless a palette is chosen by name, the pass/fail display uses bluish
-  green, blue and vermillion, and Traffic and Jet are not offered or drawn (Viridis is drawn
-  instead). It applies to the maps and the charts.
+The **Colours** button is a text button beside Maps | Insights, so it is in reach from both views. Its menu lists the
+schemes, each with a strip of its colours, then **Reverse gradient** when it applies, then **Use colours from bin
+definitions** when a definition carries a colour. A stacked count map always uses the scheme's counts scale, so a count of
+zero stays quiet.
 
-The Colour scheme button sits beside Maps | Insights, so it is in reach from both views. Its
-menu starts with Colour vision, then shows what fits the view: bin palettes on a bin map, the
-value gradients and Reverse on a value map and in Insights.
-
-Every built-in but `'traffic'` and `'jet'` reads **low = dark, high = light** — the direction
-matplotlib and seaborn define these ramps with. Set `reverseValueScheme` when your parameter
-genuinely has its notable end at the bottom.
+Both `dataColors` and `reverseValueScheme` are `WaferPreferences` keys, so `onViewOptionsChange` reports a change with
+category `'preference'`: save them there and pass them back in `viewOptions` to remember a user's choice. The old
+`binColorScheme` and `valueColorScheme` options are read for one release as a hint; see [Upgrading](../upgrading.md).
 
 #### Registering your own
 
+A scheme is a colour set for each role. Start from a built-in one and change what you need:
+
 ```ts
-import { registerBinColorScheme, registerValueColorScheme } from '@wafertools/wafermap';
+import { registerDataColorScheme, listDataColorSchemes } from '@wafertools/wafermap';
 
-registerBinColorScheme('my-brand', {
+registerDataColorScheme('my-brand', {
   label: 'My Brand',
-  pass: ['#1b7f3b', '#7cc68a'],                         // passing bins, from bin 1
-  fail: ['#c62828', '#1565c0', '#ef6c00', '#6a1b9a'],   // failing bins, from bin 2 — most distinct first, no greens
+  measured:   ['#1b2a49', '#2f6690', '#3a7ca5', '#81c3d7', '#f2f7f2'],                 // low to high
+  rating:     { light: ['#9c1c1c', '#e07a3f', '#f4efe2', '#7fb2d6', '#1f4e8c'],         // worst to best
+                dark:  ['#e07a3f', '#7a4a3a', '#3e3e42', '#3a5a7a', '#7fb2d6'] },
+  signed:     { light: ['#6a3d9a', '#c2a5cf', '#f7f7f7', '#acd39e', '#1b7837'],         // below to above
+                dark:  ['#c2a5cf', '#5a4a6a', '#3e3e42', '#4a6a4a', '#acd39e'] },
+  counts:     { light: ['#e3e3e3', '#fdd49e', '#fc8d59', '#d7301f', '#7f0000'],         // none to the most
+                dark:  ['#3a3a3d', '#843016', '#c0441f', '#f07a45', '#fdc497'] },
+  categories: ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#56B4E9', '#D55E00', '#7B6FC4', '#8C6D31'],
+  bins:       { pass: ['#1b7f3b', '#7cc68a'],                                           // from bin 1
+                fail: ['#c62828', '#1565c0', '#ef6c00', '#6a1b9a'] },                   // from bin 2, no greens
+  passFail:   { pass: '#1b7f3b', failLow: '#1565c0', failHigh: '#c62828' },
+  quantity:   '#4e79a7',
 });
 
-registerValueColorScheme('my-brand', {
-  label: 'My Brand',
-  forValue: (t: number) => `rgb(0,${Math.round(t * 100)},${Math.round(80 + t * 175)})`,  // t ∈ [0, 1]
-});
-
-// Each now appears in the matching toolbar Palette menu automatically. Apply programmatically:
-ctrl.setOptions({ binColorScheme: 'my-brand', valueColorScheme: 'my-brand' });
+// It now appears in the Colours menu automatically. Apply it programmatically:
+ctrl.setOptions({ dataColors: 'my-brand' });
 ```
 
-Register your schemes once, before any `renderWaferMap` call.
-They are global and persist for the lifetime of the page. Every colour choice (`binColorScheme`,
-`valueColorScheme`, `reverseValueScheme`, `colorBlindSafe`) is a `WaferPreferences` key,
-so `onViewOptionsChange` reports a change to either with category `'preference'` — save them
-there and pass them back in `viewOptions` to remember a user's choice.
+Register your schemes once, before any `renderWaferMap` call; they are global for the lifetime of the page. A scheme that is
+incomplete is refused with an error, so a missing colour never draws a blank die. Choose colours the way the built-in ones
+were chosen: order carried by lightness, nothing black or near-black, fail colours that are not greens.
 
 **→ [Demo: Custom colour schemes](../examples/display-control.html#custom-schemes)**
 
 
-![Colour scheme dropdown open on three-wafer layout](../images/guide-color-schemes.png)
+![The Colours menu open on a three-wafer layout](../images/guide-color-schemes.png)
 
 
 ## Responding to user interaction

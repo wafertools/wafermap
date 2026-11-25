@@ -12,24 +12,48 @@ each removal, and whether it could come back, are in
 
 ## 0.41.0
 
-### Plasma and Mako are no longer value gradients
+### Data colours replace the bin palette and value gradient options
 
-`valueColorScheme` and a plot's `colorGradient` take `'default'` (Viridis), `'cividis'`, `'greyscale'`, `'inferno'`,
-`'traffic'` or `'jet'`. A saved `'plasma'` or `'mako'` draws Viridis and logs a notice once; replace it with
-`'inferno'` (closest to Plasma) or `'greyscale'` (closest to Mako).
+One choice, `dataColors`, sets every colour that stands for data: the bin palette, the measured ramp, the counts and
+signed scales, yield and pass-rate colours, the pass/fail display, categories and the bars and tints of charts, tables and
+reports. The schemes are `'classic'` (the default), `'okabe-ito'`, `'calm'`, `'vivid'` and `'night'`; `listDataColorSchemes()`
+lists them and `registerDataColorScheme(name, scheme)` adds your own. It is a `WaferPreferences` key, so a host that saves
+preferences saves it.
 
-### A count map keeps the counts scale
+| Before | Now |
+| --- | --- |
+| `binColorScheme: 'accessible'` | `dataColors: 'okabe-ito'` |
+| `binColorScheme: 'default'`, `valueColorScheme: 'default'` | `dataColors: 'classic'` (or leave it unset) |
+| any other `binColorScheme` or `valueColorScheme` | choose a scheme, or `registerDataColorScheme` one of your own |
+| `binColorsForMaps(maps, { binColorScheme })` | `binColorsForMaps(maps, { dataColors })` |
+| `registerBinColorScheme(name, { label, pass, fail })` | `registerDataColorScheme(name, scheme)`; the old call still works until 0.42.0 and registers Classic with your bin palette |
+| `listBinColorSchemes()` | `listDataColorSchemes()` |
 
-The stacked count modes (`stackedBins`, `stackedSoftBins`, `stackedFails`) always draw on the counts scale, where a
-count of zero is quiet. `valueColorScheme` and `reverseValueScheme` apply to measured values only. If you set
-`valueColorScheme: 'counts'` to get the counts scale, remove it: it is automatic, and on a measured value it now draws
-Viridis. `listValueColorSchemes()` no longer lists `'counts'` or `'diverging'`.
+The old options are read for one release as a hint (`'accessible'` is `'okabe-ito'`; anything else is ignored, with a
+console notice once). `registerBinColorScheme`, `listBinColorSchemes`, `registerValueColorScheme`, `listValueColorSchemes`
+and `resolveValueColorFn` are deprecated and removed in 0.42.0. A gradient registered with `registerValueColorScheme` is
+offered only to a plot that names it, not to the maps.
 
-### Colour-blind safe colours
+`reverseValueScheme` stays and flips the scheme's measured ramp only. The default bin palette is Classic's: its pass green
+and first fail colour differ from the previous Default's, so a host that needs exact bin colours sets `BinDef.color` or
+registers a scheme.
 
-`colorBlindSafe: true` (a `WaferPreferences` key, so a host that saves preferences saves it) switches the bin palette to
-the colour-blind safe one when none is named, the pass/fail display to bluish green, blue and vermillion, and hides
-Traffic and Jet. Pass the same flag to `binColorsForMaps` for colours of your own that match the map.
+### Plasma and Mako are no longer plot gradients
+
+A plot's `colorGradient` takes `'default'` (Viridis), `'cividis'`, `'greyscale'`, `'inferno'`, `'traffic'` or `'jet'`. A
+saved `'plasma'` or `'mako'` draws Viridis; replace it with `'inferno'` (closest to Plasma) or `'greyscale'` (closest to
+Mako).
+
+### A count map keeps the scheme's counts scale
+
+The stacked count modes (`stackedBins`, `stackedSoftBins`, `stackedFails`) always draw on the counts scale, where a count
+of zero is quiet. Reverse and the measured ramp apply to measured values only.
+
+### Change colour… for one bin
+
+Supply `onEditBinColor(bin, kind)` to `renderWaferMap` or `renderWaferGallery` and a bin's legend entry and chart chip offer
+**Change colour…** on right-click (and the ContextMenu key or Shift+F10); open your own bin definitions there. Without the
+hook nothing is added.
 
 ## 0.38.0
 

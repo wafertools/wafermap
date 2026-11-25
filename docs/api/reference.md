@@ -291,7 +291,7 @@ import { binColorsForMaps } from '@wafertools/wafermap';
 
 binColorsForMaps(
   maps: BinColorSource | BinColorSource[],   // a WaferMapResult is one: { dies, passBins?, hbinDefs?, sbinDefs? }
-  options?: { binColorScheme?: string; useDefinedBinColors?: boolean },
+  options?: { dataColors?: string; useDefinedBinColors?: boolean },
 ): BinColors
 
 // BinColors
@@ -326,36 +326,38 @@ listDataColorSchemes(): Array<{ name: string; label: string }>
 registerDataColorScheme(name: string, scheme: DataColorScheme): void   // throws on an incomplete scheme
 ```
 
-`DataColorScheme` lists a colour set for each role (`measured`, `rating`, `signed`, `counts`, `categories`,
-`bins`, `passFail`, `quantity`). Register one at startup to match your own theme. `reverseValueScheme` flips the
-measured ramp only. The old `binColorScheme` and `valueColorScheme` options are read for one release as a hint
-(`'accessible'` is `'okabe-ito'`) and the registries below are deprecated.
-
 ```ts
-registerBinColorScheme(name: string, scheme: BinColorScheme): void      // deprecated: registers a data colour scheme
-listBinColorSchemes(): Array<{ name: string; label: string }>           // deprecated
-registerValueColorScheme(name: string, scheme: ValueColorScheme): void  // deprecated: offered to a plot that names it
-listValueColorSchemes(): Array<{ name: string; label: string }>         // deprecated
-resolveValueColorFn(name?: string, reversed?: boolean): (t: number) => string   // deprecated
-```
-
-```ts
-// BinColorScheme
+// DataColorScheme: every role, so a scheme is complete or it is refused
 {
-  label: string              // shown in the toolbar Palette menu in bin modes
-  pass:  readonly string[]   // colours for passing bins, from bin 1 — greens by convention
-  fail:  readonly string[]   // colours for failing bins, from bin 2 — most distinct first,
-                             // and never resembling a pass colour
-}
-
-// ValueColorScheme
-{
-  label:    string                   // shown in the Palette menu in value/stacked modes
-  forValue: (t: number) => string    // CSS colour for a normalised value t ∈ [0,1]
+  label:      string                                  // shown in the Colours menu
+  measured:   readonly string[]                       // a value with no good or bad end, low to high
+  rating:     { light: string[]; dark: string[] }     // good to bad: worst (a yield of 50% or less) to best (100%)
+  signed:     { light: string[]; dark: string[] }     // below to above a centre: lowest, centre, highest
+  counts:     { light: string[]; dark: string[] }     // none (the quiet colour) to the most
+  categories: readonly string[]                       // which one is this; the list wraps
+  bins:       { pass: string[]; fail: string[] }      // passing bins from bin 1; failing bins from bin 2, most distinct first
+  passFail:   { pass: string; failLow: string; failHigh: string }   // the pass/fail display of a value map
+  quantity:   string                                  // the fill of a bar that says only how much
 }
 ```
 
-A registered scheme appears in the matching toolbar menu automatically. Register once at startup, before rendering; the registries are global for the life of the page. The two built-in bin palettes were selected by measurement: `'default'` keeps every pair of its 3 pass and 19 fail colours at least 16 ΔE00 apart, and `'accessible'` keeps its 2 pass and 14 fail colours at least 8.8 ΔE00 apart under simulated deuteranopia, protanopia and tritanopia together (`tests/binPalettes.test.mjs` re-measures both).
+Each ramp lists colours from its low end to its high end; the `dark` form is used on a dark theme. A registered scheme
+appears in the Colours menu automatically. Register once at startup, before rendering; the registry is global for the life
+of the page. The built-in schemes were chosen by measurement: lightness carries the order in every ramp, every step is
+measured under simulated deuteranopia, protanopia and tritanopia, and no bin colour is black or near-black
+(`tests/dataColors.test.mjs` and `tests/binPalettes.test.mjs` re-measure them). `reverseValueScheme` flips the measured
+ramp only.
+
+The old `binColorScheme` and `valueColorScheme` options are read for one release as a hint (`'accessible'` is
+`'okabe-ito'`), and these are deprecated and removed in 0.42.0 ([Upgrading](../upgrading.md)):
+
+```ts
+registerBinColorScheme(name: string, scheme: BinColorScheme): void      // registers Classic with your bin palette as a scheme
+listBinColorSchemes(): Array<{ name: string; label: string }>
+registerValueColorScheme(name: string, scheme: ValueColorScheme): void  // offered only to a plot that names it
+listValueColorSchemes(): Array<{ name: string; label: string }>
+resolveValueColorFn(name?: string, reversed?: boolean): (t: number) => string
+```
 
 ---
 

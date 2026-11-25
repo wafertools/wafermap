@@ -119,6 +119,10 @@ to be pre-built.
   viewOptions?:           WaferViewOptions  // initial shared state
   onViewOptionsChange?:   (opts: WaferViewOptions, changed: (keyof WaferViewOptions)[], category: 'preference' | 'state' | 'mixed') => void
                           // mirrors control bar changes; same category semantics as renderWaferMap
+  onEditBinColor?:         (bin: number, kind: 'hard' | 'soft') => void
+                          // right-click (or the ContextMenu key, Shift+F10) on a bin in the lot legend strip or a
+                          // chart's bin chip offers Change colour…, which calls this; open your own bin definitions
+                          // there. Without it nothing is added. A left click still filters the bin.
   onItemsResolved?:        () => void        // fires once the gallery is settled: every factory resolved and the
                                             // lot-wide legend, colours and Summary panel up to date. Always async,
                                             // and always fires whether you passed factories or pre-built items, so a
@@ -205,7 +209,7 @@ to be pre-built.
 | Button | Action |
 | --- | --- |
 | Mode | Dropdown: plot mode for all cards |
-| Palette | Beside Maps \| Insights, in reach in both views. Menu: **Colour-blind safe colours** first, then the bin colour scheme (bin modes) or the reader's value gradient and Reverse (value modes and Insights) for all cards and charts — same menu as §5.6. Bin colours are resolved **once across the whole gallery** and handed to every card, so a bin is the same colour on every wafer and in the lot legend. In `'metadata'` mode only Colour vision shows: that mode always uses its own dedicated ordered palette (§4.1.12). |
+| Colours | A text button beside Maps \| Insights, in reach in both views. Menu: the data colour schemes (each with a strip of its colours), then **Reverse gradient** when the cards show a measured value, then **Use colours from bin definitions** when a definition carries a colour — same menu as §5.6. The choice reaches all cards and charts. Bin colours are resolved **once across the whole gallery** and handed to every card, so a bin is the same colour on every wafer and in the lot legend. In `'metadata'` mode a metadata value takes the scheme's category colours. |
 | Log scale | Toggle log₁₀ scale for all cards. Shown only in `value` / `stackedValues` modes, and hidden whenever a solid pass/fail display is active or the active test is functional, since log scale has no effect on pass/fail colouring. |
 | Rings | Toggle ring boundaries on all cards |
 | Quadrants | Toggle quadrant boundaries on all cards |

@@ -83,6 +83,8 @@ const galleryDoc = galleryHeading === -1 ? '' : guide.slice(galleryHeading);
 const NON_TOOLBAR = new Set([
   'close', 'maximize', 'minimize', 'windowMinimize', 'windowRestore', 'collapse', 'uncollapse',
   'rings', 'quadrants', 'labels', 'reticle', 'wafer', 'xyIndicator',
+  // The Colours button is a text button in the top row, not an icon: both tables name it ("Colours ▾").
+  'palette',
 ]);
 
 const problems = [];

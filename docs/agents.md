@@ -30,7 +30,7 @@ loudly over guessing.
 
 ### Entry points
 
-- `@wafertools/wafermap` — `buildWaferMap()`, `registerBinColorScheme()` / `registerValueColorScheme()`. Pure, no DOM, server-safe.
+- `@wafertools/wafermap` — `buildWaferMap()`, `registerDataColorScheme()`. Pure, no DOM, server-safe.
 - `@wafertools/wafermap/render` — `renderWaferMap()`, `renderWaferGallery()`. Needs the DOM.
 - `@wafertools/wafermap/stats` — `analyzeWaferMap()`, `analyzeWaferLot()`. Pure analysis.
 - `@wafertools/wafermap/worker` — `createWafermapWorker()` for off-main-thread builds.
@@ -111,9 +111,9 @@ worth reporting, not a pattern to build on.
 - Hard bins (`hbin`) and soft bins (`sbin`) are independent number spaces. Never merge them.
 - **Do not colour bins yourself.** The maps give each bin one colour from its number
   and its pass/fail verdict (pass bins, per `passBins`, take green pass colours), so a
-  bin is the same colour in every lot. To choose colours, set `BinDef.color` or register
-  a palette with `registerBinColorScheme`. Bin maps and value maps have separate
-  schemes: `binColorScheme` and `valueColorScheme`. Need the colours for a surface of
+  bin is the same colour in every lot. To choose colours, set `BinDef.color`, or choose
+  or register a data colour scheme (`dataColors`, `registerDataColorScheme`): one choice
+  sets the bin palette and every other colour that stands for data. Need the colours for a surface of
   your own (a table swatch, an export)? Read `controller.getBinColors()` for a live map,
   or `binColorsForMaps(results)` — never a palette lookup of your own.
 - Build once, render many: `buildWaferMap()` handles data + geometry; re-render UI
@@ -149,10 +149,9 @@ worth reporting, not a pattern to build on.
 - A die layout with no test data — a map of the reticle or the grid alone — is
   `buildWaferMap({ layout: true, waferConfig, dieConfig })`, not a synthesized results
   array.
-- `valueColorScheme` and `reverseValueScheme` travel as a pair. Every built-in gradient
-  but `'traffic'` and `'jet'` reads low = dark, high = light; if you draw your own
-  colorbar or swatch, resolve the colour through `resolveValueColorFn(name, reversed)`
-  so it cannot disagree with the dies.
+- `dataColors` and `reverseValueScheme` travel as a pair. A scheme's measured ramp reads
+  low = dark, high = light; if you draw your own colorbar or swatch, take the colour from the
+  scheme the map uses (`controller.getOptions().dataColors`) so it cannot disagree with the dies.
 - What a map was built with is on the result: `result.plotMode`, `result.metadata`,
   `result.isLotStack`, `result.hbinDefs`, `result.sbinDefs`, `result.testDefs`. The renderers
   read them; pass nothing again.
@@ -225,7 +224,7 @@ it is handed, because it has no way to know which tests anyone will look at.
 | `WaferMapResult.inference.warnings` | `WaferMapResult.warnings` (structured, with a `code`) |
 | `ViewOptions.testIndex` | `activeTest` |
 | `mountWaferCanvas` | `renderWaferMap` |
-| `HARD_BIN_COLORS` / `SOFT_BIN_COLORS` | `BinDef.color`, or `registerBinColorScheme` — there is no exported palette constant |
+| `HARD_BIN_COLORS` / `SOFT_BIN_COLORS` | `BinDef.color`, or `registerDataColorScheme` — there is no exported palette constant |
 | `GalleryItem` | `WaferMapDisplayItem` |
 | `MountOptions` | `RenderOptions` |
 | `WaferCanvasController` | `WaferMapController` |
@@ -234,9 +233,9 @@ it is handed, because it has no way to know which tests anyone will look at.
 | `WaferFlat`, field `flat` | `WaferNotch`, field `notch` |
 | `isInsideWaferWithFlat` | nothing — `buildWaferMap` resolves the geometry |
 | `DieSample` / `WaferMapPoint` | `DieResult` |
-| `colorScheme` / `WaferViewOptions.colorScheme` | `binColorScheme` (bin maps) and `valueColorScheme` (value and stacked maps) |
-| `registerColorScheme` / `getColorScheme` / `listColorSchemes` | `registerBinColorScheme` / `registerValueColorScheme` and their `get` / `list` pairs |
-| `hardBinColor` / `softBinColor` / `hardBinGreyscale` | `BinDef.color`, or `registerBinColorScheme` |
+| `colorScheme` / `WaferViewOptions.colorScheme` | `dataColors` (one choice for bin and value maps) |
+| `registerColorScheme` / `getColorScheme` / `listColorSchemes` | `registerDataColorScheme` / `listDataColorSchemes` |
+| `hardBinColor` / `softBinColor` / `hardBinGreyscale` | `BinDef.color`, or `registerDataColorScheme` |
 | `plotMode: 'specLimit'` | `passFailDisplay: 'spec'` |
 | standalone `getDieAtPoint` | `onHover` / `onClick` on `renderWaferMap` |
 | `RenderOptions.tooltipTestLimit` | (was a no-op; nothing replaces it) |
