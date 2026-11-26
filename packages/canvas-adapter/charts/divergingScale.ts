@@ -32,8 +32,8 @@ export const shortfallBarColor = (step: 1 | 2 | 3, quiet: QuietColors = DEFAULT_
 export const yieldColor = (percent: number, quiet?: QuietColors, dataColors?: string): string => cssRgb(ratingRgb(ratingT(percent), quiet, dataColors));
 
 /**
- * Where a value sits on a plot's colour key, in [0, 1]: a rating (a yield, a pass rate) by its breakpoints, which are
- * evenly spaced along the key and stretched where most values sit (`ratingT`); any other value linearly over its range.
+ * Where a value sits on a plot's colour key, in [0, 1]: a rating (a yield, a pass rate) linearly from 0% to 100%
+ * (`ratingT`); any other value linearly over its range.
  */
 export const scaleT = (scale: { lo: number; hi: number; rating?: true }, v: number): number =>
   scale.rating ? ratingT(v) : (v - scale.lo) / (scale.hi - scale.lo || 1);

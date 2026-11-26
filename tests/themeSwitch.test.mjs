@@ -97,16 +97,19 @@ test('watchTheme fires once for a switch of the theme attribute, and not after i
   assert.equal(n, 1);
 });
 
-test('a theme switch repaints the Insights tab and keeps the tab the reader is on', async () => {
-  const { tab } = mount('data');
+test('a theme switch repaints the Insights cards where they stand and keeps the tab the reader is on', async () => {
+  const { tab } = mount('overview');
   tab.el.style.display = '';
+  await tick(80);
   const before = activeTab(tab);
   const content = tab.el.lastElementChild.firstElementChild;
-  assert.ok(before && content, 'a tab is active with content');
+  const cards = [...tab.el.querySelectorAll('[data-wmap-repaints]')];
+  assert.ok(before && content && cards.length > 0, 'a tab is active with cards that can repaint');
   document.documentElement.setAttribute('data-theme', 'high-contrast');
-  await tick(60);
+  await tick(80);
   assert.equal(activeTab(tab), before);
-  assert.ok(!content.isConnected, 'the content was redrawn');
+  assert.equal(tab.el.lastElementChild.firstElementChild, content, 'the sub-tab content is the one the reader was on');
+  assert.deepEqual([...tab.el.querySelectorAll('[data-wmap-repaints]')], cards, 'every card is still the same element: none was torn down');
   tab.destroy();
 });
 

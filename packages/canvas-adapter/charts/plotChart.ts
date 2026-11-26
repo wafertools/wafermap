@@ -2060,6 +2060,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
 
   function draw(): void {
     paleQuantity = undefined;
+    paintColorKey?.();
     if (rowBar) rowBar.style.display = 'none';
     // A legend of many colours (a wafer each, a test each) scrolls after a few lines in the grid rather than making the
     // card, and every card in its row, as tall as all its chips; expanded, it shows every chip.
@@ -2113,6 +2114,12 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
       }).join('<br>') : 'none');
   }
 
+  /**
+   * Draws the colour key's strip again with the theme the card has now. The strip is first drawn when the key is built, which
+   * can be before the card is in the page (its colours then read as a light card's), so every draw does it again.
+   */
+  let paintColorKey: (() => void) | undefined;
+
   /** The key to a continuous colour: its name, a gradient strip, and the range the strip spans. */
   function colorbar(scale: NonNullable<ResolvedPlot['colorScale']>): HTMLElement {
     const row = doc.createElement('div');
@@ -2124,8 +2131,12 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     strip.width = 200; strip.height = 10;
     Object.assign(strip.style, { width: '200px', height: '10px', borderRadius: RADIUS.control, flex: '0 0 auto' } as Partial<CSSStyleDeclaration>);
     const g = strip.getContext('2d');
-    const gradient = plotGradient(resolved?.spec.colorGradient, resolved?.spec.colorReverse, scale.diverging, scale.rating, quietOf(card), scale.counts, options.readerColors);
-    if (g) for (let i = 0; i < 200; i++) { g.fillStyle = gradient(i / 199); g.fillRect(i, 0, 1, 10); }
+    const paint = (): void => {
+      const gradient = plotGradient(resolved?.spec.colorGradient, resolved?.spec.colorReverse, scale.diverging, scale.rating, quietOf(card), scale.counts, options.readerColors);
+      if (g) for (let i = 0; i < 200; i++) { g.fillStyle = gradient(i / 199); g.fillRect(i, 0, 1, 10); }
+    };
+    paint();
+    paintColorKey = paint;
     const ends = colorKeyEnds(scale, resolved?.marks?.type === 'heatmap');
     const lo = doc.createElement('span'); lo.textContent = ends.lo;
     const hi = doc.createElement('span'); hi.textContent = ends.hi;
@@ -2143,7 +2154,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
       return row;
     }
     if (scale.rating) {
-      // The key's breakpoints, named under the strip where they fall: it is not an even run from 50 to 100.
+      // The key's named points (25, 50, 75%), under the strip where they fall.
       const wrap = doc.createElement('span');
       Object.assign(wrap.style, { position: 'relative', display: 'inline-block', lineHeight: LEADING.none } as Partial<CSSStyleDeclaration>);
       for (const tk of ratingKeyTicks()) {
@@ -2169,7 +2180,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     body.innerHTML = '';
     canvas = undefined; legend = undefined; above = undefined; chips = []; hovered = null; hoveredBin = -1; drawn = []; geometry = undefined;
     cat = undefined; hoveredCell = null; rowBar = undefined; rowScroll = 0; zoom = {}; zoomBtn = undefined; chipLegend = undefined; heat = undefined; hoveredHeat = null; lineX = []; hoveredLine = -1; bottomMargin = BOTTOM; probabilityPoints = new Map();
-    active.clear(); selected.clear();
+    active.clear(); selected.clear(); paintColorKey = undefined;
     for (const p of panels) p.destroy();
     panels = [];
     stopPanelKeys?.(); stopPanelKeys = undefined;

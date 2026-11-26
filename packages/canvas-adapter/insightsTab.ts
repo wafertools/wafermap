@@ -600,13 +600,12 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     setColumns(e.key === '0' ? undefined : Number(e.key));
   };
   doc.addEventListener('keydown', onColumnsKey);
-  // A theme switch repaints the cards in place: the tab, its sub-view, filters and scroll are held outside the cards.
+  // A theme switch repaints the cards in place, as a change of data colours does: the cards, the tab, its sub-view, the
+  // filters and the scroll all stay where they are. Canvas cards read the theme when they draw, and the DOM follows the
+  // `--wmap-*` tokens by itself.
   const stopWatchingTheme = watchTheme(doc, () => {
     if (!rootEl.isConnected || rootEl.style.display === 'none') return;
-    const scrolls: Array<[HTMLElement, number]> = [];
-    for (let el: HTMLElement | null = rootEl; el; el = el.parentElement) if (el.scrollTop > 0) scrolls.push([el, el.scrollTop]);
-    render();
-    for (const [el, top] of scrolls) el.scrollTop = top;
+    repaintInPlace();
   });
 
   rootEl.appendChild(metaStripEl);
@@ -720,6 +719,15 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
   function dropSectionCache(): void {
     for (const cached of sectionCache.values()) cached.destroy();
     sectionCache = new Map();
+  }
+
+  /**
+   * Draw the cards on screen again where they stand (a change of colours or of theme), and let the sub-tabs off screen be
+   * built afresh when opened: their cards were drawn with what has just changed.
+   */
+  function repaintInPlace(): void {
+    for (const [v, cached] of [...sectionCache]) if (!cached.card.isConnected) { cached.destroy(); sectionCache.delete(v); }
+    repaintCards(bodyEl);
   }
 
   function openWaferDetailModal(waferIndex: number, title: string, testNumber?: number, view?: 'bins'): void {
@@ -2665,11 +2673,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       rootEl.remove();
     },
     setAxisPrefs: (prefs) => broadcastAxisPrefs(prefs, null, true),
-    repaintColours: () => {
-      // A sub-tab off screen holds cards drawn with the old colours: drop it, so it is built with the new ones when opened.
-      for (const [v, cached] of [...sectionCache]) if (!cached.card.isConnected) { cached.destroy(); sectionCache.delete(v); }
-      repaintCards(bodyEl);
-    },
+    repaintColours: repaintInPlace,
     showWorthCard: (key) => {
       if (activeView !== 'overview') { activeView = 'overview'; render({ keepSections: true }); }
       // An item about the yield of groups of wafers is drawn in What divides yield.
