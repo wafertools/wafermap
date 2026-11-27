@@ -14,13 +14,12 @@ import { WAFER_WORDS, type PlotWords } from '../stats/plotWords.js';
 import type { TestDef } from '../renderer/buildWaferMap.js';
 import type { BinColors } from '../renderer/binColors.js';
 import type { WaferContextMenuHandler } from './charts/chartShell.js';
-import { defaultPlot, describeTitleDrift, exampleGroups, fieldCatalogue, resolvePlot, titleDrift, type PlotContext, type PlotItem, type PlotPoint } from '../stats/plotData.js';
+import { defaultPlot, describeTitleDrift, exampleGroups, fieldCatalogue, resolvePlot, testsNotInLot, titleDrift, type PlotContext, type PlotItem, type PlotPoint } from '../stats/plotData.js';
 import { addPlots, newPlotId, readPlotsFile, writePlotsFile, type PlotFilter, type PlotSpec } from '../stats/plotSpec.js';
 import { buildFilterStrip } from './filterEditor.js';
 import { isYieldEligibleDie } from '../core/dies.js';
 import { requireRingCount } from '../core/ringCount.js';
 import { testValue } from '../core/dieTable.js';
-import { sweepAppliesTo } from '../stats/sweep.js';
 import { plotToSweep } from '../stats/plotSpec.js';
 import { renderPlotChart } from './charts/plotChart.js';
 import { renderSweepPanel } from './charts/sweep.js';
@@ -478,7 +477,7 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
       update: p => {
         const spec = plotToSweep(p)!;
         panel.setSpec(spec);
-        panel.card.style.opacity = sweepAppliesTo(spec, d.testDefs) ? '1' : '0.7';
+        panel.card.style.opacity = testsNotInLot(p, d.testDefs ?? []) ? '0.7' : '1';
       },
     };
     entries.set(plot.id, entry);

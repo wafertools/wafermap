@@ -146,7 +146,7 @@ test('ranges expand to the declared tests between their ends', () => {
 
 test('a set made against other tests is reported, not drawn against the wrong measurement', () => {
   const r = resolvePlot(spec('box', { y: { tests: [1050], names: { 1050: 'Leak' } } }), lot(), ctx);
-  assert.match(r.issues.join(), /Test 1050 was "Leak" when this chart was saved; in these dies it is "Vth"/);
+  assert.match(r.issues.join(), /This chart’s test is not in this lot: Leak \(test 1050, which is "Vth" here\)\. The chart was saved with another test program/);
   assert.deepEqual(withTestSetNames({ tests: ['1050..1055'] }, DEFS), { tests: ['1050..1055'], names: { 1050: 'Vth', 1055: 'Vth2' } });
 });
 

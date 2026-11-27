@@ -1,6 +1,6 @@
-// The Summary panel behaves as a side panel does: a labelled Summary button above it toggles it and
-// shows as pressed while it is open, and a close button in its own header closes it. A closed panel
-// leaves nothing behind. A panel with no way back in (no toolbar) has no close button.
+// The Summary panel opens and closes from the labelled Summary button in the chrome row above it,
+// pressed while it is open; a closed panel leaves nothing behind. Its Summary report and Data tables
+// are in Export ▾. A panel drawn without a toolbar keeps its own report buttons.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,99 +24,75 @@ async function until(ready, what) {
   assert.fail(`timed out waiting for ${what}`);
 }
 
-/** The panel that holds the close button, and the Summary button in the row above. */
+/** The panel and the Summary button in the chrome row above it. */
 function parts(container) {
-  const close = container.querySelector('[data-wmap-summary-close]');
-  const panel = close?.closest('[data-wmap-placement]');
+  // Not a gallery card's own (hidden) panel.
+  const panel = [...container.querySelectorAll('[data-wmap-placement]')].find(el => !el.closest('.wmap-gallery-card'));
   const toggle = container.querySelector('[data-wmap-summary-toggle]');
-  return { close, panel, toggle };
+  return { panel, toggle };
 }
 
-async function closesLikeASidePanel(mount) {
+async function togglesFromTheRow(window, container) {
+  const { panel, toggle } = await until(() => {
+    const p = parts(container);
+    return p.panel && p.panel.textContent.length > 0 && p.toggle ? p : null;
+  }, 'the panel and its Summary button');
+  const open = () => panel.style.display !== 'none';
+  assert.ok(open());
+  assert.equal(toggle.textContent, 'Summary', 'the button is labelled');
+  assert.equal(toggle.getAttribute('aria-pressed'), 'true', 'pressed while the panel is open');
+  assert.equal(container.querySelector('[data-wmap-summary-close]'), null, 'the panel draws no close button of its own');
+  assert.ok(![...panel.querySelectorAll('button')].some(b => b.textContent === 'Summary report' || b.textContent === 'Data tables'),
+    'nor report buttons: Export ▾ holds them');
+
+  click(window, toggle);
+  assert.ok(!open(), 'the Summary button closes it');
+  assert.equal(toggle.getAttribute('aria-pressed'), 'false');
+  assert.notEqual(toggle.style.display, 'none', 'and offers it back');
+  assert.equal(container.querySelector('[data-wmap-summary-rail]'), null, 'no edge tab: a closed panel leaves no column');
+
+  click(window, toggle);
+  assert.ok(open(), 'the Summary button opens it again');
+  assert.equal(toggle.getAttribute('aria-pressed'), 'true');
+
+  // Export ▾ lists the panel's report and tables, whether the panel is open or not.
+  click(window, toggle);
+  click(window, [...container.querySelectorAll('[data-wmap-export-button]')].find(b => b.style.display !== 'none'));
+  const rows = [...window.document.querySelectorAll('[role="menuitem"]')].map(r => r.textContent);
+  assert.ok(rows.includes('Summary report') && rows.includes('Data tables'), `Export ▾ lists them: ${rows.join(', ')}`);
+}
+
+async function mounted(mount, check) {
   const { window, root, cleanup } = setupDom();
   try {
     const container = window.document.createElement('div');
     root.appendChild(container);
     const ctrl = mount(container);
-    const { close, panel, toggle } = await until(() => { const p = parts(container); return p.close ? p : null; }, 'the close button');
-    const open = () => panel.style.display !== 'none';
-    assert.equal(close.textContent, '▸', 'a right-hand panel folds to the right');
-    assert.equal(close.getAttribute('aria-label'), 'Close the Summary panel');
-    assert.ok(open());
-    assert.equal(toggle.textContent, 'Summary', 'the button is labelled');
-    assert.equal(toggle.getAttribute('aria-pressed'), 'true', 'pressed while the panel is open');
-    const sw = container.querySelector('[data-wmap-view-switch]');
-    if (sw) assert.equal(toggle.nextElementSibling, sw, 'just before Maps | Insights');
-
-    click(window, close);
-    assert.ok(!open(), 'the close button closes it');
-    assert.equal(toggle.getAttribute('aria-pressed'), 'false');
-    assert.notEqual(toggle.style.display, 'none', 'the Summary button offers it back');
-    assert.equal(container.querySelector('[data-wmap-summary-rail]'), null, 'no edge tab: a closed panel leaves no column');
-
-    click(window, toggle);
-    assert.ok(open(), 'the Summary button opens it');
-    assert.equal(toggle.getAttribute('aria-pressed'), 'true');
-    await until(() => panel.querySelector('[data-wmap-summary-close]'), 'the close button after reopening');
-
-    click(window, toggle);
-    assert.ok(!open(), 'and closes it');
+    await check(window, container);
     ctrl.destroy();
   } finally {
     cleanup();
   }
 }
 
-test('a single map\'s Summary panel closes from its header and toggles from its labelled Summary button', async () => {
+test('a single map\'s Summary panel opens and closes from its labelled Summary button, and Export ▾ holds its report', async () => {
   const { renderWaferMap } = await import('../dist/packages/canvas-adapter/index.js');
-  await closesLikeASidePanel(c => renderWaferMap(c, maps[0], { statsSummary: per[0], summaryPanel: { defaultOpen: true } }));
+  await mounted(c => renderWaferMap(c, maps[0], { statsSummary: per[0], summaryPanel: { defaultOpen: true } }), togglesFromTheRow);
 });
 
-test('a gallery\'s Summary panel closes from its header and toggles from its labelled Summary button', async () => {
+test('a gallery\'s Summary panel opens and closes from its labelled Summary button, and Export ▾ holds its report', async () => {
   const { renderWaferGallery } = await import('../dist/packages/canvas-adapter/index.js');
-  await closesLikeASidePanel(c => renderWaferGallery(c, maps.map((m, i) => ({ ...m, statsSummary: per[i] })), { lotStatsSummary: lot, summaryPanel: { defaultOpen: true } }));
+  await mounted(c => renderWaferGallery(c, maps.map((m, i) => ({ ...m, statsSummary: per[i] })), { lotStatsSummary: lot, summaryPanel: { defaultOpen: true } }), togglesFromTheRow);
 });
 
-test('a map without a toolbar has no way back in, so its panel has no close button', async () => {
+test('a map without a toolbar draws its panel alone, with its own report buttons and no close button', async () => {
   const { renderWaferMap } = await import('../dist/packages/canvas-adapter/index.js');
-  const { window, root, cleanup } = setupDom();
-  try {
-    const container = window.document.createElement('div');
-    root.appendChild(container);
-    const ctrl = renderWaferMap(container, maps[0], { statsSummary: per[0], showToolbar: false });
-    await until(() => container.querySelector('[data-wmap-placement]')?.textContent.includes('Wafer Summary'), 'the panel');
+  await mounted(c => renderWaferMap(c, maps[0], { statsSummary: per[0], showToolbar: false }), async (_window, container) => {
+    const panel = await until(() => {
+      const p = container.querySelector('[data-wmap-placement]');
+      return p?.textContent.includes('Wafer Summary') ? p : null;
+    }, 'the panel');
     assert.equal(container.querySelector('[data-wmap-summary-close]'), null);
-    ctrl.destroy();
-  } finally {
-    cleanup();
-  }
-});
-
-test('a click just after closing lands on nothing, not on the control that moved under it', async () => {
-  const { renderWaferMap } = await import('../dist/packages/canvas-adapter/index.js');
-  const { window, root, cleanup } = setupDom();
-  try {
-    const container = window.document.createElement('div');
-    root.appendChild(container);
-    const ctrl = renderWaferMap(container, maps[0], { statsSummary: per[0], summaryPanel: { defaultOpen: true } });
-    const close = await until(() => container.querySelector('[data-wmap-summary-close]'), 'the close button');
-    // JSDOM lays nothing out: give the button the place it would have.
-    close.getBoundingClientRect = () => ({ left: 500, top: 40, width: 22, height: 22, right: 522, bottom: 62, x: 500, y: 40, toJSON() {} });
-
-    let reachedPage = 0;
-    window.document.addEventListener('click', () => { reachedPage++; });
-    click(window, close);
-    const shield = window.document.querySelector('[data-wmap-click-shield]');
-    assert.ok(shield, 'a shield covers where the close button was');
-    assert.equal(shield.style.position, 'fixed');
-    reachedPage = 0;
-    click(window, shield);
-    assert.equal(reachedPage, 0, 'the second click goes no further');
-
-    await new Promise(r => setTimeout(r, 600));
-    assert.equal(window.document.querySelector('[data-wmap-click-shield]'), null, 'and it is gone after a moment');
-    ctrl.destroy();
-  } finally {
-    cleanup();
-  }
+    assert.ok([...panel.querySelectorAll('button')].some(b => b.textContent === 'Summary report'), 'the panel keeps its Summary report button');
+  });
 });

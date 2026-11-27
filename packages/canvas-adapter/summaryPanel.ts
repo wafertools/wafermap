@@ -53,7 +53,7 @@ import { worthItems } from '../stats/worthItems.js';
 import { binBreakdownRows, binBreakdownTitle, binCountsFrom, totalOf } from '../stats/binRows.js';
 import { poolFunctionalYield } from '../stats/testPassRate.js';
 import { makeSegmented, chartSwatchCss } from './charts/chartShell.js';
-import { SHADOW, MOTION, LEADING, TRACKING, wireControlHover, controlStyle, SPACE, RADIUS, FONT, CLR, sevColor, openModal, wireTooltip, readDataColors, Z_ABOVE2, importanceMark, type SaveTextHandler } from './toolbar.js';
+import { SHADOW, MOTION, LEADING, TRACKING, wireControlHover, controlStyle, SPACE, RADIUS, FONT, CLR, sevColor, openModal, wireTooltip, readDataColors, importanceMark, type ExportAction, type SaveTextHandler } from './toolbar.js';
 import { openReportModal } from './guideWindow.js';
 import type { DieListDisplayOptions } from './dieList.js';
 import type { DataTablesInput } from './dataTab.js';
@@ -2672,42 +2672,8 @@ function showFindingFromReport(
   onFindingClick(finding, row);
 }
 
-/** How long {@link shieldClicks} holds: a common double-click interval. */
-const CLICK_SHIELD_MS = 500;
-
-/**
- * Closing the panel widens what is beside it, and moves another control (a gallery card's or the map's
- * Expand button) under the pointer, where a second click or a double-click would open it. For a moment
- * after the panel closes, an invisible shield over the spot the close button held takes those clicks.
- */
-function shieldClicks(doc: Document, where: DOMRect): void {
-  if (!doc.body || !(where.width > 0 && where.height > 0)) return;
-  const shield = doc.createElement('div');
-  shield.dataset.wmapClickShield = '1';
-  shield.setAttribute('aria-hidden', 'true');
-  Object.assign(shield.style, {
-    position: 'fixed', left: `${where.left - 8}px`, top: `${where.top - 8}px`,
-    width: `${where.width + 16}px`, height: `${where.height + 16}px`,
-    zIndex: Z_ABOVE2, background: 'transparent',
-  });
-  for (const type of ['pointerdown', 'mousedown', 'click', 'dblclick']) {
-    shield.addEventListener(type, e => { e.preventDefault(); e.stopPropagation(); });
-  }
-  doc.body.appendChild(shield);
-  (doc.defaultView ?? window).setTimeout(() => shield.remove(), CLICK_SHIELD_MS);
-}
-
-/** The edge a panel docks against, read by {@link panelHeader} for its close glyph. */
-type PanelPlacement = 'right' | 'left';
-
-/** The close glyph points to the edge the panel folds into. */
-const CLOSE_GLYPH: Record<PanelPlacement, string> = { right: '▸', left: '◂' };
-
-/**
- * The panel's title, with a close button at its end when the host can reopen it (its Summary button),
- * as a side panel has. Pinned to the top while the panel scrolls, so closing never needs a scroll back up.
- */
-function panelHeader(panel: HTMLElement, text: string, onClose?: () => void): HTMLDivElement {
+/** The panel's title, pinned to the top while the panel scrolls. The Summary button in the host's chrome row opens and closes the panel. */
+function panelHeader(text: string): HTMLDivElement {
   const header = el('div', {
     display:      'flex',
     alignItems:   'flex-start',
@@ -2728,34 +2694,108 @@ function panelHeader(panel: HTMLElement, text: string, onClose?: () => void): HT
     fontWeight: '600',
     color:      VALUE_COLOR,
   }, text));
-  if (onClose) {
-    const placement = (panel.dataset.wmapPlacement ?? 'right') as PanelPlacement;
-    const close = panel.ownerDocument.createElement('button');
-    close.type = 'button';
-    close.dataset.wmapSummaryClose = '1';
-    close.textContent = CLOSE_GLYPH[placement];
-    close.setAttribute('aria-label', 'Close the Summary panel');
-    Object.assign(close.style, {
-      flexShrink:   '0',
-      border:       `1px solid ${CLR.menuBorder}`,
-      borderRadius: RADIUS.control,
-      background:   CLR.menuBg,
-      color:        CLR.icon,
-      fontSize:     FONT.body,
-      lineHeight:   LEADING.none,
-      padding:      `${SPACE.xs} ${SPACE.sm}`,
-      cursor:       'pointer',
-    });
-    wireControlHover(close, 'bare');
-    wireTooltip(close);
-    close.addEventListener('click', () => {
-      const where = close.getBoundingClientRect();
-      onClose();
-      shieldClicks(panel.ownerDocument, where);
-    });
-    header.appendChild(close);
-  }
   return header;
+}
+
+type WaferPanelParams = Parameters<typeof renderWaferSummaryContentSteps>[1];
+type LotPanelParams = Parameters<typeof renderLotSummaryContentSteps>[1];
+
+/** What a wafer's Summary can export: its Summary report and its Data tables. The panel's own buttons and a host's Export menu both open these. */
+export function waferExportActions(anchor: HTMLElement, params: WaferPanelParams): { openReport: (() => void) | null; openTables: (() => void) | null } {
+  const {
+    wafer, dies, yieldSummary, dataCoverage, hbinDefs, sbinDefs, testDefs, statsSummary, passBins, ringCount,
+    binColors, onFindingClick, onSaveText, metadataFields, dieListOptions, onLocateDie, attributes,
+  } = params;
+  const openReport = (yieldSummary && dataCoverage)
+    ? (): void => {
+        void import('../stats/renderSummaryReport.js').then(({ renderWaferReportHtml }) => {
+          openReportModal(renderWaferReportHtml({
+            wafer, dies, yield: yieldSummary, dataCoverage,
+            hbinDefs, sbinDefs, testDefs,
+            passBins,
+            ringCount,
+          }, statsSummary, { binColors, live: !!onFindingClick, dataColors: readDataColors(anchor) }), {
+            anchor: anchor,
+            onFinding: (id, handle) => showFindingFromReport(anchor, statsSummary?.findings ?? [], id, handle, onFindingClick),
+          });
+        });
+      }
+    : null;
+  const openTables = ((dieListOptions?.enabled ?? true) && dies.length)
+    ? (): void => {
+        openDataTablesModal(anchor, {
+          items: [{ label: wafer.metadata?.waferId !== undefined ? String(wafer.metadata.waferId) : 'this wafer', dies, wafer, passBins }],
+          testDefs, ringCount, metadataFields, dieListOptions, onSaveText, onLocateDie, attributes,
+        }, `Data tables — ${dies.length.toLocaleString()} dies`);
+      }
+    : null;
+
+  return { openReport, openTables };
+}
+
+/** What a lot's Summary can export: the lot's Summary report and its Data tables. See {@link waferExportActions}. */
+export function lotExportActions(anchor: HTMLElement, params: LotPanelParams): { openReport: () => void; openTables: (() => void) | null } {
+  const {
+    lotSummary, items, testDefs, passBins, ringCount: ringCountOpt, binColors, onFindingClick,
+    onSaveText, dieListOptions, onLocateDie, attributes,
+  } = params;
+  const lotRingCount = (): number => ringCountOpt ?? itemRingCount(items.find((it): it is NonNullable<typeof it> => !!it));
+  const openReport = (): void => {
+    // No `lotSummary` here — grouping, per-group analysis, and rendering
+    // all happen inside renderLotSummaryReportHtml now (see its own doc
+    // comment). The on-screen panel above still uses the pooled `lotSummary`
+    // param for its own display, which is a separate, unaffected concern.
+    void import('../stats/renderSummaryReport.js').then(({ renderLotReportHtml }) => {
+      openReportModal(renderLotReportHtml(reportMapsFromItems(items, ringCountOpt, passBins), { binColors, live: !!onFindingClick, attributes, dataColors: readDataColors(anchor) }), {
+        anchor,
+        onFinding: (id, handle) => showFindingFromReport(anchor, lotSummary.findings, id, handle, onFindingClick),
+      });
+    });
+  };
+  const openTables = (dieListOptions?.enabled ?? true)
+    ? (): void => {
+        const allDies = items.flatMap(it => it?.dies ?? []);
+        if (!allDies.length) return;
+        const present = items.map((it, i) => ({ it, i })).filter((x): x is { it: NonNullable<typeof x.it>; i: number } => !!x.it);
+        openDataTablesModal(anchor, {
+          items: present.map(({ it, i }) => ({
+            label: waferDisplayLabel(it, i), dies: it.dies ?? [], waferIndex: i, wafer: it.wafer,
+            passBins: itemPassBins(it, passBins), statsSummary: it.statsSummary,
+          })),
+          testDefs, ringCount: lotRingCount(), metadataFields: items.find(it => it?.metadataFields?.length)?.metadataFields,
+          dieListOptions, onSaveText, onLocateDie, attributes,
+        }, `Data tables — ${allDies.length.toLocaleString()} dies across ${items.length} wafer${items.length === 1 ? '' : 's'}`);
+      }
+    : null;
+
+  return { openReport, openTables };
+}
+
+/** The two exports as the Export menu lists them. */
+export function exportActionList(a: { openReport: (() => void) | null; openTables: (() => void) | null }): ExportAction[] {
+  const list: ExportAction[] = [];
+  if (a.openReport) list.push({ label: 'Summary report', run: a.openReport });
+  if (a.openTables) list.push({ label: 'Data tables', run: a.openTables });
+  return list;
+}
+
+/**
+ * The panel's Summary report and Data tables: handed to the host's Export menu when it has one (`onExport`), so they
+ * are not offered twice; otherwise drawn as buttons at the top of the panel, for a host that draws the panel alone.
+ */
+function exportOrButtons(
+  onExport: ((actions: ExportAction[]) => void) | undefined,
+  openReport: (() => void) | null,
+  openTables: (() => void) | null,
+): HTMLDivElement | null {
+  if (onExport) {
+    onExport(exportActionList({ openReport, openTables }));
+    return null;
+  }
+  return reportButtonRow(
+    openReport ? reportButton('Summary report', openReport) : null,
+    openTables ? reportButton('Data tables', openTables) : null,
+  );
 }
 
 function reportButton(label: string, onClick: () => void): HTMLButtonElement {
@@ -3380,8 +3420,8 @@ export function* renderWaferSummaryContentSteps(
      * authoritative in neither place, is the thing being avoided in both cases.
      */
     metadataShownElsewhere?: boolean;
-    /** Closes the panel; the panel's header shows a close button only when given. See {@link panelHeader}. */
-    onClose?: () => void;
+    /** Receives the panel's Summary report and Data tables for the host's Export menu; the panel then draws no buttons for them. */
+    onExportActions?: (actions: ExportAction[]) => void;
     /** Shows a bin's, a region's or a functional test's dies on the map. Omitted ⇒ those rows do not act. */
     onShowDies?: (selection: DieSelection) => void;
     /** The selection `onShowDies` last showed, while it is still shown. */
@@ -3397,42 +3437,17 @@ export function* renderWaferSummaryContentSteps(
     binColors, plotMode,
     onFindingClick, activeFindingId = null, onTestClick, activeTest = null, onShowChart,
     findingsNotice,
-    onSaveText, metadataFields, dieListOptions, onLocateDie, attributes, metadataShownElsewhere, onClose,
+    attributes, metadataShownElsewhere,
     onShowDies, activeSelection = null,
   } = params;
 
-  panel.appendChild(panelHeader(panel, 'Wafer Summary', onClose));
+  panel.appendChild(panelHeader('Wafer Summary'));
 
   const warnings = params.warnings ?? collectWarnings({ statsSummary });
   if (warnings.length) panel.appendChild(buildWarningsBanner(warnings, panel.ownerDocument));
 
-  const openReport = (yieldSummary && dataCoverage)
-    ? (): void => {
-        void import('../stats/renderSummaryReport.js').then(({ renderWaferReportHtml }) => {
-          openReportModal(renderWaferReportHtml({
-            wafer, dies, yield: yieldSummary, dataCoverage,
-            hbinDefs, sbinDefs, testDefs,
-            passBins,
-            ringCount,
-          }, statsSummary, { binColors, live: !!onFindingClick, dataColors: readDataColors(panel) }), {
-            anchor: panel,
-            onFinding: (id, handle) => showFindingFromReport(panel, statsSummary?.findings ?? [], id, handle, onFindingClick),
-          });
-        });
-      }
-    : null;
-  const summaryReportBtn = openReport ? reportButton('Summary report', openReport) : null;
-
-  const dieListBtn = ((dieListOptions?.enabled ?? true) && dies.length)
-    ? reportButton('Data tables', () => {
-        openDataTablesModal(panel, {
-          items: [{ label: wafer.metadata?.waferId !== undefined ? String(wafer.metadata.waferId) : 'this wafer', dies, wafer, passBins }],
-          testDefs, ringCount, metadataFields, dieListOptions, onSaveText, onLocateDie, attributes,
-        }, `Data tables — ${dies.length.toLocaleString()} dies`);
-      })
-    : null;
-
-  const reportRow = reportButtonRow(summaryReportBtn, dieListBtn);
+  const { openReport, openTables } = waferExportActions(panel, params);
+  const reportRow = exportOrButtons(params.onExportActions, openReport, openTables);
   const lotStackStats = statsSummary?.stats.isLotStack ? statsSummary.stats : undefined;
   const stacked = lotStackStats?.lotSize !== undefined
     ? { lotSize: lotStackStats.lotSize, aggrMethod: fmtAggregationMethod(lotStackStats.aggregationMethod) }
@@ -3461,7 +3476,7 @@ export function* renderWaferSummaryContentSteps(
     wafers: [{ index: 0, label: wafer.metadata?.waferId !== undefined ? String(wafer.metadata.waferId) : 'This wafer', wafer, dies, passBins,
       yieldPercent: statsSummary.stats.yieldPercent ?? null, metadata: wafer.metadata ?? undefined }],
     testSpecYield: statsSummary.stats.testSpecYield, functionalYield: statsSummary.stats.functionalYield,
-    actions, openDataTables: dieListBtn ? () => dieListBtn.click() : undefined,
+    actions, openDataTables: openTables ?? undefined,
     details: {
       title: stacked ? 'Stack details' : 'Wafer details',
       headline: stacked ? `${stacked.lotSize} wafers stacked (${stacked.aggrMethod})` : `${dies.length.toLocaleString('en-GB')} dies`,
@@ -3594,8 +3609,8 @@ export function* renderLotSummaryContentSteps(
     /** The host's wafer attributes (`attributes` on the render options): what the Data tables call each field. */
     attributes?: Record<string, FacetCuration>;
 
-    /** Closes the panel; the panel's header shows a close button only when given. See {@link panelHeader}. */
-    onClose?: () => void;
+    /** Receives the panel's Summary report and Data tables for the host's Export menu; the panel then draws no buttons for them. */
+    onExportActions?: (actions: ExportAction[]) => void;
     /** Shows a group's wafers, a wafer, a bin's, a region's or a functional test's dies on the cards. Omitted ⇒ those rows do not act. */
     onShowDies?: (selection: DieSelection) => void;
     /** The selection `onShowDies` last showed, while it is still shown. */
@@ -3612,7 +3627,7 @@ export function* renderLotSummaryContentSteps(
     onFindingClick, activeFindingId = null, onTestClick, activeTest = null, onShowChart,
     onWaferClick,
     findingsNotice,
-    onSaveText, dieListOptions, onLocateDie, attributes, onClose,
+    attributes,
     onShowDies, activeSelection = null,
   } = params;
   // The lot-level ring figures use one ring count: the caller's own, else the first wafer's (wafers built with different
@@ -3623,7 +3638,7 @@ export function* renderLotSummaryContentSteps(
   // Names the population, not an assumed lot: "Lot LOT123 · 13 wafers" only
   // when every wafer records that lot, else "26 wafers from 2 lots" / "13 wafers".
   // The lot is the title ("Lot PVT-LOT-05 · 25 wafers"): the panel is already the Summary, and the shorter line fits.
-  panel.appendChild(panelHeader(panel, populationLabel(describeWaferPopulation(lotSummary.perWafer.map(pw => pw.summary.wafer))), onClose));
+  panel.appendChild(panelHeader(populationLabel(describeWaferPopulation(lotSummary.perWafer.map(pw => pw.summary.wafer)))));
 
   // collectWarnings de-duplicates on code+message: the same geometry advisory
   // legitimately fires on many wafers of a lot, and listing it once per wafer
@@ -3631,23 +3646,6 @@ export function* renderLotSummaryContentSteps(
   const allWarnings = params.warnings ?? collectWarnings({ lotStatsSummary: lotSummary });
   if (allWarnings.length) panel.appendChild(buildWarningsBanner(allWarnings, panel.ownerDocument));
 
-  // Not appended yet — sits in the same row as "View die list" below, once
-  // the dies that button needs have been pooled.
-  const openReport = (): void => {
-    // No `lotSummary` here — grouping, per-group analysis, and rendering
-    // all happen inside renderLotSummaryReportHtml now (see its own doc
-    // comment). The on-screen panel above still uses the pooled `lotSummary`
-    // param for its own display, which is a separate, unaffected concern.
-    void import('../stats/renderSummaryReport.js').then(({ renderLotReportHtml }) => {
-      openReportModal(renderLotReportHtml(reportMapsFromItems(items, ringCountOpt, passBins), { binColors, live: !!onFindingClick, attributes, dataColors: readDataColors(panel) }), {
-        anchor: panel,
-        onFinding: (id, handle) => showFindingFromReport(panel, lotSummary.findings, id, handle, onFindingClick),
-      });
-    });
-  };
-  // Not appended yet — sits in the same row as "View die list" below, once
-  // the dies that button needs have been pooled.
-  const summaryReportBtn = reportButton('Summary report', openReport);
 
   const allWafers: Wafer[] = [];
   const diesByWafer: Die[][] = [];
@@ -3687,22 +3685,8 @@ export function* renderLotSummaryContentSteps(
     for (const d of wd) allDies.push(d);
   }
 
-  const dieListBtn = (dieListOptions?.enabled ?? true)
-    ? reportButton('Data tables', () => {
-        if (!allDies.length) return;
-        const present = items.map((it, i) => ({ it, i })).filter((x): x is { it: NonNullable<typeof x.it>; i: number } => !!x.it);
-        openDataTablesModal(panel, {
-          items: present.map(({ it, i }) => ({
-            label: waferDisplayLabel(it, i), dies: it.dies ?? [], waferIndex: i, wafer: it.wafer,
-            passBins: itemPassBins(it, passBins), statsSummary: it.statsSummary,
-          })),
-          testDefs, ringCount: lotRingCount(), metadataFields: items.find(it => it?.metadataFields?.length)?.metadataFields,
-          dieListOptions, onSaveText, onLocateDie, attributes,
-        }, `Data tables — ${allDies.length.toLocaleString()} dies across ${items.length} wafer${items.length === 1 ? '' : 's'}`);
-      })
-    : null;
-
-  const reportRow = reportButtonRow(summaryReportBtn, dieListBtn);
+  const { openReport, openTables } = lotExportActions(panel, params);
+  const reportRow = exportOrButtons(params.onExportActions, openReport, openTables);
   const perWaferSummaries = items.map(i => i?.statsSummary).filter((s): s is StatsSummary => !!s);
 
   // The pass bins are named only when every wafer shares them; a lot mixing programs gets items that rest on yield alone.
@@ -3728,7 +3712,7 @@ export function* renderLotSummaryContentSteps(
       metadata: it.wafer?.metadata ?? undefined,
     })),
     testSpecYield: lotSummary.stats.testSpecYield, functionalYield: lotSummary.stats.functionalYield,
-    actions, onOpenWafer: onWaferClick, openDataTables: dieListBtn ? () => dieListBtn.click() : undefined,
+    actions, onOpenWafer: onWaferClick, openDataTables: openTables ?? undefined,
     details: {
       title: 'Lot details', headline: populationLabel(population),
       build: content => {

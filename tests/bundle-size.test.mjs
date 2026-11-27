@@ -156,9 +156,12 @@ const dist = resolve(root, 'dist');
 //   2026-11-25: render (initial) raised 511,000 -> 516,000 (measured 511,984; 173.2 KB gzipped): the five schemes' stops and
 //   bin palettes, the rating key's breakpoints and ticks, the Data colours menu's swatch strips, and the bin-colour hook
 //   (Change colour… on a legend entry or chart chip).
+//   2026-11-26: render (initial) raised 516,000 -> 526,000 (measured 521,504; 176.7 KB gzipped; 514,426 before): the
+//   chrome row (one surface, its zones and the step-by-step fit), View ▾ and Export ▾, and two icons. No new module
+//   reaches the initial chunk; the Summary report and tables stay loaded on demand.
 const THRESHOLDS = {
   'wafermap (root)':            312_000,  // minified bytes — measured 308,514 (106.8 KB gzipped)
-  'wafermap/render (initial)':  516_000,  // minified bytes — measured 511,984 (173.2 KB gzipped); plot store, the cards' caption and print support included; guide, Insights, drilldown, data tab and report builders excluded
+  'wafermap/render (initial)':  526_000,  // minified bytes — measured 521,504 (176.7 KB gzipped); plot store, the cards' caption, print support and the chrome row (chromeRow.ts, View ▾, Export ▾) included; guide, Insights, drilldown, data tab and report builders excluded
 };
 
 async function bundleSize(entryPoint, plugins = []) {

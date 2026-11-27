@@ -185,6 +185,12 @@ export interface StatsFinding {
    */
   summary: string;
   /**
+   * On a wafer's spatial-pattern finding, how big and what shape the pattern is, as prose
+   * ("a line 26 dies long and about 1 wide", "40% of edge dies failing"); absent on every other finding.
+   * Read it instead of picking the description out of `summary`.
+   */
+  detail?: string;
+  /**
    * What to highlight on the map when the reader selects this finding. Always
    * carries `dieKeys` in `getDieKey` format (`"x,y"`) — match on those rather
    * than re-deriving positions from the region label.

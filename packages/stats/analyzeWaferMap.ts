@@ -2574,6 +2574,7 @@ function analyzeWaferMapUncollected(
           sampleSizeLeft:  failingDies.length,
           sampleSizeRight: eligibleDies.length },
         summary: `Spatial pattern: ${label.toLowerCase()} (${patternFound.confidence} confidence), ${detail}${patternFound.note ? ` [${patternFound.note}]` : ''}`,
+        detail,
         highlight: { kind: 'dies', dieKeys: failingDies.map(d => getDieKey(d)) },
         relatedIds: relatedIds.length > 0 ? relatedIds : undefined });
     }

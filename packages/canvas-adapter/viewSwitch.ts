@@ -1,5 +1,5 @@
-// The Maps | Insights switch: one labelled control at the far right of the host's chrome row,
-// after the toolbar, that stays where it is when the view changes, so it works as a toggle and as
+// The Maps | Insights switch: one labelled control straight after the identity in the host's chrome
+// row (chromeRow.ts), that stays where it is when the view changes, so it works as a toggle and as
 // the discoverable way into Insights. Shared by renderWaferMap and renderWaferGallery. It is the
 // only way into Insights: the toolbar has no Insights button of its own.
 
@@ -27,10 +27,9 @@ export function createViewSwitch(
   el.setAttribute('aria-label', 'View');
   el.dataset.wmapViewSwitch = '1';
   Object.assign(el.style, {
-    // Last in the row whatever order the host appends its children in: the toolbar's right edge is
-    // pinned by its own `marginLeft: auto`, so the switch holds one place however many buttons the
-    // toolbar shows in each view. A host with no toolbar right-aligns it (`marginLeft: auto`).
-    order: '1', flexShrink: '0', display: 'inline-flex', alignItems: 'stretch',
+    // The chrome row gives it its place (`order: 2`, after the identity). A host with no toolbar
+    // right-aligns it (`marginLeft: auto`).
+    flexShrink: '0', display: 'inline-flex', alignItems: 'stretch',
     background: CLR.menuBg, border: `1px solid ${CLR.menuBorder}`, borderRadius: RADIUS.control,
     // No `overflow: hidden`: it clipped the buttons' focus ring to a sliver on the outer edge. Each button
     // carries its own outer corner radius instead, so the selected fill still follows the rounded border.

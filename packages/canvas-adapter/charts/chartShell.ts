@@ -5,7 +5,7 @@
 // wmap's own `--wmap-*` theme tokens (`CLR`, canvas-adapter/toolbar.ts) so
 // panels match the surrounding chrome for free, in any host's theme.
 
-import { SHADOW, LEADING, wireTooltip, wireControlHover, controlStyle, SPACE, RADIUS, fontPx, FONT, CLR, Z_BASE, menuLayerFor, wireListNavigation, MENU_SEARCH_THRESHOLD, makeMenuSearchBox, markMenuTrigger, markNoPrint, openCommandMenu, type CheckMenuRow, saveImageBlob, openReparentedModal, type OverlayHandle, type SaveImageHandler } from '../toolbar.js';
+import { ALPHA, SHADOW, LEADING, wireTooltip, wireControlHover, controlStyle, SPACE, RADIUS, fontPx, FONT, CLR, Z_BASE, menuLayerFor, wireListNavigation, MENU_SEARCH_THRESHOLD, makeMenuSearchBox, markMenuTrigger, markNoPrint, openCommandMenu, type CheckMenuRow, saveImageBlob, openReparentedModal, type OverlayHandle, type SaveImageHandler } from '../toolbar.js';
 import { ICONS } from '../icons.js';
 import type { CardAboutLine } from './cardAbout.js';
 import { openGuideAt } from '../guideWindow.js';
@@ -1631,7 +1631,7 @@ export function makeListSelect(
   // as the `<select>.disabled` + single placeholder option this replaced.
   if (options.length === 0) {
     btn.disabled = true;
-    btn.style.opacity = '0.6';
+    btn.style.opacity = ALPHA.disabled;
     btn.style.cursor = 'default';
     return Object.defineProperty(btn, 'value', {
       get: () => current,
@@ -1722,7 +1722,7 @@ export function makeListSelect(
       Object.assign(row.style, {
         padding: `${SPACE.sm} ${SPACE.xl}`, fontSize: FONT.body, cursor: o.disabled ? 'default' : 'pointer',
         color: o.disabled ? CLR.label : isSelected ? CLR.iconActive : CLR.text, fontWeight: isSelected ? '700' : '400',
-        opacity: o.disabled ? '0.7' : '',
+        opacity: o.disabled ? ALPHA.disabled : '',
         background: isSelected ? CLR.menuActive : 'transparent', whiteSpace: 'nowrap',
         ...(o.pin ? { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: SPACE.xl } : {}),
       } as Partial<CSSStyleDeclaration>);

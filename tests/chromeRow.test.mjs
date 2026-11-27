@@ -48,12 +48,9 @@ function wafer(metadata) {
   });
 }
 
-/** The chrome row: the one flex row above the map carrying the inset padding. */
+/** The chrome row: the one flex row above the map, the row that holds the spacer. */
 function chromeRow(host) {
-  const row = [...host.querySelectorAll('div')]
-    .find(d => d.style.alignItems === 'stretch' && d.style.paddingBottom && d.style.display !== '');
-  return row ?? [...host.querySelectorAll('div')]
-    .find(d => d.style.alignItems === 'stretch' && d.style.paddingBottom);
+  return host.querySelector('[data-wmap-chrome-spacer]')?.parentElement;
 }
 
 function render(options, metadata) {

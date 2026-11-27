@@ -146,7 +146,7 @@ test('the Summary button and panel stay while the filter narrows, and describe t
 const { renderWaferMap } = await import('../dist/packages/canvas-adapter/index.js');
 const switchTab = async (root, view) => { root.querySelector(`[data-wmap-view="${view}"]`).click(); await tick(); await tick(); };
 
-test('the Filter button is the last control in the row, and stays put and visible in Insights, on the gallery and on a map', async () => {
+test('the Filter button keeps its place in the chrome row, and stays put and visible in Insights, on the gallery and on a map', async () => {
   const root = document.getElementById('root');
   for (const [name, mountIt, hook] of [
     ['gallery', () => renderWaferGallery(root, ITEMS(), { insights: { enabled: true } }), 'data-wmap-gallery-filter-open'],
@@ -155,15 +155,16 @@ test('the Filter button is the last control in the row, and stays put and visibl
     root.replaceChildren();
     const ctl = mountIt();
     const button = () => root.querySelector(`[${hook}]`);
-    const isLast = () => button() === button().parentElement.lastElementChild;
+    // Last of the drawing controls (Hard bin ▾, Colours ▾, View ▾, Filter…), before the page actions.
+    const isLast = () => button().style.order === '9' && button().parentElement.querySelector('[data-wmap-chrome-spacer]') !== null;
     assert.ok(button(), `${name}: has a Filter button`);
-    assert.ok(isLast(), `${name}: it is the last control in its row`);
+    assert.ok(isLast(), `${name}: it is the last of the drawing controls in the chrome row`);
     await switchTab(root, 'insights');
     assert.notEqual(button().style.display, 'none', `${name}: still shown in Insights`);
-    assert.ok(isLast(), `${name}: still last in Insights`);
+    assert.ok(isLast(), `${name}: same place in Insights`);
     assert.equal(root.querySelectorAll('[data-wmap-insights-filter-open]').length, 0, `${name}: Insights adds no second button`);
     await switchTab(root, 'maps');
-    assert.ok(isLast(), `${name}: still last back on the maps`);
+    assert.ok(isLast(), `${name}: same place back on the maps`);
     ctl.destroy();
   }
 });

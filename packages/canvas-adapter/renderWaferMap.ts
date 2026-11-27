@@ -13,7 +13,8 @@ import { buildWaferMap, computeCoverage, computeYield, defaultBinMode, getTestPa
 import type { TestDef, BinDef, MetadataFieldDef, ReticleConfig, WaferMapResult } from '../renderer/buildWaferMap.js';
 import type { StatsFinding, StatsSummary } from '../stats/types.js';
 import { analyzeWaferMap } from '../stats/analyzeWaferMap.js';
-import { SHADOW, LEADING, wireControlHover, SPACE, EDGE_GUTTER, RADIUS, FONT, CLR, applyOverlayZ, getTooltip, hideTooltip, positionTooltip, createToolbarHelpers, buildModeMenuEl, openReparentedModal, makePaletteBtn, setDataColorVars, makeLogScaleBtn, makeLegendStyleBtn, makeOverlaysBtn, makeOrientationBtn, menuLayerFor, saveImageBlob, markMenuTrigger, wireMenuA11y, wireExpandToggle, nextFrame, requestedPassFailDisplay, overlayMenuRows, anyOverlayActive, openCompactDiagnostics, roomForPanel, logWmapVersionOnce, type ModeEntry, type SaveImageHandler, type SaveTextHandler, type CheckMenuRow, type OverlayHandle , buildDataModeEntries, metadataKeyHasData, metadataModeEntry, plotModeName, wireModeButtonName, type ModeButtonName} from './toolbar.js';
+import { SHADOW, LEADING, wireControlHover, SPACE, EDGE_GUTTER, RADIUS, FONT, CLR, applyOverlayZ, getTooltip, hideTooltip, positionTooltip, createToolbarHelpers, buildModeMenuEl, openReparentedModal, makePaletteBtn, setDataColorVars, makeLogScaleBtn, legendStyleRows, orientationRows, makeViewBtn, makeExportBtn, isReoriented, menuLayerFor, saveImageBlob, markMenuTrigger, wireMenuA11y, wireExpandToggle, nextFrame, requestedPassFailDisplay, overlayMenuRows, anyOverlayActive, openCompactDiagnostics, roomForPanel, logWmapVersionOnce, type ModeEntry, type SaveImageHandler, type SaveTextHandler, type CheckMenuRow, type OverlayHandle , buildDataModeEntries, metadataKeyHasData, metadataModeEntry, plotModeName, wireModeButtonName, type ModeButtonName, type ExportAction } from './toolbar.js';
+import { chromeButtonFrom, chromeSeparator, fitChromeRow, fitViewSwitch, labelChromeButton, styleChromeSurface, type ChromeFit } from './chromeRow.js';
 import { openUserGuideWindow, registerGuideOpener, type UserGuideExtension } from './guideWindow.js';
 import { waferIdentityLabel } from '../core/waferLabel.js';
 import { metadataDisplayValue } from '../core/metadata.js';
@@ -22,7 +23,7 @@ import type { SummaryPanelOptions, FindingsNotice } from './summaryPanel.js';
 import { testValueNotice } from './testValueOffer.js';
 import { axisPrefsFromOptions, optionsFromAxisPrefs, CHART_PREF_KEYS } from './chartPrefs.js';
 import {
-  createSummaryPanelEl, wrapWithSummaryPanel, renderWaferSummaryContentSteps } from './summaryPanel.js';
+  createSummaryPanelEl, wrapWithSummaryPanel, renderWaferSummaryContentSteps, waferExportActions, exportActionList } from './summaryPanel.js';
 import { runChunked, type ChunkedRun } from './chunked.js';
 import { collectWarnings, buildWarningsMenuEl, severityOf, type WarningsOptions, type WaferWarning } from './warnings.js';
 // TYPE-ONLY. A value import here would pull the whole Insights chart suite
@@ -844,8 +845,11 @@ export function renderWaferMapCard(
   // map tools (after it) are ordered either side of it.
   const chromeSpacerEl = ownerDocument.createElement('div');
   chromeSpacerEl.dataset.wmapChromeSpacer = '1';
-  Object.assign(chromeSpacerEl.style, { flex: '1 1 0', minWidth: '0' } as Partial<CSSStyleDeclaration>);
+  Object.assign(chromeSpacerEl.style, { flex: '1 1 0', minWidth: '0', order: '3' } as Partial<CSSStyleDeclaration>);
   chromeRowEl.appendChild(chromeSpacerEl);
+  // The dividers between the row's zones (chromeRow.ts): after the identity, after the map tools, before the page
+  // actions and before Expand and Help. Each shows only between visible controls, and only in a chrome row.
+  const chromeSeps = [1, 5, 10, 14].map(order => chromeRowEl.appendChild(chromeSeparator(ownerDocument, order)));
 
   /**
    * Hide the chrome row outright when it holds nothing visible.
@@ -863,15 +867,29 @@ export function renderWaferMapCard(
    */
   function syncChromeRowVisibility(): void {
     const hasVisibleChild = [...chromeRowEl.children]
-      .some(child => (child as HTMLElement).style.display !== 'none' && !(child as HTMLElement).dataset.wmapChromeSpacer);
+      .some(child => (child as HTMLElement).style.display !== 'none' && !(child as HTMLElement).dataset.wmapChromeSpacer
+        && !(child as HTMLElement).dataset.wmapChromeSep);
     chromeRowEl.style.display = hasVisibleChild ? 'flex' : 'none';
   }
+  // The map column: the map tools' own row (used when the chrome row has no room for them, see `placeMapTools`) above
+  // the canvas. The Summary panel docks beside this column, not beside the canvas alone, so the tools always sit over
+  // the map they act on and never over the panel.
+  const mapColEl = ownerDocument.createElement('div');
+  Object.assign(mapColEl.style, {
+    position: 'relative', display: 'flex', flexDirection: 'column', width: '100%', height: '100%', minWidth: '0', minHeight: '0',
+  } as Partial<CSSStyleDeclaration>);
+  const toolRowEl = ownerDocument.createElement('div');
+  toolRowEl.dataset.wmapMapToolsRow = '1';
+  Object.assign(toolRowEl.style, {
+    display: 'none', justifyContent: 'flex-end', flexShrink: '0', padding: `0 ${chromeInset} ${SPACE.sm}`,
+  } as Partial<CSSStyleDeclaration>);
   const canvasWrap = ownerDocument.createElement('div');
-  Object.assign(canvasWrap.style, { position: 'relative', width: '100%', height: '100%' });
+  Object.assign(canvasWrap.style, { position: 'relative', width: '100%', flex: '1 1 auto', minHeight: '0' });
   const canvas = ownerDocument.createElement('canvas');
   Object.assign(canvas.style, { width: '100%', height: '100%', display: 'block' });
   canvasWrap.appendChild(canvas);
-  mapBox.appendChild(canvasWrap);
+  mapColEl.append(toolRowEl, canvasWrap);
+  mapBox.appendChild(mapColEl);
 
   // ── Coordinate-less dies: no wafer-shaped visual, ever ──────────────────
   // A fully coordinate-less wafer gets a compact summary *instead of* the map
@@ -1066,24 +1084,26 @@ export function renderWaferMapCard(
   // stays a plain map unless the host asks. `enabled: false` opts out.
   const insightsEnabled = insightsOpts?.enabled ?? showToolbar;
 
-  // Maps | Insights, first in the row and in the same place in both views. Present whenever
+  // Map | Insights, straight after the identity and in the same place in both views. Present whenever
   // Insights is, with or without the toolbar: it is how a user finds Insights and how they leave it.
   let viewSwitch: ViewSwitch | null = null;
   let filterButtonEl: HTMLButtonElement | null = null;
   if (insightsEnabled) {
     viewSwitch = createViewSwitch(ownerDocument, 'Map', 'wafer', open => setInsightsOpen(open));
-    // Right-aligned by the toolbar's own margin when there is one; alone, it takes the margin itself.
+    viewSwitch.el.style.order = '2';
+    if (showToolbar) fitViewSwitch(viewSwitch.el);
+    // Alone (no toolbar), it takes the row's right edge itself.
     if (!showToolbar) viewSwitch.el.style.marginLeft = 'auto';
     chromeRowEl.appendChild(viewSwitch.el);
   }
-  // Filter: the page filter's editor, last in the row, so it keeps one place (the trailing edge) on the map, in the gallery
-  // and in Insights alike, whichever buttons before it come and go. Its band appears above the map once a filter exists.
+  // Filter: the page filter's editor, last of the drawing controls (chromeRow.ts), in one place on the map, in the gallery
+  // and in Insights alike. Its band appears above the map once a filter exists.
   if (insightsEnabled) {
     filterButtonEl = bandButton(ownerDocument, 'Filter…', 'wmapMapFilterOpen',
       'Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab',
       () => { void ensurePageFilter().then(ctl => ctl.openEditor(filterButtonEl ?? container, [filterSource()])); });
-    // Ordered with the Summary button and the view switch (`order: 1`), after which it comes in the row: last, whatever order they are added in.
-    filterButtonEl.style.order = '1';
+    filterButtonEl.style.order = '9';
+    if (showToolbar) chromeButtonFrom(filterButtonEl, 'filter', 'Filter…');
     chromeRowEl.appendChild(filterButtonEl);
   }
   // Zoom bounds, relative to the fitted view.
@@ -1280,11 +1300,19 @@ export function renderWaferMapCard(
   // controls; headerBar is now free to mount only when there is metadata to
   // show, which is the one job it was added for.
   let btnExpand: HTMLButtonElement | null = null;
+  // Expand is shown when it is wanted AND the view controls are: a gallery card switches them off
+  // (`setViewControlsVisible(false)`) because its own header carries the Expand button.
+  let expandWanted = true;
+  let viewControlsShown = true;
   /** Shows or hides Expand, and tidies the separators beside it: hiding it alone left two side by side. */
-  function setExpandShown(shown: boolean): void {
+  function paintExpand(): void {
     if (!btnExpand) return;
-    btnExpand.style.display = shown ? 'flex' : 'none';
+    btnExpand.style.display = expandWanted && viewControlsShown ? 'flex' : 'none';
     syncSceneSeparators?.();
+  }
+  function setExpandShown(shown: boolean): void {
+    expandWanted = shown;
+    paintExpand();
   }
   if (showIdentity) {
     metadataBadge = createIdentityHeader(
@@ -1295,7 +1323,7 @@ export function renderWaferMapCard(
     // metaPanel overlays the top of the canvas area (not headerBar, which
     // stays fixed height) — same contract renderWaferGallery's card headers
     // use, and canvasWrap is already `position: relative`.
-    canvasWrap.appendChild(metadataBadge.metaPanel);
+    mapColEl.appendChild(metadataBadge.metaPanel);
     // Explicitly `visible`, overriding the `visibility: hidden` setInsightsOpen
     // puts on canvasWrap. The identity row that opens this panel stays up in
     // BOTH views, so its details must open in both too — inheriting the hidden
@@ -1332,7 +1360,10 @@ export function renderWaferMapCard(
       // shifting every control beside it. The identity is the half that should
       // give: it already truncates (ellipsis, and the inline fields collapse to
       // the chevron), whereas a clipped toolbar silently loses controls.
-      flex: '1 1 auto', minWidth: '0', overflow: 'hidden',
+      // Not growing: the spacer after Map | Insights takes the free width, so the switch sits right after the name.
+      // The identity re-judges its metadata line whenever the row is fitted (`refitIdentity`).
+      flex: showToolbar ? '0 1 auto' : '1 1 auto', minWidth: '0', overflow: 'hidden', order: '0',
+      ...(showToolbar ? { padding: `0 ${SPACE.xs}` } : {}),
       gap: SPACE.sm } as Partial<CSSStyleDeclaration>);
     Object.assign(identityWrap.style, { flex: '1', minWidth: '0' });
     bar.appendChild(identityWrap);
@@ -1624,6 +1655,7 @@ export function renderWaferMapCard(
     // with no map drawn — stays hidden regardless of Insights state.
     if (mapToolsEl) mapToolsEl.style.display = (open || isMapless) ? 'none' : 'flex';
     if (mapViewControlsEl) mapViewControlsEl.style.display = open ? 'none' : 'flex';
+    if (btnView) btnView.style.display = (open || isMapless) ? 'none' : 'flex';
     if (!open) modeButtonName?.refit();
     // Expand stays available in Insights. It is a view-level control — "give
     // this more room" — and the chart suite is the view that most wants it,
@@ -1859,9 +1891,9 @@ export function renderWaferMapCard(
       const openOnMount = summaryPanelOpts?.defaultOpen ?? !showToolbar;
       autoSummaryPanelEl = createSummaryPanelEl('right', chromeInset, ownerDocument, onFindingMenu);
       autoSummaryPanelEl.style.display = openOnMount ? 'block' : 'none';
-      const parent = canvasWrap.parentElement;
-      const next = canvasWrap.nextSibling;
-      autoSummaryPanelWrapper = wrapWithSummaryPanel(canvasWrap, autoSummaryPanelEl, 'right');
+      const parent = mapColEl.parentElement;
+      const next = mapColEl.nextSibling;
+      autoSummaryPanelWrapper = wrapWithSummaryPanel(mapColEl, autoSummaryPanelEl, 'right');
       parent?.insertBefore(autoSummaryPanelWrapper, next);
       renderAutoSummaryPanel();
       syncPanelsBehindInsights();
@@ -1952,7 +1984,15 @@ export function renderWaferMapCard(
     panelRuns.delete(el);
     if (el.style.display === 'none') { stalePanels.add(el); return; }
     stalePanels.delete(el);
-    const run = runChunked(renderWaferSummaryContentSteps(el, {
+    const run = runChunked(renderWaferSummaryContentSteps(el, waferPanelParams()));
+    // Small wafers finish inside `runChunked`'s first slice and never stage, so
+    // there is nothing to hold on to or cancel.
+    if (!run.done) panelRuns.set(el, run);
+  }
+
+  /** What the Summary panel shows and acts on; Export ▾ reads the same, so the two cannot describe different dies. */
+  function waferPanelParams(): Parameters<typeof renderWaferSummaryContentSteps>[1] {
+    return {
       wafer, dies: currentDies,
       yieldSummary: filterNarrowing
         ? computeYield(currentDies, passBins, currentResult.yield?.yieldPercentGross != null ? 'denominator-only' : 'exclude')
@@ -1982,10 +2022,10 @@ export function renderWaferMapCard(
       dieListOptions: options.dieList,
       onLocateDie: (die, _wi, tn) => locateDieOnTest(die, tn),
       attributes: options.attributes,
-      // A close button only when there is a way back in: the Summary button, which exists with a
-      // toolbar and shows with a summary. Read from those, not from `summaryToggle`: the panel's
-      // first render comes before the toolbar is built.
-      onClose: showToolbar && statsNow() ? () => setSummaryPanelOpen(false) : undefined,
+      // With a toolbar, the Summary button opens and closes the panel and Export ▾ holds its report and
+      // tables, so the panel draws neither a close button nor those buttons. Without one, it is drawn alone
+      // and keeps its report buttons.
+      onExportActions: showToolbar ? () => { /* listed by Export ▾ */ } : undefined,
       activeTest: summaryActiveTest,
       onTestClick: (testNumber) => {
         if (summaryActiveTest === testNumber) {
@@ -2027,10 +2067,7 @@ export function renderWaferMapCard(
       onShowChart: insightsEnabled ? (key) => {
         setInsightsOpen(true);
         void ensureInsightsTab().then(tab => tab?.showWorthCard(key));
-      } : undefined }));
-    // Small wafers finish inside `runChunked`'s first slice and never stage, so
-    // there is nothing to hold on to or cancel.
-    if (!run.done) panelRuns.set(el, run);
+      } : undefined };
   }
 
   /** Shows a test on the map with the dies it fails, as a "What stands out" row or a Worth a look card asks. */
@@ -2071,9 +2108,9 @@ export function renderWaferMapCard(
     const placement = summaryPanelOpts.placement;
     summaryPanelEl = createSummaryPanelEl(placement, chromeInset, ownerDocument, onFindingMenu);
 
-    const parent = canvasWrap.parentElement;
-    const next = canvasWrap.nextSibling;
-    summaryPanelWrapper = wrapWithSummaryPanel(canvasWrap, summaryPanelEl, placement);
+    const parent = mapColEl.parentElement;
+    const next = mapColEl.nextSibling;
+    summaryPanelWrapper = wrapWithSummaryPanel(mapColEl, summaryPanelEl, placement);
     parent?.insertBefore(summaryPanelWrapper, next);
     renderSummaryPanel();
   } else if (statsNow()) {
@@ -2085,9 +2122,9 @@ export function renderWaferMapCard(
     autoSummaryPanelEl = createSummaryPanelEl('right', chromeInset, ownerDocument, onFindingMenu);
 
     autoSummaryPanelEl.style.display = openOnMount ? 'block' : 'none';
-    const parent = canvasWrap.parentElement;
-    const next = canvasWrap.nextSibling;
-    autoSummaryPanelWrapper = wrapWithSummaryPanel(canvasWrap, autoSummaryPanelEl, 'right');
+    const parent = mapColEl.parentElement;
+    const next = mapColEl.nextSibling;
+    autoSummaryPanelWrapper = wrapWithSummaryPanel(mapColEl, autoSummaryPanelEl, 'right');
     parent?.insertBefore(autoSummaryPanelWrapper, next);
     renderAutoSummaryPanel();
   }
@@ -2152,10 +2189,69 @@ export function renderWaferMapCard(
   // Called after every option change to keep the legend style button in sync.
   let syncLegendStyleBtnFn: (() => void) | null = null;
   let syncPaletteBtnFn: (() => void) | null = null;
-  /** The Colour scheme button when it sits in the chrome row (beside Maps | Insights), so `setViewControlsVisible` reaches it. */
+  /** The Colours button in the chrome row, so `setViewControlsVisible` reaches it. */
   let paletteInChromeRow: HTMLButtonElement | null = null;
   // Called after every option change to keep the log scale button in sync.
   let syncLogScaleBtnFn: (() => void) | null = null;
+  /** View ▾ and Export ▾ in the chrome row (chromeRow.ts). */
+  let btnView: HTMLButtonElement | null = null;
+  let btnExport: HTMLButtonElement | null = null;
+  let syncExportBtn: (() => void) | null = null;
+  /** Fits the chrome row to its width, step by step (chromeRow.ts). */
+  let chromeFit: ChromeFit | null = null;
+  /**
+   * True while the row above the map is a chrome row: the map's own page, an expanded card, a detached window. False
+   * on a gallery card (`setViewControlsVisible(false)`), whose row holds only the boxed map tools, as before.
+   */
+  let chromePage = false;
+
+  /** What Export ▾ lists: the Summary report and the Data tables of the wafer as it is shown. */
+  function exportActions(): ExportAction[] {
+    if (!showToolbar) return [];
+    return exportActionList(waferExportActions(summaryPanelEl ?? autoSummaryPanelEl ?? canvasWrap, waferPanelParams()));
+  }
+
+  /** The map tools' box: boxed as a card's when it stands alone, plain inside the chrome row's surface. */
+  function boxMapTools(boxed: boolean): void {
+    if (!toolbar) return;
+    Object.assign(toolbar.style, boxed
+      ? { background: CLR.menuBg, border: `1px solid ${CLR.menuBorder}`, boxShadow: SHADOW.panel, marginLeft: 'auto' }
+      : { background: 'transparent', border: '1px solid transparent', boxShadow: 'none', marginLeft: '0' });
+  }
+
+  /**
+   * Where the map tools go (`fitChromeRow`'s `arrange`): in the chrome row, before Hard bin ▾, while the row holds them
+   * with every word but the mode's; otherwise in their own row at the top of the map column, as on a gallery card.
+   * Their own row costs the map its height, so it is used only when the chrome row has no room.
+   */
+  function placeMapTools(inRow: boolean): void {
+    if (!toolbar) return;
+    const toolsShown = !!mapToolsEl && mapToolsEl.style.display !== 'none';
+    const inChrome = !chromePage || inRow || !toolsShown;
+    const home = inChrome ? chromeRowEl : toolRowEl;
+    if (toolbar.parentElement !== home) home.appendChild(toolbar);
+    boxMapTools(!chromePage || !inChrome);
+    toolRowEl.style.display = inChrome ? 'none' : 'flex';
+  }
+
+  /** Switch the row above the map between a chrome row (the map's own page) and a card's tools row. */
+  function applyChromeMode(): void {
+    chromePage = showToolbar && viewControlsShown;
+    if (chromePage) {
+      styleChromeSurface(chromeRowEl);
+      Object.assign(chromeRowEl.style, { margin: `${chromeInset} ${chromeInset} ${SPACE.lg}` } as Partial<CSSStyleDeclaration>);
+    } else {
+      Object.assign(chromeRowEl.style, {
+        display: 'flex', alignItems: 'stretch', flexWrap: 'nowrap', gap: SPACE.sm, minHeight: '0', margin: '0',
+        background: CLR.canvasBg, border: 'none', borderRadius: '0', boxShadow: 'none',
+        padding: `${chromeInset} ${chromeInset} ${SPACE.lg}`,
+      } as Partial<CSSStyleDeclaration>);
+      for (const sep of chromeSeps) sep.style.display = 'none';
+    }
+    placeMapTools(true);
+    syncChromeRowVisibility();
+    if (chromePage) chromeFit?.refit();
+  }
   // Called after every option change to keep the colorbar range mode button in sync.
   let syncColorbarRangeBtnFn: (() => void) | null = null;
 
@@ -2180,6 +2276,7 @@ export function renderWaferMapCard(
   }
 
   function refreshSummaryButton(): void {
+    if (viewControlsShown) syncExportBtn?.();
     if (!summaryToggle) return;
     syncSceneSeparators?.();
     const panelEl = summaryPanelEl ?? autoSummaryPanelEl;
@@ -2188,6 +2285,8 @@ export function renderWaferMapCard(
       open: !!panelEl && panelEl.style.display !== 'none',
       notable: !!statsNow()?.hasNotableFindings,
     });
+    // The Summary and Export buttons come and go with the summary: fit the row to what it now holds.
+    chromeFit?.refit();
   }
 
 
@@ -2216,6 +2315,9 @@ export function renderWaferMapCard(
       toolbar = ownerDocument.createElement('div');
       toolbar.dataset.wmapToolbar = 'single';
       Object.assign(toolbar.style, {
+        // The map tools only (see `placeMapTools`): in the chrome row before Hard bin ▾ when it has room, else in their
+        // own row over the map, boxed as a gallery card's are.
+        order:         '4',
         // In flow, in the chrome row — not floating over the canvas. Pinned to
         // the row's trailing edge by `marginLeft: auto`, which holds even when
         // the identity beside it is absent (`showIdentity: false`) and there is
@@ -2271,6 +2373,7 @@ export function renderWaferMapCard(
         if (sceneControlsEl) syncSeparators(sceneControlsEl);
         if (toolbar) syncToolbarVisible(toolbar, 'flex');
         syncChromeRowVisibility();
+        chromeFit?.refit();
       };
       tbCloseOpenMenu = closeOpenMenu;
       tbGetOpenMenu   = getOpenMenu;
@@ -2348,8 +2451,8 @@ export function renderWaferMapCard(
       // bar owns them; reparenting a card into the expand modal shows them).
       {
         sceneControlsEl = ownerDocument.createElement('div');
-        Object.assign(sceneControlsEl.style, { display: 'flex', alignItems: 'center', gap: '0', flexWrap: 'wrap', justifyContent: 'flex-end' });
-        toolbar.appendChild(sceneControlsEl);
+        Object.assign(sceneControlsEl.style, { display: 'flex', alignItems: 'center', gap: '2px', order: '6', flexShrink: '0' });
+        chromeRowEl.appendChild(sceneControlsEl);
 
         // Map-view-specific controls (mode, palette, overlays, legend, orientation)
         // — wrapped so they can be hidden as a group while the Insights tab is
@@ -2359,7 +2462,6 @@ export function renderWaferMapCard(
         mapViewControlsEl = ownerDocument.createElement('div');
         Object.assign(mapViewControlsEl.style, { display: 'flex', alignItems: 'center', gap: '0' });
         sceneControlsEl.appendChild(mapViewControlsEl);
-        mapViewControlsEl.appendChild(makeSep());
 
         // Mode dropdown: when testDefs are defined, show one entry per named test
         // plus the bin modes. Selecting a named test sets plotMode:'value' + activeTest.
@@ -2441,9 +2543,7 @@ export function renderWaferMapCard(
         );
         syncPaletteBtnFn = syncPalette;
         syncPaletteBtnFn();
-        const btnOverlays = makeOverlaysBtn(
-          tbHelpers,
-          (): CheckMenuRow[] => {
+        const overlayRows = (): CheckMenuRow[] => {
             const hasReticleNow = !!currentView!.hasReticle;
             const isValueMode   = (viewOpts.plotMode ?? 'hardBin') === 'value';
             const { testNumber: resolvedTest } = resolveTestNumber(viewOpts.activeTest ?? 0, currentView.testDefs);
@@ -2463,16 +2563,19 @@ export function renderWaferMapCard(
               { on: !!viewOpts.compact, offered: compactOffered(), onChange: on => applyOpts({ compact: on }),
                 onDiagnostics: () => openCompactDiagnostics(currentDies, [reticleConfig], { anchor: canvas, onSaveText: exportHooks.onSaveText }) },
             );
-          },
-          () => anyOverlayActive(viewOpts),
-        );
-        const { btn: btnLegendStyle, sync: syncLegendStyle } = makeLegendStyleBtn(
-          tbHelpers,
-          () => viewOpts,
-          v => applyOpts({ legendPosition: v }),
-        );
-        syncLegendStyleBtnFn = syncLegendStyle;
-        syncLegendStyleBtnFn();
+        };
+        // View ▾: how the map is drawn apart from its colours, one labelled menu (chromeRow.ts).
+        const viewChanged = (): boolean => anyOverlayActive(viewOpts) || isReoriented(viewOpts);
+        btnView = makeViewBtn(tbHelpers, [
+          { title: 'Overlays', rows: overlayRows },
+          { title: 'Legend', rows: () => legendStyleRows(() => viewOpts, v => applyOpts({ legendPosition: v })) },
+          { title: 'Orientation', rows: () => orientationRows(() => viewOpts, patch => applyOpts(patch)) },
+        ], viewChanged);
+        labelChromeButton(btnView, 'View', { menu: true });
+        btnView.style.order = '8';
+        if (isMapless) btnView.style.display = 'none';
+        const viewBtn = btnView;
+        syncLegendStyleBtnFn = () => setActive(viewBtn, viewChanged());
 
         const activeTestIsFunctional = () => {
           const { testNumber: resolvedTest } = resolveTestNumber(viewOpts.activeTest ?? 0, testDefs);
@@ -2509,13 +2612,8 @@ export function renderWaferMapCard(
         };
         syncColorbarRangeBtnFn();
 
-        const btnOrient = makeOrientationBtn(
-          tbHelpers,
-          () => viewOpts,
-          patch => applyOpts(patch),
-        );
         mapViewControlsEl!.appendChild(btnMode);
-        modeButtonName = wireModeButtonName(btnMode, toolbar!, chromeRowEl, () => metadataBadge?.nameCut() ?? false);
+        modeButtonName = wireModeButtonName(btnMode, () => chromeFit?.refit());
         syncModeButtonName();
         // btnPalette stays even when isMapless: it drives the bin/value colour schemes,
         // which buildMaplessSummary's bin breakdown reads too (see
@@ -2529,37 +2627,33 @@ export function renderWaferMapCard(
         // functional controls here, not canvas-only ones — their own
         // sync functions (syncLogScaleBtnFn/syncColorbarRangeBtnFn) already
         // gate visibility by plot mode/limits regardless of isMapless.
-        // Just after Maps | Insights when there is the switch, as in the gallery, so it stays in reach in both views (its
-        // bin and value colours apply to the charts too); without Insights there is nothing to sit beside, so it joins the
-        // map's other view controls.
-        if (viewSwitch) {
-          // Ordered with the Summary button, the view switch and Filter (`order: 1`), or it would sit before the icon toolbar
-          // (`order: 0`) at the far left, away from Maps | Insights.
-          btnPalette.style.order = '1';
-          chromeRowEl.insertBefore(btnPalette, viewSwitch.el.nextSibling);
-          paletteInChromeRow = btnPalette;
-        } else {
-          mapViewControlsEl!.appendChild(btnPalette);
-        }
+        // Colours ▾ just after Hard bin ▾: both decide the colours. In the chrome row itself, not in the map's view
+        // controls, so it stays in reach in Insights, whose charts use the same colours.
         mapViewControlsEl!.appendChild(btnLogScale);
         mapViewControlsEl!.appendChild(btnColorbarRange);
-        if (!isMapless) {
-          mapViewControlsEl!.appendChild(makeSep());
-          mapViewControlsEl!.appendChild(btnOverlays);
-          mapViewControlsEl!.appendChild(makeSep());
-          mapViewControlsEl!.appendChild(btnLegendStyle);
-          mapViewControlsEl!.appendChild(makeSep());
-          mapViewControlsEl!.appendChild(btnOrient);
-        }
+        labelChromeButton(btnPalette, 'Colours', { menu: true });
+        btnPalette.style.order = '7';
+        chromeRowEl.appendChild(btnPalette);
+        paletteInChromeRow = btnPalette;
+        chromeRowEl.appendChild(btnView);
 
-        // The Summary button: labelled, in the chrome row just before Maps | Insights, above the
+        // The Summary button: labelled, in the chrome row's page actions, above the
         // panel it opens. Built with every toolbar and shown once there is a summary, so a summary
         // given later (`setStatsSummary`) has its button too.
         summaryToggle = createSummaryToggle(ownerDocument, () => {
           const panelEl = summaryPanelEl ?? autoSummaryPanelEl;
           if (panelEl) setSummaryPanelOpen(panelEl.style.display === 'none');
         });
-        chromeRowEl.insertBefore(summaryToggle.el, viewSwitch?.el ?? null);
+        summaryToggle.el.style.order = '12';
+        chromeRowEl.appendChild(summaryToggle.el);
+
+        // Export ▾: the Summary report and the Data tables, what a reader takes away from the whole wafer.
+        const exportBtn = makeExportBtn(tbHelpers, exportActions);
+        btnExport = exportBtn.btn;
+        syncExportBtn = exportBtn.sync;
+        labelChromeButton(btnExport, 'Export', { menu: true });
+        btnExport.style.order = '13';
+        chromeRowEl.appendChild(btnExport);
         refreshSummaryButton();
 
         // Warning indicator. Deliberately NOT a toast: these are persistent
@@ -2585,8 +2679,10 @@ export function renderWaferMapCard(
             wireMenuA11y(menu, btnWarnings!, () => closeOpenMenu(new MouseEvent('click')));
           });
           markMenuTrigger(btnWarnings, false);
-          sceneControlsEl!.appendChild(btnWarningsSep);
-          sceneControlsEl!.appendChild(btnWarnings);
+          // Before Summary: a fact about the whole wafer, as the panel is. Its own divider is not drawn: the row's
+          // dividers separate the zones.
+          btnWarnings.style.order = '11';
+          chromeRowEl.appendChild(btnWarnings);
           syncWarningButton();
         }
 
@@ -2602,10 +2698,9 @@ export function renderWaferMapCard(
         // they do not move when the map tools give way to Insights, and sit where the gallery's Help sits.
         windowGroupEl = ownerDocument.createElement('div');
         windowGroupEl.dataset.wmapToolbar = 'window';
+        // No box of its own: the chrome row is the surface.
         Object.assign(windowGroupEl.style, {
-          order: '2', flexShrink: '0', display: 'flex', alignItems: 'center',
-          background: CLR.menuBg, border: `1px solid ${CLR.menuBorder}`, borderRadius: RADIUS.control,
-          boxShadow: SHADOW.panel, pointerEvents: 'auto' } as Partial<CSSStyleDeclaration>);
+          order: '15', flexShrink: '0', display: 'flex', alignItems: 'center', borderRadius: RADIUS.control, pointerEvents: 'auto' } as Partial<CSSStyleDeclaration>);
         if (showExpandButton) {
           btnExpand = makeBtn('expand', 'Expand (E)', onExpand ?? openExpandModal);
           windowGroupEl.appendChild(btnExpand);
@@ -2617,7 +2712,6 @@ export function renderWaferMapCard(
         // programmatically (e.g. from its own combined help menu) whether or
         // not `showHelpButton` ever rendered a wmap toolbar button at all.
         if (showHelpButton) {
-          if (btnExpand) windowGroupEl.appendChild(makeSep());
           btnHelp = makeBtn('help', 'User guide', () => openGuideWindow());
           windowGroupEl.appendChild(btnHelp);
         }
@@ -2629,9 +2723,13 @@ export function renderWaferMapCard(
       // it in a flex row), and the Insights overlay covers the *full*
       chromeRowEl.appendChild(toolbar);
       chromeRowEl.appendChild(windowGroupEl);
-      // The toolbar joins the row after the Filter button was placed; Filter stays last of the buttons, Expand and Help after it.
-      if (filterButtonEl) chromeRowEl.appendChild(filterButtonEl);
-      syncChromeRowVisibility();
+      chromeFit = fitChromeRow(chromeRowEl, {
+        active: () => chromePage,
+        labelCut: () => metadataBadge?.nameCut() ?? false,
+        refitIdentity: () => metadataBadge?.refit(),
+        arrange: rich => placeMapTools(rich),
+      });
+      applyChromeMode();
 
       // No hover show/hide. The bar used to sit at 0.35 opacity and fade in
       // when the pointer entered the canvas, with a 600ms linger so a click on
@@ -3878,7 +3976,13 @@ export function renderWaferMapCard(
 
     setViewControlsVisible(visible: boolean): void {
       if (sceneControlsEl) sceneControlsEl.style.display = visible ? 'flex' : 'none';
-      if (paletteInChromeRow) paletteInChromeRow.style.display = visible ? '' : 'none';
+      if (paletteInChromeRow) paletteInChromeRow.style.display = visible ? 'flex' : 'none';
+      if (btnView) btnView.style.display = visible && !insightsOpen && !isMapless ? 'flex' : 'none';
+      if (btnExport) btnExport.style.display = 'none';
+      viewControlsShown = visible;
+      if (visible) syncExportBtn?.();
+      paintExpand();
+      applyChromeMode();
     },
 
     setExpandVisible(visible: boolean): void {
@@ -3927,14 +4031,14 @@ export function renderWaferMapCard(
       if (tooltip) hideTooltip(ownerDocument);
       toolbar?.remove();
       if (summaryPanelWrapper) {
-        summaryPanelWrapper.parentElement?.insertBefore(canvasWrap, summaryPanelWrapper);
+        summaryPanelWrapper.parentElement?.insertBefore(mapColEl, summaryPanelWrapper);
         summaryPanelWrapper.remove();
       }
       if (autoSummaryPanelWrapper) {
-        autoSummaryPanelWrapper.parentElement?.insertBefore(canvasWrap, autoSummaryPanelWrapper);
+        autoSummaryPanelWrapper.parentElement?.insertBefore(mapColEl, autoSummaryPanelWrapper);
         autoSummaryPanelWrapper.remove();
       }
-      canvasWrap.remove();
+      mapColEl.remove();
       canvas.style.cursor = '';
       insightsTab?.destroy();
       metadataBadge?.destroy();

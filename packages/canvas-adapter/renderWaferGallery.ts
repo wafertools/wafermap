@@ -15,7 +15,8 @@ import { metadataValueColor } from '../renderer/colorMap.js';
 import { isDarkCanvas, resolveCanvasTheme, sharedCanvasTheme } from './canvasTheme.js';
 import { watchTheme } from './themeWatch.js';
 import { ICONS } from './icons.js';
-import { SHADOW, MOTION, LEADING, TRACKING, controlStyle, wireControlHover, SPACE, EDGE_GUTTER, MAP_CHROME_INSET, RADIUS, FONT, CLR, sevColor, MODE_LABELS, BIN_LEGEND_MODES, STACKED_MODES, applyOverlayZ, getTooltip, hideTooltip, createToolbarHelpers, buildModeMenuEl, openDetachWindow, openFloatingWindow, openModal, copyWmapThemeTokens, syncWmapPopupTheme, makePaletteBtn, setDataColorVars, makeLogScaleBtn, makeLegendStyleBtn, makeOverlaysBtn, makeOrientationBtn, menuLayerFor, saveImageBlob, markMenuTrigger, wireMenuA11y, wireTooltip, requestedPassFailDisplay, overlayMenuRows, anyOverlayActive, openCompactDiagnostics, roomForPanel, logWmapVersionOnce, type ModeEntry, type SaveImageHandler, type SaveTextHandler, type CheckMenuRow, type OverlayHandle , buildDataModeEntries, metadataKeyHasData, metadataModeEntry, plotModeName, wireModeButtonName, type ModeButtonName} from './toolbar.js';
+import { chromeButtonFrom, chromeSeparator, fitChromeRow, fitViewSwitch, labelChromeButton, styleChromeSurface, type ChromeFit } from './chromeRow.js';
+import { SHADOW, MOTION, LEADING, TRACKING, wireControlHover, SPACE, EDGE_GUTTER, MAP_CHROME_INSET, RADIUS, FONT, CLR, sevColor, MODE_LABELS, BIN_LEGEND_MODES, STACKED_MODES, applyOverlayZ, getTooltip, hideTooltip, createToolbarHelpers, buildModeMenuEl, openDetachWindow, openFloatingWindow, openModal, copyWmapThemeTokens, syncWmapPopupTheme, makePaletteBtn, setDataColorVars, makeLogScaleBtn, legendStyleRows, makeViewBtn, makeExportBtn, isReoriented, orientationRows, menuLayerFor, saveImageBlob, markMenuTrigger, wireMenuA11y, wireTooltip, requestedPassFailDisplay, overlayMenuRows, anyOverlayActive, openCompactDiagnostics, roomForPanel, logWmapVersionOnce, type ModeEntry, type SaveImageHandler, type SaveTextHandler, type CheckMenuRow, type OverlayHandle , buildDataModeEntries, metadataKeyHasData, metadataModeEntry, plotModeName, wireModeButtonName, type ModeButtonName, type ExportAction } from './toolbar.js';
 import { openReportModal, openUserGuideWindow, registerGuideOpener, type UserGuideExtension } from './guideWindow.js';
 import { waferDisplayLabel, waferIdentityLabel } from '../core/waferLabel.js';
 import type { FilterSource, PageFilterController } from './pageFilter.js';
@@ -50,7 +51,7 @@ import { asList, compareNatural, arrayEqual, toggleHighlight } from '../core/uti
 import { buildCompactMap, compactLayoutOffered, type CompactMap } from '../core/compact.js';
 import type { SummaryPanelOptions, FindingsNotice, DieSelection } from './summaryPanel.js';
 import { attachExpandableMetadata } from './identityHeader.js';
-import { createSummaryPanelEl, buildMetadataStripRow, metadataEntries, renderLotSummaryContentSteps, reportMapsFromItems } from './summaryPanel.js';
+import { createSummaryPanelEl, buildMetadataStripRow, metadataEntries, renderLotSummaryContentSteps, reportMapsFromItems, lotExportActions, exportActionList } from './summaryPanel.js';
 import { commonMetadata, prettyKey, type WaferAttributeDef } from '../stats/facets.js';
 import type { TestDef } from '../renderer/buildWaferMap.js';
 import { testLabel, markedTestLabel } from '../renderer/testLabel.js';
@@ -1542,27 +1543,7 @@ export function renderWaferGallery(
       gallerySummaryPanelEl.appendChild(heading);
     }
 
-    if (wafers.length > 0) {
-      const reportBtn = container.ownerDocument.createElement('button');
-      reportBtn.type = 'button';
-      // The same report the lot panel offers, not a findings-only variant. This
-      // path runs when the host passed no `lotStatsSummary`, and it used to be the
-      // one place a "Findings report" existed at all — so the panel offered a
-      // different export depending on whether lot stats happened to be supplied.
-      // `renderLotSummaryReportHtml` computes `analyzeWaferLot` itself, so it needs
-      // no precomputed lot stats; the work stays lazy, on click, which is why a
-      // host that deliberately skipped lot analysis is not charged for it here.
-      reportBtn.textContent = 'Summary report';
-      Object.assign(reportBtn.style, {
-        ...controlStyle('outlined'),
-        marginBottom: SPACE.lg,
-        display:      'block',
-        width:        '100%',
-        textAlign:    'left' });
-      wireControlHover(reportBtn);
-      reportBtn.addEventListener('click', openLotSummaryReport);
-      gallerySummaryPanelEl.appendChild(reportBtn);
-    }
+    // The lot's Summary report is in Export ▾ (`galleryExportActions`), which offers it without lot statistics too.
 
     // Wafer rows
     if (wafers.length === 0) {
@@ -1680,8 +1661,6 @@ export function renderWaferGallery(
       // (`buildRegionYieldData`, `StatsSummary.stats.*` — see
       // summaryPanel.ts's header comment), so the two surfaces can overlap
       // without ever disagreeing.
-      const lotHbinDefs = mergeBinDefs(activeItems().map(it => it?.hbinDefs));
-      const lotSbinDefs = mergeBinDefs(activeItems().map(it => it?.sbinDefs));
       // Staged across tasks rather than rendered in one: pooling every die of
       // every wafer and deriving the bin, region and per-test sections from
       // that pool is the longest single piece of work this library does — 15.3 s
@@ -1689,7 +1668,21 @@ export function renderWaferGallery(
       // starts offering to kill the page. `runChunked`'s first slice is long
       // enough that an ordinary lot still renders in one synchronous pass and
       // looks exactly as it did.
-      lotPanelRun = runChunked(renderLotSummaryContentSteps(gallerySummaryPanelEl, {
+      lotPanelRun = runChunked(renderLotSummaryContentSteps(gallerySummaryPanelEl, lotPanelParams(lotNow)), {
+        // The panel is the last lot-wide surface to settle, so finishing it is
+        // what makes `onItemsResolved` true — see `panelSettleEmit`.
+        onDone: () => { const emit = panelSettleEmit; panelSettleEmit = null; emit?.(); },
+      });
+    } else {
+      renderPerWaferIndexFallback();
+    }
+  }
+
+  /** What the lot Summary panel shows and acts on; Export ▾ reads the same. */
+  function lotPanelParams(lotNow: LotStatsSummary): Parameters<typeof renderLotSummaryContentSteps>[1] {
+      const lotHbinDefs = mergeBinDefs(activeItems().map(it => it?.hbinDefs));
+      const lotSbinDefs = mergeBinDefs(activeItems().map(it => it?.sbinDefs));
+      return {
         lotSummary: lotNow,
         items:      activeItems(),
         hbinDefs:   lotHbinDefs.length ? lotHbinDefs : undefined,
@@ -1743,15 +1736,10 @@ export function renderWaferGallery(
           renderGallerySummaryPanel();
         },
         dieListOptions: options.dieList, onLocateDie: (die, wi, tn) => locateOnCard(wi, die, tn),
-        // The gallery's toolbar always carries the Summary button when it has this panel: a way back in.
-        onClose: () => setLotSummaryOpen(false) }), {
-        // The panel is the last lot-wide surface to settle, so finishing it is
-        // what makes `onItemsResolved` true — see `panelSettleEmit`.
-        onDone: () => { const emit = panelSettleEmit; panelSettleEmit = null; emit?.(); },
-      });
-    } else {
-      renderPerWaferIndexFallback();
-    }
+        // The Summary button opens and closes the panel and Export ▾ holds its report and tables, so the panel draws
+        // neither a close button nor those buttons.
+        onExportActions: () => { /* listed by Export ▾ */ },
+      };
   }
 
   /** The cards a finding is about, or `null` when it does not name any (in
@@ -1939,7 +1927,12 @@ export function renderWaferGallery(
     refreshLotSummaryButton();
   }
 
+  /** Fits the chrome row to its width, step by step (chromeRow.ts). */
+  let chromeFit: ChromeFit | null = null;
+  let syncExportBtn: (() => void) | null = null;
+
   function refreshLotSummaryButton(): void {
+    syncExportBtn?.();
     if (!lotSummaryToggle) return;
     // The toolbar's own controls change with the view too: drop a separator left with nothing beside
     // it, and the toolbar itself when nothing in it shows.
@@ -1951,9 +1944,22 @@ export function renderWaferGallery(
       open: lotSummaryOpen(),
       notable: !!(lotStats()?.hasNotableFindings || activeItems().some(it => it?.statsSummary?.hasNotableFindings)),
     });
+    // The Summary and Export buttons come and go with the lot's summary: fit the row to what it now holds.
+    chromeFit?.refit();
   }
 
   // ── Gallery control bar ────────────────────────────────────────────────────
+
+
+  /** What Export ▾ lists: the lot's Summary report and Data tables, and, beside the maps, an image of every wafer. */
+  function galleryExportActions(): ExportAction[] {
+    const lotNow = lotStats();
+    const list: ExportAction[] = lotNow
+      ? exportActionList(lotExportActions(gallerySummaryPanelEl ?? container, lotPanelParams(lotNow)))
+      : activeItems().some(it => it?.wafer) ? [{ label: 'Summary report', run: openLotSummaryReport }] : [];
+    if (!insightsOpen) list.push({ label: 'Image of the gallery', run: downloadGalleryPng });
+    return list;
+  }
 
   const barEl = container.ownerDocument.createElement('div');
   barEl.dataset.wmapToolbar = 'gallery';
@@ -2371,9 +2377,7 @@ export function renderWaferGallery(
     refreshGalleryWarnings();
   }
 
-  const btnOverlays = makeOverlaysBtn(
-    tbHelpers,
-    (): CheckMenuRow[] => overlayMenuRows(
+  const galleryOverlayRows = (): CheckMenuRow[] => overlayMenuRows(
       sharedOpts,
       hasReticleInItems,
       {
@@ -2386,12 +2390,9 @@ export function renderWaferGallery(
       patch => updateShared(patch),
       { on: !!sharedOpts.compact, offered: compactOffered(), onChange: on => updateShared({ compact: on }),
         onDiagnostics: () => openCompactDiagnostics(shownDies(), currentItems.filter(it => it != null).map(it => it.reticleConfig), { anchor: container, onSaveText: exportHooks.onSaveText }) },
-    ),
-    () => anyOverlayActive(sharedOpts),
-  );
+    );
 
-  const { btn: btnLegendStyle, sync: syncLegendStyleBtn } = makeLegendStyleBtn(
-    tbHelpers,
+  const galleryLegendRows = (): CheckMenuRow[] => legendStyleRows(
     () => ({ plotMode: sharedOpts.plotMode, legendPosition: currentLegendStyle }),
     (v) => {
       currentLegendStyle = v;
@@ -2402,7 +2403,6 @@ export function renderWaferGallery(
       set: (v) => { perCardLegend = v; applyPerCardLegend(); },
       blockedReason: perCardLegendBlockedReason },
   );
-  syncLegendStyleBtn();
 
   const AGGR_METHOD_ITEMS: Array<{ value: string; label: string }> = [
     { value: 'mean',   label: 'Mean' },
@@ -2451,12 +2451,6 @@ export function renderWaferGallery(
   }
   syncColorbarRangeBtn();
 
-  const btnOrient = makeOrientationBtn(
-    tbHelpers,
-    () => sharedOpts,
-    patch => updateShared(patch),
-  );
-  const btnDownloadAll = makeBtn('downloadAll', 'Download gallery PNG', downloadGalleryPng);
 
   // Select the same dies on every wafer — a toggle; see `selectAcrossWafers`.
   const btnSelectAcross = makeBtn('boxSelect', 'Select the same dies on every wafer', () => {
@@ -2499,7 +2493,6 @@ export function renderWaferGallery(
   wireControlHover(btnPicked, 'bare');
   btnPicked.addEventListener('click', clearPickedCards);
 
-  type ColsValue = string;
   /** How many columns the Columns control offers: 1 up to the cards on show (at most 5), and the current count if it is more. */
   const columnChoices = (): number[] => {
     const shown = currentItems.filter(it => it != null && !hiddenItems.has(it)).length;
@@ -2508,17 +2501,25 @@ export function renderWaferGallery(
     if (currentColumns != null && !choices.includes(currentColumns)) choices.push(currentColumns);
     return choices;
   };
-  const btnColumns = makeDropdown(
-    'columns', 'Columns',
-    // No more columns than there are cards to put in them: a fifth column of three maps is only a smaller map. A count set
-    // some other way (the `columns` option, a saved choice) stays in the list so the control can show it.
-    () => [
-      { value: 'auto' as ColsValue, label: 'Auto' },
-      ...columnChoices().map(n => ({ value: String(n) as ColsValue, label: `${n} column${n === 1 ? '' : 's'}` })),
-    ],
-    () => (currentColumns != null ? String(currentColumns) as ColsValue : 'auto'),
-    (v) => setColumnsState(v === 'auto' ? undefined : Number(v)),
-  );
+  const galleryColumnRows = (): CheckMenuRow[] => [
+    { label: 'Auto', active: currentColumns == null, onClick: () => setColumnsState(undefined) },
+    // No more columns than there are cards to put in them: a fifth column of three maps is only a smaller map. A count
+    // set some other way (the `columns` option, a saved choice) stays in the list so the menu can show it.
+    ...columnChoices().map(n => ({
+      label: `${n} column${n === 1 ? '' : 's'}`, active: currentColumns === n, onClick: () => setColumnsState(n),
+    })),
+  ];
+  // View ▾: how the maps are drawn apart from their colours, and how many to a row (chromeRow.ts).
+  const galleryViewChanged = (): boolean => anyOverlayActive(sharedOpts) || isReoriented(sharedOpts);
+  const btnView = makeViewBtn(tbHelpers, [
+    { title: 'Overlays', rows: galleryOverlayRows },
+    { title: 'Legend', rows: galleryLegendRows },
+    { title: 'Orientation', rows: () => orientationRows(() => sharedOpts, patch => updateShared(patch)) },
+    { title: 'Columns', rows: galleryColumnRows },
+  ], galleryViewChanged);
+  labelChromeButton(btnView, 'View', { menu: true });
+  btnView.style.order = '8';
+  const syncLegendStyleBtn = (): void => setActive(btnView, galleryViewChanged());
 
   // Grid-view-specific controls (mode, palette, overlays, columns, download,
   // etc.) — wrapped so they can be hidden as a group while the Insights tab
@@ -2534,18 +2535,11 @@ export function renderWaferGallery(
   galleryViewControlsEl.appendChild(btnAggrMethod);
   galleryViewControlsEl.appendChild(btnLogScale);
   galleryViewControlsEl.appendChild(btnColorbarRange);
-  galleryViewControlsEl.appendChild(makeSep());
-  galleryViewControlsEl.appendChild(btnOverlays);
-  galleryViewControlsEl.appendChild(makeSep());
-  galleryViewControlsEl.appendChild(btnLegendStyle);
-  galleryViewControlsEl.appendChild(makeSep());
-  galleryViewControlsEl.appendChild(btnOrient);
-  galleryViewControlsEl.appendChild(makeSep());
-  galleryViewControlsEl.appendChild(btnColumns);
-  galleryViewControlsEl.appendChild(makeSep());
-  galleryViewControlsEl.appendChild(btnSelectAcross);
-  galleryViewControlsEl.appendChild(btnPicked);
-  galleryViewControlsEl.appendChild(btnDownloadAll);
+  // The lot's own map tools: select the same dies on every wafer, and the picked-wafers count. With the identity's
+  // zone's neighbours, before the colour controls, as a single map's tools are.
+  const lotToolsEl = container.ownerDocument.createElement('div');
+  Object.assign(lotToolsEl.style, { display: 'flex', alignItems: 'center', gap: '2px', order: '4', flexShrink: '0' } as Partial<CSSStyleDeclaration>);
+  lotToolsEl.append(btnSelectAcross, btnPicked);
   syncSelectAcrossBtn();
 
   // Warning indicator — one per gallery, not one per card. The same geometry
@@ -2594,6 +2588,7 @@ export function renderWaferGallery(
     btnWarningsSep.style.display = show ? '' : 'none';
     syncSeparators(barEl);
     syncToolbarVisible(barEl, 'inline-flex');
+    chromeFit?.refit();
     if (!show) return;
     const worst = severityOf(currentWarnings[0]);
     const label = `${count} data ${count === 1 ? 'warning' : 'warnings'}`;
@@ -2618,8 +2613,8 @@ export function renderWaferGallery(
       wireMenuA11y(menu, btnWarnings!, () => closeOpenMenu(new MouseEvent('click')));
     });
     markMenuTrigger(btnWarnings, false);
-    barEl.appendChild(btnWarningsSep);
-    barEl.appendChild(btnWarnings);
+    // Before Summary, in the page actions: a fact about the whole lot, as the panel is.
+    btnWarnings.style.order = '11';
   }
   refreshGalleryWarnings();
 
@@ -2645,10 +2640,9 @@ export function renderWaferGallery(
   if (showHelpButton) {
     windowGroupEl = container.ownerDocument.createElement('div');
     windowGroupEl.dataset.wmapToolbar = 'window';
+    // No box of its own: the chrome row is the surface.
     Object.assign(windowGroupEl.style, {
-      order: '2', flexShrink: '0', display: 'inline-flex', alignItems: 'center',
-      background: CLR.menuBg, border: `1px solid ${CLR.menuBorder}`, borderRadius: RADIUS.control,
-      boxShadow: SHADOW.panel } as Partial<CSSStyleDeclaration>);
+      order: '15', flexShrink: '0', display: 'flex', alignItems: 'center', borderRadius: RADIUS.control } as Partial<CSSStyleDeclaration>);
     windowGroupEl.appendChild(makeBtn('help', 'User guide', () => openGuideWindow()));
   }
 
@@ -2900,6 +2894,8 @@ export function renderWaferGallery(
     // Insights states the filter in its own band; the Filter button stays where it is.
     if (filterBand) filterBand.el.style.display = pageFilter?.get() && !open ? '' : 'none';
     galleryViewControlsEl.style.display = open ? 'none' : 'inline-flex';
+    lotToolsEl.style.display = open ? 'none' : 'flex';
+    btnView.style.display = open ? 'none' : 'flex';
     if (!open) modeButtonName?.refit();
     syncSeparators(barEl);
     syncToolbarVisible(barEl, 'inline-flex');
@@ -2924,8 +2920,9 @@ export function renderWaferGallery(
     // shrink-to-fit pill; restoring it as a block-level flex container stretched
     // it to the full gallery width, so closing Insights left a full-width
     // bordered box where a compact toolbar had been.
-    barEl.style.display = 'inline-flex';
+    barEl.style.display = 'flex';
     refreshLotSummaryButton();
+    chromeFit?.refit();
     rebuildLegend();
     if (!open) return;
     void ensureInsightsTab().then(tab => {
@@ -3372,37 +3369,74 @@ export function renderWaferGallery(
     // this element's tier instead of containing the one that was leaking.
     zIndex:     '1',
     background: CLR.menuBg } as Partial<CSSStyleDeclaration>);
+  // The chrome row (chromeRow.ts): the lot and Maps | Insights; the lot's tools, Hard bin ▾, Colours ▾, View ▾ and
+  // Filter…; warnings, Summary and Export ▾; Help. One surface, the same zones and order as a single map.
+  styleChromeSurface(chromeRowEl);
+  Object.assign(chromeRowEl.style, { marginBottom: SPACE.lg } as Partial<CSSStyleDeclaration>);
+  // The lot's name and fields: as wide as they are, giving way to the controls (its trailing fields clip first) down
+  // to the lot's own name, which `fitChromeRow` keeps whole.
+  Object.assign(metaPillEl.style, { flex: '0 1 auto', order: '0', padding: `0 ${SPACE.xs}` } as Partial<CSSStyleDeclaration>);
   chromeRowEl.appendChild(metaPillEl);
+  const chromeSpacerEl = container.ownerDocument.createElement('div');
+  chromeSpacerEl.dataset.wmapChromeSpacer = '1';
+  Object.assign(chromeSpacerEl.style, { flex: '1 1 0', minWidth: '0', order: '3' } as Partial<CSSStyleDeclaration>);
+  chromeRowEl.appendChild(chromeSpacerEl);
+  for (const order of [1, 5, 10, 14]) chromeRowEl.appendChild(chromeSeparator(container.ownerDocument, order));
+  chromeRowEl.appendChild(lotToolsEl);
+  // The plot-mode controls (Hard bin ▾ and its value-mode companions), plain inside the row's surface.
+  Object.assign(barEl.style, {
+    background: 'transparent', border: 'none', boxShadow: 'none', marginLeft: '0', order: '6', display: 'flex', gap: '2px',
+  } as Partial<CSSStyleDeclaration>);
   chromeRowEl.appendChild(barEl);
-  modeButtonName = wireModeButtonName(btnMode, barEl, chromeRowEl);
+  modeButtonName = wireModeButtonName(btnMode, () => chromeFit?.refit());
   syncModeButtonName();
-  // The Summary button: labelled, just before Maps | Insights, above the panel it opens. Built
-  // always and shown once there is a summary, so findings that arrive with a late item show it.
-  lotSummaryToggle = createSummaryToggle(container.ownerDocument, () => setLotSummaryOpen(!lotSummaryOpen()));
-  chromeRowEl.appendChild(lotSummaryToggle.el);
-  refreshLotSummaryButton();
-  // Maps | Insights, first in the row and in the same place in both views.
+  // Maps | Insights, straight after the lot, in the same place in both views.
   if (insightsEnabled) {
     viewSwitch = createViewSwitch(container.ownerDocument, 'Maps', 'lot', open => setInsightsOpen(open));
+    viewSwitch.el.style.order = '2';
+    fitViewSwitch(viewSwitch.el);
     chromeRowEl.appendChild(viewSwitch.el);
-    // The Colour scheme button just after the switch, ordered with it (`order: 1`), as on a single map: its bin
-    // and value colours apply to the maps and the charts, so it stays in reach in both views.
   }
-  // Colours, a text button like Summary and Filter…, just after the switch when there is one (`order: 1`); in reach in both
-  // views, as its colours apply to the maps and the charts.
-  btnPalette.style.order = '1';
+  // Colours ▾ beside Hard bin ▾: both decide the colours, and it stays in reach in Insights, whose charts use them.
+  labelChromeButton(btnPalette, 'Colours', { menu: true });
+  btnPalette.style.order = '7';
   chromeRowEl.appendChild(btnPalette);
-  // Filter: the page filter's editor, last in the row, so it keeps one place (the trailing edge) in the gallery, the map
-  // and Insights alike, whichever buttons before it come and go. Its band appears above the view once a filter exists.
+  chromeRowEl.appendChild(btnView);
+  // Filter…: the page filter's editor. Its band appears above the view once a filter exists.
   if (insightsEnabled) {
     filterButtonEl = bandButton(container.ownerDocument, 'Filter…', 'wmapGalleryFilterOpen',
       'Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab',
       () => { void ensurePageFilter().then(ctl => ctl.openEditor(filterButtonEl ?? container, originalSources())); });
-    // Ordered with the Summary button and the view switch (`order: 1`), after which it comes in the row: last, whatever order they are added in.
-    filterButtonEl.style.order = '1';
+    filterButtonEl.style.order = '9';
+    chromeButtonFrom(filterButtonEl, 'filter', 'Filter…');
     chromeRowEl.appendChild(filterButtonEl);
   }
+  if (btnWarnings) chromeRowEl.appendChild(btnWarnings);
+  // The Summary button, above the panel it opens. Built always and shown once there is a summary, so findings that
+  // arrive with a late item show it.
+  lotSummaryToggle = createSummaryToggle(container.ownerDocument, () => setLotSummaryOpen(!lotSummaryOpen()));
+  lotSummaryToggle.el.style.order = '12';
+  chromeRowEl.appendChild(lotSummaryToggle.el);
+  // Export ▾: the lot's Summary report and Data tables, and an image of every wafer.
+  const exportBtn = makeExportBtn(tbHelpers, galleryExportActions);
+  syncExportBtn = exportBtn.sync;
+  labelChromeButton(exportBtn.btn, 'Export', { menu: true });
+  exportBtn.btn.style.order = '13';
+  chromeRowEl.appendChild(exportBtn.btn);
+  refreshLotSummaryButton();
   if (windowGroupEl) chromeRowEl.appendChild(windowGroupEl);
+  chromeFit = fitChromeRow(chromeRowEl, {
+    // The lot's own name stays whole: the pill may not shrink below it.
+    refitIdentity: () => {
+      // The strip is a stacked-lot line (when stacked) and then the fields; the lead is that line, else the first
+      // field (the lot).
+      const metaRow = metaPillEl.firstElementChild;
+      const lead = (metaRow && metaRow.children.length > 1 ? metaRow.firstElementChild : metaRow?.firstElementChild?.firstElementChild) as HTMLElement | null | undefined;
+      // It never shrinks itself (the fields after it give way), so its box is its full width.
+      if (lead) lead.style.flexShrink = '0';
+      metaPillEl.style.minWidth = lead ? `${Math.min(240, Math.ceil(lead.getBoundingClientRect().width) + 8)}px` : '0';
+    },
+  });
   stickyHeaderEl.appendChild(chromeRowEl);
   stickyHeaderEl.appendChild(legendEl);
   container.appendChild(stickyHeaderEl);
@@ -3487,8 +3521,11 @@ export function renderWaferGallery(
     // legend (Insights open) shows the pill and no strip at all, which is where
     // the row of vertical space is saved.
     metaPillEl.innerHTML = '';
+    // One line in the chrome row: fields that do not fit clip at its end rather than wrapping the row taller.
+    if (metaRow) Object.assign(metaRow.style, { flexWrap: 'nowrap', overflow: 'hidden', whiteSpace: 'nowrap' } as Partial<CSSStyleDeclaration>);
     if (metaRow) metaPillEl.appendChild(metaRow);
     metaPillEl.style.display = metaRow ? 'flex' : 'none';
+    chromeFit?.refit();
 
     if (!bins.length && !metadataValues.length) {
       legendEl.style.display = 'none';

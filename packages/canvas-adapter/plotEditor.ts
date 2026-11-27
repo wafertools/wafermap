@@ -16,7 +16,7 @@ import { isBinned, isField, isPassRateSet, isStatReference, isTestSet, PLOT_REFE
 import { formatTestList, parseTestList } from '../stats/sweepText.js';
 import type { TestDef } from '../renderer/buildWaferMap.js';
 import type { FacetCuration } from '../stats/facets.js';
-import { CLR, FONT, RADIUS, SPACE, controlStyle, wireControlHover, wireTooltip } from './toolbar.js';
+import { ALPHA, CLR, FONT, RADIUS, SPACE, controlStyle, wireControlHover, wireTooltip } from './toolbar.js';
 import { inputStyle, makeListSelect, makeSegmented, makeToggle, type ListSelectOption } from './charts/chartShell.js';
 export { inputStyle };
 import { buildFilterEditor } from './filterEditor.js';
@@ -350,7 +350,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
       b.dataset.wmapPlotLevel = hook;
       b.disabled = disabled;
       wireTooltip(b, label);
-      Object.assign(b.style, controlStyle('outlined'), { minWidth: '28px', opacity: disabled ? '0.4' : '1' } as Partial<CSSStyleDeclaration>);
+      Object.assign(b.style, controlStyle('outlined'), { minWidth: '28px', opacity: disabled ? ALPHA.disabled : '1' } as Partial<CSSStyleDeclaration>);
       wireControlHover(b);
       b.addEventListener('click', act);
       return b;
@@ -401,7 +401,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
     add.disabled = !next;
     const why = levels.length >= PLOT_X_LEVELS ? `At most ${PLOT_X_LEVELS} levels` : !next ? 'No other field can divide these categories' : 'Divide each category by another field, nested inside it';
     wireTooltip(add, why);
-    Object.assign(add.style, controlStyle('outlined'), { alignSelf: 'flex-start', opacity: add.disabled ? '0.4' : '1' } as Partial<CSSStyleDeclaration>);
+    Object.assign(add.style, controlStyle('outlined'), { alignSelf: 'flex-start', opacity: add.disabled ? ALPHA.disabled : '1' } as Partial<CSSStyleDeclaration>);
     wireControlHover(add);
     add.addEventListener('click', () => {
       const f = next && fieldByKey(next.value);
@@ -741,7 +741,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
       ];
       for (const [text, tip, ref] of addBtns) {
         const b = small(text, tip, () => { refs = [...refs, { ...ref }]; save(); paint(); });
-        if (full) { b.disabled = true; b.style.opacity = '0.5'; }
+        if (full) { b.disabled = true; b.style.opacity = ALPHA.disabled; }
         add.appendChild(b);
       }
       list.appendChild(add);
@@ -993,7 +993,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
       i.disabled = true;
       i.setAttribute('aria-disabled', 'true');
       const wrap = i.closest('label') ?? i;
-      (wrap as HTMLElement).style.opacity = '0.5';
+      (wrap as HTMLElement).style.opacity = ALPHA.disabled;
       (wrap as HTMLElement).style.cursor = 'not-allowed';
     }
     const why = doc.createElement('div');

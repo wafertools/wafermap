@@ -1066,7 +1066,7 @@
    "small (strength high, 1 finding) → softBin @ Ring 3 | Ring 3: soft bin 602 (Scan transition) higher | 0.8 points",
    "small (strength high, 3 findings) → hardBin @ NW | NW quadrant: hard bin 8 (PLL) higher | 0.7 points",
    "small (strength high, 1 finding) → softBin @ SE | SE quadrant: soft bin 501 (IDDQ high) higher | 0.3 points",
-   "small (strength medium, 1 finding) → wafer #1 | S02: Center cluster pattern | 408 dies",
+   "small (strength medium, 1 finding) → wafer #1 | S02: Center cluster pattern | centroid at 12% of wafer radius from centre",
    "Compared: 15 hard bins, the ring, quadrant and sector regions, wafer-to-wafer yield (no outlier wafers). 1 finding of low strength is not listed here."
   ],
   "wafers": {

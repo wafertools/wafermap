@@ -28,7 +28,7 @@ test('the Summary button shows when told, reflects the panel, and tints its icon
   const t = createSummaryToggle(d, () => { clicks++; });
   assert.equal(t.el.style.display, 'none', 'hidden until the host has a summary to show');
   t.sync({ visible: true, open: false, notable: true });
-  assert.equal(t.el.style.display, 'inline-flex');
+  assert.equal(t.el.style.display, 'flex');
   assert.equal(t.el.textContent, 'Summary');
   assert.equal(t.el.getAttribute('aria-pressed'), 'false');
   const icon = t.el.querySelector('span');

@@ -514,15 +514,26 @@ test('a log axis with a non-positive x falls back to linear and says so', () => 
   assert.ok(d.warnings.some(w => /log x axis needs every x value to be positive/.test(w)));
 });
 
-test('sweepAppliesTo — true when any series names a parametric test in the defs', async () => {
-  const { sweepAppliesTo } = await import('../dist/packages/stats/sweep.js');
-  const spec = { id: 's', title: 'S', series: [{ label: 'A', tests: ['1200..1210'] }, { label: 'B', tests: [1300] }] };
+test('testsNotInLot — a chart of any kind whose tests are all from another test program says so; one test here is enough', async () => {
+  const { testsNotInLot } = await import('../dist/packages/stats/plotData.js');
+  const { sweepToPlot } = await import('../dist/packages/stats/plotSpec.js');
   const P = n => ({ testNumber: n, name: `T${n}` });
-  assert.equal(sweepAppliesTo(spec, [P(1205)]), true, 'a range matching one declared test');
-  assert.equal(sweepAppliesTo(spec, [P(1300)]), true, 'a plain number that is declared');
-  assert.equal(sweepAppliesTo(spec, [P(5), P(6)]), false, 'another program’s tests');
-  assert.equal(sweepAppliesTo(spec, [{ ...P(1300), testType: 'F' }]), false, 'a functional test has nothing to sweep');
-  assert.equal(sweepAppliesTo(spec, undefined), false);
+  const sweep = sweepToPlot({ id: 's', title: 'S', series: [{ label: 'A', tests: ['1200..1210'] }, { label: 'B', tests: [1300], testNames: { 1300: 'T1300' } }] });
+  assert.equal(testsNotInLot(sweep, [P(1205)]), null, 'a range matching one declared test');
+  assert.equal(testsNotInLot(sweep, [P(1300)]), null, 'a plain number that is declared');
+  assert.match(testsNotInLot(sweep, [P(5), P(6)]) ?? '', /^This chart’s tests are not in this lot: tests 1200\.\.1210 and T1300 \(test 1300\)\. The chart was saved with another test program$/);
+  assert.match(testsNotInLot(sweep, [{ ...P(1300), name: 'Leak' }]) ?? '', /T1300 \(test 1300, which is "Leak" here\)/, 'the number is here, but it is another test');
+
+  const scatter = { id: 'p', chart: 'scatter', fields: { x: { test: 1001, name: 'vth' }, y: { test: 1003, name: 'idsat' } } };
+  assert.equal(testsNotInLot(scatter, [{ testNumber: 1003, name: 'idsat' }]), null, 'one of its tests is here');
+  assert.equal(testsNotInLot(scatter, [], () => new Set([1001])), null, 'values held by the dies count too');
+  assert.match(testsNotInLot(scatter, [P(1400)]) ?? '', /tests are not in this lot: vth \(test 1001\) and idsat \(test 1003\)/);
+  const one = { id: 'h', chart: 'histogram', fields: { y: { binned: { test: 1005, name: 'ioff' } } } };
+  assert.match(testsNotInLot(one, [P(1400)]) ?? '', /^This chart’s test is not in this lot: ioff \(test 1005\)/);
+  const set = { id: 'b', chart: 'box', fields: { y: { tests: [1, 2, 3, 4, 5] } } };
+  assert.match(testsNotInLot(set, [P(9)]) ?? '', /test 1, test 2, test 3 and 2 more/);
+  const yieldBySplit = { id: 'y', chart: 'bar', fields: { x: { meta: 'split' }, y: { builtin: 'yield' } } };
+  assert.equal(testsNotInLot(yieldBySplit, [P(9)]), null, 'a chart that names no test is never caught');
 });
 
 

@@ -708,7 +708,7 @@ test('a sweep naming no test of this data is kept and says so on its card; delet
   let removed;
   const tab = mountWithSweeps(items, lot, 'plot', [SWEEP, FOREIGN], ids => { removed = ids; });
   const card = await waitFor(() => tab.el.querySelector('[data-wmap-plot-id="other"]'), 'the sweep card');
-  assert.match(card.textContent, /None of this sweep’s tests are in this data/);
+  assert.match(card.textContent, /not in this lot.*saved with another test program/);
   assert.equal(card.style.opacity, '0.7', 'greyed, not dropped');
   assert.equal(tab.el.querySelector('[data-wmap-plot-id="s1"]').style.opacity, '1');
   card.querySelector('[data-wmap-plot-delete]').click();

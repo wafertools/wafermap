@@ -963,6 +963,62 @@ function testNameChanged(tn: number, saved: string, now: string): string {
   return `Test ${tn} was "${saved}" when this chart was saved; in these dies it is "${now}". Choose the test again to plot "${now}"`;
 }
 
+/**
+ * Why a saved chart cannot be drawn here when none of the tests it names is in this lot — a chart saved with another
+ * test program, kept in the reader's charts after a different lot was opened — or `null` when at least one of them is.
+ * A test is in this lot when the lot's program declares that number, or its dies hold values for it, and, where the
+ * chart recorded the test's name, the name still matches. Every kind of chart, a sweep included, and every place one is
+ * listed (My charts, the charts menu) reads this one rule, so the reason is the same wherever the chart is offered.
+ * A chart that names no test (yield by split, bins by site) is never caught by it.
+ */
+export function testsNotInLot(spec: PlotSpec, testDefs: readonly TestDef[], present?: () => ReadonlySet<number>): string | null {
+  const named: Array<{ test: number; saved?: string; label?: string }> = [];
+  const fromSet = (tests: ReadonlyArray<number | string>, names?: Record<string, string>): void => {
+    for (const entry of tests) {
+      const expanded = typeof entry === 'number' ? [entry] : expandTestSet({ tests: [entry] }, testDefs).tests;
+      // A range that matches nothing in this program names no test here: it stands as written.
+      if (!expanded.length) named.push({ test: NaN, label: `tests ${String(entry)}` });
+      for (const tn of expanded) named.push({ test: tn, saved: names?.[String(tn)] });
+    }
+  };
+  const visit = (f: unknown): void => {
+    if (Array.isArray(f)) { for (const x of f) visit(x); return; }
+    if (isBinned(f)) { visit(f.binned); return; }
+    if (isTestSet(f)) { fromSet(f.tests, f.names); return; }
+    if (!isField(f)) return;
+    if ('test' in f) named.push({ test: f.test, saved: f.name });
+    else if ('passRate' in f && typeof f.passRate === 'number') named.push({ test: f.passRate, saved: (f as { name?: string }).name });
+  };
+  const enc = spec.fields ?? {};
+  for (const f of [enc.x, enc.y, enc.color, enc.rows, enc.facet]) visit(f);
+  for (const c of plotConditions(spec)) visit(c.field);
+  for (const s of spec.sweep?.series ?? []) fromSet(s.tests, s.testNames);
+  if (!named.length) return null;
+
+  let inLot: ReadonlySet<number> | undefined;
+  const here = (t: { test: number; saved?: string }): boolean => {
+    if (!Number.isFinite(t.test)) return false;
+    const def = testDefs.find(d => d.testNumber === t.test);
+    if (def) return !(t.saved && def.name && !sameTestName(t.saved, def.name));
+    inLot ??= present?.() ?? new Set<number>();
+    return inLot.has(t.test);
+  };
+  if (named.some(here)) return null;
+
+  // A number this lot uses for another test says which one, so the reader sees it is another program, not a gap.
+  const labelOf = (t: { test: number; saved?: string; label?: string }): string => {
+    if (t.label) return t.label;
+    const now = testDefs.find(d => d.testNumber === t.test)?.name;
+    if (t.saved && now) return `${t.saved} (test ${t.test}, which is "${now}" here)`;
+    return t.saved ? `${t.saved} (test ${t.test})` : `test ${t.test}`;
+  };
+  const labels = [...new Set(named.map(labelOf))];
+  const shown = labels.length > 3 ? `${labels.slice(0, 3).join(', ')} and ${labels.length - 3} more` : listInWords(labels);
+  return labels.length === 1
+    ? `This chart’s test is not in this lot: ${shown}. The chart was saved with another test program`
+    : `This chart’s tests are not in this lot: ${shown}. The chart was saved with another test program`;
+}
+
 // ── rescaling a test ──────────────────────────────────────────────────────────────────────────────────────
 
 /** `(v − offset) / scale` takes a test's value to the rescaled one. */
@@ -1640,6 +1696,14 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
   const versionIssue = plotIssue(spec);
   if (versionIssue) return emptyResult(spec, items, [versionIssue], ctx);
   const fail = (...issues: string[]) => emptyResult(spec, items, issues, ctx);
+  // Checked once, on the whole population, before the plot is split by its filter or its panels.
+  if (!ctx.eligibleOnly) {
+    const elsewhere = testsNotInLot(spec, ctx.testDefs ?? [], () => {
+      const dies = items.flatMap(it => it.dies);
+      return new Set(dies.length ? testsPresent(dies, 'values') : []);
+    });
+    if (elsewhere) return fail(elsewhere);
+  }
   // A sweep reads runs of tests, not fields: the sweep panel draws it, and the callers branch on the mark first.
   if (spec.chart === 'sweep') return fail('A sweep is drawn by the sweep panel');
   if (!ctx.eligibleOnly) return resolveEligible(spec, items, ctx);

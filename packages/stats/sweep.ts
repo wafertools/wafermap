@@ -290,20 +290,6 @@ export function sweepRuns(testDefs: readonly TestDef[] | undefined, minTests = 3
     .sort((a, b) => b.tests.length - a.tests.length || a.tests[0] - b.tests[0]);
 }
 
-/**
- * Whether `spec` names at least one parametric test in `testDefs` — i.e.
- * whether it can draw anything for data with these tests. False means none of
- * its tests exist here: typically a sweep from another test program, still
- * defined after a different lot was loaded. Internal: the Sweeps tab and the
- * sweep card say so themselves.
- */
-export function sweepAppliesTo(spec: SweepSpec, testDefs: readonly TestDef[] | undefined): boolean {
-  const defs = new Map((testDefs ?? []).map(d => [d.testNumber, d]));
-  return spec.series.some(s => resolveSeries(s, defs, []).tests.some(tn => {
-    const def = defs.get(tn);
-    return def !== undefined && isParametricTest(def);
-  }));
-}
 
 /** Whether two test names are the same test's name: case and surrounding space do not count. */
 export const sameTestName = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();

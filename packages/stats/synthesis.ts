@@ -515,7 +515,11 @@ function analysedDies(summary: StatsSummary | LotStatsSummary): number {
 }
 
 /** An outlier-wafer finding (one wafer against the lot), as opposed to a trend across them. */
-const isOutlierWafer = (f: StatsFinding): boolean => f.id.startsWith('inter-wafer:yield:');
+const isOutlierWafer = (f: StatsFinding): boolean => f.level === 'inter-wafer' && f.comparison.family === 'wafer'
+  && f.variable.kind === 'yield' && !isDrift(f);
+
+/** A trend of the wafers' values in input order, as opposed to one wafer standing apart (`lotDrift.ts`). */
+const isDrift = (f: StatsFinding): boolean => f.level === 'inter-wafer' && f.stats.method === 'mann-kendall';
 
 /** A wafer well below the lot, costed as the pass rate it is short of the lot's median over its own dies. */
 function outlierItems(lot: LotStatsSummary): SynthesisItem[] {
@@ -533,8 +537,8 @@ function outlierItems(lot: LotStatsSummary): SynthesisItem[] {
       affected: shortfall(f) * dies,
       measure: '',
       severity: f.severity,
-      text: `${f.summary.replace(/ percentage points lower than the lot median$/, ' points below the lot median')}. About ${count(shortfall(f) * dies)} dies lost`,
-      reason: `${f.summary.replace(/ percentage points lower than the lot median$/, ' points below the lot median')}. About ${count(shortfall(f) * dies)} dies lost`,
+      text: `${f.summary.replace(/ percentage points lower than the (.*)$/, ' points below the $1')}. About ${count(shortfall(f) * dies)} dies lost`,
+      reason: `${f.summary.replace(/ percentage points lower than the (.*)$/, ' points below the $1')}. About ${count(shortfall(f) * dies)} dies lost`,
       brief: `${f.comparison.left}: yield, ${count(shortfall(f) * dies)} dies`,
       subject: f.comparison.left,
       target: findingTarget(f),
@@ -726,7 +730,7 @@ const shiftWeight = (d: number): number => (Math.abs(d) < MIN_SHIFT_SD ? 0 : Mat
 const sigma = (d: number): string => `${Math.abs(d).toFixed(1)}σ`;
 /** A test-value finding about a region: the test's mean differs there. */
 const isShift = (f: StatsFinding): boolean => f.variable.kind === 'test' && f.variable.measure !== 'limitFailRate'
-  && REGION_FAMILIES.has(f.comparison.family) && Number.isFinite(f.effect.effectSize ?? NaN) && !f.id.startsWith('drift:');
+  && REGION_FAMILIES.has(f.comparison.family) && Number.isFinite(f.effect.effectSize ?? NaN);
 
 /**
  * A test whose values differ in a region (the test-value findings), one item per test led by its strongest region:
@@ -792,7 +796,7 @@ function shiftItems(findings: readonly StatsFinding[], lossItems: SynthesisItem[
 
 /** A trend across the wafers (the lot's drift findings): a test's, weighted by its size; yield's, by the points it moved. */
 function driftItems(findings: readonly StatsFinding[], total: number): SynthesisItem[] {
-  return findings.filter(f => f.id.startsWith('drift:')).map(f => {
+  return findings.filter(isDrift).map(f => {
     const yieldTrend = f.variable.kind === 'yield';
     const size = f.effect.effectSize ?? 0;
     return signalItem({
@@ -1330,7 +1334,9 @@ function smallItem(group: StatsFinding[], total: number, target?: SynthesisTarge
   // dies long"), and Worth a look lists it for what it is, not for what it costs (`isShapeItem`).
   const lost = nearFull ? dieKeySet(lead).size : lowWafer !== undefined ? shortfall(lead) * lowWafer
     : repeated ? 0 : isProportionFinding(lead) ? diesLostBy(lead) : 0;
-  const described = lead.comparison.family === 'spatial-pattern' && !nearFull ? /— (.*)$/.exec(lead.summary)?.[1] : undefined;
+  // A shape is known by the finding's family; a wafer's own description of it is the finding's `detail`.
+  const isShape = lead.comparison.family === 'spatial-pattern' && !nearFull;
+  const described = isShape ? lead.detail : undefined;
   const delta = lead.effect.absoluteDelta;
   const measure = repeated
     ? `${lead.stats.sampleSizeLeft}/${lead.stats.sampleSizeLeft + (lead.stats.sampleSizeRight ?? 0)} wafers`
@@ -1351,7 +1357,7 @@ function smallItem(group: StatsFinding[], total: number, target?: SynthesisTarge
     diesLost: lost,
     affected: lost,
     measure: measureSaid,
-    ...(described !== undefined ? { shape: true as const } : {}),
+    ...(isShape ? { shape: true as const } : {}),
     severity: lead.severity,
     text, reason: text, brief,
     subject: `${prefix}${subjectOf(lead)}`,

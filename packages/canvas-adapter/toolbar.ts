@@ -714,21 +714,17 @@ export interface ModeButtonName {
 }
 
 /**
- * The Plot mode button names what the map is coloured by — "Hard bin ▾", "ioff_nA ▾" — whenever the toolbar has room
- * for it. The word is shown only while `bar` (the toolbar) stays on one row, `row` (the row it sits in) does not
- * overflow, and `nameCut()` (where a wafer's name shares the row) is false; otherwise the button is the icon alone, as
- * it is without this. So the word never costs the toolbar a second row or the wafer its name. The button's accessible
- * name and tooltip are "Plot mode: <name>" either way: it still begins with the control's name, it contains the word
- * shown, and the full name is always one hover away.
- *
- * Judged again whenever `row` changes width. `row` takes its width from its container, not from this button, so the
- * observer does not feed itself.
+ * The Plot mode button names what the map is coloured by — "Hard bin ▾", "ioff_nA ▾". The word and its ▾ are the first
+ * thing the chrome row drops when it runs short of width (step 1 of `fitChromeRow`, marked on the parts with
+ * `data-wmap-fit-hide`), so the word never costs the row a second line or the wafer its name. The button's accessible
+ * name and tooltip are "Plot mode: <name>" either way: it begins with the control's name, it contains the word shown,
+ * and the full name is always one hover away. `onChange` asks the row to fit again once the name has changed.
  */
-export function wireModeButtonName(
-  btn: HTMLButtonElement, bar: HTMLElement, row: HTMLElement, nameCut: () => boolean = () => false,
-): ModeButtonName {
+export function wireModeButtonName(btn: HTMLButtonElement, onChange: () => void): ModeButtonName {
   const doc = btn.ownerDocument;
   const nameEl = doc.createElement('span');
+  nameEl.dataset.wmapFitHide = '1';
+  nameEl.dataset.wmapChromeEmpty = '1';
   Object.assign(nameEl.style, {
     display: 'none', minWidth: '0', maxWidth: MODE_NAME_MAX, overflow: 'hidden', textOverflow: 'ellipsis',
     whiteSpace: 'nowrap', fontSize: FONT.body, fontWeight: '600', color: CLR.value,
@@ -736,41 +732,28 @@ export function wireModeButtonName(
   const caret = doc.createElement('span');
   caret.textContent = '▾';
   caret.setAttribute('aria-hidden', 'true');
-  Object.assign(caret.style, { display: 'none', fontSize: FONT.meta, color: CLR.label } as Partial<CSSStyleDeclaration>);
+  caret.dataset.wmapFitHide = '1';
+  caret.dataset.wmapChromeEmpty = '1';
+  Object.assign(caret.style, { display: 'none', fontSize: FONT.meta, color: CLR.label, lineHeight: LEADING.none } as Partial<CSSStyleDeclaration>);
   btn.append(nameEl, caret);
+  btn.dataset.wmapFitBtn = '1';
   // Tools that find or list controls by name (screenshot captures, the UI-surface list) call it "Plot mode" whatever
   // it shows, since its accessible name changes with the mode.
   btn.dataset.wmapModeButton = '1';
-
-  const show = (on: boolean): void => {
-    nameEl.style.display = on ? 'inline' : 'none';
-    caret.style.display = on ? 'inline' : 'none';
-    btn.style.width = on ? 'auto' : '28px';
-    btn.style.padding = on ? `0 ${SPACE.sm}` : '0';
-    btn.style.gap = on ? SPACE.xs : '0';
-  };
-  const fits = (): boolean => {
-    const rowH = btn.offsetHeight + 8;
-    return bar.offsetHeight <= rowH && row.scrollWidth <= row.clientWidth + 1 && !nameCut();
-  };
-  const refit = (): void => {
-    if (!nameEl.textContent || !row.isConnected || row.clientWidth === 0) { show(false); return; }
-    show(true);
-    if (!fits()) show(false);
-  };
   const View = doc.defaultView;
-  const obs = View && 'ResizeObserver' in View ? new View.ResizeObserver(() => refit()) : null;
-  obs?.observe(row);
   return {
     update(name: string) {
       nameEl.textContent = name;
+      const empty = name ? '0' : '1';
+      nameEl.dataset.wmapChromeEmpty = empty;
+      caret.dataset.wmapChromeEmpty = empty;
       btn.ariaLabel = `Plot mode: ${name}`;
-      refit();
+      onChange();
       // A mode change also shows or hides its own controls (log scale, colour-bar range) after this call: judge the
       // room again once they are in place.
-      View?.requestAnimationFrame(refit);
+      View?.requestAnimationFrame(onChange);
     },
-    refit,
+    refit: onChange,
   };
 }
 // 'metadata' deliberately excluded from stacking — a layout/classification field is a constant
@@ -2014,6 +1997,10 @@ export function buildCheckMenuEl(
     minWidth:      `${minWidth}px`,
     padding:       '4px 0',
     pointerEvents: 'auto',
+    // A long menu (the View menu holds overlays, legend and orientation) scrolls inside itself rather than running
+    // off the bottom of a short window.
+    maxHeight:     `${Math.max(160, (ownerWindow.innerHeight || 800) - anchorRect.bottom - 12)}px`,
+    overflowY:     'auto',
   });
   for (const row of rows) {
     if ('section' in row) {
@@ -2048,6 +2035,9 @@ export function buildCheckMenuEl(
         fontSize:   FONT.body,
         cursor:     enabled ? 'pointer' : 'default',
         color:      !enabled ? CLR.label : row.active ? CLR.iconActive : CLR.text,
+        // The muted colour alone is the colour of ordinary secondary text, so a row that cannot be used would look
+        // like one that can: it is faded as every disabled control in the library is.
+        opacity:    enabled ? '' : ALPHA.disabled,
         fontWeight: row.active ? '700' : '400',
         background: row.active ? CLR.menuActive : 'transparent',
         whiteSpace: 'nowrap',
@@ -2865,7 +2855,7 @@ function openOverlay(opts: OverlayOptions): OverlayHandle {
       box.style.minWidth = '0';
       box.style.width = `${MINIMIZED_WIDTH}px`;
       maximizeBtn.disabled = true;
-      maximizeBtn.style.opacity = '0.4';
+      maximizeBtn.style.opacity = ALPHA.disabled;
       maximizeBtn.style.cursor = 'default';
       contentWrap.style.display = 'none';
     } else {
@@ -3329,7 +3319,7 @@ export interface PaletteState {
 }
 
 /**
- * The Data colours menu. It sits beside Maps | Insights, so it is reachable from both views, and it is the same menu in
+ * The Data colours menu. It sits beside the plot-mode button in the chrome row, reachable from both views, and it is the same menu in
  * a map, the gallery and Insights: one choice, a complete data colour scheme, that reaches every map, chart, table tint
  * and panel bar. Each row carries a small strip of the scheme's colours so the choice can be seen. Below the list:
  *
@@ -3372,11 +3362,8 @@ export function makePaletteBtn(
     },
     () => { /* the menu carries the state, not the button */ },
   );
-  // A page-level control, not a tool of the drawing: a text button like Summary and Filter…, in the chrome row, so the
-  // icon group holds only the map's own tools.
-  btn.textContent = 'Colours ▾';
-  Object.assign(btn.style, { ...controlStyle('outlined'), fontSize: FONT.body, padding: `0 ${SPACE.md}`, width: 'auto', height: '28px' } as Partial<CSSStyleDeclaration>);
-  wireControlHover(btn);
+  // A page-level control, not a tool of the drawing: the chrome row gives it its word ("Colours", `labelChromeButton`)
+  // beside the plot-mode button, and drops the word to its icon when the row runs short.
   btn.dataset.wmapColoursButton = '1';
   function sync(): void { /* shown in every mode and view */ }
   return { btn, sync };
@@ -3570,19 +3557,17 @@ const LEGEND_POSITIONS: Array<{ value: LegendPosition; label: string }> = [
 ];
 
 /**
- * Per-map legend control, shared by the single map and the gallery.
+ * The legend rows of the View menu, shared by the single map and the gallery.
  *
  * `perMap` is supplied only by the gallery, which is the one context where a
  * single lot-level legend can stand in for every card's — and where the width
  * a per-card legend costs is multiplied by the card count. A single map has
  * nothing to stand in for it, so it never gets the toggle.
  *
- * The menu mixes a position group with that toggle rather than being two
- * controls, because "how does the legend appear" is one question to the user
- * even though it is two options underneath.
+ * Empty when there is nothing to choose: a single map coloured by a value has a
+ * colour bar, whose placement is fixed.
  */
-export function makeLegendStyleBtn(
-  helpers: ToolbarHelpers,
+export function legendStyleRows(
   getOpts: () => { plotMode?: PlotMode; legendPosition?: LegendPosition },
   setLegendPosition: (v: LegendPosition) => void,
   perMap?: {
@@ -3591,118 +3576,141 @@ export function makeLegendStyleBtn(
     /** Non-empty when the toggle cannot apply right now — shown as the reason. */
     blockedReason: () => string | null;
   },
-): { btn: HTMLButtonElement; sync: () => void } {
-  const btn = helpers.makeCheckMenuBtn(
-    'legend', 'Legend style',
-    () => {
-      const current = getOpts().legendPosition ?? 'default';
-      const rows: CheckMenuRow[] = [];
-      // Every position row describes a per-map legend. In the gallery those are
-      // off by default — the lot-level strip stands in for them — so the toggle
-      // comes first and the positions only apply while it is on. Listing them
-      // live, with "Default (right)" ticked, beside a gallery that shows no
-      // per-card legend at all read as if they moved the lot strip.
-      let perMapOn = true;
-      if (perMap) {
-        const blocked = perMap.blockedReason();
-        perMapOn = blocked ? true : perMap.get();
-        rows.push({
-          label: 'Legend on each map',
-          // A blocked toggle still reports the state it would have, so the row
-          // doesn't appear to have silently flipped when the block clears.
-          active: perMapOn,
-          enabled: !blocked,
-          disabledHint: blocked ?? undefined,
-          onClick: () => perMap.set(!perMap.get()),
-        });
-      }
-      // Position applies to the categorical legend only — in value mode the
-      // legend is a colorbar, which has its own fixed placement.
-      if (isBinLegendMode(getOpts().plotMode)) {
-        if (perMap) rows.push({ section: 'Position on each map' });
-        for (const p of LEGEND_POSITIONS) {
-          rows.push({
-            label: p.label,
-            // No tick while there is no per-map legend for the choice to describe.
-            active: perMapOn && current === p.value,
-            enabled: perMapOn,
-            disabledHint: perMapOn ? undefined : 'Turn on "Legend on each map" to position it',
-            onClick: () => setLegendPosition(p.value),
-          });
-        }
-      }
-      return rows;
-    },
-    () => { /* the button never takes an active state — the menu carries it */ },
-  );
-  function sync(): void {
-    // Without the gallery's toggle this control is only about legend position,
-    // which is meaningless outside the categorical modes. With it, the menu
-    // still has something to offer in value mode, so it stays available.
-    btn.style.display = (perMap || isBinLegendMode(getOpts().plotMode)) ? '' : 'none';
+): CheckMenuRow[] {
+  const current = getOpts().legendPosition ?? 'default';
+  const rows: CheckMenuRow[] = [];
+  // Every position row describes a per-map legend. In the gallery those are
+  // off by default — the lot-level strip stands in for them — so the toggle
+  // comes first and the positions only apply while it is on. Listing them
+  // live, with "Default (right)" ticked, beside a gallery that shows no
+  // per-card legend at all read as if they moved the lot strip.
+  let perMapOn = true;
+  if (perMap) {
+    const blocked = perMap.blockedReason();
+    perMapOn = blocked ? true : perMap.get();
+    rows.push({
+      label: 'Legend on each map',
+      // A blocked toggle still reports the state it would have, so the row
+      // doesn't appear to have silently flipped when the block clears.
+      active: perMapOn,
+      enabled: !blocked,
+      disabledHint: blocked ?? undefined,
+      onClick: () => perMap.set(!perMap.get()),
+    });
   }
-  return { btn, sync };
+  // Position applies to the categorical legend only — in value mode the
+  // legend is a colorbar, which has its own fixed placement.
+  if (isBinLegendMode(getOpts().plotMode)) {
+    for (const p of LEGEND_POSITIONS) {
+      rows.push({
+        label: p.label,
+        // No tick while there is no per-map legend for the choice to describe.
+        active: perMapOn && current === p.value,
+        enabled: perMapOn,
+        disabledHint: perMapOn ? undefined : 'Turn on "Legend on each map" to position it',
+        onClick: () => setLegendPosition(p.value),
+      });
+    }
+  }
+  return rows;
 }
 
 function isBinLegendMode(m: PlotMode | undefined): boolean {
   return m === 'hardBin' || m === 'softBin' || m === 'metadata';
 }
 
-export function makeOverlaysBtn(
-  helpers: ToolbarHelpers,
-  getRows: () => CheckMenuRow[],
-  isAnyOn: () => boolean,
-): HTMLButtonElement {
-  return helpers.makeCheckMenuBtn(
-    'overlays', 'Overlays',
-    () => getRows(),
-    (btn) => helpers.setActive(btn, isAnyOn()),
-  );
-}
-
-export function makeOrientationBtn(
-  helpers: ToolbarHelpers,
+/** The orientation rows of the View menu: rotate, flip, and one exact way back. */
+export function orientationRows(
   getOpts: () => { rotation?: number; flipX?: boolean; flipY?: boolean },
   setOpts: (patch: { rotation?: 0 | 90 | 180 | 270; flipX?: boolean; flipY?: boolean; showXYIndicator?: boolean }) => void,
-): HTMLButtonElement {
+): CheckMenuRow[] {
   // Once a map has been turned or mirrored, which way X and Y run is no longer what the reader
   // expects, so the +X/+Y arrows come on with the first rotate or flip, in any layout. They stay
-  // until switched off in the Overlays menu: resetting the orientation does not take them away.
+  // until switched off in the overlays: resetting the orientation does not take them away.
   const turn = (patch: { rotation?: 0 | 90 | 180 | 270; flipX?: boolean; flipY?: boolean }): void =>
     setOpts({ ...patch, showXYIndicator: true });
-  return helpers.makeCheckMenuBtn(
-    'orient', 'Orientation',
-    () => [
-      { section: 'Rotate' },
-      { label: 'Rotate 90° clockwise', active: false, onClick: () => {
-        const r = (getOpts().rotation ?? 0) as 0 | 90 | 180 | 270;
-        turn({ rotation: ROTATIONS[(ROTATIONS.indexOf(r) + 1) % 4] });
-      }},
-      { section: 'Flip' },
-      { label: 'Flip horizontal', active: !!getOpts().flipX, onClick: () => turn({ flipX: !getOpts().flipX }) },
-      { label: 'Flip vertical',   active: !!getOpts().flipY, onClick: () => turn({ flipY: !getOpts().flipY }) },
-      { section: '' },
-      {
-        // Getting back to the shipped orientation by eye is genuinely hard, not
-        // merely tedious: rotation and mirroring do not commute
-        // (mirror ∘ rot(θ) = rot(−θ) ∘ mirror), so undoing a few clicks is not a
-        // matter of clicking the same things again. A reader who has rotated and
-        // flipped their way somewhere confusing needs one action that is exactly
-        // right, and a wafer map read in the wrong orientation is the kind of
-        // mistake this library exists to prevent.
-        label: 'Reset orientation',
-        active: false,
-        action: true,
-        enabled: !!(getOpts().rotation || getOpts().flipX || getOpts().flipY),
-        disabledHint: 'Already in the original orientation',
-        onClick: () => setOpts({ rotation: 0, flipX: false, flipY: false }),
-      },
-    ],
-    (btn) => {
-      const { rotation, flipX, flipY } = getOpts();
-      helpers.setActive(btn, !!(rotation || flipX || flipY));
+  const o = getOpts();
+  return [
+    { label: 'Rotate 90° clockwise', active: false, action: true, onClick: () => {
+      const r = (getOpts().rotation ?? 0) as 0 | 90 | 180 | 270;
+      turn({ rotation: ROTATIONS[(ROTATIONS.indexOf(r) + 1) % 4] });
+    }},
+    { label: 'Flip horizontal', active: !!o.flipX, onClick: () => turn({ flipX: !getOpts().flipX }) },
+    { label: 'Flip vertical',   active: !!o.flipY, onClick: () => turn({ flipY: !getOpts().flipY }) },
+    {
+      // Getting back to the shipped orientation by eye is genuinely hard, not
+      // merely tedious: rotation and mirroring do not commute
+      // (mirror ∘ rot(θ) = rot(−θ) ∘ mirror), so undoing a few clicks is not a
+      // matter of clicking the same things again. A reader who has rotated and
+      // flipped their way somewhere confusing needs one action that is exactly
+      // right, and a wafer map read in the wrong orientation is the kind of
+      // mistake this library exists to prevent.
+      label: 'Reset orientation',
+      active: false,
+      action: true,
+      enabled: !!(o.rotation || o.flipX || o.flipY),
+      disabledHint: 'Already in the original orientation',
+      onClick: () => setOpts({ rotation: 0, flipX: false, flipY: false }),
     },
+  ];
+}
+
+/** True when the map is turned or mirrored from the orientation it was built with. */
+export function isReoriented(o: { rotation?: number; flipX?: boolean; flipY?: boolean }): boolean {
+  return !!(o.rotation || o.flipX || o.flipY);
+}
+
+/** One section of the View menu. A section with no rows is left out, heading and all. */
+export interface ViewMenuSection {
+  title: string;
+  rows: () => CheckMenuRow[];
+}
+
+/**
+ * The View menu: how the map is drawn, apart from its colours — overlays, legend, orientation and, in the gallery,
+ * columns. One labelled menu in the chrome row in place of a bare icon each, shared by the single map and the gallery.
+ * The button shows pressed while anything in it differs from the map as built (`isChanged`).
+ */
+export function makeViewBtn(
+  helpers: ToolbarHelpers,
+  sections: ViewMenuSection[],
+  isChanged: () => boolean,
+): HTMLButtonElement {
+  const btn = helpers.makeCheckMenuBtn(
+    'overlays', 'View',
+    () => sections.flatMap(sec => {
+      const rows = sec.rows();
+      return rows.length ? [{ section: sec.title } as CheckMenuRow, ...rows] : [];
+    }),
+    b => helpers.setActive(b, isChanged()),
   );
+  btn.dataset.wmapViewButton = '1';
+  return btn;
+}
+
+/** One thing the Export menu can make: a report, the data tables, an image of the whole gallery. */
+export interface ExportAction {
+  label: string;
+  run: () => void;
+}
+
+/**
+ * The Export menu: what can be taken away from the whole page — the Summary report, the data tables and, in the
+ * gallery, an image of every wafer. Saving one map's image stays the camera in that map's own tools. Hidden while
+ * there is nothing to export (`sync`).
+ */
+export function makeExportBtn(
+  helpers: ToolbarHelpers,
+  getActions: () => ExportAction[],
+): { btn: HTMLButtonElement; sync: () => void } {
+  const btn = helpers.makeCheckMenuBtn(
+    'export', 'Export',
+    () => getActions().map(a => ({ label: a.label, active: false, action: true, closeMenu: true, onClick: () => a.run() })),
+    () => { /* an action menu: nothing to show pressed */ },
+  );
+  btn.dataset.wmapExportButton = '1';
+  const sync = (): void => { btn.style.display = getActions().length ? 'flex' : 'none'; };
+  return { btn, sync };
 }
 
 /**

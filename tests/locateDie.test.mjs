@@ -145,8 +145,9 @@ test('in a gallery, a die row rings that die on its own card only, and brings th
   await tick(); await tick();
   const canvases = [...host.querySelectorAll('.wmap-gallery-card canvas')];
   assert.equal(canvases.length, 3);
-  const open = [...host.querySelectorAll('button')].find(b => b.textContent === 'Data tables');
-  assert.ok(open, 'the lot Summary panel has Data tables');
+  click([...host.querySelectorAll('[data-wmap-export-button]')].find(b => b.style.display !== 'none'));
+  const open = [...document.querySelectorAll('[role="menuitem"]')].find(r => r.textContent === 'Data tables');
+  assert.ok(open, 'Export ▾ lists the lot Data tables');
   click(open);
   await waitFor(() => dieRows().length > 0, 'the table opened');
   // Pick a W2 die (the Wafer column leads).

@@ -13,7 +13,7 @@
 import type { Die } from '../core/dies.js';
 import type { ReaderColors } from './charts/divergingScale.js';
 import { isYieldEligibleDie } from '../core/dies.js';
-import { testValue } from '../core/dieTable.js';
+import { testValue, testsPresent } from '../core/dieTable.js';
 import { isParametricTest, type TestDef } from '../renderer/buildWaferMap.js';
 import type { BinColors } from '../renderer/binColors.js';
 import { buildSweepData, type SweepSpec } from '../stats/sweep.js';
@@ -28,7 +28,7 @@ import {
 } from './toolbar.js';
 import type { DrilldownSource, DrilldownItem } from './chartPopulation.js';
 import { requireRingCount } from '../core/ringCount.js';
-import { defaultPlot, defaultSweep, fieldCatalogue, plotTitle, resolvePlot, type PlotContext } from '../stats/plotData.js';
+import { defaultPlot, fieldCatalogue, plotTitle, resolvePlot, testsNotInLot, type PlotContext } from '../stats/plotData.js';
 import { newPlotId, type PlotSpec } from '../stats/plotSpec.js';
 import { sourceFromPoints, toPlotItems } from './plotItems.js';
 import type { PlotStore } from './plotStore.js';
@@ -118,9 +118,11 @@ function openCard(card: HTMLElement, title: string, line: string, anchor: Elemen
 }
 
 /** Why a saved sweep cannot be drawn over this population, or `null` when it can. */
-function sweepUnavailable(spec: SweepSpec, source: DrilldownSource): string | null {
+function sweepUnavailable(plot: PlotSpec, spec: SweepSpec, source: DrilldownSource): string | null {
   const dies = allDies(source);
   if (source.notMeasuredReason) return source.notMeasuredReason;
+  const elsewhere = testsNotInLot(plot, source.testDefs ?? [], () => new Set(dies.length ? testsPresent(dies, 'values') : []));
+  if (elsewhere) return elsewhere;
   if (!dies.some(d => isYieldEligibleDie(d))) return 'These dies are all partial or edge-excluded, which charts leave out';
   const data = buildSweepData(dies, source.testDefs, spec);
   return data.series.some(s => s.points.some(p => p.count > 0)) ? null : 'These dies have no values for this sweep’s tests';
@@ -278,7 +280,7 @@ function plotTargets(source: DrilldownSource, ctx: DrilldownContext, anchor: Ele
   const saved: Target[] = store.get().map(plot => {
     // A sweep is a plot of its own kind: its editor draws it over the dies picked, and an edit is an edit of the saved sweep.
     const sweep = plotToSweep(plot);
-    if (sweep) return { section: 'Charts', label: sweep.title, unavailable: sweepUnavailable(sweep, source), open: open(plot, false) };
+    if (sweep) return { section: 'Charts', label: sweep.title, unavailable: sweepUnavailable(plot, sweep, source), open: open(plot, false) };
     const r = resolvePlot(plot, items, plotCtx);
     return {
       section: 'Charts', label: plotTitle(r) || 'Chart',
@@ -293,13 +295,8 @@ function plotTargets(source: DrilldownSource, ctx: DrilldownContext, anchor: Ele
     unavailable: none ?? (hasTests ? null : 'These dies have no parametric test values'),
     open: open(defaultPlot(catalogue, newPlotId()), true),
   });
-  // A sweep starts on the first tests the dies hold, in test order, and is kept only if the reader adds it.
-  const sweepTests = (source.testDefs ?? []).filter(d => isParametricTest(d));
-  saved.push({
-    section: 'Charts', label: 'New sweep…',
-    unavailable: none ?? (sweepTests.length > 0 ? null : 'These dies have no parametric test values'),
-    open: open(defaultSweep(source.testDefs ?? [], newPlotId()), true),
-  });
+  // A sweep is one of New chart's chart types, as in My charts: choosing Sweep in its editor starts one on the lot's
+  // sweep tests (`defaultSweep`).
   return saved;
 }
 

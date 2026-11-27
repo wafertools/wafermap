@@ -46,6 +46,8 @@ export interface IdentityHeaderController {
    * of anything else.
    */
   metaPanel: HTMLDivElement;
+  /** Decide again whether the metadata fits on the row beside the label, after the room around it changed. */
+  refit(): void;
   /** Re-render with a new label / metadata / lot-stack context. */
   update(label: string, metadata: WaferMetadata | null | undefined, lotStack?: IdentityHeaderLotStack): void;
   /** True when there is nothing at all to show (no label text, no metadata,
@@ -343,6 +345,9 @@ export function createIdentityHeader(
     metaPanel,
     nameCut() {
       return labelEl.scrollWidth > labelEl.clientWidth + 1;
+    },
+    refit() {
+      render();
     },
     update(newLabel, newMetadata, newLotStack) {
       currentLabel = newLabel;

@@ -99,8 +99,8 @@ test('renderWaferMap mounts toolbar controls and supports option/controller upda
     assert.equal(ctrl.getOptions().plotMode, 'hardBin');
 
     const buttons = [...root.querySelectorAll('button')];
-    const overlaysBtn = buttons.find((btn) => btn.ariaLabel === 'Overlays');
-    assert.ok(overlaysBtn, 'Overlays dropdown button should exist');
+    const overlaysBtn = buttons.find((btn) => btn.ariaLabel === 'View');
+    assert.ok(overlaysBtn, 'View menu button should exist');
     // Open the overlays menu and verify labels toggle is inside it.
     click(window, overlaysBtn);
     // Each overlays menu row is a flex div containing a tick span and a label span.
@@ -332,11 +332,17 @@ test('renderWaferMap onSaveImage hook intercepts the PNG download', () => {
   }
 });
 
-/** The Summary panel no longer exports itself: its "Data tables" button opens the tables in a modal. Opens it
+/** Open the chrome row's Export ▾ and return its row named `text`. */
+function exportRow(window, root, text) {
+  click(window, [...root.querySelectorAll('[data-wmap-export-button]')].find(b => b.style.display !== 'none'));
+  return [...window.document.querySelectorAll('[role^="menuitem"]')].find(r => r.textContent === text);
+}
+
+/** The Summary panel no longer exports itself: Export ▾ lists its Data tables, which open in a modal. Opens it
  *  (a dynamic import, so a tick later) and clicks Statistics > "Test values CSV". */
 async function exportTestValuesCsvFromDataTables(window, root) {
-  const open = [...root.querySelectorAll('button')].find((b) => b.textContent === 'Data tables');
-  assert.ok(open, 'the Summary panel has a Data tables button');
+  const open = exportRow(window, root, 'Data tables');
+  assert.ok(open, 'Export ▾ lists the Data tables');
   click(window, open);
   const stats = await waitUntil(() => window.document.querySelector('[data-wmap-data-view="statistics"]'));
   assert.ok(stats, 'the Data tables modal opened');
@@ -529,7 +535,7 @@ test('the gallery names its own files for the lot, and each card names its files
     });
 
     const buttons = [...container.querySelectorAll('button')];
-    click(window, buttons.find((b) => b.ariaLabel === 'Download gallery PNG'));
+    click(window, exportRow(window, container, 'Image of the gallery'));
     assert.equal(images.at(-1), 'LOT123_3-wafers_gallery-hard-bin.png', 'gallery PNG: lot, wafer count, mode');
 
     // A card is its own renderer: it must name ITS wafer, and must not receive
@@ -545,7 +551,7 @@ test('the gallery names its own files for the lot, and each card names its files
       downloadFilename: 'lot-overview',
       onSaveImage: (_blob, name) => { images.push(name); },
     });
-    click(window, [...container.querySelectorAll('button')].find((b) => b.ariaLabel === 'Download gallery PNG'));
+    click(window, exportRow(window, container, 'Image of the gallery'));
     assert.equal(images.at(-1), 'lot-overview_LOT123_2-wafers_gallery-hard-bin.png');
     const card2 = container.querySelectorAll('.wmap-gallery-card')[0];
     click(window, [...card2.querySelectorAll('button')].find((b) => b.ariaLabel === 'Download PNG'));
@@ -742,7 +748,7 @@ test('renderWaferMap toolbar menus carry ARIA roles and expanded state', () => {
     assert.equal(modeBtn.getAttribute('aria-expanded'), 'false', 'aria-expanded resets when menu closes');
 
     // Overlays check-menu uses menuitemcheckbox semantics.
-    const overlaysBtn = buttons.find((b) => b.ariaLabel === 'Overlays');
+    const overlaysBtn = buttons.find((b) => b.ariaLabel === 'View');
     assert.ok(overlaysBtn);
     assert.equal(overlaysBtn.getAttribute('aria-haspopup'), 'menu');
     click(window, overlaysBtn);
@@ -1499,8 +1505,8 @@ test('renderWaferGallery exposes Limit pass/fail and Colour bar range for value 
     assert.notEqual(rangeBtn.style.display, 'none', 'Colour bar range visible in value mode with limits');
 
     // Overlays menu offers an enabled "Limit pass/fail" row in value mode.
-    const overlaysBtn = buttons().find((b) => b.ariaLabel === 'Overlays');
-    assert.ok(overlaysBtn, 'Overlays button exists');
+    const overlaysBtn = buttons().find((b) => b.ariaLabel === 'View');
+    assert.ok(overlaysBtn, 'View button exists');
     click(window, overlaysBtn);
     const menu = [...window.document.querySelectorAll('[role="menu"]')].at(-1);
     // Disabled overlay rows are omitted entirely; presence here ⇒ enabled (active test has limits).
@@ -1586,7 +1592,7 @@ test('a single map\'s top row ends with Expand and Help as a group of their own,
     const group = row.querySelector('[data-wmap-toolbar="window"]');
     const tools = row.querySelector('[data-wmap-toolbar="single"]');
     assert.ok(group, 'Expand and Help have a group of their own');
-    assert.equal(group.style.order, '2', 'ordered after Summary, Maps | Insights, Colours and Filter…');
+    assert.equal(group.style.order, '15', 'ordered last, after the page actions (Summary, Export ▾)');
     assert.ok(group.querySelector('[aria-label="Expand (E)"]') && group.querySelector('[aria-label="User guide"]'), 'it holds Expand and Help');
     assert.equal(tools.querySelector('[aria-label="Expand (E)"]'), null, 'the map tools no longer hold Expand');
     assert.equal(tools.querySelector('[aria-label="User guide"]'), null, 'nor Help');
@@ -1622,12 +1628,10 @@ test('renderWaferMap: insights option renders a full-takeover tab with Overview/
     assert.ok(insightsBtn, 'the Maps | Insights switch has an Insights tab');
     assert.equal(buttons.find((btn) => btn.ariaLabel === 'Insights'), undefined, 'the toolbar has no Insights button of its own');
     assert.ok(summaryBtn, 'Summary toolbar button should exist alongside Insights');
-    // Colours sits beside Maps | Insights: in the same group of the chrome row (order 1), right after the switch, not at the far
-    // left before the icon toolbar.
+    // Colours sits right after the plot-mode controls (order 6), in the chrome row itself so it stays in Insights.
     const coloursBtn = root.querySelector('[data-wmap-colours-button]');
     assert.ok(coloursBtn, 'the Colours button is in the chrome row');
-    assert.equal(coloursBtn.style.order, '1', 'ordered with the Summary button and the switch');
-    assert.equal(root.querySelector('[data-wmap-view-switch]').nextElementSibling, coloursBtn, 'right after Maps | Insights');
+    assert.equal(coloursBtn.style.order, '7', 'just after Hard bin ▾');
 
     ctrl.setInsightsOpen(true);
     assert.ok(await waitForInsights(root), 'Insights tab should render once its chunk resolves');
@@ -1803,8 +1807,8 @@ test('renderWaferGallery: the summary report opens an in-app modal, not window.o
     // being the ONLY report on this no-lot-stats path while the lot path had both.
     assert.ok(![...root.querySelectorAll('button')].some((b) => b.textContent === 'Findings report'),
       'the separate findings report button is gone');
-    const reportBtn = [...root.querySelectorAll('button')].find((b) => b.textContent === 'Summary report');
-    assert.ok(reportBtn, 'expected a "Summary report" button on the no-lot-stats path too');
+    const reportBtn = exportRow(window, root, 'Summary report');
+    assert.ok(reportBtn, 'Export ▾ offers the Summary report on the no-lot-stats path too');
     click(window, reportBtn);
 
     // The report builders load on demand, so the report opens a tick after the click.
@@ -1845,7 +1849,7 @@ test('pass/fail display toolbar: menu entries appear per data validity; log butt
 
     const ctrl = renderWaferMap(container, wafer, { viewOptions: { plotMode: 'value', activeTest: 1010 } });
     const buttons = [...root.querySelectorAll('button')];
-    const overlaysBtn = buttons.find((btn) => btn.ariaLabel === 'Overlays');
+    const overlaysBtn = buttons.find((btn) => btn.ariaLabel === 'View');
     const logBtn = buttons.find((btn) => btn.ariaLabel === 'Toggle log scale');
     assert.ok(overlaysBtn && logBtn);
 
@@ -2340,16 +2344,16 @@ test('rotating or flipping from the toolbar switches the XY indicator on, and on
       const ctrl = renderWaferMap(container, mpwWafer(), {});
       assert.ok(!ctrl.getOptions().showXYIndicator, 'off to begin with');
 
-      click(window, openMenu(window, root, 'Orientation')(action));
+      click(window, openMenu(window, root, 'View')(action));
       assert.equal(ctrl.getOptions().showXYIndicator, true, `${action} switches it on`);
 
       // Resetting the orientation leaves it on: it is switched off by hand or not at all.
       click(window, window.document.body);
-      click(window, openMenu(window, root, 'Orientation')('Reset orientation'));
+      click(window, openMenu(window, root, 'View')('Reset orientation'));
       assert.equal(ctrl.getOptions().showXYIndicator, true, 'reset does not switch it off');
 
       click(window, window.document.body);
-      click(window, openMenu(window, root, 'Overlays')('XY indicator'));
+      click(window, openMenu(window, root, 'View')('XY indicator'));
       assert.equal(ctrl.getOptions().showXYIndicator, false, 'the Overlays row switches it off');
       ctrl.destroy();
     } finally {
@@ -2366,7 +2370,7 @@ test('the XY indicator can be switched on in the compact layout, and the wafer-o
     root.appendChild(container);
     const ctrl = renderWaferMap(container, mpwWafer(), {});
 
-    const find = openMenu(window, root, 'Overlays');
+    const find = openMenu(window, root, 'View');
     assert.ok(find('Compact layout'), 'offered for a repeating layout');
     assert.notEqual(find('Compact layout').getAttribute('aria-disabled'), 'true');
     click(window, find('Compact layout'));
@@ -2391,7 +2395,7 @@ test('Layout diagnostics closes the menu and shows counts and scores only', () =
     Object.assign(container.style, { position: 'relative', width: '400px', height: '400px' });
     root.appendChild(container);
     const ctrl = renderWaferMap(container, mpwWafer(), {});
-    const find = openMenu(window, root, 'Overlays');
+    const find = openMenu(window, root, 'View');
     click(window, find('Layout diagnostics'));
     assert.equal(window.document.querySelectorAll('[role="menu"]').length, 0, 'the menu closed');
     const text = window.document.querySelector('textarea[aria-label="Layout diagnostics"]')?.value;
@@ -2415,7 +2419,7 @@ test('a gallery shares one compact layout, keeps it out of the public options, a
     const ctrl = renderWaferGallery(container, [mpwWafer(1), mpwWafer(2)], {
       onViewOptionsChange: (opts, keys) => changes.push({ opts, keys }),
     });
-    const toolbar = [...container.querySelectorAll('button')].filter(b => b.ariaLabel === 'Overlays')[0];
+    const toolbar = [...container.querySelectorAll('button')].filter(b => b.ariaLabel === 'View')[0];
     click(window, toolbar);
     click(window, menuRow(window, 'Compact layout'));
     const last = changes.at(-1);
@@ -2424,7 +2428,7 @@ test('a gallery shares one compact layout, keeps it out of the public options, a
     assert.ok(last.keys.includes('compact'));
 
     click(window, window.document.body);
-    const orient = [...container.querySelectorAll('button')].filter(b => b.ariaLabel === 'Orientation')[0];
+    const orient = [...container.querySelectorAll('button')].filter(b => b.ariaLabel === 'View')[0];
     click(window, orient);
     click(window, menuRow(window, 'Rotate 90° clockwise'));
     assert.equal(changes.at(-1).opts.showXYIndicator, true);
@@ -2444,15 +2448,15 @@ test('the Overlays menu has an Axis labels row: off until zoomed by default, the
     const ctrl = renderWaferMap(container, mpwWafer(), {});
     assert.equal(ctrl.getOptions().showAxes, undefined, 'unset by default: labels follow the zoom');
 
-    click(window, openMenu(window, root, 'Overlays')('Axis labels'));
+    click(window, openMenu(window, root, 'View')('Axis labels'));
     assert.equal(ctrl.getOptions().showAxes, true);
 
     click(window, window.document.body);
-    click(window, openMenu(window, root, 'Overlays')('Axis labels'));
+    click(window, openMenu(window, root, 'View')('Axis labels'));
     assert.equal(ctrl.getOptions().showAxes, false, 'a second click is an explicit off');
 
     click(window, window.document.body);
-    click(window, openMenu(window, root, 'Overlays')('Axis labels'));
+    click(window, openMenu(window, root, 'View')('Axis labels'));
     click(window, menuRow(window, 'Clear overlays'));
     assert.equal(ctrl.getOptions().showAxes, undefined, 'Clear overlays returns to the default');
     ctrl.destroy();
@@ -2683,7 +2687,7 @@ test('renderWaferGallery: right-click on a finding that selects no dies opens th
   }
 });
 
-test('the Maps | Insights switch is last in the chrome row, after the toolbar, and alone it takes the right edge', () => {
+test('the Maps | Insights switch follows the identity, before the map tools, and alone it takes the right edge', () => {
   const { window, root, cleanup } = setupDom();
   try {
     const mk = (opts) => {
@@ -2695,10 +2699,9 @@ test('the Maps | Insights switch is last in the chrome row, after the toolbar, a
     };
     const withToolbar = mk({});
     const sw = root.querySelector('[data-wmap-view-switch]');
-    assert.equal(sw.style.order, '1', 'ordered after the toolbar, which has the default order');
-    assert.equal(sw.style.marginLeft, '', 'the toolbar\'s own margin pushes both to the right edge');
-    const toolbar = root.querySelector('[data-wmap-toolbar]');
-    assert.ok(toolbar && toolbar.style.order === '', 'the toolbar is ordered before it');
+    assert.equal(sw.style.order, '2', 'right after the identity (0) and its divider (1)');
+    const toolbar = root.querySelector('[data-wmap-toolbar="single"]');
+    assert.ok(toolbar && Number(toolbar.style.order) > Number(sw.style.order), 'the map tools come after it, past the spacer');
     assert.equal(root.querySelector('[data-wmap-insights-btn]'), null, 'the toolbar has no Insights button of its own');
     withToolbar.destroy();
     root.innerHTML = '';

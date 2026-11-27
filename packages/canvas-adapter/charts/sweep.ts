@@ -13,7 +13,9 @@
 // data is better served by plotting a derived scalar on the wafer map, where
 // position is visible.
 
-import { buildSweepData, sweepAppliesTo, type SweepData, type SweepSpec, type SweepPoint } from '../../stats/sweep.js';
+import { buildSweepData, type SweepData, type SweepSpec, type SweepPoint } from '../../stats/sweep.js';
+import { testsNotInLot } from '../../stats/plotData.js';
+import { sweepToPlot } from '../../stats/plotSpec.js';
 import type { Die } from '../../core/dies.js';
 import type { TestDef } from '../../renderer/buildWaferMap.js';
 import { fmt } from '../../renderer/fmt.js';
@@ -155,12 +157,11 @@ export function renderSweepPanel(options: SweepPanelOptions): SweepPanelHandle {
     if (plotted.length === 0) {
       hint.textContent = '';
       // Two different situations: tests that exist but hold no values here,
-      // and a sweep naming no test of this data at all — typically one kept
-      // from another test program. The second says so, rather than reading as
-      // an empty measurement.
-      renderEmptyState(body, sweepAppliesTo(spec, testDefs)
-        ? 'No values recorded for the tests in this sweep.'
-        : 'None of this sweep’s tests are in this data — it may belong to another test program.');
+      // and a sweep naming no test of this lot at all — one kept from another
+      // test program. The second says so (the rule every chart uses), rather
+      // than reading as an empty measurement.
+      const elsewhere = testsNotInLot(sweepToPlot(spec), testDefs ?? []);
+      renderEmptyState(body, elsewhere ? `${elsewhere}.` : 'No values recorded for the tests in this sweep.');
       writeFooter();
       return;
     }

@@ -593,7 +593,7 @@ test('each saved chart is a row of the drilldown menu, with "New chart…", betw
   const src = selectionPopulation(items[0].dies.slice(0, 8), { waferLabel: 'W1', testDefs: DEFS });
   const store = createPlotStore([SCATTER, MISSING], undefined, 0);
   const close = openDrilldownMenu({ x: 1, y: 1 }, anchor(), src, { plots: store });
-  assert.deepEqual(menuRows().map(r => r.textContent), ['Value histogram', 'Process capability', 'Vth vs Idsat', 'Leak', 'New chart…', 'New sweep…', 'Test statistics', 'Dies']);
+  assert.deepEqual(menuRows().map(r => r.textContent), ['Value histogram', 'Process capability', 'Vth vs Idsat', 'Leak', 'New chart…', 'Test statistics', 'Dies']);
   const state = Object.fromEntries(menuRows().map(r => [r.textContent, r.getAttribute('aria-disabled')]));
   assert.equal(state['Vth vs Idsat'], null);
   assert.equal(state['Leak'], 'true', 'a chart the dies cannot draw is listed, disabled');
@@ -656,13 +656,15 @@ test('"New chart…" opens a draft that is kept only when added', async () => {
   document.querySelector('.wmap-overlay-box button[aria-label^="Close"]')?.click();
 });
 
-test('"New sweep…" opens a sweep draft on the first tests of the selection, kept only when added', async () => {
+test('the menu has one "New chart…", and choosing Sweep in it opens a sweep draft on the selection, kept only when added', async () => {
   const { items } = lotItems(1);
   const src = selectionPopulation(items[0].dies.slice(0, 8), { waferLabel: 'W1', testDefs: DEFS });
   const store = createPlotStore([], undefined, 0);
   openDrilldownMenu({ x: 1, y: 1 }, anchor(), src, { plots: store });
-  click(menuRows().find(r => r.textContent === 'New sweep…'));
+  assert.ok(!menuRows().some(r => r.textContent === 'New sweep…'), 'no separate New sweep');
+  click(menuRows().find(r => r.textContent === 'New chart…'));
   const win = await until(() => document.querySelector('[data-wmap-plot-window]'), 'the draft window');
+  chooseMark({ el: win }, 'sweep');
   assert.ok(win.querySelector('[data-wmap-sweep-editor]'), 'the sweep form, in the chart editor');
   assert.match(win.textContent, /This is a draft/);
   assert.equal(store.get().length, 0, 'not saved yet');
@@ -693,7 +695,6 @@ test('"New chart…" is unavailable for dies with no parametric values', () => {
   const close = openDrilldownMenu({ x: 1, y: 1 }, anchor(), src, { plots: createPlotStore([SCATTER], undefined, 0) });
   const state = Object.fromEntries(menuRows().map(r => [r.textContent, r.getAttribute('aria-disabled')]));
   assert.equal(state['New chart…'], 'true');
-  assert.equal(state['New sweep…'], 'true');
   assert.equal(state['Vth vs Idsat'], 'true');
   close();
 });
@@ -937,7 +938,7 @@ test('a sweep whose tests are not in the lot is kept, greyed, and says so', asyn
   const { tab, store } = mountPlot({ plots: [FOREIGN_SWEEP] });
   await section(tab);
   const card = cards(tab)[0];
-  assert.match(card.textContent, /None of this sweep’s tests are in this data/);
+  assert.match(card.textContent, /not in this lot.*saved with another test program/);
   assert.equal(card.style.opacity, '0.7');
   assert.equal(store.get().length, 1);
 });
@@ -1066,7 +1067,7 @@ test('a sweep is a row of the drilldown menu under Charts, and unavailable when 
   const src = selectionPopulation(items[0].dies.slice(0, 8), { waferLabel: 'W1', testDefs: DEFS });
   const store = createPlotStore([SWEEP, FOREIGN_SWEEP, SCATTER], undefined, 0);
   const close = openDrilldownMenu({ x: 1, y: 1 }, anchor(), src, { plots: store });
-  assert.deepEqual(menuRows().map(r => r.textContent), ['Value histogram', 'Process capability', 'Two-test sweep', 'Other program', 'Vth vs Idsat', 'New chart…', 'New sweep…', 'Test statistics', 'Dies']);
+  assert.deepEqual(menuRows().map(r => r.textContent), ['Value histogram', 'Process capability', 'Two-test sweep', 'Other program', 'Vth vs Idsat', 'New chart…', 'Test statistics', 'Dies']);
   const state = Object.fromEntries(menuRows().map(r => [r.textContent, r.getAttribute('aria-disabled')]));
   assert.equal(state['Two-test sweep'], null);
   assert.equal(state['Other program'], 'true');

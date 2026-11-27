@@ -807,3 +807,52 @@ test('a summary whose findings change is built again, and the shared result cann
   assert.throws(() => { 'use strict'; before.items.push({}); }, TypeError, 'the items are frozen');
   assert.throws(() => { 'use strict'; before.headline = 'x'; }, TypeError, 'the result is frozen');
 });
+
+// A shape (a scratch, a cluster) is known by the finding's family, never by how its summary happens to be worded:
+// it is a defect signature, listed in Worth a look whatever it costs.
+function scratchWafer(tag) {
+  const results = [];
+  let seed = 7 + tag;
+  const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  for (let x = -14; x <= 14; x++) for (let y = -14; y <= 14; y++) {
+    if (Math.hypot(x, y) > R) continue;
+    const onLine = Math.abs(y - 0.8 * x - 2) < 0.6 && x >= -10 && x <= 8;
+    results.push({ x, y, hbin: onLine || rnd() < 0.03 ? 4 : 1 });
+  }
+  return buildWaferMap({ results, waferConfig: { diameter: 210 }, dieConfig: { width: 6, height: 6 }, passBins: [1] });
+}
+
+test('a scratch on a wafer is a shape item and is not folded as Low', async () => {
+  const { isShapeItem } = await import('../dist/packages/stats/synthesis.js');
+  const summary = analyzeWaferMap(scratchWafer(0));
+  const finding = summary.findings.find(f => f.id === 'spatial-pattern:scratch');
+  assert.ok(finding && finding.severity !== 'info', 'the fixture must carry a scratch finding of medium or high strength');
+  const syn = buildSynthesis(summary);
+  const item = [...(syn.small ?? []), ...(syn.large ?? [])].find(it => it.findingIds.includes(finding.id));
+  assert.ok(item, 'the scratch is an item');
+  assert.equal(item.shape, true);
+  assert.equal(isShapeItem(item), true, 'a medium or high strength shape is listed, not folded under Low');
+});
+
+test('a scratch on one wafer of a lot is listed in the lot synthesis as a shape', async () => {
+  const { isShapeItem } = await import('../dist/packages/stats/synthesis.js');
+  const clean = (tag) => { const results = []; let s = 99 + tag; const r = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+    for (let x = -14; x <= 14; x++) for (let y = -14; y <= 14; y++) if (Math.hypot(x, y) <= R) results.push({ x, y, hbin: r() < 0.03 ? 4 : 1 });
+    return buildWaferMap({ results, waferConfig: { diameter: 210 }, dieConfig: { width: 6, height: 6 }, passBins: [1] }); };
+  const lot = analyzeWaferLot([clean(1), clean(2), scratchWafer(3), clean(4)]);
+  const syn = buildSynthesis(lot);
+  const item = (syn.small ?? []).find(it => it.shape && /scratch/i.test(it.text));
+  assert.ok(item, 'the lot lists the scratch');
+  assert.equal(isShapeItem(item), true);
+});
+
+test('a wafer pattern finding carries its size and shape as `detail`, and the item states it', () => {
+  const summary = analyzeWaferMap(scratchWafer(0));
+  const finding = summary.findings.find(f => f.id === 'spatial-pattern:scratch');
+  assert.match(finding.detail, /^a line \d+ dies long and about \d+ wide$/);
+  assert.ok(finding.summary.includes(finding.detail), 'the sentence says the same');
+  const syn = buildSynthesis(summary);
+  const item = [...(syn.small ?? []), ...(syn.large ?? [])].find(it => it.findingIds.includes(finding.id));
+  assert.equal(item.measure, finding.detail);
+  assert.equal(summary.findings.filter(f => f.detail !== undefined).every(f => f.comparison.family === 'spatial-pattern'), true);
+});

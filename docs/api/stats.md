@@ -523,6 +523,7 @@ A host whose opener saves or logs a report and still wants to show it can call `
   }
   summary:   string         // one-sentence human-readable description — a plain string, not an object
                             // e.g. "Ring 4 (edge) yield is 18.3 percentage points lower than the rest of the wafer"
+  detail?:   string         // on a wafer's spatial-pattern finding: its size and shape ("a line 26 dies long and about 1 wide"); absent elsewhere
   highlight: HighlightTarget
   relatedIds?: string[]     // ids of findings this one summarises at a finer level:
                             // a spatial-pattern's supporting regional findings, or the per-region
