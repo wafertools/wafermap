@@ -840,7 +840,7 @@ export function drawMapCanvas(
 
   // ── Draw colorbar ──────────────────────────────────────────────────────────
   if (drawColorbar) {
-    const forValue  = valueColorFn(view.dataColors, view.valueRole, view.reverseValueScheme, view.darkTheme);
+    const forValue  = valueColorFn(view.dataColors, view.valueRole, view.reverseValueScheme, view.darkTheme, view.greyscaleValues);
     const labelGap  = colorbarLabelGap;
     // Bar occupies ~75% of the usable height, centred in that area.
     const cbUsableH = drawH;

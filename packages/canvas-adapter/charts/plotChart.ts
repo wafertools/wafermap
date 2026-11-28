@@ -1070,7 +1070,10 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     // Bars that carry their value at the end need room beyond the longest: across, a margin on the right (so an axis
     // fixed at 100% still shows its labels); up, headroom on the value axis (below).
     const wantLabels = m.type === 'bar' && !stacked && !!resolved.spec.valueLabels;
-    const valueText = (v: number) => fmtAxisValue(resolved!.y!, v);
+    // A bar's value is written as the axis's ticks are: its unit (and any scaling, "×10⁻⁶") is in the axis title, so it is
+    // not repeated on every bar. The tooltip keeps the whole reading.
+    const barFmt = resolved.y!.time ? undefined : unitFormat(resolved.y!, 0, maxOf(m.values.flat().filter(Number.isFinite).map(Math.abs).concat(0)));
+    const valueText = (v: number) => (barFmt ? barFmt.tick(v) : fmtAxisValue(resolved!.y!, v));
     const labelW = wantLabels ? maxOf(m.values.flat().filter(Number.isFinite).map(v => measure(valueText(v))).concat(0)) + 8 : 0;
     // A pareto line has its own axis, 0 to 100%: on the right (room comes off the plot), or across the top.
     const rightPad = across ? labelW : m.cumulative ? 40 : 0;
@@ -1103,7 +1106,15 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     const stackTotals = stacked ? m.categories.map((_, c) => m.values.reduce((t, row, g) => t + (shownGroup(g) && Number.isFinite(row[c]) ? row[c] : 0), 0)) : [];
     const spanned = m.type === 'bar' ? [...(stacked ? stackTotals : finite(m.values.flat())), 0] : finite(m.cells.flat(2));
     ctx.font = `${fontPx(-1)}px system-ui, sans-serif`;
-    const labelRoom = across ? labelW : fontPx(-1) + 6;
+    // Up, a bar's value reads flat when it fits the bar's width and otherwise turns to read upward, so a crowded chart
+    // (25 wafers, say) still shows every value; only when even a turned value is wider than the bar are none drawn.
+    const viewEst = across ? plotH : plotW;
+    const alongEst = n * slotPx > viewEst + 0.5 && (across || laidOut) ? n * slotPx : viewEst;
+    const gwEst = layout.width * (alongEst / n);
+    const valueWidth = wantLabels && !across ? labelW - 8 : 0;
+    const flatFits = wantLabels && !across && valueWidth <= gwEst + 6;
+    const turnedFits = wantLabels && !across && !flatFits && fontPx(-1) <= gwEst + 4;
+    const labelRoom = across ? labelW : turnedFits ? valueWidth + 8 : fontPx(-1) + 6;
     if (wantLabels && !across && spanned.length) { const top = maxOf(spanned); if (top > 0) spanned.push(top * (1 + labelRoom / Math.max(1, plotH - labelRoom))); }
     const s = makeScale(withLimits(spanOf(spanned, resolved.y), lines, resolved.y), resolved.y, { floorAtZero: m.type === 'bar' });
     geometry = { x: s, y: s, plotW, plotH };   // only plotW/plotH are read for these marks
@@ -1149,7 +1160,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     // never labels some bars and not others. Their places are taken before the reference labels are placed, which then
     // move clear of them, and those labels are drawn last, over the bars.
     const fits = (v: number) => (across ? fontPx(-1) <= gw + 4 : ctx.measureText(valueText(v)).width <= gw + 6);
-    const labelBars = wantLabels && m.values.every(row => row.every(v => !Number.isFinite(v) || fits(v)));
+    const labelBars = wantLabels && (across ? m.values.every(row => row.every(v => !Number.isFinite(v) || fits(v))) : flatFits || turnedFits);
     if (labelBars) {
       for (let g = 0; g < groups; g++) {
         if (!shownGroup(g)) continue;
@@ -1158,6 +1169,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
           if (left === undefined || !Number.isFinite(v)) continue;
           const mid = ap(c * slotW + left * slotW + gw / 2), tw = ctx.measureText(valueText(v)).width, p = vp(v);
           if (across) limitLabelBoxes.push(beyond(p) ? { x0: p, x1: p + tw + 6, y0: mid - labelRoom / 2, y1: mid + labelRoom / 2 } : { x0: p - tw - 6, x1: p, y0: mid - 8, y1: mid + 8 });
+          else if (turnedFits) limitLabelBoxes.push(beyond(p) ? { x0: mid - 8, x1: mid + 8, y0: p - tw - 6, y1: p } : { x0: mid - 8, x1: mid + 8, y0: p, y1: p + tw + 6 });
           else limitLabelBoxes.push(beyond(p) ? { x0: mid - tw / 2, x1: mid + tw / 2, y0: p - labelRoom, y1: p } : { x0: mid - tw / 2, x1: mid + tw / 2, y0: p, y1: p + labelRoom });
         }
       }
@@ -1208,7 +1220,15 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
             ctx.font = `${fontPx(-1)}px system-ui, sans-serif`;
             const mid = ap(a0 + gw / 2);
             if (across) { ctx.textBaseline = 'middle'; ctx.textAlign = beyond(p) ? 'left' : 'right'; ctx.fillText(valueText(v), p + (beyond(p) ? 3 : -3), mid); }
-            else { ctx.textAlign = 'center'; ctx.textBaseline = beyond(p) ? 'bottom' : 'top'; ctx.fillText(valueText(v), mid, p + (beyond(p) ? -2 : 2)); }
+            else if (turnedFits) {
+              ctx.save();
+              ctx.translate(mid, p + (beyond(p) ? -3 : 3));
+              ctx.rotate(-Math.PI / 2);
+              ctx.textAlign = beyond(p) ? 'left' : 'right';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(valueText(v), 0, 0);
+              ctx.restore();
+            } else { ctx.textAlign = 'center'; ctx.textBaseline = beyond(p) ? 'bottom' : 'top'; ctx.fillText(valueText(v), mid, p + (beyond(p) ? -2 : 2)); }
           }
         } else {
           const cell = m.cells[g][c];

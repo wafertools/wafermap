@@ -252,7 +252,15 @@ export function countColor(t: number, scheme: DataColorScheme, dark: boolean): R
   return rampRgb(dark ? scheme.counts.dark : scheme.counts.light, v > 0 ? 0.15 + 0.85 * v : 0);
 }
 /** @internal A measured value; `reversed` flips the ramp (Reverse applies to this role only). */
-export const measuredColor = (t: number, scheme: DataColorScheme, reversed = false): Rgb => rampRgb(scheme.measured, reversed ? 1 - (Number.isFinite(t) ? t : 0) : t);
+export const measuredColor = (t: number, scheme: DataColorScheme, reversed = false, greyscale = false): Rgb =>
+  rampRgb(greyscale ? GREY_RAMP : scheme.measured, reversed ? 1 - (Number.isFinite(t) ? t : 0) : t);
+
+/**
+ * The measured ramp in greys, for a reader who prints in black and white or wants to read a value without hue. Lightness
+ * alone carries the order, low dark to high light, in the range of `valueToGreyscale` (never pure black or white), and
+ * it is the same on a light and a dark theme. Reverse applies to it as to any measured ramp.
+ */
+const GREY_RAMP: readonly string[] = ['#1e1e1e', '#5c5c5c', '#8a8a8a', '#b8b8b8', '#e6e6e6'];
 
 /** Where each shortfall step sits on the rating scale: all on its bad side, so a tint never shows the good colour. */
 const SHORTFALL_T: Readonly<Record<1 | 2 | 3, number>> = { 1: 0.625, 2: 0.45, 3: 0.25 };
@@ -302,11 +310,11 @@ export function valueSchemeFor(plotMode: PlotMode | undefined, options: { signed
  * **Every surface that colours a map value resolves through this** (die fills, the colour bar, the mapless summary's bars),
  * so one reading is one colour on the whole screen.
  */
-export function valueColorFn(schemeName: string | undefined, role: ValueRole, reversed: boolean, dark: boolean): (t: number) => string {
+export function valueColorFn(schemeName: string | undefined, role: ValueRole, reversed: boolean, dark: boolean, greyscale = false): (t: number) => string {
   const scheme = dataColorsFor(schemeName);
   if (role === 'counts') return t => cssRgb(countColor(t, scheme, dark));
   if (role === 'signed') return t => cssRgb(signedColor(t, scheme, dark));
-  return t => cssRgb(measuredColor(t, scheme, reversed));
+  return t => cssRgb(measuredColor(t, scheme, reversed, greyscale));
 }
 
 /** @internal The pass/fail display's fills for a scheme. */

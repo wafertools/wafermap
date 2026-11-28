@@ -12,6 +12,7 @@ import { prettyKey } from '../core/utils.js';
 import { diagnoseMpwLayout, formatMpwDiagnostics } from '../core/compact.js';
 import { dataColorVars, dataColorsFor, dataColorsName, listDataColorSchemes } from '../renderer/dataColors.js';
 import { ICONS } from './icons.js';
+import { PAT_MODE_FIELD, PAT_MODE_KEY } from './patMode.js';
 import { WMAP_VERSION, WMAP_BUILD_TIME } from './version.js';
 import type { StatsSeverity } from '../stats/types.js';
 
@@ -697,7 +698,9 @@ export function plotModeName(
     return markedTestLabel(findTestDef(testDefs, testNumber), testNumber);
   }
   if (mode === 'metadata' && opts.activeMetadataKey) {
-    const field = metadataFields?.find(f => f.key === opts.activeMetadataKey);
+    // The PAT verdict mode is carried as a metadata key of the library's own, which no host field list names.
+    const field = metadataFields?.find(f => f.key === opts.activeMetadataKey)
+      ?? (opts.activeMetadataKey === PAT_MODE_KEY ? PAT_MODE_FIELD : undefined);
     return field?.label ?? prettyKey(opts.activeMetadataKey);
   }
   return MODE_LABELS[mode];
@@ -727,7 +730,7 @@ export function wireModeButtonName(btn: HTMLButtonElement, onChange: () => void)
   nameEl.dataset.wmapChromeEmpty = '1';
   Object.assign(nameEl.style, {
     display: 'none', minWidth: '0', maxWidth: MODE_NAME_MAX, overflow: 'hidden', textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap', fontSize: FONT.body, fontWeight: '600', color: CLR.value,
+    whiteSpace: 'nowrap', fontSize: FONT.body, fontWeight: '400', color: CLR.text,
   } as Partial<CSSStyleDeclaration>);
   const caret = doc.createElement('span');
   caret.textContent = '▾';
@@ -1931,8 +1934,27 @@ export function wireExpandToggle(trigger: HTMLElement, onChange: (open: boolean)
   };
 }
 
+/**
+ * One choice in a `group` row: a small button laid out beside its neighbours, so a handful of related choices take
+ * one line of the menu instead of one each. Shows `text`, or the `icon` when it has no text; `label` is its accessible
+ * name and its tooltip.
+ */
+export interface CheckMenuGroupItem {
+  label: string;
+  text?: string;
+  /** A key of `ICONS`. Used when there is no `text`. */
+  icon?: string;
+  active: boolean;
+  enabled?: boolean;
+  disabledHint?: string;
+  /** Does something rather than holding a state (Rotate, Reset): no selected look, a plain `menuitem`. */
+  action?: boolean;
+  onClick: (e: MouseEvent) => void;
+}
+
 export type CheckMenuRow =
   | { section: string }
+  | { group: CheckMenuGroupItem[] }
   | {
       label: string;
       active: boolean;
@@ -2005,6 +2027,9 @@ export function buildCheckMenuEl(
   for (const row of rows) {
     if ('section' in row) {
       menu.appendChild(makeMenuSection(row.section));
+    } else if ('group' in row) {
+      const line = buildGroupRow(doc, row.group);
+      if (line) menu.appendChild(line);
     } else {
       const enabled = row.enabled !== false;
       // A disabled row with no stated reason is omitted; with one it stays
@@ -2084,6 +2109,70 @@ export function buildCheckMenuEl(
   return menu;
 }
 
+/**
+ * A `group` row: its choices side by side on one line, wrapping if the menu is narrow. Each is a menu item in its
+ * own right (so the roving focus and Enter/Space reach it); Left and Right also move between neighbours.
+ */
+function buildGroupRow(doc: Document, items: CheckMenuGroupItem[]): HTMLDivElement | null {
+  const shown = items.filter(it => it.enabled !== false || it.disabledHint);
+  if (!shown.length) return null;
+  const line = doc.createElement('div');
+  line.setAttribute('role', 'group');
+  Object.assign(line.style, { display: 'flex', flexWrap: 'wrap', gap: SPACE.xs, padding: '4px 14px' });
+  const buttons: HTMLElement[] = [];
+  for (const it of shown) {
+    const enabled = it.enabled !== false;
+    const el = doc.createElement('div');
+    el.setAttribute('role', it.action ? 'menuitem' : 'menuitemcheckbox');
+    if (!it.action) el.setAttribute('aria-checked', it.active ? 'true' : 'false');
+    el.setAttribute('aria-label', it.label);
+    el.tabIndex = -1;
+    if (!enabled) el.setAttribute('aria-disabled', 'true');
+    wireTooltip(el, enabled ? it.label : (it.disabledHint ?? it.label));
+    const selected = it.active && !it.action;
+    Object.assign(el.style, {
+      display:        'inline-flex',
+      alignItems:     'center',
+      justifyContent: 'center',
+      minWidth:       '28px',
+      height:         '28px',
+      padding:        it.text ? '0 8px' : '0',
+      boxSizing:      'border-box',
+      border:         `1px solid ${selected ? CLR.iconActive : CLR.menuBorder}`,
+      borderRadius:   RADIUS.control,
+      fontSize:       FONT.body,
+      cursor:         enabled ? 'pointer' : 'default',
+      color:          selected ? CLR.iconActive : CLR.text,
+      fontWeight:     selected ? '700' : '400',
+      background:     selected ? CLR.menuActive : 'transparent',
+      opacity:        enabled ? '' : ALPHA.disabled,
+      whiteSpace:     'nowrap',
+    });
+    if (it.text) el.textContent = it.text;
+    else if (it.icon && ICONS[it.icon]) el.innerHTML = ICONS[it.icon];
+    if (enabled) {
+      el.addEventListener('mouseenter', () => { if (!selected) el.style.background = CLR.menuHover; });
+      el.addEventListener('mouseleave', () => { el.style.background = selected ? CLR.menuActive : 'transparent'; });
+      el.addEventListener('focus', () => { if (!selected) el.style.background = CLR.menuHover; });
+      el.addEventListener('blur',  () => { el.style.background = selected ? CLR.menuActive : 'transparent'; });
+      el.addEventListener('click', (e) => { e.stopPropagation(); it.onClick(e); });
+    } else {
+      el.addEventListener('click', (e) => { e.stopPropagation(); });
+    }
+    buttons.push(el);
+    line.appendChild(el);
+  }
+  line.addEventListener('keydown', (e: KeyboardEvent) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const i = buttons.indexOf(doc.activeElement as HTMLElement);
+    if (i < 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    buttons[(i + (e.key === 'ArrowRight' ? 1 : buttons.length - 1)) % buttons.length].focus();
+  });
+  return line;
+}
+
 export function createToolbarHelpers(tooltip: HTMLDivElement): ToolbarHelpers {
   // Derived once and used for every element this factory builds — `tooltip`
   // already lives in the correct document (getTooltip(ownerDocument) at the
@@ -2096,6 +2185,9 @@ export function createToolbarHelpers(tooltip: HTMLDivElement): ToolbarHelpers {
   // makeCheckMenuBtn — appends into the shared menu layer, not directly into
   // overlayRootFor's own root. See menuLayerFor's doc comment for why.
   const menuRoot = (anchor: Element): Element => menuLayerFor(anchor);
+
+  // A button with a word in the chrome row rests in the text colour, as its neighbours do; a bare icon in the icon colour.
+  const restColour = (btn: HTMLElement): string => (btn.dataset.wmapFitBtn ? CLR.text : CLR.icon);
 
   function makeBtn(iconKey: string, label: string, onClick: () => void): HTMLButtonElement {
     const btn = doc.createElement('button');
@@ -2138,7 +2230,7 @@ export function createToolbarHelpers(tooltip: HTMLDivElement): ToolbarHelpers {
     btn.addEventListener('mouseleave', () => {
       if (!btn.dataset.active) {
         btn.style.background = 'transparent';
-        btn.style.color      = CLR.icon;
+        btn.style.color      = restColour(btn);
       }
       tooltip.style.display = 'none';
     });
@@ -2157,7 +2249,7 @@ export function createToolbarHelpers(tooltip: HTMLDivElement): ToolbarHelpers {
     } else {
       delete btn.dataset.active;
       btn.style.background = 'transparent';
-      btn.style.color      = CLR.icon;
+      btn.style.color      = restColour(btn);
     }
   }
 
@@ -2356,20 +2448,27 @@ export function createToolbarHelpers(tooltip: HTMLDivElement): ToolbarHelpers {
         btn.getBoundingClientRect(),
         getRows().map(row => {
           if ('section' in row) return row;
+          // After a click: sync the button, then rebuild the open menu so every state is current.
+          const after = (): void => {
+            onSync(btn);
+            const current = openMenu;
+            if (!current) return;
+            const updated = buildMenu();
+            updated.setAttribute('role', 'menu');
+            updated.setAttribute('aria-label', label);
+            current.replaceWith(updated);
+            openMenu = updated;
+            wireMenuKeyboard(updated, btn, closeMenu);
+          };
+          if ('group' in row) {
+            return { group: row.group.map(it => ({ ...it, onClick: (e: MouseEvent) => { it.onClick(e); after(); } })) };
+          }
           return {
             ...row,
             onClick: (e: MouseEvent) => {
               if (row.closeMenu) closeMenu();
               row.onClick(e);
-              onSync(btn);
-              const current = openMenu;
-              if (!current) return;
-              const updated = buildMenu();
-              updated.setAttribute('role', 'menu');
-              updated.setAttribute('aria-label', label);
-              current.replaceWith(updated);
-              openMenu = updated;
-              wireMenuKeyboard(updated, btn, closeMenu);
+              after();
             },
           };
         }),
@@ -3313,6 +3412,7 @@ export interface PaletteState {
   plotMode: PlotMode;
   dataColors?: string;
   reverseValueScheme?: boolean;
+  greyscaleValues?: boolean;
   useDefinedBinColors?: boolean;
   /** The Insights view is showing, so the menu is about the charts' colours, not this map's. */
   insightsOpen?: boolean;
@@ -3323,6 +3423,7 @@ export interface PaletteState {
  * a map, the gallery and Insights: one choice, a complete data colour scheme, that reaches every map, chart, table tint
  * and panel bar. Each row carries a small strip of the scheme's colours so the choice can be seen. Below the list:
  *
+ * - **Greyscale**, with Reverse, draws that measured ramp in greys (it prints in black and white); bins and categories keep their colours;
  * - **Reverse gradient**, when the map shows a measured value (a value map or stacked values; not in Insights, whose charts
  *   have their own Reverse colours where they colour a measurement); it flips the scheme's measured ramp only;
  * - **Use colours from bin definitions**, when some definition carries a colour.
@@ -3333,7 +3434,7 @@ export function makePaletteBtn(
   helpers: ToolbarHelpers,
   getState: () => PaletteState,
   hasDefinedBinColors: () => boolean,
-  apply: (partial: { dataColors?: string; reverseValueScheme?: boolean; useDefinedBinColors?: boolean }) => void,
+  apply: (partial: { dataColors?: string; reverseValueScheme?: boolean; greyscaleValues?: boolean; useDefinedBinColors?: boolean }) => void,
 ): { btn: HTMLButtonElement; sync: () => void } {
   const btn = helpers.makeCheckMenuBtn(
     'palette', 'Data colours',
@@ -3353,6 +3454,8 @@ export function makePaletteBtn(
       if (measured) {
         const reversed = state.reverseValueScheme ?? false;
         rows.push({ label: 'Reverse gradient', active: reversed, onClick: () => apply({ reverseValueScheme: !reversed }) });
+        const grey = state.greyscaleValues ?? false;
+        rows.push({ label: 'Greyscale', active: grey, onClick: () => apply({ greyscaleValues: !grey }) });
       }
       if (hasDefinedBinColors()) {
         const useDefined = state.useDefinedBinColors ?? true;
@@ -3440,8 +3543,10 @@ export function overlayMenuRows(
       { label: 'Compact layout', active: compact.on, enabled: compact.offered || compact.on,
         disabledHint: 'Needs a repeating multi-project layout',
         onClick: () => compact.onChange(!compact.on) },
-      // Always available, offered or not: the person whose layout was not detected is the one who needs it.
-      { label: 'Layout diagnostics', active: false, action: true, closeMenu: true, onClick: () => compact.onDiagnostics() },
+      // A support aid, so it is listed only while the compact layout is on, the one thing it describes.
+      ...(compact.on ? [
+        { label: 'Layout diagnostics', active: false, action: true, closeMenu: true, onClick: () => compact.onDiagnostics() },
+      ] : []),
       { section: '' },
     ] : []),
     { label: 'Ring boundaries', active: !!flags.showRingBoundaries, ...physicalOnly,
@@ -3547,13 +3652,13 @@ export function makeLogScaleBtn(
 
 export type LegendPosition = 'default' | 'compact' | 'left' | 'top' | 'bottom' | 'floating';
 
-const LEGEND_POSITIONS: Array<{ value: LegendPosition; label: string }> = [
-  { value: 'default',  label: 'Default (right)' },
-  { value: 'compact',  label: 'Compact (right)' },
-  { value: 'left',     label: 'Left' },
-  { value: 'top',      label: 'Top' },
-  { value: 'bottom',   label: 'Bottom' },
-  { value: 'floating', label: 'Floating' },
+const LEGEND_POSITIONS: Array<{ value: LegendPosition; label: string; short: string }> = [
+  { value: 'default',  label: 'Default (right)', short: 'Right' },
+  { value: 'compact',  label: 'Compact (right)', short: 'Compact' },
+  { value: 'left',     label: 'Left',            short: 'Left' },
+  { value: 'top',      label: 'Top',             short: 'Top' },
+  { value: 'bottom',   label: 'Bottom',          short: 'Bottom' },
+  { value: 'floating', label: 'Floating',        short: 'Floating' },
 ];
 
 /**
@@ -3599,18 +3704,20 @@ export function legendStyleRows(
     });
   }
   // Position applies to the categorical legend only — in value mode the
-  // legend is a colorbar, which has its own fixed placement.
+  // legend is a colorbar, which has its own fixed placement. The choices share one line
+  // (a group row) rather than taking a row each.
   if (isBinLegendMode(getOpts().plotMode)) {
-    for (const p of LEGEND_POSITIONS) {
-      rows.push({
-        label: p.label,
-        // No tick while there is no per-map legend for the choice to describe.
+    rows.push({
+      group: LEGEND_POSITIONS.map(p => ({
+        label: `Legend position: ${p.label}`,
+        text: p.short,
+        // No selection while there is no per-map legend for the choice to describe.
         active: perMapOn && current === p.value,
         enabled: perMapOn,
         disabledHint: perMapOn ? undefined : 'Turn on "Legend on each map" to position it',
         onClick: () => setLegendPosition(p.value),
-      });
-    }
+      })),
+    });
   }
   return rows;
 }
@@ -3630,13 +3737,14 @@ export function orientationRows(
   const turn = (patch: { rotation?: 0 | 90 | 180 | 270; flipX?: boolean; flipY?: boolean }): void =>
     setOpts({ ...patch, showXYIndicator: true });
   const o = getOpts();
-  return [
-    { label: 'Rotate 90° clockwise', active: false, action: true, onClick: () => {
+  // The four on one line, as icons with tooltips: they are used together, and they take one row instead of four.
+  return [{ group: [
+    { label: 'Rotate 90° clockwise', icon: 'rotateCW', active: false, action: true, onClick: () => {
       const r = (getOpts().rotation ?? 0) as 0 | 90 | 180 | 270;
       turn({ rotation: ROTATIONS[(ROTATIONS.indexOf(r) + 1) % 4] });
     }},
-    { label: 'Flip horizontal', active: !!o.flipX, onClick: () => turn({ flipX: !getOpts().flipX }) },
-    { label: 'Flip vertical',   active: !!o.flipY, onClick: () => turn({ flipY: !getOpts().flipY }) },
+    { label: 'Flip horizontal', icon: 'flipH', active: !!o.flipX, onClick: () => turn({ flipX: !getOpts().flipX }) },
+    { label: 'Flip vertical',   icon: 'flipV', active: !!o.flipY, onClick: () => turn({ flipY: !getOpts().flipY }) },
     {
       // Getting back to the shipped orientation by eye is genuinely hard, not
       // merely tedious: rotation and mirroring do not commute
@@ -3646,13 +3754,14 @@ export function orientationRows(
       // right, and a wafer map read in the wrong orientation is the kind of
       // mistake this library exists to prevent.
       label: 'Reset orientation',
+      icon: 'reset',
       active: false,
       action: true,
       enabled: !!(o.rotation || o.flipX || o.flipY),
       disabledHint: 'Already in the original orientation',
       onClick: () => setOpts({ rotation: 0, flipX: false, flipY: false }),
     },
-  ];
+  ] }];
 }
 
 /** True when the map is turned or mirrored from the orientation it was built with. */
@@ -3704,7 +3813,7 @@ export function makeExportBtn(
   getActions: () => ExportAction[],
 ): { btn: HTMLButtonElement; sync: () => void } {
   const btn = helpers.makeCheckMenuBtn(
-    'export', 'Export',
+    'export', 'Reports',
     () => getActions().map(a => ({ label: a.label, active: false, action: true, closeMenu: true, onClick: () => a.run() })),
     () => { /* an action menu: nothing to show pressed */ },
   );

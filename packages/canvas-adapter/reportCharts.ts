@@ -223,7 +223,7 @@ export async function capturePlotCharts(
       const card = renderPlotCard({
         doc: host.ownerDocument, items: itemsOf(p.wafers), ctx: { testDefs: options.testDefs ?? [], curation: options.gallery?.attributes },
         spec: { id: `item-${p.key}`, ...p.spec } as CardSpec,
-        chart: { readerColors: { dataColors: options.gallery?.viewOptions?.dataColors, reverseValueScheme: options.gallery?.viewOptions?.reverseValueScheme } },
+        chart: { readerColors: { dataColors: options.gallery?.viewOptions?.dataColors, reverseValueScheme: options.gallery?.viewOptions?.reverseValueScheme, greyscaleValues: options.gallery?.viewOptions?.greyscaleValues } },
       });
       box.appendChild(card.card);
       cards.push({ key: p.key, card: card.card, destroy: card.destroy });

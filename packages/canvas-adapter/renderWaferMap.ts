@@ -73,6 +73,12 @@ export interface WaferPreferences {
    */
   reverseValueScheme?:     boolean;
   /**
+   * Draw a measured value in greys, whatever the data colour scheme: lightness carries the order, so the map prints in
+   * black and white. Offered in the Data colours menu as "Greyscale" beside Reverse gradient, for a map coloured by a
+   * measured value only. Default false.
+   */
+  greyscaleValues?:        boolean;
+  /**
    * Honour `BinDef.color` where a bin definition supplies one. Default true.
    * The toolbar offers the toggle only when some definition carries a colour.
    */
@@ -492,7 +498,7 @@ export interface WaferMapController {
  */
 // A record over every key of the type, so the list below cannot leave one out.
 const PREFERENCE_KEY_SET: Record<keyof WaferPreferences, true> = {
-  dataColors: true, reverseValueScheme: true, useDefinedBinColors: true,
+  dataColors: true, reverseValueScheme: true, greyscaleValues: true, useDefinedBinColors: true,
   showDieLabels: true, showRingBoundaries: true, showQuadrantBoundaries: true, showReticle: true, showXYIndicator: true,
   showAxes: true, legendPosition: true, colorbarRangeMode: true, markFailingDies: true, fallbackFormat: true,
   chartAxisIncludesLimits: true, chartClipOutliers: true, chartLimitLines: true,
@@ -503,7 +509,7 @@ const PREFERENCE_KEYS = new Set<keyof WaferViewOptions>(WAFER_PREFERENCE_KEYS);
 /** Options that change die colours without changing what the view contains —
  *  any of them means every colour-bearing surface (panels, footer) redraws. */
 export const COLOR_KEYS: readonly (keyof CardViewOptions)[] = [
-  'dataColors', 'reverseValueScheme', 'useDefinedBinColors', 'binColors',
+  'dataColors', 'reverseValueScheme', 'greyscaleValues', 'useDefinedBinColors', 'binColors',
 ];
 
 export function classifyChanged(keys: (keyof WaferViewOptions)[]): 'preference' | 'state' | 'mixed' {
@@ -934,6 +940,7 @@ export function renderWaferMapCard(
         // The view's resolved gradient, so the summary's bars and the map's dies cannot differ.
         dataColors: currentView.dataColors,
         reverseValueScheme: currentView.reverseValueScheme,
+        greyscaleValues: currentView.greyscaleValues,
         logScale: effectiveLogScale,
         colorbarRangeMode: viewOpts.colorbarRangeMode,
         // Full population (positioned + unpositioned), not just
@@ -1248,7 +1255,7 @@ export function renderWaferMapCard(
   // The reader's saved plots, one list for the Plot tab and for the drilldown menu.
   const plotStore = (insightsOpts as WithPlotStore | undefined)?.plotStore ?? plotStoreFor(insightsOpts);
   /** The reader's colour preferences, for the charts this map opens (Insights, My charts, a selection's plots). */
-  const readerColors = (): ReaderColors => ({ dataColors: viewOpts.dataColors, reverseValueScheme: viewOpts.reverseValueScheme, onEditBinColor: options.onEditBinColor });
+  const readerColors = (): ReaderColors => ({ dataColors: viewOpts.dataColors, reverseValueScheme: viewOpts.reverseValueScheme, greyscaleValues: viewOpts.greyscaleValues, onEditBinColor: options.onEditBinColor });
   const drilldownCtx: DrilldownContext = { plots: plotStore, getBinColors: () => currentView.binColors, getReaderColors: readerColors, attributes: options.attributes, onSaveImage: exportHooks.onSaveImage, onSaveText: exportHooks.onSaveText, onLocateDie: (die, _wi, tn) => locateDieOnTest(die, tn) };
   /** Read live: `testDefs` changes with `setData`. */
   const drilldownOffered = (): boolean => !isMapless;
@@ -1781,6 +1788,7 @@ export function renderWaferMapCard(
       signedValues:           so.signedValues,
       darkTheme:              mapIsDark(),
       reverseValueScheme:     so.reverseValueScheme,
+      greyscaleValues:        so.greyscaleValues,
       useDefinedBinColors:    so.useDefinedBinColors,
       // Resolved over EVERY die, positioned or not — the draw list below gets
       // only positioned dies, but the mapless footer and the Insights charts
@@ -2651,7 +2659,7 @@ export function renderWaferMapCard(
         const exportBtn = makeExportBtn(tbHelpers, exportActions);
         btnExport = exportBtn.btn;
         syncExportBtn = exportBtn.sync;
-        labelChromeButton(btnExport, 'Export', { menu: true });
+        labelChromeButton(btnExport, 'Reports', { menu: true });
         btnExport.style.order = '13';
         chromeRowEl.appendChild(btnExport);
         refreshSummaryButton();

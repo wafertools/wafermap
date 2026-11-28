@@ -201,6 +201,8 @@ export interface View {
    * the die fills.
    */
   reverseValueScheme: boolean;
+  /** The measured ramp is drawn in greys (see `BuildViewOptions.greyscaleValues`); only a measured-value map takes it. */
+  greyscaleValues: boolean;
   /**
    * Every bin's resolved colour, both bin types — the single source for bin
    * colour. Die fills are built from it, and legends, panels and charts must
@@ -355,6 +357,12 @@ export interface ViewOptions {
    * mapless summary together.
    */
   reverseValueScheme?: boolean;
+  /**
+   * Draw a measured value in greys, whatever the data colour scheme. Lightness carries the order, so it prints in black
+   * and white; combine it with Reverse for "more ink means more". Bins, categories and every other role keep their
+   * colours. Applies to the dies, the colorbar and the mapless summary together.
+   */
+  greyscaleValues?: boolean;
   /** Honour `BinDef.color` where a bin definition supplies one. Default true. See `resolveBinColors`. */
   useDefinedBinColors?: boolean;
   /**
@@ -1426,6 +1434,7 @@ export function buildView(
     signedValues = false,
     darkTheme = false,
     reverseValueScheme: reverseOpt = false,
+    greyscaleValues: greyOpt = false,
     useDefinedBinColors = true,
     binColors: binColorsOpt,
     passBins: passBinsOpt,
@@ -1453,6 +1462,7 @@ export function buildView(
   const valueRole = scheme.role;
   const dataColors = dataColorsName(dataColorsOpt);
   const reverseValueScheme = scheme.reversible && reverseOpt;
+  const greyscaleValues = scheme.reversible && greyOpt;
 
   const hbinDefs = binDefs?.hbinDefs;
   const sbinDefs = binDefs?.sbinDefs;
@@ -1482,7 +1492,7 @@ export function buildView(
   const activeBinColors = plotMode === 'softBin' ? binColors.soft : binColors.hard;
 
   const colorFns: ColorFns = {
-    forValue: buildColorLut(valueColorFn(dataColors, valueRole, reverseValueScheme, darkTheme)),
+    forValue: buildColorLut(valueColorFn(dataColors, valueRole, reverseValueScheme, darkTheme, greyscaleValues)),
     // Every bin on these dies has an entry (resolved from them, or checked by
     // binColorsCover), so the fallback is unreachable for a real bin.
     forBin:   (bin) => activeBinColors.get(bin) ?? NO_DATA_FILL,
@@ -1795,6 +1805,7 @@ export function buildView(
     valueRole,
     darkTheme,
     reverseValueScheme,
+    greyscaleValues,
     passFailFills: colorFns.passFail,
     binColors,
     metadata: wafer.metadata ?? null,

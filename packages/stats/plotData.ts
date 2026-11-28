@@ -2763,7 +2763,7 @@ export function exampleGroups(catalogue: readonly FieldOption[], waferCount: num
   if (bin && split && manyWafers) add('Yield and bins', `Bin share by ${splitName}`, `Use it to see whether a ${splitName} moves dies into one fail bin.`,
     { chart: 'bar', fields: { x: split, color: { builtin: bin } }, stack: 'percent' });
   if (bin) add('Yield and bins', `${binWord}, largest first`, 'Use it to see which few bins hold most of the lost dies, and their running share.',
-    { chart: 'bar', fields: { x: { builtin: bin }, color: { builtin: bin } }, sort: 'value', cumulative: true });
+    { chart: 'bar', fields: { x: { builtin: bin }, color: { builtin: bin } }, sort: 'value', cumulative: true, valueLabels: true });
 
   // ── Limits and capability ──
   if (bounded.length >= 2) {

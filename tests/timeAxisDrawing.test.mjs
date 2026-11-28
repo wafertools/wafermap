@@ -92,7 +92,10 @@ test('the dashboard bars draw: yield per wafer by lot with its values, and the b
   // Values are printed only where every one fits its bar, so a dozen wafers on a 600 px card.
   draw({ id: 'y', chart: 'bar', fields: { x: { builtin: 'wafer' }, y: { builtin: 'yield' }, color: { meta: 'lot' } }, valueLabels: true }, items.slice(0, 12));
   assert.ok(labels().includes('W1') || labels().some(t => /^W\d+$/.test(t)), 'wafer names on the axis');
-  assert.ok(labels().some(t => /^\d+(\.\d+)?%$/.test(t)), `values printed: ${labels().slice(0, 30).join(' | ')}`);
+  // Plain numbers: the unit is in the axis title ("Yield (%)"), not repeated on every bar.
+  assert.ok(labels().some(t => /^\d+\.\d$/.test(t)), `values printed: ${labels().slice(0, 30).join(' | ')}`);
+  assert.ok(!labels().some(t => /^\d+(\.\d+)?%$/.test(t)), 'no bar value carries the unit');
+  assert.ok(labels().includes('Yield (%)'), 'the axis title names the unit');
   draw({ id: 'm', chart: 'bar', fields: { x: { builtin: 'wafer' }, color: { builtin: 'hbin' } }, aggregate: 'count', stack: 'percent' }, items);
   assert.ok(labels().some(t => /^W\d+$/.test(t)));
 });

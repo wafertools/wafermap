@@ -53,7 +53,7 @@ import { worthItems } from '../stats/worthItems.js';
 import { binBreakdownRows, binBreakdownTitle, binCountsFrom, totalOf } from '../stats/binRows.js';
 import { poolFunctionalYield } from '../stats/testPassRate.js';
 import { makeSegmented, chartSwatchCss } from './charts/chartShell.js';
-import { SHADOW, MOTION, LEADING, TRACKING, wireControlHover, controlStyle, SPACE, RADIUS, FONT, CLR, sevColor, openModal, wireTooltip, readDataColors, importanceMark, type ExportAction, type SaveTextHandler } from './toolbar.js';
+import { SHADOW, MOTION, LEADING, TRACKING, wireControlHover, controlStyle, SPACE, RADIUS, FONT, CLR, sevColor, openModal, wireTooltip, menuLayerFor, readDataColors, importanceMark, type ExportAction, type SaveTextHandler } from './toolbar.js';
 import { openReportModal } from './guideWindow.js';
 import type { DieListDisplayOptions } from './dieList.js';
 import type { DataTablesInput } from './dataTab.js';
@@ -481,18 +481,21 @@ function kvRow(key: string, value: string): HTMLDivElement {
  *  which reads fine in a narrow sidebar column but pushes the value far
  *  from its label once the row spans a full-width card, as the metadata
  *  card does. */
-function metaRow(key: string, value: string): HTMLDivElement {
-  const row = el('div', {
-    display:      'flex',
-    fontSize:     FONT.body,
-    gap: SPACE.sm,
-    marginBottom: '3px',
+/**
+ * A list of fields, one per line: the labels in a column of their own, the values aligned in the next. The one layout for
+ * a wafer's fields wherever they are listed in full (the strip's "more fields" card, a card's wafer info), so they read
+ * the same.
+ */
+export function buildFieldList(pairs: ReadonlyArray<readonly [string, string]>): HTMLDivElement {
+  const grid = el('div', {
+    display: 'grid', gridTemplateColumns: 'max-content 1fr', columnGap: SPACE.lg, rowGap: SPACE.xs, alignItems: 'baseline',
+    fontSize: FONT.body, color: CLR.text,
   });
-  const k = el('span', { color: LABEL_COLOR, flexShrink: '0' }, `${key}:`);
-  const v = el('span', { color: VALUE_COLOR, fontWeight: '500', wordBreak: 'break-all' }, value);
-  row.appendChild(k);
-  row.appendChild(v);
-  return row;
+  for (const [key, value] of pairs) {
+    grid.appendChild(el('span', { color: LABEL_COLOR, whiteSpace: 'nowrap' }, key));
+    grid.appendChild(el('span', { overflowWrap: 'anywhere' }, value));
+  }
+  return grid;
 }
 
 /** Order-preserving [key, value] pairs from a metadata-like record, with
@@ -610,7 +613,47 @@ export function buildFacetSummaryChips(
     return measurer.getBoundingClientRect().width;
   };
 
-  let expanded = false;
+  /** Closes the open list of every field, or null while it is shut. */
+  let closePopover: (() => void) | null = null;
+
+  /**
+   * Every field, in a card under the strip, one per line: the label, then all its values. The strip itself never grows
+   * (it sits in a row of controls, where a wrapped line is cramped and cut off), and the card scrolls when the list is long.
+   */
+  function openPopover(): void {
+    const doc = row.ownerDocument;
+    const card = doc.createElement('div');
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-label', 'All fields');
+    card.tabIndex = -1;
+    const at = row.getBoundingClientRect();
+    const win = doc.defaultView ?? window;
+    const width = Math.min(560, (win.innerWidth || 800) - 24);
+    Object.assign(card.style, {
+      position: 'fixed', top: `${at.bottom + 6}px`, left: `${Math.max(12, Math.min(at.left, (win.innerWidth || 800) - width - 12))}px`,
+      width: `${width}px`, maxHeight: `${Math.max(160, (win.innerHeight || 800) - at.bottom - 24)}px`, overflowY: 'auto',
+      boxSizing: 'border-box', padding: `${SPACE.md} ${SPACE.lg}`, background: CLR.menuBg, border: `1px solid ${CLR.menuBorder}`,
+      borderRadius: RADIUS.control, boxShadow: SHADOW.menu, pointerEvents: 'auto', fontSize: FONT.body, color: CLR.text,
+    } as Partial<CSSStyleDeclaration>);
+    card.appendChild(buildFieldList(ordered.map(f => [attributeLabel(f.key, curation), f.values.map(x => x.value).join(', ')] as const)));
+    menuLayerFor(row).appendChild(card);
+    const close = (refocus: boolean): void => {
+      card.remove();
+      doc.removeEventListener('pointerdown', onOutside, true);
+      doc.removeEventListener('keydown', onKey, true);
+      closePopover = null;
+      toggle.setAttribute('aria-expanded', 'false');
+      if (refocus) toggle.focus();
+    };
+    const onOutside = (e: Event): void => { if (!card.contains(e.target as Node) && !toggle.contains(e.target as Node)) close(false); };
+    const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') { e.stopPropagation(); close(true); } };
+    doc.addEventListener('pointerdown', onOutside, true);
+    doc.addEventListener('keydown', onKey, true);
+    closePopover = () => close(false);
+    toggle.setAttribute('aria-expanded', 'true');
+    toggle.setAttribute('aria-haspopup', 'dialog');
+    card.focus();
+  }
 
   /**
    * Fill the width the strip has, and overflow only when it must. Fields are taken in priority order;
@@ -621,14 +664,7 @@ export function buildFacetSummaryChips(
    */
   function layout(): void {
     const px = row.clientWidth;
-    toggle.setAttribute('aria-expanded', String(expanded));
-    if (expanded) {
-      Object.assign(row.style, { flexWrap: 'wrap', overflow: 'visible' });
-      for (const c of chips) { c.setValues(c.max); c.chip.style.display = ''; }
-      toggle.textContent = 'fewer fields';
-      toggle.style.display = '';
-      return;
-    }
+    toggle.setAttribute('aria-expanded', String(!!closePopover));
     Object.assign(row.style, { flexWrap: 'nowrap', overflow: 'hidden' });
     let shown = 0;
     if (!px) {
@@ -665,7 +701,7 @@ export function buildFacetSummaryChips(
     toggle.style.display = hidden > 0 ? '' : 'none';
   }
 
-  toggle.addEventListener('click', () => { expanded = !expanded; layout(); });
+  toggle.addEventListener('click', () => { if (closePopover) closePopover(); else openPopover(); });
   layout();
   // Re-fit when the strip's width changes (a resized window, a panel opening beside it).
   if (typeof ResizeObserver !== 'undefined') {
@@ -761,11 +797,7 @@ export function buildCompactMetadataRows(meta: Record<string, unknown>, curation
   const entries = metadataEntries(meta);
   if (!entries.length) return null;
 
-  const wrap = el('div');
-  for (const [k, v] of entries) {
-    wrap.appendChild(metaRow(attributeLabel(k, curation), v));
-  }
-  return wrap;
+  return buildFieldList(entries.map(([k, v]) => [attributeLabel(k, curation), v] as const));
 }
 
 /**

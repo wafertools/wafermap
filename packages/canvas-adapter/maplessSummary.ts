@@ -35,6 +35,8 @@ export interface MaplessSummaryOptions {
   /** The map's `View.reverseValueScheme` — must travel with the name, or the
    *  bars read opposite to the colorbar they are meant to match. */
   reverseValueScheme?: boolean;
+  /** The map's `View.greyscaleValues`, for the same reason. */
+  greyscaleValues?: boolean;
   /** Effective log-scale setting for the active test — same resolution the
    *  map itself uses (explicit viewOpts.logScale, falling back to the
    *  TestDef's own default). */
@@ -107,7 +109,7 @@ function resolveValueNormalize(
 
 function buildMiniHistogram(
   buckets: HistogramBucket[], testDef: TestDef | undefined, testNumber: number,
-  dataColors: string | undefined, reverseValueScheme: boolean | undefined, rangeDies: Die[],
+  dataColors: string | undefined, reverseValueScheme: boolean | undefined, greyscaleValues: boolean | undefined, rangeDies: Die[],
   colorbarRangeMode: 'data' | 'spec', logScale: boolean,
 ): HTMLDivElement {
   // flex:1;minHeight:0 — lets this stretch to fill whatever height its
@@ -132,7 +134,7 @@ function buildMiniHistogram(
   // value-mode colorbar uses — so a bar and the map (or the map's colour
   // legend) agree on what a given reading looks like regardless of the
   // log-scale/colorbar-range toggles currently active.
-  const forValue = valueColorFn(dataColors, 'measured', !!reverseValueScheme, false);
+  const forValue = valueColorFn(dataColors, 'measured', !!reverseValueScheme, false, !!greyscaleValues);
   const normalize = resolveValueNormalize(rangeDies, testNumber, testDef, colorbarRangeMode, logScale);
   const maxCount = Math.max(1, ...buckets.map(b => b.count));
   const barsRow = el('div', {
@@ -224,7 +226,7 @@ export function buildMaplessSummary(
   options: MaplessSummaryOptions,
 ): HTMLElement {
   const {
-    plotMode, activeTest, hbinDefs, sbinDefs, binColors, dataColors, reverseValueScheme,
+    plotMode, activeTest, hbinDefs, sbinDefs, binColors, dataColors, reverseValueScheme, greyscaleValues,
     logScale = false, colorbarRangeMode = 'spec', valueRangeDies,
   } = options;
 
@@ -240,7 +242,7 @@ export function buildMaplessSummary(
     const buckets = buildTestHistogramData([{ dies }], testNumber, 12, testDef?.limitLow, testDef?.limitHigh);
     if (buckets.length) {
       return buildMiniHistogram(
-        buckets, testDef, testNumber, dataColors, reverseValueScheme,
+        buckets, testDef, testNumber, dataColors, reverseValueScheme, greyscaleValues,
         valueRangeDies ?? dies, colorbarRangeMode, logScale,
       );
     }

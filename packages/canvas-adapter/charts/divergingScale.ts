@@ -46,6 +46,8 @@ export const ratingKeyTicks = (): Array<{ at: number; text: string }> =>
 export interface ReaderColors {
   dataColors?: string;
   reverseValueScheme?: boolean;
+  /** A measured value in greys (`greyscaleValues`). */
+  greyscaleValues?: boolean;
   /** The host's hook for changing one bin's colour: a bin's chip in a chart key then offers **Change colour…** on right-click. */
   onEditBinColor?: (bin: number, kind: 'hard' | 'soft') => void;
 }
@@ -67,7 +69,7 @@ export function plotGradient(scheme: string | undefined, reversed: boolean | und
   else if (rating) base = (t: number) => cssRgb(ratingColor(Number.isFinite(t) ? t : 1, colors, dark));
   else if (counts) base = (t: number) => cssRgb(countColor(t, colors, dark));
   else {
-    base = (t: number) => cssRgb(measuredColor(t, colors));
+    base = (t: number) => cssRgb(measuredColor(t, colors, false, reader.greyscaleValues));
     if (reader.reverseValueScheme) flip = !flip;
   }
   return flip ? (t: number) => base(1 - t) : base;

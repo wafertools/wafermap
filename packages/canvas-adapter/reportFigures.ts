@@ -39,7 +39,7 @@ export function drawReportFigure(figure: ReportBinMap | ReportValueMap, size: { 
       ? {
         activeTest: figure.test,
         // The reader's gradient and Reverse, so a report's maps are coloured as the app's are.
-        dataColors: colors.dataColors, reverseValueScheme: colors.reverseValueScheme,
+        dataColors: colors.dataColors, reverseValueScheme: colors.reverseValueScheme, greyscaleValues: colors.greyscaleValues,
         // A stack takes the gallery's stacked-card options: a count's range is 0 to the wafers stacked.
         ...(figure.lotSize !== undefined ? { isLotStack: true, lotSize: figure.lotSize, aggrMethod: figure.aggrMethod } : {}),
         // A count of wafers: 0 to the wafers stacked, as the gallery's stacked count cards.
@@ -100,7 +100,7 @@ export async function reportPictures(
   doc: Document = document,
 ): Promise<{ figureSrc: FigureSource; missingCharts: string[]; missingPlots: string[] }> {
   const view = options.gallery?.viewOptions;
-  const binMaps = drawReportFigures(report, doc, { dataColors: view?.dataColors, reverseValueScheme: view?.reverseValueScheme });
+  const binMaps = drawReportFigures(report, doc, { dataColors: view?.dataColors, reverseValueScheme: view?.reverseValueScheme, greyscaleValues: view?.greyscaleValues });
   const ids = [...new Set(report.parts.flatMap((p) => p.sections.flatMap((s) => s.blocks.flatMap((b) => (b.kind === 'charts' ? b.charts.map((c) => chartKey(c.cardId, c.test)) : [])))))];
   const charts = await captureInsightsCharts(maps, ids, options, doc);
   // The charts made for the report: the items' own, as the Summary panel draws them, and a group comparison's.

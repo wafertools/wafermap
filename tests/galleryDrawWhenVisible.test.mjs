@@ -94,7 +94,7 @@ test('the gallery PNG draws every card before composing them', () => {
   assert.ok(cards.every(c => !drawn(c)));
   const exportBtn = [...root().querySelectorAll('[data-wmap-export-button]')].find(b => b.style.display !== 'none');
   exportBtn.click();
-  const btn = [...dom.window.document.querySelectorAll('[role="menuitem"]')].find(r => r.textContent === 'Image of the gallery');
+  const btn = [...dom.window.document.querySelectorAll('[role="menuitem"]')].find(r => r.textContent === 'Gallery image');
   assert.ok(btn, 'Export ▾ offers the gallery image');
   btn.click();
   assert.ok(cards.every(drawn), 'no card may be composed blank');

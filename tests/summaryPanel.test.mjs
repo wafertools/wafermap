@@ -88,9 +88,10 @@ test('buildCompactMetadataRows — returns null for a metadata object with nothi
 test('buildCompactMetadataRows — one field per line', () => {
   const meta = { lot: 'LOT123', waferId: 'W01' };
   const compact = buildCompactMetadataRows(meta);
-  assert.equal(compact.children.length, 2, 'one row per field');
-  assert.match(compact.textContent, /LOT123/);
-  assert.match(compact.textContent, /W01/);
+  // The shared field list: a label cell and a value cell per field, in two aligned columns.
+  assert.equal(compact.children.length, 4, 'a label and a value per field');
+  assert.equal(compact.style.gridTemplateColumns, 'max-content 1fr');
+  assert.deepEqual([...compact.children].filter((_, i) => i % 2 === 1).map(c => c.textContent), ['LOT123', 'W01']);
 });
 
 test('buildMetadataStripRow — returns null for no items and no stacked context', () => {

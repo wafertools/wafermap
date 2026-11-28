@@ -98,19 +98,36 @@ const rightClick = (target) => {
 };
 const menus = () => [...document.querySelectorAll('[data-wmap-drilldown-menu]')];
 const toggle = (host) => host.querySelector('button[aria-label^="Select the same dies on every wafer"]');
+// The mode is switched on in the View menu (Selection); the toolbar shows a pill while it is on.
+const viewBtn = (host) => [...host.querySelectorAll('button')].find(b => b.ariaLabel === 'View');
+const modeRow = () => [...document.querySelectorAll('[role="menuitemcheckbox"]')].find(r => r.textContent.includes('Select the same dies on every wafer'));
+const setMode = (host, on) => {
+  viewBtn(host).click();
+  const row = modeRow();
+  assert.ok(row, 'a Selection row in the View menu');
+  if ((row.getAttribute('aria-checked') === 'true') !== on) row.click();
+  viewBtn(host).click();
+};
 const lastNonEmpty = (selections, wafer) => selections.filter(([w, n]) => w === wafer && n > 0).length;
 const closeMenu = () => menus().forEach(m => m.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
 
-test('the toggle is in the gallery toolbar, off by default, and flips', async () => {
+test('the mode is in the View menu, off by default, and flips; the toolbar shows a pill only while it is on', async () => {
   const { host, gallery } = await mount();
+  assert.equal(toggle(host).style.display, 'none', 'no pill while it is off');
+  viewBtn(host).click();
+  assert.equal(modeRow()?.getAttribute('aria-checked'), 'false');
+  viewBtn(host).click();
+  setMode(host, true);
   const btn = toggle(host);
-  assert.ok(btn, 'a Select-on-every-wafer button');
-  assert.equal(btn.getAttribute('aria-pressed'), 'false');
-  btn.click();
+  assert.notEqual(btn.style.display, 'none');
   assert.equal(btn.getAttribute('aria-pressed'), 'true');
   assert.match(btn.getAttribute('aria-label'), /on \(click/);
-  btn.click();
-  assert.equal(btn.getAttribute('aria-pressed'), 'false');
+  viewBtn(host).click();
+  assert.equal(modeRow()?.getAttribute('aria-checked'), 'true');
+  modeRow().click();
+  viewBtn(host).click();
+  assert.equal(toggle(host).style.display, 'none');
+  assert.equal(toggle(host).getAttribute('aria-pressed'), 'false');
   gallery.destroy();
 });
 
@@ -124,7 +141,7 @@ test('off: a selection on one card stays on that card', async () => {
 
 test('on: a die selected on one card is selected at the same position on every card', async () => {
   const { host, gallery, canvases, selections } = await mount();
-  toggle(host).click();
+  setMode(host, true);
   await selectADie(canvases[0], selections, 'W1');
   // Every card now has the selection: its own drilldown names all three wafers.
   assert.equal(rightClick(canvases[1]), true);
@@ -136,7 +153,7 @@ test('on: a die selected on one card is selected at the same position on every c
 
 test('the menu opens on the whole selection from any card, and offers a Wafers table with a row per wafer', async () => {
   const { host, gallery, canvases, selections } = await mount();
-  toggle(host).click();
+  setMode(host, true);
   await selectADie(canvases[2], selections, 'W3');
   rightClick(canvases[0]);
   await waitFor(() => menus().length > 0, 'the menu opened');
@@ -153,7 +170,7 @@ test('the menu opens on the whole selection from any card, and offers a Wafers t
 
 test('the Dies table lists the selected positions on every wafer, one wafer per row group', async () => {
   const { host, gallery, canvases, selections } = await mount();
-  toggle(host).click();
+  setMode(host, true);
   await selectADie(canvases[0], selections, 'W1');
   rightClick(canvases[0]);
   await waitFor(() => menus().length > 0, 'the menu opened');
@@ -168,7 +185,7 @@ test('the Dies table lists the selected positions on every wafer, one wafer per 
 
 test('clearing the selection on one card clears it on all of them', async () => {
   const { host, gallery, canvases, selections } = await mount();
-  toggle(host).click();
+  setMode(host, true);
   const at = await selectADie(canvases[0], selections, 'W1');
   pointer(canvases[0], 'pointerdown', 2, 2);             // empty space
   pointer(canvases[0], 'pointerup', 2, 2);
@@ -181,7 +198,7 @@ test('clearing the selection on one card clears it on all of them', async () => 
 
 test('right-click on a card outside its map uses the whole selection too', async () => {
   const { host, gallery, canvases, selections } = await mount();
-  toggle(host).click();
+  setMode(host, true);
   await selectADie(canvases[0], selections, 'W1');
   const header = host.querySelectorAll('[data-wmap-expand-btn]')[1].parentElement;
   assert.equal(rightClick(header), true);
@@ -193,7 +210,7 @@ test('right-click on a card outside its map uses the whole selection too', async
 
 test('turning it off clears the selection on every card, not just the one it was made on', async () => {
   const { host, gallery, canvases, selections } = await mount();
-  toggle(host).click();
+  setMode(host, true);
   await selectADie(canvases[0], selections, 'W1');
   const cleared = () => ['W1', 'W2', 'W3'].map(w => selections.filter(([x]) => x === w).at(-1)?.[1]);
   toggle(host).click();                                 // clears first (see below), a second click turns it off
@@ -207,51 +224,42 @@ test('turning it off clears the selection on every card, not just the one it was
   gallery.destroy();
 });
 
-const badge = (host) => host.querySelector('[data-wmap-select-across-count]');
+const badge = (host) => toggle(host);
 
-test('the toggle shows how many die positions are selected', async () => {
+test('the pill shows how many die positions are selected', async () => {
   const { host, gallery, canvases, selections } = await mount();
-  assert.equal(badge(host).style.display, 'none', 'nothing selected, nothing shown');
-  toggle(host).click();
-  assert.equal(badge(host).style.display, 'none', 'on, but nothing selected');
+  assert.equal(badge(host).style.display, 'none', 'off: nothing shown');
+  setMode(host, true);
+  assert.notEqual(badge(host).style.display, 'none');
+  assert.ok(!/: \d/.test(badge(host).textContent), 'on, but nothing selected');
   await selectADie(canvases[0], selections, 'W1');
-  assert.equal(badge(host).style.display, 'block');
-  assert.equal(badge(host).textContent, '1');
+  assert.match(badge(host).textContent, /: 1 ✕$/);
   assert.match(toggle(host).getAttribute('aria-label'), /on, 1 die position selected \(click to clear the selection\)/);
   gallery.destroy();
 });
 
-test('a click on the toggle with a selection clears it and stays on; the next click turns it off', async () => {
+test('a click on the pill with a selection clears it and stays on; the next click turns it off', async () => {
   const { host, gallery, canvases, selections } = await mount();
-  toggle(host).click();
+  setMode(host, true);
   await selectADie(canvases[0], selections, 'W1');
   toggle(host).click();
   assert.equal(toggle(host).getAttribute('aria-pressed'), 'true', 'still on');
-  assert.equal(badge(host).style.display, 'none', 'nothing selected any more');
+  assert.ok(!/: \d/.test(badge(host).textContent), 'nothing selected any more');
   assert.deepEqual(['W1', 'W2', 'W3'].map(w => selections.filter(([x]) => x === w).at(-1)[1]), [0, 0, 0]);
   assert.match(toggle(host).getAttribute('aria-label'), /on \(click to turn off\)/);
   toggle(host).click();
   assert.equal(toggle(host).getAttribute('aria-pressed'), 'false');
+  assert.equal(toggle(host).style.display, 'none');
   gallery.destroy();
 });
 
 test('clearing on a card (empty space) clears the count too', async () => {
   const { host, gallery, canvases, selections } = await mount();
-  toggle(host).click();
+  setMode(host, true);
   await selectADie(canvases[0], selections, 'W1');
   pointer(canvases[0], 'pointerdown', 2, 2);
   pointer(canvases[0], 'pointerup', 2, 2);
-  assert.equal(badge(host).style.display, 'none');
-  gallery.destroy();
-});
-
-test('the count badge sits inside the button, so the toolbar cannot clip it', async () => {
-  const { host, gallery } = await mount();
-  const s = badge(host).style;
-  // The toolbar scrolls and clips what overflows it, so a badge hung off the corner is cut off at the top.
-  for (const side of [s.top, s.right]) assert.ok(!side.startsWith('-'), `an offset of ${side} would overhang the button`);
-  assert.equal(s.top, '0px');
-  assert.equal(s.right, '0px');
+  assert.ok(!/: \d/.test(badge(host).textContent));
   gallery.destroy();
 });
 

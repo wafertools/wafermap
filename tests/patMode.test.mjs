@@ -147,3 +147,8 @@ test('a gallery in the mode colours every card by the same three verdicts', asyn
     g.destroy();
   } finally { console.error = error; }
 });
+
+test('the Plot mode button names the PAT verdict mode "PAT verdict", not its internal key', async () => {
+  const { plotModeName } = await import('../dist/packages/canvas-adapter/toolbar.js');
+  assert.equal(plotModeName({ plotMode: 'metadata', activeMetadataKey: 'wmapPat' }, [], []), 'PAT verdict');
+});

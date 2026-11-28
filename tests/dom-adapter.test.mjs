@@ -535,7 +535,7 @@ test('the gallery names its own files for the lot, and each card names its files
     });
 
     const buttons = [...container.querySelectorAll('button')];
-    click(window, exportRow(window, container, 'Image of the gallery'));
+    click(window, exportRow(window, container, 'Gallery image'));
     assert.equal(images.at(-1), 'LOT123_3-wafers_gallery-hard-bin.png', 'gallery PNG: lot, wafer count, mode');
 
     // A card is its own renderer: it must name ITS wafer, and must not receive
@@ -551,7 +551,7 @@ test('the gallery names its own files for the lot, and each card names its files
       downloadFilename: 'lot-overview',
       onSaveImage: (_blob, name) => { images.push(name); },
     });
-    click(window, exportRow(window, container, 'Image of the gallery'));
+    click(window, exportRow(window, container, 'Gallery image'));
     assert.equal(images.at(-1), 'lot-overview_LOT123_2-wafers_gallery-hard-bin.png');
     const card2 = container.querySelectorAll('.wmap-gallery-card')[0];
     click(window, [...card2.querySelectorAll('button')].find((b) => b.ariaLabel === 'Download PNG'));
@@ -2325,7 +2325,7 @@ function mpwWafer(seed = 1) {
 
 /** The menu row whose label is `text` (a row's text starts with its tick column, which is blank for actions). */
 function menuRow(window, text) {
-  return [...window.document.querySelectorAll('[role^="menuitem"]')].find(r => r.textContent.replace('✓', '') === text);
+  return [...window.document.querySelectorAll('[role^="menuitem"]')].find(r => (r.getAttribute('aria-label') ?? r.textContent.replace('✓', '')) === text);
 }
 
 /** Open the menu behind the toolbar button named `label` and return a finder for its rows. */
@@ -2395,6 +2395,9 @@ test('Layout diagnostics closes the menu and shows counts and scores only', () =
     Object.assign(container.style, { position: 'relative', width: '400px', height: '400px' });
     root.appendChild(container);
     const ctrl = renderWaferMap(container, mpwWafer(), {});
+    assert.equal(openMenu(window, root, 'View')('Layout diagnostics'), undefined, 'not listed while the compact layout is off');
+    click(window, menuRow(window, 'Compact layout'));
+    click(window, window.document.body);
     const find = openMenu(window, root, 'View');
     click(window, find('Layout diagnostics'));
     assert.equal(window.document.querySelectorAll('[role="menu"]').length, 0, 'the menu closed');

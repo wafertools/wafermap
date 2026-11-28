@@ -65,7 +65,7 @@
     const KEY = 'wafermap-example-plots';
     const STARTER = [
       { id: 'vth-by-split', chart: 'box', fields: { x: { meta: 'processSplit' }, y: { test: 1060, name: 'Vth' } } },
-      { id: 'yield-by-cell', chart: 'bar', fields: { x: { builtin: 'reticleCell' }, y: { builtin: 'yield' } } },
+      { id: 'yield-by-cell', chart: 'bar', fields: { x: { builtin: 'reticleCell' }, y: { builtin: 'yield' } }, valueLabels: true },
     ];
 
     function load() {

@@ -88,16 +88,35 @@ test('the first field always shows, clipped if it must, rather than an empty str
   assert.equal(toggleText(row), `${TABLE.length - 1} more fields`);
 });
 
-test('the button expands to every field and collapses again', () => {
+test('the button opens a card listing every field with all its values, and closes it again; the strip itself never grows', () => {
   const row = strip(200);
+  const cardOf = () => [...document.querySelectorAll('[role="dialog"][aria-label="All fields"]')];
+  const before = shown(row).slice();
   toggle(row).click();
   assert.equal(toggle(row).getAttribute('aria-expanded'), 'true');
-  assert.equal(toggle(row).textContent, 'fewer fields');
-  assert.equal(shown(row).length, TABLE.length);
-  assert.equal(row.style.flexWrap, 'wrap');
-  toggle(row).click();
-  assert.ok(shown(row).length < TABLE.length);
+  assert.equal(cardOf().length, 1);
+  const text = cardOf()[0].textContent;
+  for (const f of ['Lot', 'Product', 'Split', 'Node', 'Tester']) assert.ok(text.includes(f), `${f} is listed`);
+  assert.ok(text.includes('TT, FF, SS, FS, SF'), 'every value of Split, not a shortened list');
+  assert.deepEqual(shown(row), before, 'the strip is as it was');
   assert.equal(row.style.flexWrap, 'nowrap');
+  toggle(row).click();
+  assert.equal(cardOf().length, 0);
+  assert.equal(toggle(row).getAttribute('aria-expanded'), 'false');
+});
+
+test('Escape and a click outside close the card; Escape returns focus to the button', () => {
+  const row = strip(200);
+  document.body.appendChild(row);
+  const cards = () => document.querySelectorAll('[role="dialog"][aria-label="All fields"]').length;
+  toggle(row).click();
+  document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(cards(), 0);
+  assert.equal(document.activeElement, toggle(row));
+  toggle(row).click();
+  document.body.dispatchEvent(new dom.window.Event('pointerdown', { bubbles: true }));
+  assert.equal(cards(), 0);
+  row.remove();
 });
 
 test('widening the strip gives fields back, and narrowing it takes them away', () => {

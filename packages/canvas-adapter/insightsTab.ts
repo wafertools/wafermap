@@ -403,6 +403,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
   const liveReaderColors: ReaderColors = {
     get dataColors() { return deps.getReaderColors?.().dataColors; },
     get reverseValueScheme() { return deps.getReaderColors?.().reverseValueScheme; },
+    get greyscaleValues() { return deps.getReaderColors?.().greyscaleValues; },
     get onEditBinColor() { return deps.getReaderColors?.().onEditBinColor; },
   };
   const getReaderColors = (): ReaderColors => liveReaderColors;
@@ -979,7 +980,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       fields: { x: { builtin: bin === 'sbin' ? 'sbin' : 'hbin' }, color: groups ? { follow: 'groupBy' } : { builtin: bin === 'sbin' ? 'sbin' : 'hbin' } },
       // Soft bins can number in the hundreds: the largest are kept, and the plot's note says how many were left out.
       ...(bin === 'sbin' ? { top: BIN_PARETO_TOP } : {}),
-      ...(groups ? (share === 'share' ? { barNorm: 'percent' as const } : {}) : { cumulative: true }),
+      ...(groups ? (share === 'share' ? { barNorm: 'percent' as const } : {}) : { cumulative: true, valueLabels: true }),
     });
     const binPanel = renderCardWithSave({
       doc, editAsPlot, items: plotItems, ctx: plotCtx,

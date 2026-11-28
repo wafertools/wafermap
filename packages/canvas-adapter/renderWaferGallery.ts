@@ -15,7 +15,7 @@ import { metadataValueColor } from '../renderer/colorMap.js';
 import { isDarkCanvas, resolveCanvasTheme, sharedCanvasTheme } from './canvasTheme.js';
 import { watchTheme } from './themeWatch.js';
 import { ICONS } from './icons.js';
-import { chromeButtonFrom, chromeSeparator, fitChromeRow, fitViewSwitch, labelChromeButton, styleChromeSurface, type ChromeFit } from './chromeRow.js';
+import { chromeButtonFrom, chromeSeparator, fitChromeRow, fitViewSwitch, labelChromeButton, styleChromeSurface, syncChromeSeparators, type ChromeFit } from './chromeRow.js';
 import { SHADOW, MOTION, LEADING, TRACKING, wireControlHover, SPACE, EDGE_GUTTER, MAP_CHROME_INSET, RADIUS, FONT, CLR, sevColor, MODE_LABELS, BIN_LEGEND_MODES, STACKED_MODES, applyOverlayZ, getTooltip, hideTooltip, createToolbarHelpers, buildModeMenuEl, openDetachWindow, openFloatingWindow, openModal, copyWmapThemeTokens, syncWmapPopupTheme, makePaletteBtn, setDataColorVars, makeLogScaleBtn, legendStyleRows, makeViewBtn, makeExportBtn, isReoriented, orientationRows, menuLayerFor, saveImageBlob, markMenuTrigger, wireMenuA11y, wireTooltip, requestedPassFailDisplay, overlayMenuRows, anyOverlayActive, openCompactDiagnostics, roomForPanel, logWmapVersionOnce, type ModeEntry, type SaveImageHandler, type SaveTextHandler, type CheckMenuRow, type OverlayHandle , buildDataModeEntries, metadataKeyHasData, metadataModeEntry, plotModeName, wireModeButtonName, type ModeButtonName, type ExportAction } from './toolbar.js';
 import { openReportModal, openUserGuideWindow, registerGuideOpener, type UserGuideExtension } from './guideWindow.js';
 import { waferDisplayLabel, waferIdentityLabel } from '../core/waferLabel.js';
@@ -1463,6 +1463,7 @@ export function renderWaferGallery(
     btnPicked.style.display = n > 0 ? '' : 'none';
     btnPicked.textContent = `${n} wafer${n === 1 ? '' : 's'} picked ✕`;
     btnPicked.ariaLabel = `${n} wafer${n === 1 ? '' : 's'} picked. Click to clear.`;
+    syncLotTools();
   }
   function togglePickedCard(index: number): void {
     if (index < 0) return;
@@ -1957,7 +1958,7 @@ export function renderWaferGallery(
     const list: ExportAction[] = lotNow
       ? exportActionList(lotExportActions(gallerySummaryPanelEl ?? container, lotPanelParams(lotNow)))
       : activeItems().some(it => it?.wafer) ? [{ label: 'Summary report', run: openLotSummaryReport }] : [];
-    if (!insightsOpen) list.push({ label: 'Image of the gallery', run: downloadGalleryPng });
+    if (!insightsOpen) list.push({ label: 'Gallery image', run: downloadGalleryPng });
     return list;
   }
 
@@ -2329,7 +2330,7 @@ export function renderWaferGallery(
    */
   /** The reader's colour preferences, for the charts the gallery opens (Insights, My charts, a selection's plots). */
   function readerColors(): ReaderColors {
-    return { dataColors: sharedOpts.dataColors, reverseValueScheme: sharedOpts.reverseValueScheme, onEditBinColor: options.onEditBinColor };
+    return { dataColors: sharedOpts.dataColors, reverseValueScheme: sharedOpts.reverseValueScheme, greyscaleValues: sharedOpts.greyscaleValues, onEditBinColor: options.onEditBinColor };
   }
   let lotMixedPassBins: number[] = [];
   function lotBinColors(): BinColors {
@@ -2452,34 +2453,35 @@ export function renderWaferGallery(
   syncColorbarRangeBtn();
 
 
-  // Select the same dies on every wafer — a toggle; see `selectAcrossWafers`.
-  const btnSelectAcross = makeBtn('boxSelect', 'Select the same dies on every wafer', () => {
+  /** Shows the lot's tools zone while one of its controls shows (set once the zone exists); hidden while Insights is open. */
+  let lotToolsHidden = false;
+  let syncLotTools: () => void = () => {};
+  // Select the same dies on every wafer — a mode, switched on in the View menu (Selection) and shown in the row only
+  // while it is on, with how much is selected, as the way to clear it and then to turn it off; see `selectAcrossWafers`.
+  const btnSelectAcross = container.ownerDocument.createElement('button');
+  btnSelectAcross.type = 'button';
+  btnSelectAcross.dataset.wmapSelectAcross = '1';
+  Object.assign(btnSelectAcross.style, {
+    display: 'none', border: 'none', background: CLR.bgActive, color: CLR.iconActive, borderRadius: RADIUS.control,
+    padding: `${SPACE.xs} ${SPACE.md}`, fontSize: FONT.body, cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: '0',
+  } as Partial<CSSStyleDeclaration>);
+  wireControlHover(btnSelectAcross, 'bare');
+  btnSelectAcross.addEventListener('click', () => {
     // With a selection showing, a click clears it (and stays on); another click turns the mode off.
     if (selectAcrossWafers && acrossKeys.size > 0) clearAllCardSelections();
-    else setSelectAcrossWafers(!selectAcrossWafers);
+    else setSelectAcrossWafers(false);
   });
-  btnSelectAcross.style.position = 'relative';
-  // How much is selected, on the button that clears it.
-  const selectAcrossBadge = container.ownerDocument.createElement('span');
-  selectAcrossBadge.dataset.wmapSelectAcrossCount = '1';
-  Object.assign(selectAcrossBadge.style, {
-    // Inside the button's own box, not hanging off its corner: the toolbar clips what overflows it.
-    position: 'absolute', top: '0', right: '0', minWidth: '14px', height: '14px', boxSizing: 'border-box',
-    padding: '0 3px', borderRadius: RADIUS.pill, background: CLR.iconActive, color: CLR.menuBg,
-    fontSize: '11px', lineHeight: '14px', fontWeight: '700', textAlign: 'center', pointerEvents: 'none', display: 'none',
-  } as Partial<CSSStyleDeclaration>);
-  btnSelectAcross.appendChild(selectAcrossBadge);
   function syncSelectAcrossBtn(): void {
-    setActive(btnSelectAcross, selectAcrossWafers);
     const n = selectAcrossWafers ? acrossKeys.size : 0;
-    selectAcrossBadge.style.display = n > 0 ? 'block' : 'none';
-    selectAcrossBadge.textContent = n > 99 ? '99+' : String(n);
-    btnSelectAcross.ariaLabel = !selectAcrossWafers
-      ? 'Select the same dies on every wafer: off (click to turn on)'
-      : n > 0
-        ? `Select the same dies on every wafer: on, ${n.toLocaleString()} die position${n === 1 ? '' : 's'} selected (click to clear the selection)`
-        : 'Select the same dies on every wafer: on (click to turn off)';
+    btnSelectAcross.style.display = selectAcrossWafers ? '' : 'none';
+    btnSelectAcross.textContent = n > 0
+      ? `Same dies on all wafers: ${n > 99 ? '99+' : n} ✕`
+      : 'Same dies on all wafers ✕';
+    btnSelectAcross.ariaLabel = n > 0
+      ? `Select the same dies on every wafer: on, ${n.toLocaleString()} die position${n === 1 ? '' : 's'} selected (click to clear the selection)`
+      : 'Select the same dies on every wafer: on (click to turn off)';
     btnSelectAcross.setAttribute('aria-pressed', String(selectAcrossWafers));
+    syncLotTools();
   }
 
   // How many wafers are picked (Ctrl/Cmd+click a card header), and the way to clear them.
@@ -2501,14 +2503,15 @@ export function renderWaferGallery(
     if (currentColumns != null && !choices.includes(currentColumns)) choices.push(currentColumns);
     return choices;
   };
-  const galleryColumnRows = (): CheckMenuRow[] => [
-    { label: 'Auto', active: currentColumns == null, onClick: () => setColumnsState(undefined) },
+  // The choices share one line (a group row) rather than taking a row each.
+  const galleryColumnRows = (): CheckMenuRow[] => [{ group: [
+    { label: 'Columns: Auto', text: 'Auto', active: currentColumns == null, onClick: () => setColumnsState(undefined) },
     // No more columns than there are cards to put in them: a fifth column of three maps is only a smaller map. A count
     // set some other way (the `columns` option, a saved choice) stays in the list so the menu can show it.
     ...columnChoices().map(n => ({
-      label: `${n} column${n === 1 ? '' : 's'}`, active: currentColumns === n, onClick: () => setColumnsState(n),
+      label: `${n} column${n === 1 ? '' : 's'}`, text: String(n), active: currentColumns === n, onClick: () => setColumnsState(n),
     })),
-  ];
+  ] }];
   // View ▾: how the maps are drawn apart from their colours, and how many to a row (chromeRow.ts).
   const galleryViewChanged = (): boolean => anyOverlayActive(sharedOpts) || isReoriented(sharedOpts);
   const btnView = makeViewBtn(tbHelpers, [
@@ -2516,6 +2519,10 @@ export function renderWaferGallery(
     { title: 'Legend', rows: galleryLegendRows },
     { title: 'Orientation', rows: () => orientationRows(() => sharedOpts, patch => updateShared(patch)) },
     { title: 'Columns', rows: galleryColumnRows },
+    { title: 'Selection', rows: () => [{
+      label: 'Select the same dies on every wafer', active: selectAcrossWafers,
+      onClick: () => setSelectAcrossWafers(!selectAcrossWafers),
+    }] },
   ], galleryViewChanged);
   labelChromeButton(btnView, 'View', { menu: true });
   btnView.style.order = '8';
@@ -2540,6 +2547,12 @@ export function renderWaferGallery(
   const lotToolsEl = container.ownerDocument.createElement('div');
   Object.assign(lotToolsEl.style, { display: 'flex', alignItems: 'center', gap: '2px', order: '4', flexShrink: '0' } as Partial<CSSStyleDeclaration>);
   lotToolsEl.append(btnSelectAcross, btnPicked);
+  // Both controls show only while they have something to say, so the zone (and its dividers) goes with them.
+  syncLotTools = (): void => {
+    const any = btnSelectAcross.style.display !== 'none' || btnPicked.style.display !== 'none';
+    lotToolsEl.style.display = any && !lotToolsHidden ? 'flex' : 'none';
+    if (lotToolsEl.parentElement) syncChromeSeparators(lotToolsEl.parentElement);
+  };
   syncSelectAcrossBtn();
 
   // Warning indicator — one per gallery, not one per card. The same geometry
@@ -2894,7 +2907,8 @@ export function renderWaferGallery(
     // Insights states the filter in its own band; the Filter button stays where it is.
     if (filterBand) filterBand.el.style.display = pageFilter?.get() && !open ? '' : 'none';
     galleryViewControlsEl.style.display = open ? 'none' : 'inline-flex';
-    lotToolsEl.style.display = open ? 'none' : 'flex';
+    lotToolsHidden = open;
+    syncLotTools();
     btnView.style.display = open ? 'none' : 'flex';
     if (!open) modeButtonName?.refit();
     syncSeparators(barEl);
@@ -3420,7 +3434,7 @@ export function renderWaferGallery(
   // Export ▾: the lot's Summary report and Data tables, and an image of every wafer.
   const exportBtn = makeExportBtn(tbHelpers, galleryExportActions);
   syncExportBtn = exportBtn.sync;
-  labelChromeButton(exportBtn.btn, 'Export', { menu: true });
+  labelChromeButton(exportBtn.btn, 'Reports', { menu: true });
   exportBtn.btn.style.order = '13';
   chromeRowEl.appendChild(exportBtn.btn);
   refreshLotSummaryButton();
@@ -3545,7 +3559,8 @@ export function renderWaferGallery(
     legendEl.appendChild(binsRow);
 
     const activeBins = asList(sharedOpts.highlightBin);
-    const activeMetadataFieldDef = currentItems.flatMap(it => it?.metadataFields ?? []).find(f => f.key === activeMetadataKey);
+    const activeMetadataFieldDef = currentItems.flatMap(it => it?.metadataFields ?? []).find(f => f.key === activeMetadataKey)
+      ?? (activeMetadataKey === PAT_MODE_KEY ? PAT_MODE_FIELD : undefined);
 
     // What this row of swatches is keyed on. Hard and soft bins are INDEPENDENT
     // number spaces — "Bin 3" means two different things depending on the mode —

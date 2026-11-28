@@ -232,3 +232,14 @@ test('the rating scale\'s lightness changes one way only, worst the strongest, i
     }
   }
 });
+
+test('Greyscale draws a measured value in greys, lightest at the high end, and Reverse flips it; counts and signed ignore it', () => {
+  const grey = valueColorFn('classic', 'measured', false, false, true);
+  const lum = (css) => { const m = css.match(/\d+/g).map(Number); assert.equal(m[0], m[1]); assert.equal(m[1], m[2]); return m[0]; };
+  const ramp = [0, 0.25, 0.5, 0.75, 1].map(t => lum(grey(t)));
+  assert.deepEqual([...ramp].sort((a, b) => a - b), ramp, 'low is dark, high is light');
+  assert.ok(ramp[0] > 0 && ramp[4] < 255, 'never pure black or white');
+  const flipped = valueColorFn('classic', 'measured', true, false, true);
+  assert.equal(flipped(0), grey(1));
+  for (const role of ['counts', 'signed']) assert.equal(valueColorFn('classic', role, false, false, true)(0.7), valueColorFn('classic', role, false, false, false)(0.7));
+});

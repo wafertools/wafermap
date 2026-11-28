@@ -121,6 +121,11 @@ export function syncChromeSeparators(row: HTMLElement): void {
     .map((el, i) => ({ el, i, order: Number(el.style.order || 0) }))
     .sort((a, b) => a.order - b.order || a.i - b.i)
     .map(x => x.el);
+  // Tab follows the document order, not the CSS `order` the row is laid out by, so put the two in step: otherwise Tab
+  // would jump about the row. Left alone while focus is inside, so a control being used keeps it.
+  if (ordered.some((el, i) => el !== kids[i]) && !row.contains(row.ownerDocument.activeElement)) {
+    for (const el of ordered) row.appendChild(el);
+  }
   const isSep = (el: HTMLElement): boolean => el.dataset.wmapChromeSep === '1';
   // A divider shows once a visible control follows it and one came before it since the spacer (or the row's start).
   let visibleBefore = false;
