@@ -161,6 +161,7 @@ under `### Breaking`.
 
 ### Fixed
 
+- **Saved map pictures name their colours.** A gallery's **Gallery image** has the lot's legend above the grid, with its yield and the dies in each bin or value, and a gallery card's **Save image** draws the legend beside the wafer. A card too small to show its legend or colour bar on screen has it in both pictures, and a wafer the page filter drops is left out of the Gallery image.
 - **A cell of an Overview table opens its menu from the keyboard** (Enter or Space), as a click does.
 
 ## [0.40.1] — 2026-11-06

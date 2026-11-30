@@ -162,9 +162,11 @@ const dist = resolve(root, 'dist');
 //   2026-11-28: render (initial) raised 526,000 -> 532,000 (measured 526,092; 178.3 KB gzipped): the View menu's one-line choices,
 //   the field list card and the strip fitted to the room the row has, Greyscale, the chrome row's held fit step, and bar
 //   values turned upward. All in the initial chunk because the top row is.
+//   2026-11-30: render (initial) raised 532,000 -> 540,000 (measured 535,300; 181.8 KB gzipped): the gallery image's lot
+//   legend (composePng.ts, shared with the chart cards' pictures) and the legend a card's saved picture draws for itself.
 const THRESHOLDS = {
   'wafermap (root)':            312_000,  // minified bytes — measured 308,514 (106.8 KB gzipped)
-  'wafermap/render (initial)':  532_000,  // minified bytes — measured 526,092 (178.3 KB gzipped); plot store, the cards' caption, print support and the chrome row (chromeRow.ts, View ▾, Export ▾) included; guide, Insights, drilldown, data tab and report builders excluded
+  'wafermap/render (initial)':  540_000,  // minified bytes — measured 535,300 (181.8 KB gzipped); plot store, the cards' caption, print support and the chrome row (chromeRow.ts, View ▾, Export ▾) included; guide, Insights, drilldown, data tab and report builders excluded
 };
 
 async function bundleSize(entryPoint, plugins = []) {

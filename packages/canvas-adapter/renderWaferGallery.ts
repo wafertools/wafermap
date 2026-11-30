@@ -1,4 +1,5 @@
 import { createViewSwitch, type ViewSwitch } from './viewSwitch.js';
+import { composeChartPng } from './composePng.js';
 import { waferOpenMode } from './openWaferMode.js';
 import type { ReaderColors } from './charts/divergingScale.js';
 import { createSummaryToggle, type SummaryToggle } from './summaryToggle.js';
@@ -38,7 +39,6 @@ import { classifyChanged, COLOR_KEYS, findingBin, findingPlotMode } from './rend
 import { findingDiesByWafer, findingsTally } from '../stats/filterFindings.js';
 import { synthesisKey, synthesisSource } from '../stats/synthesis.js';
 import type { RenderableWaferMap } from './renderWaferMap.js';
-import type { BinDef } from '../renderer/buildWaferMap.js';
 import { buildWaferMap, computeCoverage, computeYield, defaultBinMode, getTestPassStatus, isParametricTest, getDieTestValue, isBuiltMap } from '../renderer/buildWaferMap.js';
 import type { WaferMapResult } from '../renderer/buildWaferMap.js';
 import type { LotStatsSummary, StatsFinding, StatsSummary } from '../stats/types.js';
@@ -457,6 +457,14 @@ function fmtLegendPercent(pct: number): string {
   return `${pct.toFixed(1)}%`;
 }
 
+function yieldText(y: { passing: number; judged: number }): string {
+  return `Yield ${fmtLegendPercent((y.passing / y.judged) * 100)}`;
+}
+
+function yieldPopulationText(y: { passing: number; judged: number }): string {
+  return `${y.passing.toLocaleString()} / ${y.judged.toLocaleString()} dies`;
+}
+
 /**
  * Tally dies per legend category across the visible cards.
  *
@@ -711,6 +719,8 @@ export function renderWaferGallery(
   const stopWatchingTheme = watchTheme(container.ownerDocument, applyDataVars);
 
   let cardControllers: (CardController | null)[] = [];
+  /** Each card canvas's own Save image picture, for the gallery image. */
+  const savedImageOf = new WeakMap<HTMLCanvasElement, () => HTMLCanvasElement>();
   let cardContainers: HTMLDivElement[] = [];      // canvasWrapper per card
   let cardExpandBtns: HTMLButtonElement[] = [];   // per-card header button — toggles expand/reattach
   let currentItems:  WaferMapDisplayItem[] = [];
@@ -3488,16 +3498,88 @@ export function renderWaferGallery(
 
   // ── Bin legend ─────────────────────────────────────────────────────────────
 
+  interface LotLegendEntry { key: number | string; color: string; label: string; count: number; percent: number | undefined }
+  interface LotLegend {
+    mode: PlotMode;
+    caption: string;
+    /** Passing and judged dies of the whole lot, in the bin modes. */
+    yield?: { passing: number; judged: number };
+    /** Pass bins first, then failing bins by die count; a field's values in the order the cards colour them. */
+    entries: LotLegendEntry[];
+  }
+
+  /**
+   * The lot's legend: what each colour on the cards means, over every visible wafer. One rule for the strip above the
+   * grid and for the saved gallery image. `undefined` in a mode whose cards have no categories, or with none to name.
+   */
+  function lotLegend(): LotLegend | undefined {
+    const mode = sharedOpts.plotMode ?? 'hardBin';
+    if (!BIN_LEGEND_MODES.has(mode)) return undefined;
+    const resolvedItems = currentItems.filter((it): it is WaferMapDisplayItem => it != null && !hiddenItems.has(it));
+
+    if (mode === 'metadata') {
+      const key = sharedOpts.activeMetadataKey;
+      if (!key) return undefined;
+      const tally = countLegendPopulation(resolvedItems, die => metadataCategoricalValue(die.metadata?.[key]));
+      // The SAME ordered list the cards colour from, not a second natural sort of this legend's own tally. A comment used
+      // to ask the two orderings to stay in step and nothing made them — they agreed only while every wafer happened to
+      // carry every value. Values seen only by an unresolved card can't appear in the tally, so anything the order lists
+      // but this legend has no count for is dropped rather than shown as an empty swatch.
+      const values = (sharedMetadataValueOrder()?.values ?? [...tally.counts.keys()].sort(compareNatural))
+        .filter(v => tally.counts.has(v));
+      if (!values.length) return undefined;
+      const field = currentItems.flatMap(it => it?.metadataFields ?? []).find(f => f.key === key)
+        ?? (key === PAT_MODE_KEY ? PAT_MODE_FIELD : undefined);
+      return {
+        mode,
+        // Resolved exactly as `buildMapTitle` resolves it for a card title (field label, else prettyKey of the key), so
+        // this legend and any card title that IS drawn cannot disagree.
+        caption: field?.label ?? prettyKey(key),
+        entries: values.map((value, index) => {
+          const def = field?.values?.find(v => v.value === value);
+          const count = tally.counts.get(value) ?? 0;
+          return {
+            key: value, color: def?.color ?? metadataValueColor(index, drawColors()), label: def?.label ?? value,
+            count, percent: tally.total > 0 ? (count / tally.total) * 100 : undefined };
+        }) };
+    }
+
+    const tally = countLegendPopulation(resolvedItems, die => (mode === 'softBin' ? die.sbin : die.hbin) ?? undefined, passBinsOf);
+    // The same gallery-wide assignment every card was given, so each swatch names the colour the dies actually carry.
+    const colors = sharedOpts.binColors ?? lotBinColors();
+    // Pass bins first, then failing bins by die count — `sortBinsForDisplay`, the one order every bin list uses (per-card
+    // canvas legend, Summary panel, report, Insights pareto). This strip used to sort by number to keep a swatch still
+    // under the pointer, but a program with dozens of bins is read for its biggest failures first, and a number-ordered
+    // strip beside count-ordered panels showed one lot two ways.
+    // Pass status comes from the resolved colours, never `passBins`: those are HARD bin numbers, and a soft bin passes
+    // when every die carrying it does.
+    const bins = sortBinsForDisplay(tally.counts.entries(), mode === 'softBin' ? colors.pass.soft : colors.pass.hard)
+      .map(([bin]) => bin);
+    if (!bins.length) return undefined;
+    // Hard and soft bins have independent number spaces — pick the correct defs for the active mode. Collected from the
+    // items (defs live on WaferMapResult, not on sharedOpts), first occurrence of a bin number wins.
+    const names = new Map<number, string | undefined>();
+    for (const d of currentItems.flatMap(it => (mode === 'softBin' ? it?.sbinDefs : it?.hbinDefs) ?? [])) {
+      if (!names.has(d.bin)) names.set(d.bin, d.name);
+    }
+    const fills = mode === 'softBin' ? colors.soft : colors.hard;
+    return {
+      mode,
+      // Hard and soft bins are INDEPENDENT number spaces — "Bin 3" means two different things depending on the mode — so
+      // an unlabelled row of bin swatches is genuinely ambiguous.
+      caption: MODE_LABELS[mode],
+      ...(tally.total > 0 ? { yield: { passing: tally.pass, judged: tally.total } } : {}),
+      entries: bins.map(bin => {
+        const name = names.get(bin);
+        const count = tally.counts.get(bin) ?? 0;
+        return {
+          key: bin, color: fills.get(bin) ?? NO_DATA_FILL, label: name ? `${bin} · ${name}` : `Bin ${bin}`,
+          count, percent: tally.total > 0 ? (count / tally.total) * 100 : undefined };
+      }) };
+  }
+
   function rebuildLegend(): void {
     legendEl.innerHTML = '';
-    const mode = sharedOpts.plotMode ?? 'hardBin';
-    // Bin swatches key off the plot mode shown on the grid of cards — with
-    // Insights open the grid is replaced by the chart suite, so the bin
-    // legend row has nothing left to key against and is dropped; the
-    // metadata row above it stays, so the strip never moves or disappears
-    // when switching between gallery and Insights.
-    const hasBinLegendMode = !insightsOpen && BIN_LEGEND_MODES.has(mode);
-
     // Lot-level metadata — recomputed on every call since the item set can
     // change (e.g. gallery filtered to a subset of a mixed lot). Uses
     // `buildFacetTable`, never `analyzeWaferLot`'s first-wafer-wins
@@ -3516,50 +3598,6 @@ export function renderWaferGallery(
       { curation: options.attributes },
     );
 
-    const isMetadataMode = mode === 'metadata';
-    const activeMetadataKey = sharedOpts.activeMetadataKey;
-
-    // Collect bins AND their die counts — one pass, since the strip now states
-    // the population split rather than only naming colours.
-    const binTally = hasBinLegendMode && !isMetadataMode
-      ? countLegendPopulation(resolvedItems, die => (mode === 'softBin' ? die.sbin : die.hbin) ?? undefined, passBinsOf)
-      : { counts: new Map<number, number>(), total: 0, pass: 0 };
-    // Pass bins first, then failing bins by die count — `sortBinsForDisplay`, the
-    // one order every bin list uses (per-card canvas legend, Summary panel,
-    // report, Insights pareto). This strip used to sort by number to keep a
-    // swatch still under the pointer, but a program with dozens of bins is read
-    // for its biggest failures first, and a number-ordered strip beside
-    // count-ordered panels showed one lot two ways.
-    // Pass status comes from the resolved colours, never `passBins`: those are
-    // HARD bin numbers, and a soft bin passes when every die carrying it does.
-    const lotColors = hasBinLegendMode && !isMetadataMode ? (sharedOpts.binColors ?? lotBinColors()) : undefined;
-    const passingBins: ReadonlySet<number> = lotColors
-      ? (mode === 'softBin' ? lotColors.pass.soft : lotColors.pass.hard)
-      : new Set<number>();
-    const bins = sortBinsForDisplay(binTally.counts.entries(), passingBins).map(([bin]) => bin);
-
-    // 'metadata' mode's own values — string-keyed, collected across every visible
-    // card the same way bin counts are, sorted alphabetically (same determinism
-    // as buildView.ts's color assignment).
-    // `metadataCategoricalValue`, not `String(raw)` — the same derivation the
-    // maps themselves use (buildView's `collectMetadataValues`). The two used to
-    // differ: this strip stringified raw values while the cards formatted them,
-    // so a numeric metadata field could be counted under one label here and
-    // coloured under another there.
-    const metaTally = hasBinLegendMode && isMetadataMode && activeMetadataKey
-      ? countLegendPopulation(resolvedItems, die => metadataCategoricalValue(die.metadata?.[activeMetadataKey]))
-      : { counts: new Map<string, number>(), total: 0, pass: 0 };
-    // The SAME ordered list the cards colour from, not a second natural sort of
-    // this strip's own tally. A comment used to ask the two orderings to stay in
-    // step and nothing made them — they agreed only while every wafer happened
-    // to carry every value. Values seen only by an unresolved card can't appear
-    // in the tally, so anything the order lists but this strip has no count for
-    // is dropped rather than shown as an empty swatch.
-    const sharedOrder = isMetadataMode ? sharedMetadataValueOrder()?.values : undefined;
-    const metadataValues = hasBinLegendMode && isMetadataMode
-      ? (sharedOrder ?? [...metaTally.counts.keys()].sort(compareNatural)).filter(v => metaTally.counts.has(v))
-      : [];
-
     // Identity goes in the chrome row's pill, beside the toolbar — not into
     // legendEl. The two are now independent: a lot with metadata but no bin
     // legend (Insights open) shows the pill and no strip at all, which is where
@@ -3571,7 +3609,11 @@ export function renderWaferGallery(
     metaPillEl.style.display = metaRow ? 'flex' : 'none';
     chromeFit?.refit();
 
-    if (!bins.length && !metadataValues.length) {
+    // The bin swatches key off the cards on the grid — with Insights open the grid is replaced by the chart suite, so
+    // the row has nothing left to key against and is dropped; the metadata row above it stays, so the strip never moves
+    // or disappears when switching between gallery and Insights.
+    const legend = insightsOpen ? undefined : lotLegend();
+    if (!legend) {
       legendEl.style.display = 'none';
       return;
     }
@@ -3588,28 +3630,11 @@ export function renderWaferGallery(
       maxHeight: '86px', overflowY: 'auto', overflowX: 'hidden' } as Partial<CSSStyleDeclaration>);
     legendEl.appendChild(binsRow);
 
-    const activeBins = asList(sharedOpts.highlightBin);
-    const activeMetadataFieldDef = currentItems.flatMap(it => it?.metadataFields ?? []).find(f => f.key === activeMetadataKey)
-      ?? (activeMetadataKey === PAT_MODE_KEY ? PAT_MODE_FIELD : undefined);
-
-    // What this row of swatches is keyed on. Hard and soft bins are INDEPENDENT
-    // number spaces — "Bin 3" means two different things depending on the mode —
-    // so an unlabelled row of bin swatches is genuinely ambiguous, which is the
-    // same defect the panel's "Hard Bin Breakdown" title exists to avoid.
-    //
-    // It matters most here of anywhere: a card draws its own legend with a
-    // "Hard bin"/"Soft bin" title from `buildMapTitle`, but that legend is
-    // suppressed below BIN_LEGEND_MIN_CANVAS_W/H (toCanvas.ts) — at gallery card
-    // sizes this shared strip is frequently the ONLY legend on screen.
-    //
-    // Metadata mode names the field, resolved exactly as `buildMapTitle` resolves
-    // it for a card title (field label, else prettyKey of the key), so the strip
-    // and any card title that IS drawn cannot disagree.
-    const legendCaption = isMetadataMode
-      ? (activeMetadataFieldDef?.label ?? (activeMetadataKey ? prettyKey(activeMetadataKey) : 'Metadata'))
-      : MODE_LABELS[mode];
+    // What this row of swatches is keyed on. It matters most here of anywhere: a card draws its own legend with a
+    // "Hard bin"/"Soft bin" title from `buildMapTitle`, but that legend is suppressed below BIN_LEGEND_MIN_CANVAS_W/H
+    // (toCanvas.ts) — at gallery card sizes this shared strip is frequently the ONLY legend on screen.
     const captionEl = container.ownerDocument.createElement('span');
-    captionEl.textContent = legendCaption;
+    captionEl.textContent = legend.caption;
     Object.assign(captionEl.style, {
       fontSize:      FONT.body,
       fontWeight:    '700',
@@ -3631,74 +3656,47 @@ export function renderWaferGallery(
     // bin tally was wrong twice over: in soft-bin mode it applied hard-bin
     // numbers to soft bins (~0% for most programs), and a gallery of wafers built
     // with different pass bins has no single list to sum.
-    if (!isMetadataMode && binTally.total > 0) {
-      const passCount = binTally.pass;
-      const yieldPct  = (passCount / binTally.total) * 100;
+    if (legend.yield) {
       const yieldEl = container.ownerDocument.createElement('span');
-      yieldEl.textContent = `Yield ${fmtLegendPercent(yieldPct)}`;
+      yieldEl.textContent = yieldText(legend.yield);
       Object.assign(yieldEl.style, {
         fontSize: FONT.body, fontWeight: '700', color: CLR.value,
         whiteSpace: 'nowrap', flexShrink: '0' } as Partial<CSSStyleDeclaration>);
       // The denominator, stated rather than implied — the whole point of the
       // numbers on this strip is that the population is named, not guessed at.
       const ofEl = container.ownerDocument.createElement('span');
-      ofEl.textContent = `${passCount.toLocaleString()} / ${binTally.total.toLocaleString()} dies`;
+      ofEl.textContent = yieldPopulationText(legend.yield);
       Object.assign(ofEl.style, {
         fontSize: FONT.body, color: CLR.label, whiteSpace: 'nowrap', flexShrink: '0' } as Partial<CSSStyleDeclaration>);
       binsRow.appendChild(yieldEl);
       binsRow.appendChild(ofEl);
     }
 
-    if (isMetadataMode) {
-      const activeMetadataValues = asList(sharedOpts.highlightMetadataValue);
-      metadataValues.forEach((value, index) => {
-        const isActive = activeMetadataValues.includes(value);
-        const valueDef = activeMetadataFieldDef?.values?.find(v => v.value === value);
-        const color = valueDef?.color ?? metadataValueColor(index, drawColors());
-        const count = metaTally.counts.get(value) ?? 0;
+    if (legend.mode === 'metadata') {
+      const activeValues = asList(sharedOpts.highlightMetadataValue);
+      for (const entry of legend.entries) {
+        const value = entry.key as string;
         renderLegendSwatchRow(binsRow, {
-          color, isActive, label: valueDef?.label ?? value,
-          count,
-          percent: metaTally.total > 0 ? (count / metaTally.total) * 100 : undefined,
+          color: entry.color, isActive: activeValues.includes(value), label: entry.label,
+          count: entry.count, percent: entry.percent,
           onClick: (additive) => {
             const next = toggleHighlight(sharedOpts.highlightMetadataValue, value, additive);
             releaseLotFindingForLegend();
             updateShared({ highlightMetadataValue: next });
           } });
-      });
+      }
       return;
     }
 
-    // Hard and soft bins have independent number spaces — pick the correct defs for the active mode.
-    // Collect from items (defs now live on WaferMapResult, not on sharedOpts).
-    const itemDefs = mode === 'softBin'
-      ? currentItems.flatMap(it => it?.sbinDefs ?? [])
-      : currentItems.flatMap(it => it?.hbinDefs ?? []);
-    // Deduplicate by bin number, first occurrence wins.
-    const seenBins = new Set<number>();
-    const activeDefs: BinDef[] = [];
-    for (const d of itemDefs) {
-      if (!seenBins.has(d.bin)) { seenBins.add(d.bin); activeDefs.push(d); }
-    }
-    const binDefMap = activeDefs.length > 0 ? new Map(activeDefs.map(d => [d.bin, d])) : null;
-
-    // The same gallery-wide assignment every card was given, so each swatch names
-    // the colour the dies actually carry on every card.
-    const resolvedColors = lotColors ?? sharedOpts.binColors ?? lotBinColors();
-    const activeColors = mode === 'softBin' ? resolvedColors.soft : resolvedColors.hard;
-    const binColorFor = (bin: number): string => activeColors.get(bin) ?? NO_DATA_FILL;
-
-    for (const bin of bins) {
-      const isActive = activeBins.includes(bin);
-      const binDef   = binDefMap?.get(bin);
-      const count    = binTally.counts.get(bin) ?? 0;
+    const activeBins = asList(sharedOpts.highlightBin);
+    const kind = legend.mode === 'softBin' ? 'soft' : 'hard';
+    for (const entry of legend.entries) {
+      const bin = entry.key as number;
       renderLegendSwatchRow(binsRow, {
-        color: binColorFor(bin), isActive,
-        label: binDef?.name ? `${bin} · ${binDef.name}` : `Bin ${bin}`,
-        count,
-        percent: binTally.total > 0 ? (count / binTally.total) * 100 : undefined,
-        onMenu: (at, anchor) => openBinLegendMenu(mode === 'softBin' ? 'soft' : 'hard', bin, at, anchor),
-        hint: options.onEditBinColor ? `${binDef?.name ? `${bin} · ${binDef.name}` : `Bin ${bin}`} · right-click to change its colour` : undefined,
+        color: entry.color, isActive: activeBins.includes(bin), label: entry.label,
+        count: entry.count, percent: entry.percent,
+        onMenu: (at, anchor) => openBinLegendMenu(kind, bin, at, anchor),
+        hint: options.onEditBinColor ? `${entry.label} · right-click to change its colour` : undefined,
         onClick: (additive) => {
           const next = toggleHighlight(sharedOpts.highlightBin, bin, additive);
           releaseLotFindingForLegend();
@@ -3711,17 +3709,12 @@ export function renderWaferGallery(
     // bars would need a row each and would not fit a horizontal legend; one bar
     // shows the same split in a single row, and reads at a glance in a way a
     // column of percentages does not.
-    if (binTally.total > 0 && bins.length > 1) {
+    const counted = legend.entries.reduce((n, e) => n + e.count, 0);
+    if (counted > 0 && legend.entries.length > 1) {
       legendEl.appendChild(buildShareBar(
         container.ownerDocument,
-        [...binTally.counts.entries()]
-          .sort(([, a], [, b]) => b - a)
-          .map(([bin, count]) => ({
-            color: binColorFor(bin),
-            count,
-            label: binDefMap?.get(bin)?.name ? `${bin} · ${binDefMap.get(bin)!.name}` : `Bin ${bin}`,
-          })),
-        binTally.total,
+        [...legend.entries].sort((a, b) => b.count - a.count).map(({ color, count, label }) => ({ color, count, label })),
+        counted,
       ));
     }
   }
@@ -4205,6 +4198,7 @@ export function renderWaferGallery(
     const cardBaseOptions = item.viewOptions ? { ...sharedOpts, ...item.viewOptions } : sharedOpts;
     const ctrl = renderWaferMapCard(canvasWrapper, item, {
       viewOptions:    { ...cardBaseOptions, showLegend: cardShowLegend, legendPosition: currentLegendStyle },
+      legendInSavedImage: true,
       canvasTheme:    gridTheme,
       showTooltip:     true,
       padding:         cardPadding,
@@ -4234,6 +4228,8 @@ export function renderWaferGallery(
       // A card is drawn once it is on (or near) the screen. Anything that
       // captures the cards' canvases calls drawAllCards() first.
       drawWhenVisible: true });
+    const mapCanvas = canvasWrapper.querySelector('canvas');
+    if (mapCanvas) savedImageOf.set(mapCanvas, ctrl.getSavedImage);
     // In-gallery: hide scene controls (gallery bar owns them) and summary button.
     ctrl.setViewControlsVisible(false);
     ctrl.setSummaryVisible(false);
@@ -4844,7 +4840,13 @@ export function renderWaferGallery(
 
   function downloadGalleryPng(): void {
     drawAllCards();
-    const canvases = [...gridEl.querySelectorAll<HTMLCanvasElement>('canvas')];
+    // Cards without a legend of their own get the lot's above the grid, as on screen. Otherwise each card's picture is
+    // the one it saves itself, which carries its legend or colour bar even where the card is too small to show it.
+    const legend = perCardLegend ? undefined : lotLegend();
+    // A wafer the page filter drops has no card on screen, and none in the picture.
+    const cards = [...gridEl.querySelectorAll<HTMLCanvasElement>('canvas')]
+      .filter(c => c.closest<HTMLElement>('.wmap-gallery-card')?.style.display !== 'none');
+    const canvases = cards.map(c => (legend ? undefined : savedImageOf.get(c)?.()) ?? c);
     if (!canvases.length) return;
     const N      = canvases.length;
     const cols   = Math.ceil(Math.sqrt(N));
@@ -4871,7 +4873,7 @@ export function renderWaferGallery(
       const row   = Math.floor(i / cols);
       const x     = col * (cellW + gap);
       const y     = row * (cellH + headerH + gap);
-      const label = c.closest('.wmap-gallery-card')?.querySelector<HTMLElement>('span')?.textContent ?? '';
+      const label = cards[i].closest('.wmap-gallery-card')?.querySelector<HTMLElement>('span')?.textContent ?? '';
       ctx.fillStyle = gTheme.surface;
       ctx.fillRect(x, y, cellW, headerH);
       ctx.fillStyle = gTheme.text;
@@ -4881,12 +4883,23 @@ export function renderWaferGallery(
       ctx.fillText(label, x + Math.round(10 * dpr), y + headerH / 2, cellW - Math.round(20 * dpr));
       ctx.drawImage(c, x, y + headerH);
     });
-    off.toBlob(blob => {
-      if (!blob) return;
-      // Cards share one plot mode, so any rendered card's title names them all.
-      const title = cardControllers.find(c => c != null)?.getExportTitle();
-      saveImageBlob(blob, ['gallery', title].filter(Boolean).join(' '), exportHooks.onSaveImage);
-    });
+    // Cards share one plot mode, so any rendered card's title names them all.
+    const title = cardControllers.find(c => c != null)?.getExportTitle();
+    const save = (image: HTMLCanvasElement): void => {
+      image.toBlob(blob => {
+        if (blob) saveImageBlob(blob, ['gallery', title].filter(Boolean).join(' '), exportHooks.onSaveImage);
+      });
+    };
+    if (!legend) { save(off); return; }
+    off.dataset.wmapPixelRatio = String(dpr);
+    save(composeChartPng(off, {
+      card: legendEl,
+      title: legend.caption,
+      decor: {
+        ...(legend.yield ? { caption: `${yieldText(legend.yield)} · ${yieldPopulationText(legend.yield)}` } : {}),
+        legend: legend.entries.map(e => ({
+          color: e.color,
+          label: `${e.label}  ${e.count.toLocaleString()}${e.percent === undefined ? '' : ` (${fmtLegendPercent(e.percent)})`}` })) } }));
   }
 
   // ── Controller ─────────────────────────────────────────────────────────────

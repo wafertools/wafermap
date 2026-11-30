@@ -8,7 +8,7 @@ import { buildView, buildHoverText, findTestDef, resolveTestNumber, buildMapTitl
 import type { Die } from '../core/dies.js';
 import type { Reticle } from '../core/reticle.js';
 import { drawDieSelection } from './selectionOverlay.js';
-import { drawMapCanvas, BIN_LEGEND_W, BIN_LEGEND_W_COMPACT, BIN_LEGEND_MAP_GAP, BIN_LEGEND_ADAPT_COMPACT, BIN_LEGEND_ADAPT_FLOATING, type ToCanvasOptions, type ViewportTransform, type BinLegendRow } from './toCanvas.js';
+import { drawMapCanvas, BIN_LEGEND_W, BIN_LEGEND_W_COMPACT, BIN_LEGEND_MAP_GAP, BIN_LEGEND_ADAPT_COMPACT, BIN_LEGEND_ADAPT_FLOATING, BIN_LEGEND_MIN_CANVAS_H, BIN_LEGEND_MIN_CANVAS_W, type ToCanvasOptions, type ViewportTransform, type BinLegendRow } from './toCanvas.js';
 import { buildWaferMap, computeCoverage, computeYield, defaultBinMode, getTestPassStatus, isParametricTest, isBuiltMap } from '../renderer/buildWaferMap.js';
 import type { TestDef, BinDef, MetadataFieldDef, ReticleConfig, WaferMapResult } from '../renderer/buildWaferMap.js';
 import type { StatsFinding, StatsSummary } from '../stats/types.js';
@@ -628,6 +628,11 @@ export interface CardRenderOptions extends Omit<RenderOptions, 'viewOptions'> {
    */
   drawWhenVisible?: boolean;
   /**
+   * Save image draws the legend even while the map on screen has none. For gallery grid cards, whose legend the gallery
+   * shows once above the grid: a card's own picture would otherwise name no colour.
+   */
+  legendInSavedImage?: boolean;
+  /**
    * Told when the Summary panel opens or closes beside the map, with the width it took from the
    * map when it opened. For a host that owns the box this map sits in and can widen it by that
    * much, so the map keeps its size (`renderWaferGallery` does this for its detached windows).
@@ -656,6 +661,8 @@ export interface CardController extends WaferMapController {
   getSaveTextHook(): SaveTextHandler;
   /** Draw now if a `drawWhenVisible` card skipped drawing while off screen. */
   drawPendingNow(): void;
+  /** The picture Save image saves: the canvas, or a copy with the legend beside it when the card shows none. */
+  getSavedImage(): HTMLCanvasElement;
   /** Ring one die — a row clicked in a table — and bring it into view; `null` removes the ring. */
   locateDie(die: Die | null): void;
 }
@@ -2990,10 +2997,8 @@ export function renderWaferMapCard(
     nextFrame(() => { rafPending = false; render(); }, ownerWindow);
   }
 
-  function render(): void {
-    if (!onScreen) { drawPending = true; return; }
-    drawPending = false;
-    const vp = viewport ?? undefined;
+  /** What the map is drawn with, at a canvas `cssW` wide: on screen, and in a saved image. */
+  function canvasOptions(cssW: number, showLegend: boolean, legendPos: NonNullable<CardViewOptions['legendPosition']>): Parameters<typeof drawMapCanvas>[2] {
     // Derive die pitch from the first die so axis labels show die grid indices.
     const firstDie = currentView.dies[0];
     const diePitchMm = firstDie
@@ -3002,11 +3007,8 @@ export function renderWaferMapCard(
 
     // Hold the right-side reserve constant across mode switches so the wafer
     // doesn't resize when toggling between value and bin modes.
-    const cssW = Math.floor(canvas.clientWidth || canvas.width);
     const hasBinData = !!(hbinDefs?.length || sbinDefs?.length ||
       currentView.dies.some(d => d.hbin != null || d.sbin != null));
-    const legendPos = viewOpts.legendPosition ?? 'default';
-    const showLegend = viewOpts.showLegend ?? true;
     const isRightLegend = legendPos === 'default' || legendPos === 'compact';
     const colorbarReserve = (drawOptions.colorbarWidth ?? 16) + 28;
     const stableRight = hasBinData && isRightLegend
@@ -3019,7 +3021,7 @@ export function renderWaferMapCard(
             : Math.max(BIN_LEGEND_W + BIN_LEGEND_MAP_GAP, colorbarReserve)
       : undefined;
 
-    const result = drawMapCanvas(canvas, currentView, {
+    return {
       ...drawOptions,
       ...(options.canvasTheme ? { theme: options.canvasTheme() } : {}),
       minRightReserve: showLegend ? stableRight : 0,
@@ -3032,13 +3034,20 @@ export function renderWaferMapCard(
       diePitchMm,
       fallbackFormat: viewOpts.fallbackFormat,
       showAxes:  effectiveShowAxes(),
-      viewport: vp,
+      viewport: viewport ?? undefined,
       activeBin: viewOpts.plotMode === 'metadata' ? viewOpts.highlightMetadataValue : viewOpts.highlightBin,
-      hoverBin: hoveredLegendBin,
       afterDies: selectedKeys.size > 0 || locatedKey !== null ? drawAfterDies : undefined,
       hbinDefs,
       sbinDefs,
-      metadataFields: drawnMetadataFields() });
+      metadataFields: drawnMetadataFields() };
+  }
+
+  function render(): void {
+    if (!onScreen) { drawPending = true; return; }
+    drawPending = false;
+    const result = drawMapCanvas(canvas, currentView, {
+      ...canvasOptions(Math.floor(canvas.clientWidth || canvas.width), viewOpts.showLegend ?? true, viewOpts.legendPosition ?? 'default'),
+      hoverBin: hoveredLegendBin });
 
     binLegendRows = result.binLegendRows;
     legendBoxRect = result.legendBox ?? null;
@@ -3165,9 +3174,35 @@ export function renderWaferMapCard(
   }
 
   // ── Download PNG ───────────────────────────────────────────────────────────
-  function downloadPng(): void {
+  /**
+   * A copy of the map with its legend beside it, for a map shown without one: the canvas on screen, widened by the
+   * legend's column, so the wafer is the size it is on screen and the legend covers none of it.
+   */
+  function canvasWithLegend(): HTMLCanvasElement {
+    const cssW = Math.floor(canvas.clientWidth || canvas.width);
+    const copy = ownerDocument.createElement('canvas');
+    // Never narrower than the full legend needs: below that width the legend shortens its labels to bare numbers.
+    copy.width = Math.max(cssW + BIN_LEGEND_W + BIN_LEGEND_MAP_GAP, BIN_LEGEND_ADAPT_COMPACT);
+    copy.height = Math.max(Math.floor(canvas.clientHeight || canvas.height), BIN_LEGEND_MIN_CANVAS_H);
+    drawMapCanvas(copy, currentView, {
+      ...canvasOptions(copy.width, true, 'default'),
+      // The copy is in no page, so it takes the colours of the map it copies.
+      theme: options.canvasTheme?.() ?? resolveCanvasTheme(canvas.parentElement ?? canvas),
+      legendOffset: undefined });
+    return copy;
+  }
+
+  function savedImage(): HTMLCanvasElement {
     drawPendingNow();
-    canvas.toBlob(blob => {
+    if (!options.legendInSavedImage) return canvas;
+    // Hidden because the gallery shows one for all cards, or left off by a card too small to hold it.
+    const cssW = canvas.clientWidth || canvas.width, cssH = canvas.clientHeight || canvas.height;
+    const shown = (viewOpts.showLegend ?? true) && cssW >= BIN_LEGEND_MIN_CANVAS_W && cssH >= BIN_LEGEND_MIN_CANVAS_H;
+    return shown ? canvas : canvasWithLegend();
+  }
+
+  function downloadPng(): void {
+    savedImage().toBlob(blob => {
       if (!blob) return;
       saveImageBlob(blob, mapExportTitle(), exportHooks.onSaveImage);
     });
@@ -3997,6 +4032,7 @@ export function renderWaferMapCard(
     },
 
     drawPendingNow,
+    getSavedImage: savedImage,
 
     getBinColors(): BinColors {
       return currentView.binColors;
