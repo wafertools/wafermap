@@ -526,3 +526,22 @@ test('the Data tables window keeps each table\'s filters while another view is o
   assert.ok(doc.querySelector('[data-wmap-data-clear-filters]').style.display !== 'none', 'and Clear filters is offered');
   t.destroy();
 });
+
+test('Dies: a wafer field column filters the dies and is plotted as the wafer field', () => {
+  let got;
+  mountSection(lot(4, 12), { onPlotColumns: (req) => { got = req; } });
+  const heads = [...doc.querySelectorAll('th')].map(t => t.textContent);
+  assert.ok(heads.includes('Split'), heads.join(' | '));
+  tick('Split', 'vth (V)');
+  click(byText(doc, 'Plot (2)'));
+  assert.ok(got, 'the plot request was made');
+  assert.match(JSON.stringify(got.plot.fields), /"meta":"split"/, 'Split is the wafer field, not a text column');
+});
+
+test('Dies: a field with a value of its own on nearly every wafer (a serial) is not a column; it stays in the Wafers table', () => {
+  const items = lot(6, 6).map((it, i) => ({ ...it, wafer: { ...it.wafer, metadata: { ...it.wafer.metadata, serial: `S${i}`, temperature: i % 2 ? '25' : '85' } } }));
+  mountSection(items);
+  const heads = [...doc.querySelectorAll('thead tr:first-child th')].map(t => t.textContent);
+  assert.ok(heads.includes('Temperature') && heads.includes('Split'), heads.join(' | '));
+  assert.ok(!heads.some(h => /serial/i.test(h)), `no serial column: ${heads.join(' | ')}`);
+});

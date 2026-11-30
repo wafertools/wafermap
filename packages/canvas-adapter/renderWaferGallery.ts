@@ -10,7 +10,7 @@ import { commonPassBins, itemPassBins } from '../core/passBins.js';
 import { PAT_MODE_FIELD, PAT_MODE_KEY, PAT_MODE_ORDER, isPatMode, patModeOffered, withPatField, withPatVerdicts } from './patMode.js';
 import { requireRingCount } from '../core/ringCount.js';
 import { NO_DATA_FILL } from '../renderer/colorMap.js';
-import { migrateColorOptions } from '../renderer/dataColors.js';
+import { effectiveDataColors } from '../renderer/dataColors.js';
 import { metadataValueColor } from '../renderer/colorMap.js';
 import { isDarkCanvas, resolveCanvasTheme, sharedCanvasTheme } from './canvasTheme.js';
 import { watchTheme } from './themeWatch.js';
@@ -29,7 +29,7 @@ import { aggregateBinCounts } from '../core/aggregates.js';
 import { stackFails, stackTestValues } from '../renderer/stacks.js';
 import type { AggregationMethod } from '../core/aggregates.js';
 import { renderWaferMap, renderWaferMapCard, toPublicViewOptions } from './renderWaferMap.js';
-import { waferPopulation, selectionPopulation, LOT_STACK_REASON, type DrilldownSource } from './chartPopulation.js';
+import { findingPlace, waferPopulation, selectionPopulation, LOT_STACK_REASON, type DrilldownSource } from './chartPopulation.js';
 import { sourceFromBins } from './plotItems.js';
 import type { DrilldownContext } from './drilldown.js';
 import { plotStoreFor, type WithPlotStore } from './plotStore.js';
@@ -51,7 +51,7 @@ import { asList, compareNatural, arrayEqual, toggleHighlight } from '../core/uti
 import { buildCompactMap, compactLayoutOffered, type CompactMap } from '../core/compact.js';
 import type { SummaryPanelOptions, FindingsNotice, DieSelection } from './summaryPanel.js';
 import { attachExpandableMetadata } from './identityHeader.js';
-import { createSummaryPanelEl, buildMetadataStripRow, metadataEntries, renderLotSummaryContentSteps, reportMapsFromItems, lotExportActions, exportActionList } from './summaryPanel.js';
+import { createSummaryPanelEl, buildMetadataStripRow, fitMetadataStrip, metadataEntries, renderLotSummaryContentSteps, reportMapsFromItems, lotExportActions, exportActionList } from './summaryPanel.js';
 import { commonMetadata, prettyKey, type WaferAttributeDef } from '../stats/facets.js';
 import type { TestDef } from '../renderer/buildWaferMap.js';
 import { testLabel, markedTestLabel } from '../renderer/testLabel.js';
@@ -699,10 +699,13 @@ export function renderWaferGallery(
     rotation:               0,
     flipX:                  false,
     flipY:                  false,
-    ...migrateColorOptions(options.viewOptions ?? {}) };
+    ...(options.viewOptions ?? {}) };
+
+  /** The scheme every surface of the gallery draws by: the reader's scheme with any bin palette or value gradient chosen over it. */
+  const drawColors = (): string => effectiveDataColors(sharedOpts.dataColors, sharedOpts.binColorScheme, sharedOpts.valueColorScheme);
 
   /** The data colour scheme's DOM colours (table tints, panel bars) follow the gallery's choice, on its container. */
-  const applyDataVars = (): void => setDataColorVars(container, sharedOpts.dataColors, isDarkCanvas(resolveCanvasTheme(container).background));
+  const applyDataVars = (): void => setDataColorVars(container, drawColors(), isDarkCanvas(resolveCanvasTheme(container).background));
   applyDataVars();
   // The light and dark forms of the signed ends differ, so a theme switch sets them again.
   const stopWatchingTheme = watchTheme(container.ownerDocument, applyDataVars);
@@ -1342,9 +1345,14 @@ export function renderWaferGallery(
     if (!anchor) return;
     // A finding that names wafers but no dies (a wafer's yield, say) opens on those whole wafers.
     const finding = lotStats()?.findings.find(f => f.id === id);
-    const sel = acrossSelectionSource() ?? selectedOnCardsSource() ?? singleCardSelectionSource()
-      ?? (finding ? wholeWafersSource(findingWaferIndices(finding)) : undefined);
+    const selected = acrossSelectionSource() ?? selectedOnCardsSource() ?? singleCardSelectionSource();
+    const sel = selected ?? (finding ? wholeWafersSource(findingWaferIndices(finding)) : undefined);
     if (!sel) return;
+    // The selection is the finding's while it is the one shown: named for where it is, as clicked.
+    if (selected && finding && activeLotFindingId === id) {
+      const its = sel.source.items;
+      sel.source = { ...sel.source, population: `${findingPlace(finding)}${its.length === 1 ? ` on ${its[0].label}` : `, across ${its.length} wafers`}` };
+    }
     void import('./drilldown.js').then(({ openDrilldownMenu }) => {
       if (anchor.isConnected) openDrilldownMenu(at, anchor, sel.source, { plots: plotStore, getBinColors: () => sharedOpts.binColors ?? lotBinColors(), getReaderColors: readerColors, attributes: options.attributes, ...sel.ctx });
     });
@@ -1520,7 +1528,7 @@ export function renderWaferGallery(
   function openLotSummaryReport(): void {
     // Loaded when opened, not with the gallery.
     void import('../stats/renderSummaryReport.js').then(({ renderLotReportHtml }) => {
-      openReportModal(renderLotReportHtml(reportMapsFromItems(activeItems(), lotRingCount()), { dataColors: sharedOpts.dataColors }), { anchor: container });
+      openReportModal(renderLotReportHtml(reportMapsFromItems(activeItems(), lotRingCount()), { dataColors: drawColors() }), { anchor: container });
     });
   }
 
@@ -2330,7 +2338,7 @@ export function renderWaferGallery(
    */
   /** The reader's colour preferences, for the charts the gallery opens (Insights, My charts, a selection's plots). */
   function readerColors(): ReaderColors {
-    return { dataColors: sharedOpts.dataColors, reverseValueScheme: sharedOpts.reverseValueScheme, greyscaleValues: sharedOpts.greyscaleValues, onEditBinColor: options.onEditBinColor };
+    return { dataColors: drawColors(), reverseValueScheme: sharedOpts.reverseValueScheme, greyscaleValues: sharedOpts.greyscaleValues, onEditBinColor: options.onEditBinColor };
   }
   let lotMixedPassBins: number[] = [];
   function lotBinColors(): BinColors {
@@ -2338,7 +2346,7 @@ export function renderWaferGallery(
     // for its own surfaces are the ones these cards draw.
     const { colors, mixedHardBins } = resolveBinColorsForMaps(
       activeItems().filter((it): it is WaferMapDisplayItem => it != null),
-      { dataColors: sharedOpts.dataColors, useDefinedBinColors: sharedOpts.useDefinedBinColors });
+      { dataColors: drawColors(), useDefinedBinColors: sharedOpts.useDefinedBinColors });
     lotMixedPassBins = mixedHardBins;
     return colors;
   }
@@ -2627,7 +2635,7 @@ export function renderWaferGallery(
     });
     markMenuTrigger(btnWarnings, false);
     // Before Summary, in the page actions: a fact about the whole lot, as the panel is.
-    btnWarnings.style.order = '11';
+    btnWarnings.style.order = '9';
   }
   refreshGalleryWarnings();
 
@@ -2655,7 +2663,7 @@ export function renderWaferGallery(
     windowGroupEl.dataset.wmapToolbar = 'window';
     // No box of its own: the chrome row is the surface.
     Object.assign(windowGroupEl.style, {
-      order: '15', flexShrink: '0', display: 'flex', alignItems: 'center', borderRadius: RADIUS.control } as Partial<CSSStyleDeclaration>);
+      order: '17', flexShrink: '0', display: 'flex', alignItems: 'center', borderRadius: RADIUS.control } as Partial<CSSStyleDeclaration>);
     windowGroupEl.appendChild(makeBtn('help', 'User guide', () => openGuideWindow()));
   }
 
@@ -2894,6 +2902,8 @@ export function renderWaferGallery(
   // Insights; only the bin-legend row (meaningless once the grid of cards is
   // replaced by the chart suite) is dropped when Insights is open.
   let insightsOpen = false;
+  // The step the chrome row was at when Insights opened, held while it is open so the buttons keep the width they had.
+  let chromeHeldStep: number | null = null;
   let viewSwitch: ViewSwitch | null = null;
 
   function setInsightsOpen(open: boolean): void {
@@ -2936,6 +2946,7 @@ export function renderWaferGallery(
     // bordered box where a compact toolbar had been.
     barEl.style.display = 'flex';
     refreshLotSummaryButton();
+    chromeHeldStep = open ? (chromeFit?.step() ?? 0) : null;
     chromeFit?.refit();
     rebuildLegend();
     if (!open) return;
@@ -3395,7 +3406,7 @@ export function renderWaferGallery(
   chromeSpacerEl.dataset.wmapChromeSpacer = '1';
   Object.assign(chromeSpacerEl.style, { flex: '1 1 0', minWidth: '0', order: '3' } as Partial<CSSStyleDeclaration>);
   chromeRowEl.appendChild(chromeSpacerEl);
-  for (const order of [1, 5, 10, 14]) chromeRowEl.appendChild(chromeSeparator(container.ownerDocument, order));
+  for (const order of [5, 11, 14, 16]) chromeRowEl.appendChild(chromeSeparator(container.ownerDocument, order));
   chromeRowEl.appendChild(lotToolsEl);
   // The plot-mode controls (Hard bin ▾ and its value-mode companions), plain inside the row's surface.
   Object.assign(barEl.style, {
@@ -3404,10 +3415,10 @@ export function renderWaferGallery(
   chromeRowEl.appendChild(barEl);
   modeButtonName = wireModeButtonName(btnMode, () => chromeFit?.refit());
   syncModeButtonName();
-  // Maps | Insights, straight after the lot, in the same place in both views.
+  // Summary, Maps | Insights and Filter…: in the same place in both views (only the controls to their left come and go).
   if (insightsEnabled) {
     viewSwitch = createViewSwitch(container.ownerDocument, 'Maps', 'lot', open => setInsightsOpen(open));
-    viewSwitch.el.style.order = '2';
+    viewSwitch.el.style.order = '12';
     fitViewSwitch(viewSwitch.el);
     chromeRowEl.appendChild(viewSwitch.el);
   }
@@ -3421,7 +3432,7 @@ export function renderWaferGallery(
     filterButtonEl = bandButton(container.ownerDocument, 'Filter…', 'wmapGalleryFilterOpen',
       'Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab',
       () => { void ensurePageFilter().then(ctl => ctl.openEditor(filterButtonEl ?? container, originalSources())); });
-    filterButtonEl.style.order = '9';
+    filterButtonEl.style.order = '13';
     chromeButtonFrom(filterButtonEl, 'filter', 'Filter…');
     chromeRowEl.appendChild(filterButtonEl);
   }
@@ -3429,17 +3440,18 @@ export function renderWaferGallery(
   // The Summary button, above the panel it opens. Built always and shown once there is a summary, so findings that
   // arrive with a late item show it.
   lotSummaryToggle = createSummaryToggle(container.ownerDocument, () => setLotSummaryOpen(!lotSummaryOpen()));
-  lotSummaryToggle.el.style.order = '12';
+  lotSummaryToggle.el.style.order = '10';
   chromeRowEl.appendChild(lotSummaryToggle.el);
   // Export ▾: the lot's Summary report and Data tables, and an image of every wafer.
   const exportBtn = makeExportBtn(tbHelpers, galleryExportActions);
   syncExportBtn = exportBtn.sync;
   labelChromeButton(exportBtn.btn, 'Reports', { menu: true });
-  exportBtn.btn.style.order = '13';
+  exportBtn.btn.style.order = '15';
   chromeRowEl.appendChild(exportBtn.btn);
   refreshLotSummaryButton();
   if (windowGroupEl) chromeRowEl.appendChild(windowGroupEl);
   chromeFit = fitChromeRow(chromeRowEl, {
+    hold: () => chromeHeldStep,
     // The lot's own name stays whole: the pill may not shrink below it.
     refitIdentity: () => {
       // The strip is a stacked-lot line (when stacked) and then the fields; the lead is that line, else the first
@@ -3449,6 +3461,24 @@ export function renderWaferGallery(
       // It never shrinks itself (the fields after it give way), so its box is its full width.
       if (lead) lead.style.flexShrink = '0';
       metaPillEl.style.minWidth = lead ? `${Math.min(240, Math.ceil(lead.getBoundingClientRect().width) + 8)}px` : '0';
+      // The room the other controls leave is the strip's: it shows every field that fits, and hides the rest behind
+      // "N more fields" only when there is no more room. The pill is then as wide as what the strip shows.
+      if (metaRow && metaPillEl.style.display !== 'none') {
+        const cs = getComputedStyle(chromeRowEl);
+        const gap = parseFloat(cs.columnGap) || 0;
+        const inner = chromeRowEl.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+        let others = 0;
+        let count = 2;   // the pill and the spacer
+        for (const k of Array.from(chromeRowEl.children) as HTMLElement[]) {
+          if (k === metaPillEl || k.dataset.wmapChromeSpacer || getComputedStyle(k).display === 'none') continue;
+          others += k.getBoundingClientRect().width;
+          count++;
+        }
+        const pad = (parseFloat(getComputedStyle(metaPillEl).paddingLeft) || 0) + (parseFloat(getComputedStyle(metaPillEl).paddingRight) || 0);
+        const avail = inner - others - gap * (count - 1) - pad - 12;
+        const used = fitMetadataStrip(metaRow as HTMLElement, avail);
+        if (used > 0) { metaPillEl.style.flex = '0 1 auto'; metaPillEl.style.width = `${Math.ceil(used) + pad + 2}px`; }
+      }
     },
   });
   stickyHeaderEl.appendChild(chromeRowEl);
@@ -3624,7 +3654,7 @@ export function renderWaferGallery(
       metadataValues.forEach((value, index) => {
         const isActive = activeMetadataValues.includes(value);
         const valueDef = activeMetadataFieldDef?.values?.find(v => v.value === value);
-        const color = valueDef?.color ?? metadataValueColor(index, sharedOpts.dataColors);
+        const color = valueDef?.color ?? metadataValueColor(index, drawColors());
         const count = metaTally.counts.get(value) ?? 0;
         renderLegendSwatchRow(binsRow, {
           color, isActive, label: valueDef?.label ?? value,
@@ -3879,8 +3909,7 @@ export function renderWaferGallery(
   // fireCallback=true (default) fires onViewOptionsChange — used for toolbar interactions.
   // fireCallback=false is used by the public setOptions API to avoid re-entrant callbacks.
   function updateShared(partial: Partial<CardViewOptions>, { fireCallback = true } = {}): void {
-    partial = migrateColorOptions(partial);
-    if ('dataColors' in partial) queueMicrotask(applyDataVars);
+    if ('dataColors' in partial || 'binColorScheme' in partial || 'valueColorScheme' in partial) queueMicrotask(applyDataVars);
     // What the caller asked to change — reported to onViewOptionsChange as-is,
     // before `partial` gains the derived `binColors` below.
     const requested = Object.keys(partial) as (keyof WaferViewOptions)[];
@@ -3907,7 +3936,7 @@ export function renderWaferGallery(
     // separate preferences. A change to the bin palette or the defined-colour
     // toggle re-resolves the gallery-wide assignment here and rides along in the
     // same partial, so each card rebuilds once rather than twice.
-    if ('dataColors' in partial || 'useDefinedBinColors' in partial) {
+    if ('dataColors' in partial || 'binColorScheme' in partial || 'useDefinedBinColors' in partial) {
       const binColors = lotBinColors();
       sharedOpts = { ...sharedOpts, binColors };
       partial = { ...partial, binColors };

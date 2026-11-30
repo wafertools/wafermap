@@ -87,7 +87,7 @@ test('a wafer with no value for the facet field is in no panel, and said to be',
   const items = lot();
   items.push(wafer('W4', { meta: {} }));
   const r = resolvePlot(spec('histogram', { y: { test: 1050 }, facet: { meta: 'split' } }), items, ctx);
-  assert.match(r.notes.join(), /1 wafers with no Split value are in no panel/);
+  assert.match(r.notes.join(), /1 wafer with no Split value is in no panel/);
 });
 
 test('the facet field reads and writes back', () => {

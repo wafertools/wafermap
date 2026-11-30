@@ -15,7 +15,7 @@
 
 import { GUIDE_SECTIONS, type GuideSection } from './guideSections.js';
 import type { Die } from '../core/dies.js';
-import { hasPosition, isYieldEligibleDie, dieWeight } from '../core/dies.js';
+import { diePassStatus, hasPosition, isYieldEligibleDie, dieWeight } from '../core/dies.js';
 import { DIE_REGIONS, DIE_REGION_KEYS, dieRadialPosition } from './dieRegions.js';
 import type { Wafer } from '../core/wafer.js';
 import type { WaferMetadata } from '../core/metadata.js';
@@ -138,6 +138,10 @@ export interface FieldColumn {
   limits?: TestLimits;
   /** Set on a yield taken per die (100 for a passing die, 0 for a failing one): its mean over any set of dies is their yield. */
   perDie?: true;
+  /** A count of dies (passing, failing): wafers combine by adding it, unless the chart says otherwise. */
+  sums?: true;
+  /** A count of dies taken per die: a die with no value is one the count leaves out, not a missing reading. */
+  counted?: true;
   /** For a pass rate judged by test limits: per die, −1 failed below the low limit, 1 above the high, 0 otherwise. */
   failSide?: Int8Array;
   /** Why this field cannot be used on this population. */
@@ -177,10 +181,18 @@ export function fitLine(xs: readonly number[], ys: readonly number[], how: 'line
   return { slope, intercept: my - slope * mx, r2, n };
 }
 
-export interface PlotPoint { x: number; y: number; group: number; item: number; die?: Die; /** The colour field's value, when it is continuous. */ value?: number }
+export interface PlotPoint { x: number; y: number; group: number; item: number; die?: Die; /** The colour field's value, when it is continuous. */ value?: number; /** For a mark of a whole wafer: the dies of that wafer its value is made from (see `PlotUnit.dies`). */ dies?: readonly Die[] }
 
 /** What one mark stands for: the wafer it is on, and the die when it is one die (not a wafer's aggregate). */
-export interface PlotUnit { item: number; die?: Die }
+export interface PlotUnit {
+  item: number; die?: Die;
+  /**
+   * For a unit of a whole wafer: the dies of that wafer its value is made from, after the plot's filter. A yield counts
+   * the tested dies, a test's mean the dies with a reading, Passing dies the passing ones; a die count, a wafer field or a
+   * count of wafers all of them. A drilldown from the mark opens on exactly these, so it shows the numbers the mark did.
+   */
+  dies?: readonly Die[];
+}
 
 /**
  * A bar of die pass rates or a yield per die: its cells' values are 100 (pass) and 0 (fail), and, judged by test limits,
@@ -270,7 +282,7 @@ export interface ResolvedPlot {
   colorLabel?: string;
   /** Set when the colour is a hard or soft bin: each group takes that bin's colour on the maps (`BinColors`). */
   colorBins?: 'hard' | 'soft';
-  /** Set when the colour is one of the X fields: the axis already names every colour, so no legend is needed. */
+  /** Set when the colour is one of the X fields (bins aside): the axis already names every value. */
   colorRepeatsX?: true;
   /** Set when the colour is one of the X fields, bins included: a table of the plot needs no column for it. */
   colorIsX?: true;
@@ -355,10 +367,24 @@ function flatten(items: readonly PlotItem[]): Rows {
   return weighted ? { dies, item, weight: Float64Array.from(dies, dieWeight) } : { dies, item };
 }
 
+/** The two values of the Pass / fail field, and their order: Pass first. */
+export const PASS_FAIL_LABEL = { pass: 'Pass', fail: 'Fail' } as const;
+const PASS_FAIL_ORDER: readonly string[] = [PASS_FAIL_LABEL.pass, PASS_FAIL_LABEL.fail];
+
+/**
+ * A die's Pass / fail value by its wafer's pass bins, the rule the yield uses (`diePassStatus`): the share of Pass is the
+ * yield. A die the yield leaves out (no bin, edge-excluded) has none. The chart field and the Dies table both read it.
+ */
+export function passFailOf(die: Die, passBins: ReadonlySet<number>): string | undefined {
+  if (!isYieldEligibleDie(die)) return undefined;
+  const passed = diePassStatus(die, passBins);
+  return passed === undefined ? undefined : passed ? PASS_FAIL_LABEL.pass : PASS_FAIL_LABEL.fail;
+}
+
 const BUILTIN_LABEL: Record<PlotBuiltin, string> = {
   wafer: 'Wafer', x: 'Die X', y: 'Die Y', ring: DIE_REGIONS.ring.label, quadrant: DIE_REGIONS.quadrant.label,
-  reticleCell: DIE_REGIONS.reticleCell.label, reticleShot: DIE_REGIONS.reticleShot.label, hbin: 'Hard bin', sbin: 'Soft bin',
-  site: 'Site', yield: 'Yield', dieCount: 'Dies', waferOrder: 'Wafer order', test: 'Test', pat: 'PAT', radius: 'Radial position', reprobed: 'Re-probed',
+  reticleCell: DIE_REGIONS.reticleCell.label, reticleShot: DIE_REGIONS.reticleShot.label, hbin: 'Hard bin', sbin: 'Soft bin', passFail: 'Pass / fail',
+  site: 'Site', yield: 'Yield', dieCount: 'Dies', passDies: 'Passing dies', failDies: 'Failing dies', waferOrder: 'Wafer order', test: 'Test', pat: 'PAT', radius: 'Radial position', reprobed: 'Re-probed',
 };
 
 /** The words a plot is said in: the host's, or the wafer words. */
@@ -372,6 +398,8 @@ function builtinLabel(b: PlotBuiltin, w: PlotWords): string {
     case 'hbin': return w.outcome.field;
     case 'yield': return w.rate;
     case 'dieCount': return cap(w.item?.many ?? WAFER_WORDS.item!.many);
+    case 'passDies': return `Passing ${w.item?.many ?? WAFER_WORDS.item!.many}`;
+    case 'failDies': return `Failing ${w.item?.many ?? WAFER_WORDS.item!.many}`;
     default: return BUILTIN_LABEL[b];
   }
 }
@@ -411,6 +439,7 @@ function categoryOrder(field: PlotField, seen: readonly string[], numeric: boole
   if (isBinned(field)) { const o = BIN_ORDER.get(field); return o ? o.filter(n => seen.includes(n)) : [...seen].sort((a, b) => parseFloat(a) - parseFloat(b)); }
   if ('builtin' in field && (field.builtin === 'wafer' || field.builtin === 'test')) return [...seen];
   if ('builtin' in field && field.builtin === 'pat') return PAT_VERDICT_ORDER.filter(v => seen.includes(v));
+  if ('builtin' in field && field.builtin === 'passFail') return PASS_FAIL_ORDER.filter(v => seen.includes(v));
   return orderValues(seen, numeric);
 }
 
@@ -729,6 +758,13 @@ function resolveField(field: PlotField, r: Resolver): FieldColumn {
       return { ...base, level: 'wafer', kind: 'categorical', cat: items.map((_, i) => r.melt!.labels[r.melt!.testOf[i]]) };
     case 'dieCount':
       return { ...base, level: 'wafer', kind: 'numeric', num: Float64Array.from(items, it => dieTotal(it.dies)) };
+    case 'passDies':
+    case 'failDies': {
+      // Each wafer's passing or failing dies by its own pass bins, counted as its yield is (`yieldCounts`): passing over
+      // tested is the yield. A count, so wafers combine by adding it.
+      const num = Float64Array.from(items, it => { const { pass, total } = yieldCounts(it.dies as Die[], it.passBins); return field.builtin === 'passDies' ? pass : total - pass; });
+      return { ...base, level: 'wafer', kind: 'numeric', num, sums: true };
+    }
     case 'yield': {
       const num = new Float64Array(nWafer), weights = new Float64Array(nWafer);
       items.forEach((it, i) => {
@@ -747,6 +783,18 @@ function resolveField(field: PlotField, r: Resolver): FieldColumn {
     case 'hbin':
     case 'sbin': {
       const cat = rows.dies.map(d => { const b = field.builtin === 'hbin' ? d.hbin : d.sbin; return b === undefined ? undefined : binLabel(b, wordsOf(r.ctx)); });
+      return { ...base, level: 'die', kind: 'categorical', cat };
+    }
+    case 'passFail': {
+      // Pass or Fail by the die's own wafer's pass bins, the rule the yield uses (`diePassStatus`), so the share of Pass is
+      // the yield. A die the yield leaves out (no bin, edge-excluded) is blank, not a fail.
+      const passSets = new Map<PlotItem, ReadonlySet<number>>();
+      const cat = rows.dies.map((d, i) => {
+        const it = items[rows.item[i]];
+        let set = passSets.get(it);
+        if (!set) { set = new Set(it.passBins); passSets.set(it, set); }
+        return passFailOf(d, set);
+      });
       return { ...base, level: 'die', kind: 'categorical', cat };
     }
     case 'site':
@@ -799,7 +847,7 @@ function resolveField(field: PlotField, r: Resolver): FieldColumn {
  * Whether a column is a plain quantity: a number from the host's own data (a wafer field such as revenue, or the number of
  * dies), not a measured test, which has its own unit and scale. Such a quantity is written with thousands separators.
  */
-const isPlainQuantity = (c: FieldColumn | undefined): boolean => !!c && c.unit === undefined && !c.time && (('meta' in c.field) || ('builtin' in c.field && c.field.builtin === 'dieCount'));
+const isPlainQuantity = (c: FieldColumn | undefined): boolean => !!c && c.unit === undefined && !c.time && (('meta' in c.field) || ('builtin' in c.field && (c.field.builtin === 'dieCount' || c.field.builtin === 'passDies' || c.field.builtin === 'failDies')));
 
 /**
  * The yield as one value per die, in the dies' own order: 100 where the die passes, 0 where it fails, NaN where it is not
@@ -816,6 +864,24 @@ function dieYieldColumn(r: Resolver, like: FieldColumn): FieldColumn {
     weights[i] = total;
   }
   return { ...like, level: 'die', num, weights, perDie: true };
+}
+
+/**
+ * A wafer's count of dies (Passing dies, Failing dies, Dies) as one per counted die, for a plot split by a die field: the
+ * dies it does not count have no value, so a cell holds, and adds up, exactly the dies of its ring or bin that it counts.
+ */
+function dieCountColumn(r: Resolver, like: FieldColumn, which: 'passDies' | 'failDies' | 'dieCount'): FieldColumn {
+  const n = r.rows.dies.length;
+  const num = new Float64Array(n);
+  const passSets = new Map<number, ReadonlySet<number>>();
+  for (let i = 0; i < n; i++) {
+    if (which === 'dieCount') { num[i] = 1; continue; }
+    const k = r.rows.item[i];
+    let pass = passSets.get(k);
+    if (!pass) { pass = new Set(r.items[k].passBins); passSets.set(k, pass); }
+    num[i] = passFailOf(r.rows.dies[i], pass) === (which === 'passDies' ? PASS_FAIL_LABEL.pass : PASS_FAIL_LABEL.fail) ? 1 : NaN;
+  }
+  return { ...like, level: 'die', num, sums: true, counted: true };
 }
 
 /**
@@ -847,6 +913,18 @@ export function combine(values: readonly number[], how: PlotAggregate): number {
 
 /** A way of combining values as a sentence names it: "a maximum", "a yield". */
 const AGG_NOUN: Record<PlotAggregate, string> = { mean: 'a mean', median: 'a median', min: 'a minimum', max: 'a maximum', sum: 'a sum', count: 'a count', yield: 'a yield' };
+
+/**
+ * Whether a bar chart's bars add up (a count or a sum), so stacking, shares of a total and a cumulative line mean
+ * something. With no combine chosen, a bar with no Y field counts, one of a count of dies (passing, failing) sums, and
+ * any other takes its mean or its yield, which do not add up. The one rule the chart and the editor both use.
+ */
+export const barsAddUp = (aggregate: PlotAggregate | undefined, y: PlotField | undefined, splitByDie = false): boolean =>
+  aggregate ? aggregate === 'count' || aggregate === 'sum'
+    : !y || SUMMED_BUILTINS.has(('builtin' in y && y.builtin) || '') || (splitByDie && !!dieCountOf(y));
+
+/** The fields that are counts of dies, which wafers combine by adding (`FieldColumn.sums`). */
+const SUMMED_BUILTINS: ReadonlySet<string> = new Set(['passDies', 'failDies']);
 
 const AGG_WORD: Record<PlotAggregate, string> = { mean: 'Mean', median: 'Median', min: 'Min', max: 'Max', sum: 'Sum', count: 'Count', yield: 'Yield' };
 
@@ -912,7 +990,13 @@ function emptyResult(spec: PlotSpec, items: readonly PlotItem[], issues: string[
 }
 
 /** What the cross-field rules need to know of a field: its level, whether it is a number, and whether it is a yield. */
-export interface FieldFacts { label: string; level: 'die' | 'wafer'; kind: FieldKind; yield: boolean }
+export interface FieldFacts { label: string; level: 'die' | 'wafer'; kind: FieldKind; yield: boolean; dieCount?: boolean }
+
+/** The wafer figures that are counts of dies, which split by a die field are counted die by die. */
+const DIE_COUNTS = ['passDies', 'failDies', 'dieCount'] as const;
+/** Which count of dies a field is, if it is one. */
+export const dieCountOf = (field: PlotField | undefined): typeof DIE_COUNTS[number] | undefined =>
+  (field && 'builtin' in field ? DIE_COUNTS.find(b => b === field.builtin) : undefined);
 
 /**
  * Whether the chosen fields can be drawn together, as the reason in two lengths: `long` for the chart card, `short` for the
@@ -941,10 +1025,21 @@ export function combinationIssue(
       short: `${f.y!.label} is per ${w.row.one}: use a bar or line chart`,
     };
   }
+  // A count of dies split by a die field is the dies of each part, so its marks only add up.
+  const countY = !!f.y?.dieCount;
+  if (countY && dieOnly.length) {
+    const split = `${f.y!.label} split by ${dieOnly[0].label}`;
+    if (mark !== 'bar' && mark !== 'line' && mark !== 'heatmap') {
+      return { long: `${split} is a count of ${item.many}: draw it as a bar, a line or a heatmap`, short: `${f.y!.label} is a count: use a bar, line or heatmap` };
+    }
+    if (o.aggregate && o.aggregate !== 'sum' && o.aggregate !== 'count') {
+      return { long: `${split} is a count of ${item.many}, which adds up: set Combine values by to Automatic or Sum`, short: `${f.y!.label} adds up: combine by sum` };
+    }
+  }
   const used = [f.x, f.y].filter((c): c is FieldFacts => !!c);
   let level: 'die' | 'wafer' = o.level ?? (used.some(c => c.level === 'die') ? 'die' : 'wafer');
   if (mark === 'bar' && !f.y && dieOnly.length) level = 'die';   // counting dies per wafer and ring is a count of dies
-  if (f.color?.level === 'die' && level === 'wafer' && !o.continuousColor && !(yieldY && (mark === 'bar' || mark === 'line'))) {
+  if (f.color?.level === 'die' && level === 'wafer' && !o.continuousColor && !((yieldY || countY) && (mark === 'bar' || mark === 'line'))) {
     return {
       long: `${f.color.label} is per ${item.one}, so it cannot colour a chart with one mark per ${w.row.one}. `
         + `Plot a measured value (one mark per ${item.one}), or make a bar chart of ${rate}, which can be split by ${f.color.label.toLowerCase()}`,
@@ -1403,7 +1498,7 @@ function resolveFacets(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCont
     const order = categoryOrder(facetField, seen, numericCategories(col), wordsOf(ctx));
     if (order.length > PLOT_FACET_LIMIT) return fail(`${label} has ${order.length} values, and a chart draws at most ${PLOT_FACET_LIMIT} panels: choose a field with fewer, or narrow Show`);
     const missing = col.cat.filter(v => v === undefined).length;
-    if (missing) notes.push(`${missing.toLocaleString('en-GB')} ${col.level === 'die' ? (wordsOf(ctx).item ?? WAFER_WORDS.item!).many : wordsOf(ctx).row.many} with no ${label} value are in no panel`);
+    if (missing) notes.push(`${counted(missing, col.level === 'die' ? wordsOf(ctx).item ?? WAFER_WORDS.item! : wordsOf(ctx).row)} with no ${label} value ${missing === 1 ? 'is' : 'are'} in no panel`);
     panels = order.map(value => {
       const sub: PlotItem[] = [], index: number[] = [];
       if (col.level === 'wafer') {
@@ -1873,7 +1968,8 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
   const used = [...xCols, yCol].filter((c): c is FieldColumn => !!c);
   let level: 'die' | 'wafer' = spec.level ?? (used.some(c => c.level === 'die') ? 'die' : 'wafer');
   const dieOnly = [...xCols, continuous ? undefined : colorCol].filter((c): c is FieldColumn => !!c && c.level === 'die');
-  const facts = (c: FieldColumn | undefined): FieldFacts | undefined => c && { label: c.label, level: c.level, kind: c.kind, yield: !!c.weights };
+  const facts = (c: FieldColumn | undefined): FieldFacts | undefined =>
+    c && { label: c.label, level: c.level, kind: c.kind, yield: !!c.weights, dieCount: c.level === 'wafer' && !!dieCountOf(c.field) };
   // Of nested categories, the finest level is the one the rules are about: a per-die level makes the plot per die.
   const conflict = combinationIssue(mark, { x: facts(xCols.find(c => c.level === 'die') ?? xCol), y: facts(yCol), color: facts(colorCol) }, { words: wordsOf(ctx), aggregate: spec.aggregate, level: spec.level, continuousColor: continuous });
   if (conflict) return fail(conflict.long);
@@ -1882,6 +1978,12 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
   if (yCol && yCol.level === 'wafer' && yCol.weights && dieOnly.length) {
     // The verdict per die, so the yield can be pooled over any set of dies.
     yCol = dieYieldColumn(r, yCol);
+    level = 'die';
+  }
+  const countOf = yCol?.level === 'wafer' ? dieCountOf(yCol.field) : undefined;
+  if (yCol && countOf && dieOnly.length) {
+    // A wafer's count split by a die field (a ring, a bin) is the dies of that ring or bin: each counted die one, added up.
+    yCol = dieCountColumn(r, yCol, countOf);
     level = 'die';
   }
   if (level === 'die' && yCol?.weights && !yCol.perDie && !dieOnly.length) level = 'wafer';
@@ -1893,7 +1995,35 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
   // With a set of tests the population is read once per test, so a wafer-level unit is one wafer for one test.
   const nUnits = level === 'die' ? rows.dies.length : source.length;
   const itemOf = (u: number) => (level === 'die' ? rows.item[u] : u);
-  const unitInfo = (u: number): PlotUnit => ({ item: realItem(itemOf(u)), die: level === 'die' ? rows.dies[u] : undefined });
+  // The dies a whole-wafer unit's value is made from (`PlotUnit.dies`), worked out for a wafer when a mark of it is opened.
+  const measured = new Map<number, readonly Die[]>();
+  let diesWithY: Die[][] | undefined;
+  const measuredDies = (i: number): readonly Die[] => {
+    const hit = measured.get(i);
+    if (hit) return hit;
+    const it = source[i];
+    let out: readonly Die[] = it.dies;
+    const yb = yCol && 'builtin' in yCol.field ? yCol.field.builtin : undefined;
+    if (yb === 'passDies' || yb === 'failDies') {
+      const pass = new Set(it.passBins), want = yb === 'passDies' ? PASS_FAIL_LABEL.pass : PASS_FAIL_LABEL.fail;
+      out = it.dies.filter(d => passFailOf(d, pass) === want);
+    } else if (yCol && yCol.level === 'wafer' && yCol.weights) {
+      // A yield: passing dies over tested dies, so the tested dies.
+      out = it.dies.filter(d => yieldCounts([d], it.passBins).total > 0);
+    } else if (yCol && yCol.level === 'die' && yCol.num) {
+      // A die value combined per wafer (a test's mean, a pass rate): the dies that have one.
+      if (!diesWithY) {
+        diesWithY = source.map(() => []);
+        for (let k = 0; k < yCol.num.length; k++) if (Number.isFinite(yCol.num[k])) diesWithY[rows.item[k]].push(rows.dies[k]);
+      }
+      out = diesWithY[i];
+    }
+    measured.set(i, out);
+    return out;
+  };
+  const unitInfo = (u: number): PlotUnit => (level === 'die'
+    ? { item: realItem(itemOf(u)), die: rows.dies[u] }
+    : { item: realItem(itemOf(u)), dies: measuredDies(itemOf(u)) });
 
   // A column as one value per unit. A die-level numeric column at wafer level is aggregated per wafer.
   const aggHow: PlotAggregate = spec.aggregate && spec.aggregate !== 'yield' ? spec.aggregate : 'mean';
@@ -1938,6 +2068,8 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
 
   const omittedBy = new Map<string, number>();
   const omit = (label: string, dies = 1) => omittedBy.set(label, (omittedBy.get(label) ?? 0) + dies);
+  /** A unit with no Y value: reported as missing, unless Y is a count that simply does not count that die. */
+  const omitY = (u: number, dies = 1) => { if (!yCol!.counted) omit(labelAt(yCol!, u), dies); };
   /** The field a unit's missing value is reported against: for a set of tests, the unit's own test. */
   const labelAt = (c: FieldColumn, u: number) => (c.labelOf ? c.labelOf(level === 'die' ? rows.item[u] : u) : c.label);
   const unitNoun = level === 'die' ? (wordsOf(ctx).item ?? WAFER_WORDS.item!).many : wordsOf(ctx).row.many;
@@ -1959,7 +2091,7 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
     const points: PlotPoint[] = [];
     for (let u = 0; u < nUnits; u++) {
       if (!Number.isFinite(xs[u])) { omit(xCol!.label); continue; }
-      if (!Number.isFinite(ys[u])) { omit(labelAt(yCol!, u)); continue; }
+      if (!Number.isFinite(ys[u])) { omitY(u); continue; }
       if (colorValues && !Number.isFinite(colorValues[u])) { omit(colorCol!.label); continue; }
       points.push({ x: xs[u], y: ys[u], group: groupOf[u], item: itemOf(u), die: level === 'die' ? rows.dies[u] : undefined, ...(colorValues ? { value: colorValues[u] } : {}) });
     }
@@ -2015,7 +2147,7 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
     const values: number[][] = Array.from({ length: groupCount }, () => []);
     const units: number[][] = Array.from({ length: groupCount }, () => []);
     for (let u = 0; u < nUnits; u++) {
-      if (!Number.isFinite(vs[u])) { omit(labelAt(yCol!, u)); continue; }
+      if (!Number.isFinite(vs[u])) { omitY(u); continue; }
       values[groupOf[u]].push(vs[u]); units[groupOf[u]].push(u); plotted++;
     }
     marks = { type: 'histogram', values, units, unit: unitInfo };
@@ -2030,7 +2162,7 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
     const vs = numAt(yCol!);
     const units: number[][] = Array.from({ length: groupCount }, () => []);
     for (let u = 0; u < nUnits; u++) {
-      if (!Number.isFinite(vs[u])) { omit(labelAt(yCol!, u)); continue; }
+      if (!Number.isFinite(vs[u])) { omitY(u); continue; }
       units[groupOf[u]].push(u); plotted++;
     }
     for (const g of units) g.sort((a, b) => vs[a] - vs[b]);
@@ -2047,14 +2179,16 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
     const cellUnitsMap = new Map<string, number[]>();
     for (let u = 0; u < nUnits; u++) {
       if (!Number.isFinite(xs[u])) { omit(xCol!.label); continue; }
-      if (!Number.isFinite(ys[u])) { omit(labelAt(yCol!, u)); continue; }
+      if (!Number.isFinite(ys[u])) { omitY(u); continue; }
       xsSeen.add(xs[u]);
       const k = `${groupOf[u]}|${xs[u]}`;
       (cells.get(k) ?? cells.set(k, []).get(k)!).push(ys[u]); plotted++;
       (cellUnitsMap.get(k) ?? cellUnitsMap.set(k, []).get(k)!).push(u);
     }
     const xsSorted = [...xsSeen].sort((a, b) => a - b);
-    const how = spec.aggregate ?? 'mean';
+    // A count split by a die field adds its dies up, as a bar of it does.
+    const dieSum = level === 'die' && !!yCol!.sums;
+    const how = spec.aggregate ?? (dieSum ? 'sum' : 'mean');
     const values = Array.from({ length: groupCount }, (_, g) => xsSorted.map(x => {
       const cell = cells.get(`${g}|${x}`);
       return cell ? combine(cell, how === 'yield' ? 'mean' : how) : NaN;
@@ -2089,7 +2223,7 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
     marks = { type: 'line', xs: xsSorted, values, counts, cellUnits: lineUnits, unit: unitInfo, ...(band ? { band } : {}) };
     xAxis = axisFor('x', xCol!.label, xCol!.unit, spec, xsSorted, notes, xCol!.time, isPlainQuantity(xCol));
     const yAgg = how === 'yield' ? 'mean' : how;
-    yAxis = axisFor('y', yCol!.perDie ? yCol!.label : `${aggWord(yAgg, ctx.plain, wordsOf(ctx))} ${ctx.plain ? yCol!.label.toLowerCase() : yCol!.label}`, yCol!.unit, spec, values.flat(), notes, yCol!.time, isPlainQuantity(yCol));
+    yAxis = axisFor('y', yCol!.perDie || (dieSum && how === 'sum') ? yCol!.label : `${aggWord(yAgg, ctx.plain, wordsOf(ctx))} ${ctx.plain ? yCol!.label.toLowerCase() : yCol!.label}`, yCol!.unit, spec, values.flat(), notes, yCol!.time, isPlainQuantity(yCol));
     const of = unitNoun;
     const bandWords = { sd: `± 1 standard deviation of the ${of}`, ci95: `the mean's 95% confidence interval (Student's t, n = ${of})`, iqr: `the quartiles of the ${of}`, minmax: `the range of the ${of}` } as const;
     // An X put in ranges is said to be: a point is a range, at its middle, not one value of the measurement.
@@ -2137,7 +2271,7 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
     const wantsCount = mark === 'bar' && !yCol;
     // A unit that stands for several dies (a row of a wafer table) counts, adds and weighs that many times.
     const uw = level === 'die' ? rows.weight : undefined;
-    let how: PlotAggregate = spec.aggregate ?? (wantsCount ? 'count' : yCol?.weights ? 'yield' : 'mean');
+    let how: PlotAggregate = spec.aggregate ?? (wantsCount ? 'count' : yCol?.weights ? 'yield' : yCol?.sums ? 'sum' : 'mean');
     if (how === 'yield' && !yCol?.weights) return fail(`${wordsOf(ctx).rate} as a combination needs ${wordsOf(ctx).rate} as the Y field`);
     if (mark === 'box' && how === 'count') return fail('A box plot needs a measured field for Y');
     // The mean of a share of passing dies over dies that stand for several is the pooled yield.
@@ -2154,7 +2288,7 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
       const w = uw ? uw[u] : 1;
       if (typeof key !== 'string') { omit(xCols[key.missing].label, w); continue; }
       const ci = catSeen.get(key)!;
-      if (ys && !Number.isFinite(ys[u]) ) { omit(labelAt(yCol!, u), w); continue; }
+      if (ys && !Number.isFinite(ys[u]) ) { omitY(u, w); continue; }
       if (cellCount) cellCount[groupOf[u]][ci] += w;
       // A count adds the dies a unit stands for; a sum adds its value that many times.
       cells[groupOf[u]][ci].push(ys && how !== 'count' ? (how === 'sum' ? ys[u] * w : ys[u]) : w);
@@ -2174,9 +2308,15 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
 
     // Rearrangements: categories by value, the first few kept, the colours stacked or as shares, a cumulative line.
     const adds = mark === 'bar' && (how === 'count' || how === 'sum');
+    // Stacking puts colours one on another: with one colour there is nothing to stack, and each bar is its own value, so
+    // its values, its axis and its label stay those of an unstacked bar. The one rule every use below reads.
+    const stacked = groupCount > 1 ? spec.stack : undefined;
+    if (spec.stack && !stacked) notes.push(`${spec.stack === 'percent' ? 'Stacked to 100%' : 'Stacked'} needs a colour: with one colour each bar shows its own value`);
     if (spec.stack && mark !== 'bar') return fail('Only a bar chart stacks its colours');
     if (spec.stack && !adds) return fail(`Stacking adds the colours' values, which means something for a count or a sum, not ${AGG_NOUN[how]}: combine by count or sum, or draw the colours side by side`);
-    if (spec.cumulative && !(adds && spec.sort === 'value')) return fail('A cumulative line needs a bar of counts or sums sorted by value, largest first');
+    // Each condition said on its own, so the message names the one that is not met.
+    if (spec.cumulative && !adds) return fail(`A cumulative line adds the bars up, which means something for a count or a sum, not ${AGG_NOUN[how]}: combine by count or sum`);
+    if (spec.cumulative && spec.sort !== 'value') return fail('A cumulative line needs Order: Largest first');
     if (spec.barNorm === 'percent' && !adds) return fail(`A share of each colour's total means something for a count or a sum, not ${AGG_NOUN[how]}: combine by count or sum`);
     if (spec.barNorm === 'percent' && spec.stack) return fail('Bars are either stacked or each colour\'s share of its own total, not both');
     // Each colour as shares of its own total, over every category (before any are left out), so groups of different
@@ -2221,7 +2361,7 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
     for (let g = 0; g < groupCount; g++) { cells[g] = pick(cells[g]); cellUnits[g] = pick(cellUnits[g]); values[g] = pick(values[g]); if (cellCount) cellCount[g] = pick(cellCount[g]); }
     const shownTotals = pick(totals);
     if (tuples.length) tuples.splice(0, tuples.length, ...pick(tuples));
-    if (spec.stack === 'percent') {
+    if (stacked === 'percent') {
       for (let g = 0; g < groupCount; g++) values[g] = values[g].map((v, c) => (Number.isFinite(v) && shownTotals[c] > 0 ? (v / shownTotals[c]) * 100 : NaN));
     }
     let running = 0;
@@ -2235,12 +2375,12 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
     marks = {
       type: mark === 'box' ? 'box' : 'bar', categories, cells, cellUnits, unit: unitInfo, values, ...(cellCount ? { cellCount } : {}),
       categoryItems: categoryItems?.map(u => realItem(level === 'die' ? rows.item[u] : u)),
-      ...(nest ? { nest } : {}), ...(spec.stack && groupCount > 1 ? { stack: spec.stack } : {}), ...(cumulative ? { cumulative } : {}),
+      ...(nest ? { nest } : {}), ...(stacked ? { stack: stacked } : {}), ...(cumulative ? { cumulative } : {}),
       ...(mark === 'bar' && level === 'die' && yCol?.perDie ? { passFail: yCol.failSide?.some(v => v !== 0) ? { failSide: yCol.failSide } : {} } : {}),
     };
     // Bars coloured by their own value (`colorBars`): a key on the scale the value calls for, as a heatmap's cells take;
     // or a yield's bars against the yield of every bar together (passing over judged dies, the one pooled rule).
-    if (mark === 'bar' && spec.colorBars && !(spec.stack && groupCount > 1)) {
+    if (mark === 'bar' && spec.colorBars && !stacked) {
       const finite = values.flat().filter(Number.isFinite);
       if (spec.colorBars === 'value' && finite.length) colorScale = heatmapColorScale(yCol?.label ?? 'Count', yCol?.unit, finite, spec);
       else if (spec.colorBars === 'shortfall' && how === 'yield' && yCol?.weights && yCol.num) {
@@ -2260,14 +2400,16 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
       const waferMean = how === 'mean' && 'builtin' in yCol!.field && yCol!.field.builtin === 'yield';
       const rateWord = wordsOf(ctx).rate.toLowerCase();
       const base = wantsCount ? `Count of ${unitNoun}` : how === 'yield' ? ('passRate' in yCol!.field ? yCol!.label : wordsOf(ctx).rate)
-        : waferMean ? `Average of ${wordsOf(ctx).row.one} ${rateWord}s` : `${word} ${yCol!.label}`;
-      const percent = spec.stack === 'percent' && groupCount > 1;
+        : waferMean ? `Average of ${wordsOf(ctx).row.one} ${rateWord}s`
+        // A count of dies added up across wafers is still that count: "Failing dies", not "Sum Failing dies".
+        : how === 'sum' && yCol!.sums ? yCol!.label : `${word} ${yCol!.label}`;
+      const percent = stacked === 'percent';
       const shares = spec.barNorm === 'percent';
       const what = wantsCount ? unitNoun : base.toLowerCase();
       const ylabel = percent ? `Share of each ${xCols[0].label.toLowerCase()}'s ${what}`
         : shares ? (groupCount > 1 ? `Share of each ${colorLabel ? colorLabel.toLowerCase() : 'colour'}'s ${what}` : `Share of ${what}`) : base;
       // A stack's axis spans each category's total, not its colours one by one.
-      const spanValues = percent ? [0, 100] : spec.stack && groupCount > 1 ? shownTotals.filter(Number.isFinite) : values.flat();
+      const spanValues = percent ? [0, 100] : stacked ? shownTotals.filter(Number.isFinite) : values.flat();
       yAxis = axisFor('y', ylabel, percent || shares || how === 'yield' ? '%' : (how === 'count' ? undefined : yCol?.unit), spec, spanValues, notes, undefined,
         !(percent || shares || how === 'yield') && (how === 'count' || isPlainQuantity(yCol)), how === 'count' && !(percent || shares));
       // Each colour scaled by its own total reads as "where this colour's values are", not "what this bar is made of": say so.
@@ -2429,7 +2571,7 @@ export function plotFootnote(resolved: ResolvedPlot): string {
   if (resolved.comparison) parts.push(comparisonSentence(resolved.comparison.by, resolved.comparison.result));
   if (resolved.usesPat) parts.push(`PAT per wafer: median ± ${PAT_K} × (Q3 − Q1) / 1.35 of its passing dies, within the test's limits`);
   if (resolved.facets) parts.push(`${resolved.facets.length} panels by ${resolved.facetLabel!.toLowerCase()}, on shared axes`);
-  for (const o of resolved.omitted) parts.push(`${o.count.toLocaleString('en-GB')} ${resolved.level === 'die' ? (w.item ?? WAFER_WORDS.item!).many : w.row.many} without ${o.field} not plotted`);
+  for (const o of resolved.omitted) parts.push(`${counted(o.count, resolved.level === 'die' ? w.item ?? WAFER_WORDS.item! : w.row)} without ${o.field} not plotted`);
   if (resolved.excluded) {
     for (const f of resolved.excluded.fields) parts.push(`${f.count.toLocaleString('en-GB')} ${f.field} value${f.count === 1 ? '' : 's'} outside ${resolved.excluded.limitSet} excluded`);
   }
@@ -2554,6 +2696,8 @@ export function fieldCatalogue(items: readonly PlotItem[], ctx: PlotContext = {}
   }
   if (has(d => d.hbin !== undefined)) die('hbin', 'categorical', true);
   if (has(d => d.sbin !== undefined)) die('sbin', 'categorical', true);
+  // Whether each die passes, by its wafer's pass bins: a count of passing or failing dies, a pareto of fails.
+  if (has(d => d.hbin !== undefined || d.sbin !== undefined)) die('passFail', 'categorical', true);
   if (has(d => d.siteNum !== undefined)) die('site', 'categorical', true);
   if (has(d => d.retestCount !== undefined)) die('reprobed', 'numeric', false);
   if (dies.length && patTests(defs.filter(d => present.has(d.testNumber))).length) die('pat', 'categorical', true);
@@ -2566,6 +2710,11 @@ export function fieldCatalogue(items: readonly PlotItem[], ctx: PlotContext = {}
   if (items.some(it => it.dies.length > 0) || items.length === 0) {
     wafer('yield', 'numeric', false);
     wafer('dieCount', 'numeric', false);
+    // The dies that pass and fail, by each wafer's pass bins: counts, so they add up across wafers.
+    if (items.some(it => it.dies.some(d => d.hbin !== undefined || d.sbin !== undefined))) {
+      wafer('passDies', 'numeric', false);
+      wafer('failDies', 'numeric', false);
+    }
   }
   const r: Resolver = { items, rows: { dies: [], item: new Uint32Array(0) }, ctx };
   for (const f of buildFacetTable(items.map(it => ({ metadata: it.metadata, dieCount: dieTotal(it.dies) })), { facetableOnly: true, curation: ctx.curation })) {

@@ -42,6 +42,9 @@ const GUARDS = [
   { test: 'panelReportConvergence.test.mjs', when: (f) => /^packages\/stats\//.test(f) || /summaryPanel\.ts$|insightsTab\.ts$|dataTab\.ts$/.test(f) },
   // Panel text and CSV labels.
   { test: 'summaryPanel.test.mjs', when: (f) => /^packages\/canvas-adapter\//.test(f) || /presentation\.ts$/.test(f) },
+  // Each clickable figure against the dies its click opens. These import the views through fixtures/clickableCounts.mjs.
+  ...['', 'Insights', 'SoftBins', 'Filtered', 'Grouped'].map((part) => ({ test: `clickableCounts${part}.test.mjs`,
+    when: (f) => /(summaryPanel|insightsTab|plotChart|plotData|plotItems|drilldown|regionYieldDiagram|overview)\.ts$|fixtures\/(clickableCounts|awkwardLot)\.mjs$/.test(f) })),
 ];
 
 function git(...a) {

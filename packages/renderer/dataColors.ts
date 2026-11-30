@@ -18,6 +18,7 @@
 
 import { noticeOnce } from './deprecate.js';
 import type { PlotMode } from './buildView.js';
+import { colorRegistryVersion, getBinColorScheme, hasValueColorScheme, resolveValueColorFn } from './colorSchemes.js';
 
 export type Rgb = [number, number, number];
 
@@ -204,14 +205,119 @@ export function listDataColorSchemes(): Array<{ name: string; label: string }> {
   return [...registry.entries()].map(([name, s]) => ({ name, label: s.label }));
 }
 
-/** @internal The one rule for which scheme a surface draws: the reader's when registered, else Classic. */
+/**
+ * @internal The one rule for which scheme a surface draws: the reader's when registered (or a scheme with a host's bin
+ * palette or value gradient over it, from {@link effectiveDataColors}), else Classic.
+ */
 export function dataColorsName(preferred: string | undefined): string {
-  return preferred && registry.has(preferred) ? preferred : DEFAULT_DATA_COLORS;
+  if (!preferred) return DEFAULT_DATA_COLORS;
+  if (registry.has(preferred)) return preferred;
+  return parseOverrides(preferred) ? preferred : DEFAULT_DATA_COLORS;
 }
 
 /** @internal The scheme named `name`; an unknown or missing name is Classic, never undefined. */
 export function dataColorsFor(name?: string): DataColorScheme {
-  return registry.get(dataColorsName(name))!;
+  const resolved = dataColorsName(name);
+  return registry.get(resolved) ?? overriddenScheme(resolved).scheme;
+}
+
+// ── A host's bin palette and value gradient over a scheme ─────────────────────────────────────────────────────────
+//
+// `binColorScheme` and `valueColorScheme` name a bin palette and a value gradient (colorSchemes.ts) that replace those
+// parts of whichever data colour scheme the reader chooses. Rather than carry three names to every surface, the three
+// are folded into one scheme name, `<scheme>|bins:<palette>|values:<gradient>`, which every surface resolves through
+// `dataColorsFor` like any other: a map, its colour bar, the charts, the panel and the reports then agree by
+// construction. Such a name is never listed in the Colours menu; the reader's three choices are.
+
+const OVERRIDE_RE = /^(.*)\|bins:([^|]*)\|values:([^|]*)$/;
+
+interface Overrides { base: string; bins?: string; values?: string }
+
+function parseOverrides(name: string): Overrides | undefined {
+  const m = OVERRIDE_RE.exec(name);
+  if (!m) return undefined;
+  return { base: registry.has(m[1]) ? m[1] : DEFAULT_DATA_COLORS, bins: binOverride(m[2]), values: valueOverride(m[3]) };
+}
+
+/** A bin palette name that changes the scheme's bins: `'accessible'` or a host's palette; `'default'` changes nothing. */
+function binOverride(name: string | undefined): string | undefined {
+  if (!name || name === 'default') return undefined;
+  if (name === 'accessible' || getBinColorScheme(name)) return name;
+  noticeOnce(`binColorScheme:${name}`, `binColorScheme '${name}' is not registered; the colour scheme's own bin colours are used. Register it with registerBinColorScheme.`);
+  return undefined;
+}
+
+/** A value gradient name that changes the scheme's measured ramp; `'default'` changes nothing. */
+function valueOverride(name: string | undefined): string | undefined {
+  if (!name || name === 'default') return undefined;
+  if (hasValueColorScheme(name)) return name;
+  noticeOnce(`valueColorScheme:${name}`, `valueColorScheme '${name}' is not registered; the colour scheme's own colours are used. Register it with registerValueColorScheme.`);
+  return undefined;
+}
+
+/**
+ * @internal The scheme name every surface draws by: the reader's data colour scheme (`dataColors`), with the bin palette
+ * (`binColorScheme`) and value gradient (`valueColorScheme`) they chose in its place where they chose one.
+ */
+export function effectiveDataColors(dataColors: string | undefined, binColorScheme?: string, valueColorScheme?: string): string {
+  const parsed = dataColors ? parseOverrides(dataColors) : undefined;
+  const base = parsed ? parsed.base : dataColorsName(dataColors);
+  // A name that already carries a palette or gradient keeps it unless a new one is named.
+  const bins = binOverride(binColorScheme) ?? parsed?.bins;
+  const values = valueOverride(valueColorScheme) ?? parsed?.values;
+  return bins || values ? `${base}|bins:${bins ?? ''}|values:${values ?? ''}` : base;
+}
+
+/** @internal The reader's data colour scheme within a name from {@link effectiveDataColors}. */
+export function baseDataColors(name: string | undefined): string {
+  const parsed = name ? parseOverrides(name) : undefined;
+  return parsed ? parsed.base : dataColorsName(name);
+}
+
+/** A CSS colour as RGB: `#rgb`, `#rrggbb`, `rgb()` or `rgba()`; anything else is undefined. */
+function parseCssRgb(c: string): Rgb | undefined {
+  const t = c.trim();
+  if (/^#[0-9a-f]{6}$/i.test(t)) return hexRgb(t);
+  if (/^#[0-9a-f]{3}$/i.test(t)) return hexRgb('#' + t[1] + t[1] + t[2] + t[2] + t[3] + t[3]);
+  const m = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(t);
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : undefined;
+}
+
+/** A gradient as stops for the surfaces that read a ramp (charts, keys); the map's own dies call the gradient itself. */
+function sampleGradient(fn: (t: number) => string): string[] | undefined {
+  const stops: string[] = [];
+  for (let i = 0; i <= 64; i++) {
+    const rgb = parseCssRgb(fn(i / 64));
+    if (!rgb) return undefined;
+    stops.push(rgbHex(rgb));
+  }
+  return stops;
+}
+
+interface OverriddenScheme { scheme: DataColorScheme; values?: string; version: number }
+const overridden = new Map<string, OverriddenScheme>();
+
+function overriddenScheme(name: string): OverriddenScheme {
+  const cached = overridden.get(name);
+  if (cached && cached.version === colorRegistryVersion()) return cached;
+  const o = parseOverrides(name)!;
+  const base = registry.get(o.base)!;
+  const scheme: DataColorScheme = { ...base };
+  if (o.bins) {
+    const palette = o.bins === 'accessible' ? registry.get('okabe-ito')!.bins : getBinColorScheme(o.bins)!;
+    scheme.bins = { pass: palette.pass, fail: palette.fail };
+  }
+  if (o.values) {
+    const light = sampleGradient(resolveValueColorFn(o.values, false, false));
+    const dark = sampleGradient(resolveValueColorFn(o.values, false, true));
+    if (light) {
+      scheme.measured = light;
+      scheme.counts = { light, dark: dark ?? light };
+    }
+  }
+  const entry = { scheme, values: o.values, version: colorRegistryVersion() };
+  overridden.set(name, entry);
+  return entry;
 }
 
 // ── Roles ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -312,6 +418,10 @@ export function valueSchemeFor(plotMode: PlotMode | undefined, options: { signed
  */
 export function valueColorFn(schemeName: string | undefined, role: ValueRole, reversed: boolean, dark: boolean, greyscale = false): (t: number) => string {
   const scheme = dataColorsFor(schemeName);
+  // A host's own gradient colours a measured value and a stacked count map exactly as it defines them, Reverse included.
+  const resolved = dataColorsName(schemeName);
+  const gradient = registry.has(resolved) ? undefined : overriddenScheme(resolved).values;
+  if (gradient && (role === 'measured' || role === 'counts') && !greyscale) return resolveValueColorFn(gradient, reversed, dark);
   if (role === 'counts') return t => cssRgb(countColor(t, scheme, dark));
   if (role === 'signed') return t => cssRgb(signedColor(t, scheme, dark));
   return t => cssRgb(measuredColor(t, scheme, reversed, greyscale));
@@ -319,38 +429,6 @@ export function valueColorFn(schemeName: string | undefined, role: ValueRole, re
 
 /** @internal The pass/fail display's fills for a scheme. */
 export const passFailFillsFor = (schemeName: string | undefined): PassFailFills => ({ ...dataColorsFor(schemeName).passFail });
-
-// ── Saved choices from before schemes ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * @internal The scheme a saved `binColorScheme` or `valueColorScheme` stood for, read for one release as a hint: the
- * colour-blind safe bin palette (`'accessible'`) is the Okabe-Ito scheme; anything else carries no hint.
- */
-export function legacyDataColors(binColorScheme: string | undefined, valueColorScheme: string | undefined): string | undefined {
-  if (binColorScheme === 'accessible') return 'okabe-ito';
-  if (binColorScheme && binColorScheme !== 'default') noticeOnce(`binColorScheme:${binColorScheme}`, `The binColorScheme option is replaced by dataColors; '${binColorScheme}' is ignored. Choose a data colour scheme.`);
-  if (valueColorScheme && valueColorScheme !== 'default') noticeOnce(`valueColorScheme:${valueColorScheme}`, `The valueColorScheme option is replaced by dataColors; '${valueColorScheme}' is ignored. Choose a data colour scheme.`);
-  return undefined;
-}
-
-/** The two options that data colour schemes replace: still accepted for one release, read as a hint to `dataColors`. */
-export interface LegacyColorOptions {
-  /** @deprecated Replaced by `dataColors`; `'accessible'` reads as `'okabe-ito'`, anything else is ignored. */
-  binColorScheme?: string;
-  /** @deprecated Replaced by `dataColors`; ignored. */
-  valueColorScheme?: string;
-}
-
-/**
- * @internal `opts` with the deprecated `binColorScheme`/`valueColorScheme` removed and, when `dataColors` is not set,
- * their hint (`legacyDataColors`) in its place. Applied where options enter a renderer, so nothing downstream sees them.
- */
-export function migrateColorOptions<T extends LegacyColorOptions & { dataColors?: string }>(opts: T): Omit<T, 'binColorScheme' | 'valueColorScheme'> {
-  if (!('binColorScheme' in opts) && !('valueColorScheme' in opts)) return opts;
-  const { binColorScheme, valueColorScheme, ...rest } = opts;
-  const hint = rest.dataColors === undefined ? legacyDataColors(binColorScheme, valueColorScheme) : undefined;
-  return hint ? { ...rest, dataColors: hint } : rest;
-}
 
 /** The CSS custom properties a surface sets on its root so a table tint or panel bar needs no plumbing from the scheme. */
 export function dataColorVars(schemeName: string | undefined, dark: boolean): Record<string, string> {

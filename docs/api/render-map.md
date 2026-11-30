@@ -108,6 +108,8 @@ ctrl.setOptions({ plotMode: 'softBin' });  // merge — only listed keys change
 |---|---|---|---|
 | `plotMode` | `PlotMode` | `'hardBin'` | `'hardBin'` \| `'softBin'` \| `'value'` \| `'stackedValues'` \| `'stackedBins'` \| `'stackedSoftBins'` \| `'stackedFails'` \| `'metadata'` |
 | `dataColors` | `string` | `'classic'` | The data colour scheme: one choice for every colour that stands for data — bin colours (pass bins take the scheme's pass colours, fail bins its fail colours, each by bin number), the measured ramp of `value` and `stackedValues` maps, counts, the signed scale, yield and pass-rate colours, the pass/fail display, categories, and the bars and tints of charts, tables and reports. Built-in: `'classic'`, `'okabe-ito'` (colour-blind safe for bins and pass against fail), `'calm'`, `'vivid'`, `'night'`; add your own with `registerDataColorScheme()` (§10.6). The old `binColorScheme` and `valueColorScheme` are read for one release as a hint. |
+| `binColorScheme` | `string` | `'default'` | A bin palette in place of the scheme's own: a name from `listBinColorSchemes()`, such as one registered with `registerBinColorScheme`. It holds whichever data colour scheme the reader picks; the Colours menu lists a host's palettes under **Bin colours**. `BinDef.color` still wins over it. |
+| `valueColorScheme` | `string` | `'default'` | A value gradient in place of the scheme's measured ramp: a name from `listValueColorSchemes()`, such as one registered with `registerValueColorScheme`. It colours `value`, `stackedValues` and the stacked count maps, holds whichever data colour scheme the reader picks, and the Colours menu lists a host's gradients under **Value colours**. Reverse gradient applies to it. |
 | `reverseValueScheme` | `boolean` | `false` | Flip the scheme's measured ramp so high values take its low-end colour (never the counts, signed or rating scales, whose direction is their meaning). The Colours menu offers it as **Reverse gradient** when a map shows a measured value. Use it for a parameter whose *low* end is the notable one, or for monochrome print where more ink should mean more. Applies to the dies, the colour bar and the mapless summary together. |
 | `useDefinedBinColors` | `boolean` | `true` | Honour `BinDef.color` where a bin definition supplies one. The Colours menu offers it as **Use colours from bin definitions**, only when some definition carries a colour. |
 | `activeTest` | `number` | `0` | testNumber to display in `value` mode — must match a `testDef.testNumber`, not a positional index |
@@ -127,7 +129,7 @@ ctrl.setOptions({ plotMode: 'softBin' });  // merge — only listed keys change
 | `showQuadrantBoundaries` | `boolean` | `false` | |
 | `showReticle` | `boolean` | `false` | Reticle field boundary overlay (requires `reticles` on the result) |
 | `showXYIndicator` | `boolean` | `false` | Axis-orientation arrows showing +X/+Y directions. The toolbar switches it on with the first rotate or flip; it stays on until switched off |
-| `showAxes` | `boolean` | zoom | Draw the die-coordinate axis labels along the bottom and left edges. Unset, they appear while the map is zoomed; `true` shows them always, `false` never. The Overlays menu's **Axis labels** row sets it. Showing them reserves room for the labels, so the map is a little smaller. |
+| `showAxes` | `boolean` | zoom | Draw the die-coordinate axis labels along the bottom and left edges. Unset, they appear while the map is zoomed; `true` shows them always, `false` never. The View menu's **Axis labels** row sets it. Showing them reserves room for the labels, so the map is a little smaller. |
 | `compact` | `boolean` | `false` | Draw the dies on a compact grid with the empty rows and columns removed and each group of dies outlined, instead of at their physical positions. For multi-project wafers, where each reticle holds only a few of your dies. The toolbar offers it when the occupied columns and rows repeat at a regular pitch (or at the `reticleConfig` width and height, or a multiple of it); setting it here applies it regardless. Only the layout changes: every die is still drawn and counted, and hover text and axis labels give original die coordinates. The wafer outline, rings, quadrants and reticle grid are not drawn in this layout; the XY indicator is. A gallery builds one layout from all its wafers. |
 | `legendPosition` | `'default' \| 'compact' \| 'left' \| 'top' \| 'bottom' \| 'floating'` | `'default'` | Bin legend position. `'default'` auto-adapts: compact below 280 px, floating below 180 px |
 | `chartAxisIncludesLimits` | `boolean` | per chart | Insights charts: widen a value axis to take in the test limits. Unset, each chart decides from its own data; the charts' axis menu sets it |
@@ -246,9 +248,9 @@ Plus:
   summaryPanel?:           SummaryPanelOptions  // Summary panel placement and open/closed initial state
   onStatsSummaryChange?:   (summary: StatsSummary) => void
                                             // called after the map re-analyses its wafer because the reader asked, from the
-                                            // What stands out, for the test-value analysis the summary records as skipped or off
+                                            // Worth a look, for the test-value analysis the summary records as skipped or off
                                             // (stats.testValueAnalysis). The map already shows it; keep it so your copies match
-  findingsNotice?:         FindingsNotice  // DEPRECATED (0.36.0): a row at the top of What stands out,
+  findingsNotice?:         FindingsNotice  // DEPRECATED (0.36.0): a row at the top of Worth a look,
                                             // { message, detail?, actionLabel?, onAction? }; while set it replaces the built-in
                                             // offer of the skipped test-value analysis. setFindingsNotice likewise.
   insights?:               InsightsOptions  // adds a Map | Insights switch that swaps the map for this wafer's own
@@ -504,11 +506,10 @@ Every one of these matters: the six tokens that used to be left unset here — `
 }
 ```
 
-The Summary panel is a docked panel — metadata, yield, What stands out (the results synthesis: every finding of strength High or Medium, as an item or under one, and the rest counted; `StatsSummary.findings`), bin breakdown, region yield, test values, and functional tests — plus one combined "Summary report" button that opens the full HTML report (`renderWaferReportHtml`/`renderLotReportHtml`, §7.6, which already include findings) in an in-app modal (`openReportModal`, §9.2) — no host wiring required. Always co-visible with the map so a clicked finding can highlight the affected dies right there — see §5.9 for why this is a separate surface from Insights. Its bin/region/test-value numbers and Insights' Overview sub-tab read the same underlying computation (`StatsSummary.stats.*`, including `regionYield` and `capability`), so the two surfaces can show overlapping numbers without ever disagreeing.
+The Summary panel is a docked panel that reads in the order an engineer checks a wafer or a lot: its title names the population, then the yield and one line on the fail bins; the lot at a glance (a strip of every wafer's yield for a lot, **Where the dies go**, **Failing tests**, **On the wafer** for one wafer, **Test sites** with several sites), each heading opening its full table in the panel's place; **Worth a look** (`StatsSummary.findings` as items, the costliest first, each with its importance High, Medium or Low); and **Wafer details** or **Lot details**. With a toolbar, **Summary report** (`renderWaferReportHtml`/`renderLotReportHtml`, §7) and **Data tables** are in the **Reports** menu; without one the panel shows them as buttons of its own.
 
-What stands out renders directly beneath the headline stats, above the bin/region/test detail. Every section collapses from its header, and the collapsed set is remembered per panel element across re-renders.
 
-The gallery's panel has **no tabs**. It previously opened on a Lot/Findings pair in which both tabs carried findings — lot-level ones under "Lot", and none at all under "Findings", which actually listed wafers — and in which two identical-looking per-wafer lists did different things on click. There is now one list: the **Wafer Yield** section, with each row badged by its own findings count and opening that wafer when clicked. Every wafer appears in it, including those with no findings, which the old subset list structurally could not show. A `Findings report` button beside the other report buttons covers every wafer's findings in one document.
+The gallery's panel has **no tabs**: it is one panel for the lot, and opening a wafer from it shows that wafer's card in its own window with its own summary.
 
 On the single-wafer panel the metadata section is suppressed when the caller already renders that metadata — `renderWaferMap` does so whenever its identity header is mounted (`showIdentity`, default `true`), since the header's expandable panel is built from the same helpers. Set `showIdentity: false` and the panel's own "Wafer Info" section returns.
 
@@ -518,11 +519,10 @@ Three sections carry a header selector, and each derives its default rather than
 | --- | --- | --- |
 | Bin breakdown | Hard / Soft | The map's **plot mode** (`hardBin`/`stackedBins` → hard, `softBin`/`stackedSoftBins` → soft), falling back to whichever bin type has data. Shown only when both types have data. |
 | Region yield | Ring / Quadrant | Ring. Quadrant yield averages over half the wafer and is near-flat on most lots; a real asymmetry is reported as a finding with a significance test behind it. |
-| Wafer yield (lot) | Slot / Yield | Slot order, which is what makes a slot-correlated pattern visible. |
 
-Bin bars are ordered pass-bins-first, then failing bins by descending count — the order every bin list in the library uses, including the Insights bin chart — and are labelled "% of dies (N=…)" to distinguish them from the lot card's "Mean wafer yield", which is an *unweighted* mean of per-wafer yields. The two are different statistics over different denominators and agree only when die counts are even across the lot.
+Bin bars are ordered pass-bins-first, then failing bins by descending count — the order every bin list in the library uses, including the Insights bin chart — and are labelled "% of dies (N=…)" over every wafer's dies, the same count as the lot's yield (passing dies over tested dies across every wafer).
 
-The on-screen test table carries Test / Mean / **Ppk** / Limit yield only; the full descriptive statistics (min, quartiles, median, max, σ, both limits) stay in the CSV export and the summary report. Ppk rather than Cpk because Cp/Cpk use the pooled *within-wafer* stddev — on a single-wafer panel there is exactly one subgroup, so `cpk === ppk` identically and the "Cpk" label would name an index the data does not contain; across a lot, Cpk excludes the wafer-to-wafer shift that Ppk includes. The Cpk/Ppk pair is a drift diagnostic and lives in the summary report, which prints all four indices. A test's `N` is hoisted into the section title when every test shares it.
+The on-screen test table carries Test / Mean / **Ppk** / Limit yield only; the full descriptive statistics (min, quartiles, median, max, σ, both limits) stay in the CSV export and the summary report. Ppk rather than Cpk because Cp/Cpk use the *within-wafer* stddev, combined over the wafers — on a single-wafer panel there is exactly one subgroup, so `cpk === ppk` identically and the "Cpk" label would name an index the data does not contain; across a lot, Cpk excludes the wafer-to-wafer shift that Ppk includes. The Cpk/Ppk pair is a drift diagnostic and lives in the summary report, which prints all four indices. A test's `N` is hoisted into the section title when every test shares it.
 
 #### 5.4.3 `InsightsOptions`
 
@@ -626,7 +626,7 @@ Things that hold for every chart:
 - **The chart states its population and what it left out**: the wafers and dies, how values were combined, and the
   count of dies missing a value.
 - **One unit per mark.** With `level: 'wafer'`, die-level values are combined per wafer with `aggregate`, and a
-  per-wafer field (yield) can be split by a per-die one (ring, hard bin) only in a bar of pooled yield or a line, which take the pass verdict per die; any other chart of it is reported, not drawn. A field that cannot be a role's value (a category as a scatter's Y) is reported with what to use instead, never thrown.
+  per-wafer field (yield) can be split by a per-die one (ring, hard bin) only in a bar of total yield (passing dies ÷ tested dies) or a line, which take the pass verdict per die; any other chart of it is reported, not drawn. A field that cannot be a role's value (a category as a scatter's Y) is reported with what to use instead, never thrown.
 - **A value in ranges.** `{ binned: field, bins?, by? }` cuts a measured test, a die position or a wafer figure into 2 to 20
   ranges (default 5) holding about the same number of values (`'count'`, the default) or spanning the same width (`'width'`),
   and uses them as a category: the X of a box or bar, a colour, a heatmap's rows or columns, the panels. The edges are set over
@@ -673,7 +673,7 @@ an older build loses nothing. Importing adds charts and never replaces: a chart 
 added as a copy.
 
 **Charts in drilldown.** Each saved chart, sweeps included, is a row in the **Charts** section of the right-click menu, between the dies' own charts and
-the tables, drawn over the selected dies; **New chart…** and **New sweep…** open a draft on the selection that is kept only if the
+the tables, drawn over the selected dies; **New chart…** opens a draft on the selection (a sweep is one of its chart types) that is kept only if the
 reader adds it. The My charts tab, its editor and the chart are loaded the first time they are opened.
 
 **The page filter.** `filter` is one filter for the map, the gallery and every Insights tab: `{ conditions, off? }`, each
@@ -713,10 +713,10 @@ renderWaferMap(container, result, {
 ```
 
 On `renderWaferMap` it opens **this wafer's own dies** (and its statistics). On `renderWaferGallery` (§6.5) the
-equivalent `GalleryOptions.dieList` opens **every wafer in the lot, pooled** (plus a **Wafers** table, one row per wafer), with a leading
+equivalent `GalleryOptions.dieList` opens **every wafer in the lot, all dies together** (plus a **Wafers** table, one row per wafer), with a leading
 `Wafer` column (one per die, resolved from each card's own `label`) and wafer-metadata columns
 computed via `commonMetadata` — a field common to every wafer appears once; a field that
-varies across the lot (a mixed-lot pool) does not appear at all, rather than printing one
+varies across the lot (wafers from mixed lots) does not appear at all, rather than printing one
 wafer's value as if it applied to the whole export. Both open the same resizable modal wmap's
 toolbar already uses elsewhere (chart drilldown, wafer expand), with the same metadata
 columns, the same `maxRows` and the same CSV export as every other die-list surface.
@@ -848,7 +848,9 @@ Choose the right update method:
 ```
 
 
-### 5.6 Toolbar buttons (full mode)
+### 5.6 The chrome row and toolbar buttons (full mode)
+
+The row above the map is one bar (the *chrome row*), the same in a single map, a gallery and Insights. Left to right: the wafer name with its details (which takes the free space), the map tools, **Plot mode**, **Colours**, **View**, **Summary**, **Maps | Insights**, **Filter…**, **Reports**, then **Expand** and **Help** at the right edge. The items trail the free space, so those from **Maps | Insights** on are in the same place in every view; only the map tools, Plot mode, View and Summary (hidden in Insights) come and go. The row keeps the fit step the map view had while Insights is open, so the buttons keep their words. It never wraps while a step can still make it fit; the steps, in order, are: the metadata after the name goes, then the word on Plot mode (it keeps its icon), then the words on Colours, View, Filter…, Summary and Reports, then the ▾ on those buttons, then Maps \| Insights narrows. Only when all are spent does the row wrap. The map tools stay in the row while it fits with every word but Plot mode's; otherwise they move to a row of their own at the top right of the map column, beside the Summary panel and never over it. A control that applies but cannot be used now is faded and says why in its hint.
 
 | Button | Action |
 | --- | --- |
@@ -861,25 +863,19 @@ Choose the right update method:
 | Zoom − | Zoom out centred on canvas |
 | Reset | Return to fitted view (also: double-click canvas) |
 | Mode | Grouped dropdown: **Test value** section (one entry per test — labelled by `testDef.name` when provided, otherwise `Test {N}` using the testNumber; cascade submenu when > 6 tests) · **Bins** section (Hard bin, Soft bin) · **Lot Aggregation** section (Stacked test values, Stacked hard bins, Stacked soft bins). Only modes for which data is actually present are shown. |
-| Colours | A text button beside Maps \| Insights, so it stays in reach in both views. Menu: the data colour schemes, each with a strip of its colours; **Reverse gradient** when a map shows a measured value (a value map or stacked values); and **Use colours from bin definitions** when a `BinDef` carries a colour. The same menu in every plot mode and in Insights. |
+| Colours | A text button beside Plot mode, so it stays in reach in both views. Menu: the data colour schemes, each with a strip of its colours; **Reverse gradient** and **Greyscale** when a map shows a measured value (a value map or stacked values); and **Use colours from bin definitions** when a `BinDef` carries a colour. The same menu in every plot mode and in Insights. |
 | Log scale | Toggle log₁₀ scale for the colour bar and value normalization. Shown only in `value` / `stackedValues` modes, and hidden (not just dimmed) whenever a solid pass/fail display is active or the active test is functional, since log scale has no effect on pass/fail colouring. Overrides the per-test `TestDef.logScale` default. Silently falls back to linear when vMin ≤ 0. |
 | Colour bar range | Toggle colour bar range between the **limits** (`[limitLow, limitHigh]`) and the **data** (actual min/max). Only shown in `value` mode when the active testDef has at least one limit defined. Active (highlighted) = limit range; inactive = data range. In both states all dies keep the gradient fill and dies outside the limits are flagged with a triangle marker (▽ below `limitLow`, △ above `limitHigh`) over that fill. |
-| Rings | Toggle ring boundary overlay |
-| Quadrants | Toggle quadrant boundary overlay |
-| Labels | Toggle die index text labels |
-| Reticle | Toggle reticle field overlay — only shown when `reticles` are present |
-| XY indicator | Toggle axis-orientation arrows showing +X/+Y directions |
-| Legend style | Dropdown: bin legend position — **Default (right)**, **Compact (right)**, **Left**, **Top**, **Bottom**, **Floating** (draggable). Disabled outside hardBin/softBin/metadata modes. |
-| Rotate | Rotate 90° clockwise (cycles 0→90→180→270) |
-| Flip H | Mirror horizontally |
-| Flip V | Mirror vertically |
-| Summary | Toggle the Summary panel — only shown when `statsSummary` is provided |
+| View | Menu, in sections: **Overlays** — Compact layout (only when offered; **Layout diagnostics** is listed while it is on), Ring boundaries, Quadrant lines, Die labels, Reticle grid (only when `reticles` are present), XY indicator, Axis labels, Limit pass/fail, Test pass/fail, Mark failing dies and **Clear overlays**; **Legend** — the bin legend position as one line of choices, **Right**, **Compact**, **Left**, **Top**, **Bottom**, **Floating** (draggable), disabled outside hardBin/softBin/metadata modes; **Orientation** — four icon buttons: Rotate 90° clockwise (cycles 0→90→180→270), Flip horizontal, Flip vertical and Reset orientation. The button shows as pressed while anything in the menu differs from the map as built. |
+| Filter… | Open the filter window: one filter for the map, the gallery and Insights. |
+| Summary | Toggle the Summary panel — only shown when `statsSummary` is provided. The panel has no close button of its own and, when a toolbar is shown, no report buttons. |
+| Reports | Menu: **Summary report** and **Data tables** for the wafer as shown. |
 | Insights | Toggle the Insights tab — swaps the map for this wafer's chart suite. Shown unless `insights.enabled` is `false`. See §5.9. |
 | User guide | Open the built-in end-user guide — a real, separate window when available, falling back to an in-page non-modal floating window when `window.open` is blocked (some embedded WebViews). Only shown when `showHelpButton: true`; callable directly via `openUserGuide()` regardless. |
 
 **Expand** opens the map in an enlarged modal overlay; the map box is reparented — no view rebuild. A maximise button in the modal grows it to fill the window (`F`). Close with Esc, the × button, or the backdrop. Keyboard shortcut: `E`. It works in the **Insights** view too, where it expands the whole chart suite into a wide modal — those charts interact, and reading them side by side is the case the modal exists for; individual chart panels keep their own expand button for enlarging just one. Hidden inside gallery cards (which have their own non-modal expand, see §6) and inside an already-open modal or window.
 
-**While the Insights tab is open**, every control above except Insights and User guide is hidden — Camera/Zoom/Pan/Box select, Mode/Palette/Log scale/Colour bar range/Rings/Quadrants/Labels/Reticle/XY indicator/Legend style/Rotate/Flip, and Summary all apply only to the map view, which the chart suite has replaced; Summary's panel specifically would have nothing to highlight against with the map hidden behind Insights. Expand is likewise hidden while Insights is open, for the same reason. They reappear as soon as Insights is closed.
+**While the Insights tab is open**, the controls that act on the map (the map tools, Plot mode, View and Summary) are hidden; Maps \| Insights, Colours, Filter…, Reports, Expand and Help stay.
 
 ### 5.7 Interactions
 
@@ -1194,7 +1190,7 @@ Right-click a population and pick a chart drawn from **just those dies**, opened
 | An unselected die | That die — it is selected first, file-manager style (`onSelect` fires) |
 | Empty map space with nothing selected | The whole wafer |
 | A gallery card outside its map (header, the space around the map) | That card's whole wafer |
-| One wafer's bar in *Yield by wafer*, box in *Test value distribution*, or point in *Wafer-to-wafer trend* (Insights) | That wafer — the tooltip says "right-click: charts for this wafer". A pooled group row is not a wafer and does not offer it |
+| One wafer's bar in *Yield by wafer*, box in *Test value distribution*, or point in *Wafer-to-wafer trend* (Insights) | That wafer — the tooltip says "right-click: charts for this wafer". A group's row is not a wafer and does not offer it |
 
 The map's **Chart** toolbar button (§5.6), the Menu key and Shift+F10 open the same menu without a mouse. A population is a **snapshot**: the chart keeps its dies if the selection changes afterwards.
 

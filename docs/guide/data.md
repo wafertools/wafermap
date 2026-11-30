@@ -194,10 +194,10 @@ The formatter applies SI prefixes automatically — `0.03` with unit `'Ω'` disp
 (e.g. `30 µmA` instead of `30 nA`).
 
 With `testDefs` in place:
-- The toolbar Mode dropdown shows one entry per test by name ("Idsat", "Vth", …) — without `testDefs` it shows "Test 1050", "Test 1060", etc.
+- The **Plot mode** menu shows one entry per test by name ("Idsat", "Vth", …) — without `testDefs` it shows "Test 1050", "Test 1060", etc.
 - Hover tooltips show "Idsat: 1.23 mA" — without `testDefs` they show "Test 1050: 1.23 mA"
 - The colour bar axis label includes the name and unit — without `testDefs` it shows "Test 1050"
-- The summary panel Test Values section uses test names — without `testDefs` it uses "Test 1050", etc.
+- The Summary panel's **Failing tests**, Insights and the reports use test names — without `testDefs` they use "Test 1050", etc.
 
 `TestDef.logScale: true` enables log₁₀ scale for that test by default (silently falls back to linear when any die value ≤ 0). The user can also toggle log scale at any time via the toolbar Log scale button, which overrides the per-test default.
 
@@ -315,7 +315,7 @@ const results = [
 const result = buildWaferMap({ results, testDefs, passBins: [1] });
 ```
 
-Selecting a functional test as the active test always renders as **Test pass/fail** (`passFailDisplay: 'test'`) — coloured by the tester's *recorded* verdict from `die.testPass`, green pass / red fail, undirected (there is no "which side" the way test limits have a high/low side). This is forced regardless of the requested display; a functional test has nothing to put on a gradient. The Overlays menu's "Test pass/fail" toggle is also available on a **parametric** test that happens to carry recorded verdicts (e.g. a tester-recorded PTR `TEST_FLG`), as an alternative to judging by the test limits.
+Selecting a functional test as the active test always renders as **Test pass/fail** (`passFailDisplay: 'test'`) — coloured by the tester's *recorded* verdict from `die.testPass`, green pass / red fail, undirected (there is no "which side" the way test limits have a high/low side). This is forced regardless of the requested display; a functional test has nothing to put on a gradient. The View menu's "Test pass/fail" toggle is also available on a **parametric** test that happens to carry recorded verdicts (e.g. a tester-recorded PTR `TEST_FLG`), as an alternative to judging by the test limits.
 
 Functional tests are excluded from every parametric statistic — per-test stats, capability, correlation, distribution charts, value stacks, and regional value findings — since a mean or Cpk of a binary outcome is meaningless. They get their own pass-rate analysis instead: `stats.functionalYield` (one entry per functional test, with `passDies`/`failDies`/`totalDies`/`passRatePercent`), a **Functional Tests** table in the [summary panel](findings.md#summary-panel) alongside — not replacing — the parametric Test values table, and regional pass-rate findings (`kind: 'functionalTest'`).
 

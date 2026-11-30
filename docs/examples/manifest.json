@@ -37,215 +37,6 @@
     },
     {
       "section": "Start here",
-      "id": "drilldown",
-      "file": "drilldown.html",
-      "title": "Charting a selection",
-      "blurb": "right-click a cluster, a finding, a bin, a wafer or a chart mark for charts and tables of just those dies, on one wafer or across a lot, with nothing to wire",
-      "guide": {
-        "label": "User guide: Charting dies and wafers",
-        "href": "../user-guide.md#44-charting-dies-and-wafers"
-      },
-      "dataFiles": []
-    },
-    {
-      "section": "What your users get",
-      "id": "summary-panel",
-      "file": "statistics.html",
-      "anchor": "#summary-panel",
-      "title": "Summary panel",
-      "blurb": "persistent metadata and stats sidebar docked beside the map",
-      "guide": {
-        "label": "Guide: Summary panel",
-        "href": "../guide/findings.md#summary-panel"
-      },
-      "dataFiles": []
-    },
-    {
-      "section": "What your users get",
-      "id": "findings",
-      "file": "statistics.html",
-      "anchor": "#findings",
-      "title": "Statistical findings",
-      "blurb": "ring, quadrant, cluster, edge-arc analysis on a single wafer",
-      "guide": {
-        "label": "Guide: Adding statistical findings",
-        "href": "../guide/findings.md#adding-statistical-findings"
-      },
-      "dataFiles": []
-    },
-    {
-      "section": "What your users get",
-      "id": "gallery",
-      "file": "statistics.html",
-      "anchor": "#lot-gallery",
-      "title": "Lot gallery",
-      "blurb": "card grid of multiple wafers with shared controls and stacked modes",
-      "guide": {
-        "label": "Guide: Building a lot gallery",
-        "href": "../guide/galleries.md#building-a-lot-gallery"
-      },
-      "dataFiles": []
-    },
-    {
-      "section": "What your users get",
-      "id": "lot-findings",
-      "file": "statistics.html",
-      "anchor": "#lot-findings",
-      "title": "Lot-level findings",
-      "blurb": "cross-wafer trend detection with `analyzeWaferLot`",
-      "guide": {
-        "label": "Guide: Lot-level statistical findings",
-        "href": "../guide/galleries.md#lot-level-statistical-findings"
-      },
-      "dataFiles": []
-    },
-    {
-      "section": "What your users get",
-      "id": "lot-stack",
-      "file": "statistics.html",
-      "anchor": "#lot-stack",
-      "title": "Lot-stack spatial analysis",
-      "blurb": "mean/median/stddev maps aggregated across a lot",
-      "guide": {
-        "label": "Guide: Recipes",
-        "href": "../guide/recipes.md#recipes"
-      },
-      "dataFiles": []
-    },
-    {
-      "section": "What your users get",
-      "id": "insights",
-      "file": "insights.html",
-      "title": "Chart gallery",
-      "blurb": "every chart and table the library draws, live on one lot, with no charting library to add: the built-in charts on the Insights tabs, one of each chart type in My charts, and the tables behind them",
-      "guide": {
-        "label": "Guide: The Insights tab",
-        "href": "../guide/galleries.md#the-insights-tab"
-      },
-      "dataFiles": []
-    },
-    {
-      "section": "What your users get",
-      "id": "insights-plots",
-      "file": "insights-plots.html",
-      "title": "Charts, tables and attributes",
-      "blurb": "the My charts tab kept by the host with `insights.plots` and `onPlotsChange`, the Data tab, drilldown, and your own names for wafer attributes with `attributes`",
-      "guide": {
-        "label": "Guide: Saved charts, the Data tab and attribute names",
-        "href": "../guide/galleries.md#saved-charts-the-my-charts-tab-kept-by-the-host"
-      },
-      "dataFiles": []
-    },
-    {
-      "section": "What your users get",
-      "id": "filters",
-      "file": "filters.html",
-      "title": "Filtering wafers and dies",
-      "blurb": "one filter for the gallery, a single map and Insights, kept by the host with `insights.filter` and `onFilterChange`; filters saved by name with `savedFilters`, and a hand-written `wafermap-filters` file read by Import…",
-      "guide": {
-        "label": "Guide: The filter",
-        "href": "../guide/galleries.md#the-filter"
-      },
-      "dataFiles": []
-    },
-    {
-      "section": "What your users get",
-      "id": "validity-limits",
-      "file": "validity-limits.html",
-      "title": "Validity limits",
-      "blurb": "tester clamps and open-circuit readings kept out of the map and statistics with `validLow`/`validHigh` and `valueFilter`, with the excluded values counted",
-      "guide": {
-        "label": "Guide: Validity limits",
-        "href": "../guide/data.md#validity-limits-values-that-are-not-measurements"
-      },
-      "dataFiles": []
-    },
-    {
-      "section": "What your users get",
-      "id": "derived-tests",
-      "file": "derived-tests.html",
-      "title": "Derived tests and sweeps",
-      "blurb": "tests computed per die from an expression, and an ordered run of tests read as a response curve with its crossing point and separation measured",
-      "guide": {
-        "label": "API: DerivedTestDef",
-        "href": "../api/core.md#419-derivedtestdef"
-      },
-      "dataFiles": []
-    },
-    {
-      "section": "What your users get",
-      "id": "sweeps",
-      "file": "sweeps.html",
-      "title": "Parametric sweeps",
-      "blurb": "five characterisation sweeps in their own Insights tab — temperature inversion, DIBL on a log scale via derived tests, data retention, output drive, and a resistance distribution whose thresholds are read from the test names onto a log axis — each read as a pair of curves with the crossing and width measured",
-      "guide": {
-        "label": "Guide: Derived tests and sweeps",
-        "href": "../guide/galleries.md#derived-tests-and-sweeps"
-      },
-      "dataFiles": []
-    },
-    {
-      "section": "What your users get",
-      "id": "reticle",
-      "file": "reticle.html",
-      "title": "Reticle overlays",
-      "blurb": "photolithography field grid and reticle-position findings",
-      "guide": {
-        "label": "Guide: Reticle overlays",
-        "href": "../guide/layouts.md#reticle-overlays"
-      },
-      "dataFiles": []
-    },
-    {
-      "section": "What your users get",
-      "id": "multi-project-wafer",
-      "file": "multi-project-wafer.html",
-      "title": "Multi-project wafers",
-      "blurb": "compact layout for sparse reticles, with original coordinates, axis labels and layout diagnostics",
-      "guide": {
-        "label": "Guide: Compact layout for multi-project wafers",
-        "href": "../guide/layouts.md#compact-layout-for-multi-project-wafers"
-      },
-      "dataFiles": []
-    },
-    {
-      "section": "What your users get",
-      "id": "test-sites",
-      "file": "test-sites.html",
-      "title": "Multi-site parallel testing",
-      "blurb": "site-based analysis across a multi-site prober card",
-      "dataFiles": []
-    },
-    {
-      "section": "What your users get",
-      "id": "real-data",
-      "file": "real-data.html",
-      "title": "Real wafer data (WM-811K)",
-      "blurb": "open dataset with 811 000 wafer records",
-      "guide": {
-        "label": "Guide: Adding statistical findings",
-        "href": "../guide/findings.md#adding-statistical-findings"
-      },
-      "dataFiles": [
-        "wm811k-sample.json"
-      ]
-    },
-    {
-      "section": "What your users get",
-      "id": "mixedwm38",
-      "file": "mixedwm38.html",
-      "title": "Mixed patterns (MixedWM38)",
-      "blurb": "classified failure pattern dataset",
-      "guide": {
-        "label": "Pattern Detection",
-        "href": "../pattern-detection.md"
-      },
-      "dataFiles": [
-        "mixedwm38-sample.json"
-      ]
-    },
-    {
-      "section": "Building it: data in",
       "id": "first-map",
       "file": "first-map.html",
       "title": "Your first wafer map",
@@ -257,7 +48,7 @@
       "dataFiles": []
     },
     {
-      "section": "Building it: data in",
+      "section": "Start here",
       "id": "csv-data",
       "file": "csv-data.html",
       "title": "Loading CSV data",
@@ -272,7 +63,120 @@
       ]
     },
     {
-      "section": "Building it: data in",
+      "section": "Reading a wafer and a lot",
+      "id": "summary-panel",
+      "file": "statistics.html",
+      "anchor": "#summary-panel",
+      "title": "Summary panel",
+      "blurb": "persistent metadata and stats sidebar docked beside the map",
+      "guide": {
+        "label": "Guide: Summary panel",
+        "href": "../guide/findings.md#summary-panel"
+      },
+      "dataFiles": []
+    },
+    {
+      "section": "Reading a wafer and a lot",
+      "id": "findings",
+      "file": "statistics.html",
+      "anchor": "#findings",
+      "title": "Statistical findings",
+      "blurb": "ring, quadrant, cluster, edge-arc analysis on a single wafer",
+      "guide": {
+        "label": "Guide: Adding statistical findings",
+        "href": "../guide/findings.md#adding-statistical-findings"
+      },
+      "dataFiles": []
+    },
+    {
+      "section": "Reading a wafer and a lot",
+      "id": "gallery",
+      "file": "statistics.html",
+      "anchor": "#lot-gallery",
+      "title": "Lot gallery",
+      "blurb": "card grid of multiple wafers with shared controls and stacked modes",
+      "guide": {
+        "label": "Guide: Building a lot gallery",
+        "href": "../guide/galleries.md#building-a-lot-gallery"
+      },
+      "dataFiles": []
+    },
+    {
+      "section": "Reading a wafer and a lot",
+      "id": "lot-findings",
+      "file": "statistics.html",
+      "anchor": "#lot-findings",
+      "title": "Lot-level findings",
+      "blurb": "cross-wafer trend detection with `analyzeWaferLot`",
+      "guide": {
+        "label": "Guide: Lot-level statistical findings",
+        "href": "../guide/galleries.md#lot-level-statistical-findings"
+      },
+      "dataFiles": []
+    },
+    {
+      "section": "Reading a wafer and a lot",
+      "id": "lot-stack",
+      "file": "statistics.html",
+      "anchor": "#lot-stack",
+      "title": "Lot-stack spatial analysis",
+      "blurb": "mean/median/stddev maps aggregated across a lot",
+      "guide": {
+        "label": "Guide: Recipes",
+        "href": "../guide/recipes.md#recipes"
+      },
+      "dataFiles": []
+    },
+    {
+      "section": "Reading a wafer and a lot",
+      "id": "insights",
+      "file": "insights.html",
+      "title": "Chart gallery",
+      "blurb": "every chart and table the library draws, live on one lot, with no charting library to add: the built-in charts on the Insights tabs, one of each chart type in My charts, and the tables behind them",
+      "guide": {
+        "label": "Guide: The Insights tab",
+        "href": "../guide/galleries.md#the-insights-tab"
+      },
+      "dataFiles": []
+    },
+    {
+      "section": "Reading a wafer and a lot",
+      "id": "insights-plots",
+      "file": "insights-plots.html",
+      "title": "Charts, tables and attributes",
+      "blurb": "the My charts tab kept by the host with `insights.plots` and `onPlotsChange`, the Data tab, drilldown, and your own names for wafer attributes with `attributes`",
+      "guide": {
+        "label": "Guide: Saved charts, the Data tab and attribute names",
+        "href": "../guide/galleries.md#saved-charts-the-my-charts-tab-kept-by-the-host"
+      },
+      "dataFiles": []
+    },
+    {
+      "section": "Reading a wafer and a lot",
+      "id": "drilldown",
+      "file": "drilldown.html",
+      "title": "Charting a selection",
+      "blurb": "right-click a cluster, a finding, a bin, a wafer or a chart mark for charts and tables of just those dies, on one wafer or across a lot, with nothing to wire",
+      "guide": {
+        "label": "User guide: Charting dies and wafers",
+        "href": "../user-guide.md#44-charting-dies-and-wafers"
+      },
+      "dataFiles": []
+    },
+    {
+      "section": "Reading a wafer and a lot",
+      "id": "filters",
+      "file": "filters.html",
+      "title": "Filtering wafers and dies",
+      "blurb": "one filter for the gallery, a single map and Insights, kept by the host with `insights.filter` and `onFilterChange`; filters saved by name with `savedFilters`, and a hand-written `wafermap-filters` file read by Import…",
+      "guide": {
+        "label": "Guide: The filter",
+        "href": "../guide/galleries.md#the-filter"
+      },
+      "dataFiles": []
+    },
+    {
+      "section": "Your data",
       "id": "geometry",
       "file": "geometry.html",
       "anchor": "#inference",
@@ -285,7 +189,7 @@
       "dataFiles": []
     },
     {
-      "section": "Building it: data in",
+      "section": "Your data",
       "id": "partial-data",
       "file": "geometry.html",
       "anchor": "#centre-anchoring",
@@ -298,7 +202,7 @@
       "dataFiles": []
     },
     {
-      "section": "Building it: data in",
+      "section": "Your data",
       "id": "warnings",
       "file": "geometry.html",
       "anchor": "#warnings",
@@ -311,7 +215,7 @@
       "dataFiles": []
     },
     {
-      "section": "Building it: data in",
+      "section": "Your data",
       "id": "named-bins",
       "file": "named-bins.html",
       "title": "Bins and yield",
@@ -323,7 +227,7 @@
       "dataFiles": []
     },
     {
-      "section": "Building it: data in",
+      "section": "Your data",
       "id": "test-values",
       "file": "test-values.html",
       "title": "Test values",
@@ -335,7 +239,19 @@
       "dataFiles": []
     },
     {
-      "section": "Building it: data in",
+      "section": "Your data",
+      "id": "validity-limits",
+      "file": "validity-limits.html",
+      "title": "Validity limits",
+      "blurb": "tester clamps and open-circuit readings kept out of the map and statistics with `validLow`/`validHigh` and `valueFilter`, with the excluded values counted",
+      "guide": {
+        "label": "Guide: Validity limits",
+        "href": "../guide/data.md#validity-limits-values-that-are-not-measurements"
+      },
+      "dataFiles": []
+    },
+    {
+      "section": "Your data",
       "id": "bin-colours",
       "file": "bin-colours.html",
       "title": "Bin colours across a full program",
@@ -350,7 +266,7 @@
       ]
     },
     {
-      "section": "Building it: data in",
+      "section": "Your data",
       "id": "retests",
       "file": "retests.html",
       "title": "Retests",
@@ -362,7 +278,7 @@
       "dataFiles": []
     },
     {
-      "section": "Building it: data in",
+      "section": "Your data",
       "id": "metadata-mode",
       "file": "metadata-mode.html",
       "title": "Metadata / layout mode",
@@ -374,7 +290,7 @@
       "dataFiles": []
     },
     {
-      "section": "Building it: display, interaction and scale",
+      "section": "Display and interaction",
       "id": "display-control",
       "file": "display-control.html",
       "title": "Display control",
@@ -386,20 +302,20 @@
       "dataFiles": []
     },
     {
-      "section": "Building it: display, interaction and scale",
+      "section": "Display and interaction",
       "id": "color-schemes",
       "file": "display-control.html",
       "anchor": "#custom-schemes",
-      "title": "Data colour schemes",
-      "blurb": "register your own data colour scheme with `registerDataColorScheme`",
+      "title": "Custom colour schemes",
+      "blurb": "your own bin palette and value gradient (`registerBinColorScheme`, `registerValueColorScheme`), or a complete data colour scheme (`registerDataColorScheme`)",
       "guide": {
-        "label": "Guide: Data colours",
-        "href": "../guide/display.md#data-colours"
+        "label": "Guide: Custom colour schemes",
+        "href": "../guide/display.md#custom-colour-schemes"
       },
       "dataFiles": []
     },
     {
-      "section": "Building it: display, interaction and scale",
+      "section": "Display and interaction",
       "id": "theming",
       "file": "theming.html",
       "title": "Theming",
@@ -411,7 +327,7 @@
       "dataFiles": []
     },
     {
-      "section": "Building it: display, interaction and scale",
+      "section": "Display and interaction",
       "id": "interaction",
       "file": "interaction.html",
       "title": "Interaction API",
@@ -423,7 +339,63 @@
       "dataFiles": []
     },
     {
-      "section": "Building it: display, interaction and scale",
+      "section": "Wafer layouts",
+      "id": "reticle",
+      "file": "reticle.html",
+      "title": "Reticle overlays",
+      "blurb": "photolithography field grid and reticle-position findings",
+      "guide": {
+        "label": "Guide: Reticle overlays",
+        "href": "../guide/layouts.md#reticle-overlays"
+      },
+      "dataFiles": []
+    },
+    {
+      "section": "Wafer layouts",
+      "id": "multi-project-wafer",
+      "file": "multi-project-wafer.html",
+      "title": "Multi-project wafers",
+      "blurb": "compact layout for sparse reticles, with original coordinates, axis labels and layout diagnostics",
+      "guide": {
+        "label": "Guide: Compact layout for multi-project wafers",
+        "href": "../guide/layouts.md#compact-layout-for-multi-project-wafers"
+      },
+      "dataFiles": []
+    },
+    {
+      "section": "Wafer layouts",
+      "id": "test-sites",
+      "file": "test-sites.html",
+      "title": "Multi-site parallel testing",
+      "blurb": "site-based analysis across a multi-site prober card",
+      "dataFiles": []
+    },
+    {
+      "section": "Advanced analysis",
+      "id": "derived-tests",
+      "file": "derived-tests.html",
+      "title": "Derived tests",
+      "blurb": "tests computed per die from an expression: differences, ratios, ranges and pass/fail verdicts, each an ordinary test from then on",
+      "guide": {
+        "label": "Guide: Derived tests and sweeps",
+        "href": "../guide/galleries.md#derived-tests-and-sweeps"
+      },
+      "dataFiles": []
+    },
+    {
+      "section": "Advanced analysis",
+      "id": "sweeps",
+      "file": "sweeps.html",
+      "title": "Sweeps",
+      "blurb": "six characterisation sweeps in their own Insights tab — a SET and RESET threshold, temperature inversion, DIBL on a log scale via derived tests, data retention, output drive, and a resistance distribution whose thresholds are read from the test names onto a log axis — each read as a pair of curves with the crossing and width measured",
+      "guide": {
+        "label": "Guide: Derived tests and sweeps",
+        "href": "../guide/galleries.md#derived-tests-and-sweeps"
+      },
+      "dataFiles": []
+    },
+    {
+      "section": "Scale and real data",
       "id": "worker",
       "file": "worker.html",
       "title": "Web Worker",
@@ -435,7 +407,7 @@
       "dataFiles": []
     },
     {
-      "section": "Building it: display, interaction and scale",
+      "section": "Scale and real data",
       "id": "comparison",
       "file": "comparison.html",
       "title": "wafermap vs Plotly.js",
@@ -447,6 +419,34 @@
       "dataFiles": [
         "wm811k-sample.json",
         "../data/large-test.csv"
+      ]
+    },
+    {
+      "section": "Scale and real data",
+      "id": "real-data",
+      "file": "real-data.html",
+      "title": "Real wafer data (WM-811K)",
+      "blurb": "open dataset with 811 000 wafer records",
+      "guide": {
+        "label": "Guide: Adding statistical findings",
+        "href": "../guide/findings.md#adding-statistical-findings"
+      },
+      "dataFiles": [
+        "wm811k-sample.json"
+      ]
+    },
+    {
+      "section": "Scale and real data",
+      "id": "mixedwm38",
+      "file": "mixedwm38.html",
+      "title": "Mixed patterns (MixedWM38)",
+      "blurb": "classified failure pattern dataset",
+      "guide": {
+        "label": "Pattern Detection",
+        "href": "../pattern-detection.md"
+      },
+      "dataFiles": [
+        "mixedwm38-sample.json"
       ]
     },
     {

@@ -7,7 +7,7 @@ import { buildWaferMap } from '../dist/index.js';
 import { buildView } from '../dist/packages/renderer/buildView.js';
 import {
   dataColorsFor, dataColorsName, listDataColorSchemes, registerDataColorScheme, ratingT, ratingColor, signedColor, countColor, measuredColor,
-  shortfallRgb, valueSchemeFor, valueColorFn, passFailFillsFor, legacyDataColors, migrateColorOptions, RATING_BREAKS,
+  shortfallRgb, valueSchemeFor, valueColorFn, passFailFillsFor, effectiveDataColors, RATING_BREAKS,
 } from '../dist/packages/renderer/dataColors.js';
 import { binColorsForMaps } from '../dist/packages/renderer/binColors.js';
 import { WAFER_PREFERENCE_KEYS } from '../dist/packages/canvas-adapter/renderWaferMap.js';
@@ -137,22 +137,15 @@ test('the pass/fail display follows the scheme: Okabe-Ito keeps pass and fail ap
   for (const kind of KINDS) assert.ok(apart(hex(ok.pass), hex(ok.failHigh), kind) > 35, `okabe-ito, ${kind}`);
 });
 
-test('one preference: dataColors is saved; the old two are not preference keys', () => {
-  assert.ok(WAFER_PREFERENCE_KEYS.includes('dataColors'));
-  assert.ok(WAFER_PREFERENCE_KEYS.includes('reverseValueScheme'));
-  assert.ok(!WAFER_PREFERENCE_KEYS.includes('binColorScheme') && !WAFER_PREFERENCE_KEYS.includes('valueColorScheme'));
+test('saved preferences: the scheme, and a host bin palette and value gradient chosen over it', () => {
+  for (const k of ['dataColors', 'binColorScheme', 'valueColorScheme', 'reverseValueScheme']) assert.ok(WAFER_PREFERENCE_KEYS.includes(k), k);
 });
 
-test('the deprecated options are read for one release as a hint: accessible is Okabe-Ito, anything else is ignored', () => {
-  const warn = console.warn; console.warn = () => {};
-  try {
-    assert.equal(legacyDataColors('accessible', undefined), 'okabe-ito');
-    assert.equal(legacyDataColors('default', 'default'), undefined);
-    assert.equal(legacyDataColors('my-palette', 'plasma'), undefined);
-    assert.deepEqual(migrateColorOptions({ binColorScheme: 'accessible', showAxes: true }), { dataColors: 'okabe-ito', showAxes: true });
-    assert.deepEqual(migrateColorOptions({ binColorScheme: 'accessible', dataColors: 'calm' }), { dataColors: 'calm' }, 'an explicit choice wins');
-    assert.deepEqual(migrateColorOptions({ showAxes: true }), { showAxes: true });
-  } finally { console.warn = warn; }
+test("'accessible' bins are the Okabe-Ito scheme's bins over any scheme; the rest of the scheme is unchanged", () => {
+  const name = effectiveDataColors('calm', 'accessible');
+  assert.deepEqual(dataColorsFor(name).bins, dataColorsFor('okabe-ito').bins);
+  assert.deepEqual(dataColorsFor(name).rating, dataColorsFor('calm').rating);
+  assert.equal(dataColorsName(name), name, 'a scheme with a palette over it is a name every surface resolves');
 });
 
 test('a host can add a scheme, and binColorsForMaps takes a scheme', () => {

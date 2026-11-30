@@ -9,7 +9,7 @@ globalThis.HTMLElement = dom.window.HTMLElement;
 globalThis.HTMLDivElement = dom.window.HTMLDivElement;
 globalThis.Node = dom.window.Node;
 
-const { buildBinSection, buildTestSection, buildLotTestSection, buildCompactMetadataRows, buildMetadataStripRow, buildMetadataStripBox, metadataEntries, renderWaferSummaryContent: renderWaferSummaryContentRaw, renderLotSummaryContent: renderLotSummaryContentRaw } =
+const { TABLE_CSV, buildBinSection, buildTestSection, buildLotTestSection, buildCompactMetadataRows, buildMetadataStripRow, buildMetadataStripBox, metadataEntries, renderWaferSummaryContent: renderWaferSummaryContentRaw, renderLotSummaryContent: renderLotSummaryContentRaw } =
   await import('../dist/packages/canvas-adapter/summaryPanel.js');
 // These panels are built without a map, so each test states the pass bins it judges by.
 const renderWaferSummaryContent = (panel, params) => renderWaferSummaryContentRaw(panel, { passBins: [1], ringCount: 4, ...params });
@@ -187,10 +187,12 @@ test('buildLotFunctionalSection — pools per-wafer functionalYield counts exact
 // concatenating several wafers' test-values.csv files produced rows with no
 // way to tell which wafer a row came from.
 
-function clickExport(section) {
-  const btn = [...section.querySelectorAll('button')].find(b => /CSV$/.test(b.textContent));
-  btn.click();
-}
+/** Saves a statistics table's CSV through the save hook it was built with: the export a Data tab's Export CSV runs. */
+const saveTable = (section) => {
+  const el = section.matches?.('[data-wmap-table-csv]') ? section : section.querySelector('[data-wmap-table-csv]');
+  return TABLE_CSV.get(el).save();
+};
+const clickExport = saveTable;
 
 test('buildTestSection — a supplied waferMetadata is stamped as leading CSV columns, not table columns', () => {
   const dies = [die({ testValues: { 1050: 1 } }), die({ testValues: { 1050: 3 } })];
@@ -409,7 +411,7 @@ test('renderLotSummaryContent — "Summary report" opens an in-app modal too', a
   assert.ok(modal.querySelector('iframe'), 'expected the lot report HTML to be rendered via an iframe');
 });
 
-test('renderLotSummaryContent — "Data tables" CSV carries only metadata common to every wafer', async () => {
+test('renderLotSummaryContent — "Data tables" Dies CSV: a common field once per row, a field that groups the wafers with each die\'s own value', async () => {
   const panel = panelDiv();
   document.body.innerHTML = '';
   const lotSummary = { level: 'lot', hasNotableFindings: false, findings: [], lotYieldSeries: [], stats: { waferCount: 2 }, perWafer: [] };
@@ -428,9 +430,14 @@ test('renderLotSummaryContent — "Data tables" CSV carries only metadata common
   assert.ok(exportBtn, 'expected an Export CSV button inside the modal');
   exportBtn.click();
 
-  const headerLine = saved.text.split('\n')[0];
-  assert.ok(headerLine.includes('Lot'), `common field should appear: ${headerLine}`);
-  assert.ok(!headerLine.includes('Product'), `varying field must not appear: ${headerLine}`);
+  const [headerLine, ...lines] = saved.text.trim().split('\n');
+  const head = headerLine.split(',');
+  assert.ok(head.includes('Lot'), `common field should appear: ${headerLine}`);
+  // A field that differs between the wafers is each die's own wafer's value, never one wafer's value for all.
+  const waferCol = head.indexOf('Wafer'), product = head.indexOf('Product');
+  assert.ok(product >= 0, `a field that groups the wafers is a column: ${headerLine}`);
+  const byWafer = Object.fromEntries(lines.map(l => l.split(',')).map(c => [c[waferCol], c[product]]));
+  assert.deepEqual(byWafer, { W1: 'A', W2: 'B' });
 });
 
 test('renderLotSummaryContent — "Data tables" is present by default (no dieListOptions at all)', () => {

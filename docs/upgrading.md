@@ -12,7 +12,7 @@ each removal, and whether it could come back, are in
 
 ## 0.41.0
 
-### Data colours replace the bin palette and value gradient options
+### Data colour schemes
 
 One choice, `dataColors`, sets every colour that stands for data: the bin palette, the measured ramp, the counts and
 signed scales, yield and pass-rate colours, the pass/fail display, categories and the bars and tints of charts, tables and
@@ -20,34 +20,15 @@ reports. The schemes are `'classic'` (the default), `'okabe-ito'`, `'calm'`, `'v
 lists them and `registerDataColorScheme(name, scheme)` adds your own. It is a `WaferPreferences` key, so a host that saves
 preferences saves it.
 
-| Before | Now |
-| --- | --- |
-| `binColorScheme: 'accessible'` | `dataColors: 'okabe-ito'` |
-| `binColorScheme: 'default'`, `valueColorScheme: 'default'` | `dataColors: 'classic'` (or leave it unset) |
-| any other `binColorScheme` or `valueColorScheme` | choose a scheme, or `registerDataColorScheme` one of your own |
-| `binColorsForMaps(maps, { binColorScheme })` | `binColorsForMaps(maps, { dataColors })` |
-| `registerBinColorScheme(name, { label, pass, fail })` | `registerDataColorScheme(name, scheme)`; the old call still works until 0.42.0 and registers Classic with your bin palette |
-| `listBinColorSchemes()` | `listDataColorSchemes()` |
+Your own bin palettes and value gradients keep working as before. `registerBinColorScheme` and `registerValueColorScheme`
+register them, `binColorScheme` and `valueColorScheme` choose them, and the Colours menu lists them under their labels
+(**Bin colours** for bin maps, **Value colours** for value and stacked maps). A palette or gradient you choose replaces
+that part of whichever data colour scheme the reader picks, so the reader can change scheme without losing your colours,
+and can go back to the scheme's own with **Scheme colours**. `binColorsForMaps` takes `binColorScheme` beside `dataColors`.
+`'accessible'` is the Okabe-Ito scheme's colour-blind safe bins.
 
-The old options are read for one release as a hint (`'accessible'` is `'okabe-ito'`; anything else is ignored, with a
-console notice once). `registerBinColorScheme`, `listBinColorSchemes`, `registerValueColorScheme`, `listValueColorSchemes`
-and `resolveValueColorFn` are deprecated and removed in 0.42.0. A gradient registered with `registerValueColorScheme` is
-offered only to a plot that names it, not to the maps.
-
-`reverseValueScheme` stays and flips the scheme's measured ramp only. The default bin palette is Classic's: its pass green
-and first fail colour differ from the previous Default's, so a host that needs exact bin colours sets `BinDef.color` or
-registers a scheme.
-
-### Plasma and Mako are no longer plot gradients
-
-A plot's `colorGradient` takes `'default'` (Viridis), `'cividis'`, `'greyscale'`, `'inferno'`, `'traffic'` or `'jet'`. A
-saved `'plasma'` or `'mako'` draws Viridis; replace it with `'inferno'` (closest to Plasma) or `'greyscale'` (closest to
-Mako).
-
-### A count map keeps the scheme's counts scale
-
-The stacked count modes (`stackedBins`, `stackedSoftBins`, `stackedFails`) always draw on the counts scale, where a count
-of zero is quiet. Reverse and the measured ramp apply to measured values only.
+With no `binColorScheme` or `valueColorScheme`, a map draws the Classic scheme's colours. Its pass green, first fail
+colour and measured ramp differ from the previous defaults; set `BinDef.color` where exact bin colours matter.
 
 ### Change colour… for one bin
 

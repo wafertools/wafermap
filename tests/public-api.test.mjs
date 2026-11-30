@@ -227,7 +227,7 @@ test('aggregation, inference, classification, formatting, and color helpers are 
   assert.equal(contrastTextColor('#000000'), '#ffffff');
 
   assert.equal(dataColorsFor('classic').label, 'Classic');
-  assert.ok(listBinColorSchemes().some((scheme) => scheme.name === 'okabe-ito'));
+  assert.ok(listBinColorSchemes().some((scheme) => scheme.name === 'accessible'));
   assert.ok(listValueColorSchemes().some((scheme) => scheme.name === 'default'));
 
   registerValueColorScheme('custom-suite', {

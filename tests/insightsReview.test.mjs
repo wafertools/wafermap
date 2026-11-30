@@ -360,19 +360,20 @@ test('no export button without a host save hook', async () => {
   handle.destroy();
 });
 
-test('every CSV button names what it exports', async () => {
-  // Three buttons all read "Export CSV" — correlation, test values, functional —
-  // and two of them sit on adjacent cards in the Insights Overview, where the
-  // label was the only thing distinguishing them and distinguished nothing.
+test('the Statistics export names what it exports: one Export CSV that asks which table, by name, when there are several', async () => {
+  // Two tables side by side with a bare "Export CSV" each would be ambiguous. The view has one Copy / Export CSV row,
+  // as Wafers and Dies do, and with more than one table it lists them by name.
   const { items, lot } = lotItems(3);
-  // The test tables are the Data tab's Statistics view (they were Overview cards).
   const tab = mountInsights(items, lot, 'data');
-  const overviewCsv = [...tab.el.querySelectorAll('button')]
-    .map(b => b.textContent).filter(t => /CSV$/.test(t ?? ''));
-  assert.ok(overviewCsv.length >= 1, 'Statistics has at least the test-values export');
-  assert.ok(!overviewCsv.includes('Export CSV'), `bare "Export CSV" is ambiguous: ${overviewCsv}`);
-  for (const label of overviewCsv) {
-    assert.match(label, /^(Test values|Functional) CSV$/, label);
+  const csvButtons = [...tab.el.querySelectorAll('button')].filter(b => /CSV$/.test(b.textContent ?? ''));
+  assert.equal(csvButtons.length, 1, `one export button: ${csvButtons.map(b => b.textContent)}`);
+  const tables = [...tab.el.querySelectorAll('[data-wmap-table-csv]')];
+  assert.ok(tables.length >= 1, 'Statistics has at least the test-values table');
+  csvButtons[0].dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  if (tables.length > 1) {
+    const names = [...dom.window.document.querySelectorAll('[role="menuitem"]')].map(i => i.textContent);
+    assert.deepEqual(names, ['Test values', 'Functional tests'].slice(0, tables.length), `each table by name: ${names}`);
+    dom.window.document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   }
   tab.destroy();
 });

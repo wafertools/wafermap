@@ -159,9 +159,12 @@ const dist = resolve(root, 'dist');
 //   2026-11-26: render (initial) raised 516,000 -> 526,000 (measured 521,504; 176.7 KB gzipped; 514,426 before): the
 //   chrome row (one surface, its zones and the step-by-step fit), View ▾ and Export ▾, and two icons. No new module
 //   reaches the initial chunk; the Summary report and tables stay loaded on demand.
+//   2026-11-28: render (initial) raised 526,000 -> 532,000 (measured 526,092; 178.3 KB gzipped): the View menu's one-line choices,
+//   the field list card and the strip fitted to the room the row has, Greyscale, the chrome row's held fit step, and bar
+//   values turned upward. All in the initial chunk because the top row is.
 const THRESHOLDS = {
   'wafermap (root)':            312_000,  // minified bytes — measured 308,514 (106.8 KB gzipped)
-  'wafermap/render (initial)':  526_000,  // minified bytes — measured 521,504 (176.7 KB gzipped); plot store, the cards' caption, print support and the chrome row (chromeRow.ts, View ▾, Export ▾) included; guide, Insights, drilldown, data tab and report builders excluded
+  'wafermap/render (initial)':  532_000,  // minified bytes — measured 526,092 (178.3 KB gzipped); plot store, the cards' caption, print support and the chrome row (chromeRow.ts, View ▾, Export ▾) included; guide, Insights, drilldown, data tab and report builders excluded
 };
 
 async function bundleSize(entryPoint, plugins = []) {

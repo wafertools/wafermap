@@ -841,16 +841,18 @@ Options (not exports) that still work and log a one-time notice through `noticeO
 - **Verdict.** Keep deprecated; remove in a later minor once tsmap has moved over (its saved sweeps file is migrated into
   its plots once).
 
-# Part 4: replaced by data colour schemes in 0.41.0
+# Part 4: colour choices around data colour schemes (0.41.0)
 
-One choice, `dataColors`, now sets every colour that stands for data. The two options and the registries behind them are
-deprecated for one release and removed in 0.42.0 (`tests/deprecations.test.mjs` holds the date).
+One choice, `dataColors`, sets every colour that stands for data. A host's own bin palettes and value gradients are kept
+as supported features over it, not deprecated: hosts build their own apps on them and define custom palettes and
+gradients for their data, and a deprecation window is not a reason to take a used feature away
+(`tests/hostColorSchemes.test.mjs` runs 0.40.1-style host code against each release).
 
-| Item | Why it is leaving | Danger of keeping or restoring | Verdict |
+| Item | Considered for removal because | Danger of removing | Verdict |
 |---|---|---|---|
-| `binColorScheme` and `valueColorScheme` options (`WaferPreferences`, `RenderOptions`, `GalleryOptions`) | Two saved choices, one for bins and one for values, left the rest of the data colours (yield, counts, signed, categories, tints) with no choice at all, and a reader could not tell which of two lists a colour came from. | A host that keeps setting them gets no effect after 0.42.0. Until then a saved `binColorScheme: 'accessible'` is read as `dataColors: 'okabe-ito'`, and any other value is ignored with a console notice once. | **Remove in 0.42.0.** Use `dataColors`. |
-| `registerBinColorScheme`, `listBinColorSchemes` | A bin palette is one part of a scheme. | A palette alone has no measured ramp, rating or signed scale to go with it. `registerBinColorScheme` still works until 0.42.0 by registering Classic with the given bin palette as a scheme. | **Remove in 0.42.0.** Use `registerDataColorScheme`, `listDataColorSchemes`. |
-| `registerValueColorScheme`, `listValueColorSchemes`, `resolveValueColorFn` | A gradient is one part of a scheme, and what a map draws now comes from the scheme's roles. | A gradient registered here is offered only to a plot that names it (`colorGradient`); the maps and the other charts never use it. | **Remove in 0.42.0.** Use `registerDataColorScheme`. |
-| `'plasma'` and `'mako'` plot gradients | Measured 2026-11-24 under simulated colour blindness: Plasma is the weakest of the set for tritanopia (smallest step 3.3 ΔE) and close to Inferno; Mako is close to Greyscale and its near-black low end reads as an unfilled die. | A plot naming either draws Viridis. Restoring them adds two near-duplicates and a low end that hides data. | **Keep removed.** Use `'inferno'` or `'greyscale'`. |
+| `binColorScheme` and `valueColorScheme` options (`WaferPreferences`, `RenderOptions`, `GalleryOptions`) | Two saved choices beside `dataColors`. | A host's maps would silently lose its own colours. | **Kept (2026-11-29).** Each replaces one part of the reader's scheme, whichever scheme is picked; the Colours menu lists the host's under their labels. |
+| `registerBinColorScheme`, `listBinColorSchemes` | A bin palette is one part of a scheme. | As above. | **Kept (2026-11-29).** |
+| `registerValueColorScheme`, `listValueColorSchemes`, `resolveValueColorFn` | A gradient is one part of a scheme. | As above. | **Kept (2026-11-29).** A registered gradient colours the maps, their keys and the charts that use the measured ramp. |
+| `'plasma'` and `'mako'` gradients | Measured 2026-11-24 under simulated colour blindness: Plasma is the weakest of the set for tritanopia (smallest step 3.3 ΔE) and close to Inferno; Mako is close to Greyscale and its near-black low end can read as an unfilled die. | A saved choice or a plot naming either would silently draw Viridis. | **Restored (2026-11-29).** Not the default; offered for hosts and plots that already name them. |
 | `'counts'` and `'diverging'` as value gradients | Their meaning is fixed (a count map, a signed map), so they are roles of a scheme, not a reader's choice for a measured value. | A reader who chose one for a measured value drew a count scale on a measurement. | **Keep removed.** A map takes them by what it shows. |
 | The grey wafer disc and `--wmap-wafer-bg` default | A ground darker than the canvas made pale bin colours and the die gaps harder to see. | The token still sets a ground outright; unset, the disc is the canvas colour, as in 0.40.1. | **Keep the token, no default tint.** |

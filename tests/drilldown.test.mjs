@@ -257,7 +257,9 @@ test('Test statistics opens the Test Values table over just the selection, stamp
   const box = document.querySelector('.wmap-overlay-box');
   assert.match(box.textContent, /Test values/);
   assert.match(box.textContent, /N=6/);
-  [...box.querySelectorAll('button')].find(b => /Test values CSV$/i.test(b.textContent)).click();
+  // The view's one Export CSV; with a functional table as well it asks which, and Test values is chosen.
+  box.querySelector('[data-wmap-data-export]').click();
+  [...document.querySelectorAll('[role="menuitem"]')].find(i => i.textContent === 'Test values')?.click();
   const [header, first] = saved.c.split('\n');
   assert.match(header, /Population/);
   assert.match(first, /6 dies selected on W07/);

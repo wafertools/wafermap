@@ -11,7 +11,7 @@
 // box brings the automatic one back.
 
 import { WAFER_WORDS, isWaferWords, type PlotWords } from '../stats/plotWords.js';
-import { combinationIssue, defaultSweep, describeTitleDrift, fieldKey, fieldsForRole, titleDrift, withTestSetNames, type FieldFacts, type FieldOption, type PlotRole } from '../stats/plotData.js';
+import { barsAddUp, combinationIssue, defaultSweep, describeTitleDrift, dieCountOf, fieldKey, fieldsForRole, titleDrift, withTestSetNames, type FieldFacts, type FieldOption, type PlotRole } from '../stats/plotData.js';
 import { isBinned, isField, isPassRateSet, isStatReference, isTestSet, PLOT_REFERENCES_MAX, PLOTS_FORMAT, PLOTS_VERSION, plotIssue, readPlot, readPlotsFile, syntaxErrorAt, sameField, xFieldsOf, PLOT_BINS_DEFAULT, PLOT_BINS_MAX, PLOT_BINS_MIN, PLOT_X_LEVELS, type PlotAxis, type PlotBinnedField, type PlotField, type PlotLimits, type PlotNormalize, type PlotReference, type PlotSpec, type PlotTestSet } from '../stats/plotSpec.js';
 import { formatTestList, parseTestList } from '../stats/sweepText.js';
 import type { TestDef } from '../renderer/buildWaferMap.js';
@@ -154,13 +154,31 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
 
   const row = (label: string, control: HTMLElement, hint?: string): HTMLElement => fieldRow(doc, label, control, hint);
 
+  /** Draws the form again, with focus back on the list `hook` names: the control the reader just used. */
+  const rebuildAt = (hook: string): void => {
+    build();
+    root.querySelector<HTMLElement>(`[data-wmap-select="${hook}"]`)?.focus();
+  };
+  /**
+   * An edit that chooses a field or how values combine. Other controls depend on it (the fields each list greys, the
+   * bar layouts offered, the sections shown), so the form is drawn again.
+   */
+  const choose = (hook: string, fn: (draft: PlotSpec) => void): void => { edit(fn); rebuildAt(hook); };
+  /** Whether the bars have one colour whatever the data holds, so there is nothing to stack or compare. */
+  const oneColour = (): boolean => {
+    const c = plot.fields?.color;
+    if (c && 'none' in c) return true;
+    return (c === undefined || 'follow' in c) && o.followLabel() === undefined && !o.followsWafers?.();
+  };
+
   /** The facts the cross-field rules need of one field of the catalogue. */
   const factsOf = (f: PlotField | undefined): FieldFacts | undefined => {
     // A set of tests is not one entry of the catalogue: it is measured values, one per die and test.
     if (isTestSet(f)) return { label: 'Tests', level: 'die', kind: 'numeric', yield: false };
     const opt = f && o.catalogue.find(c => sameField(c.field, isBinned(f) ? f.binned : f));
     // Put into ranges, a measured value or a number is a category of its own level.
-    return opt ? { label: opt.name, level: opt.level, kind: f && isBinned(f) ? 'categorical' : opt.kind, yield: !(f && isBinned(f)) && 'builtin' in opt.field && opt.field.builtin === 'yield' } : undefined;
+    return opt ? { label: opt.name, level: opt.level, kind: f && isBinned(f) ? 'categorical' : opt.kind, yield: !(f && isBinned(f)) && 'builtin' in opt.field && opt.field.builtin === 'yield',
+      dieCount: !(f && isBinned(f)) && opt.level === 'wafer' && !!dieCountOf(opt.field) } : undefined;
   };
   /** The X field or levels of `p`, outer first: a copy, so trying a field at a level never edits the plot itself. */
   const xLevels = (p: PlotSpec = plot): PlotField[] => [...xFieldsOf(p.fields?.x)];
@@ -271,13 +289,14 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
       options.unshift({ value: fieldKey(current), label: `${name} (${inLot ? 'not usable here' : 'not in this lot'})`, group: 'Saved' });
     }
     const value = current ? (isTestSet(current) ? SET : fieldKey(current)) : opts.optional ? COUNT : '';
+    const hook = role === 'x' && at > 0 ? `plot-x-${at + 1}` : `plot-${role}`;
     const sel = makeListSelect(options, value, key => {
-      if (key === COUNT) { edit(d => { delete d.fields![role]; }); return; }
-      if (key === SET) { if (!ySet()) { chooseSet(); build(); } return; }
+      if (key === COUNT) { choose(hook, d => { delete d.fields![role]; }); return; }
+      if (key === SET) { if (!ySet()) { chooseSet(); rebuildAt(hook); } return; }
       const f = fieldByKey(key) ?? current;
       if (!f) return;
       const leavingSet = role === 'y' && !!ySet();
-      edit(d => {
+      choose(hook, d => {
         if (role === 'x') { const levels = xLevels(d); levels[at] = f; setXLevels(d, levels); } else d.fields!.y = f;
         if (!leavingSet) return;
         // One test again: the field that divided the set has nothing left to divide.
@@ -285,8 +304,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
         if (kept.length !== levels.length) setXLevels(d, kept.length || !(d.chart === 'box' || d.chart === 'bar') ? kept : [{ builtin: 'wafer' }]);
         if (isTestField(d.fields!.color as PlotField | undefined)) delete d.fields!.color;
       });
-      if (leavingSet || isBinned(f) || (current && isBinned(current))) build();
-    }, { maxWidth: '100%', ownerDocument: doc, ariaLabel, emptyText: 'Choose a field…', searchPlaceholder: 'Filter fields…', hook: role === 'x' && at > 0 ? `plot-x-${at + 1}` : `plot-${role}` });
+    }, { maxWidth: '100%', ownerDocument: doc, ariaLabel, emptyText: 'Choose a field…', searchPlaceholder: 'Filter fields…', hook });
     sel.style.width = '100%';
     return sel;
   }
@@ -487,7 +505,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
       { value: 'value', label: 'By their value' },
       { value: 'shortfall', label: 'Short of the overall yield' },
     ];
-    const sel = makeListSelect(options, plot.colorBars ?? AUTO, key => edit(d => { if (key === AUTO) delete d.colorBars; else d.colorBars = key as 'value' | 'shortfall'; }),
+    const sel = makeListSelect(options, plot.colorBars ?? AUTO, key => choose('plot-color-bars', d => { if (key === AUTO) delete d.colorBars; else d.colorBars = key as 'value' | 'shortfall'; }),
       { maxWidth: '100%', ownerDocument: doc, ariaLabel: 'Colour bars', hook: 'plot-color-bars' });
     sel.style.width = '100%';
     return row('Colour bars', sel, 'By their value: each bar coloured on a key, as a heatmap cell is (a yield or count is quiet when nothing is wrong and warmer the further from it). Short of the overall yield, for a yield or pass rate: bars keep their colour, and a bar 1, 2, or 4 or more points below the yield of all the bars together turns orange, stronger the further below.');
@@ -516,9 +534,11 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
     // On the Yield field the mean is an average of the wafers' yields, each wafer once: named so beside the yield itself.
     const options: ListSelectOption[] = [{ value: AUTO, label: 'Automatic' }, ...(['mean', 'median', 'min', 'max', 'sum', 'count'] as const).map(k => ({ value: k, label: yIsYield && k === 'mean' ? `Average of ${wd.row.one} ${rateLow}s` : AGGREGATE_LABEL[k] }))];
     if (yIsYield) options.push({ value: 'yield', label: o.plain ? `${wd.rate} of all the ${itemMany} together` : AGGREGATE_LABEL.yield });
-    const sel = makeListSelect(options, plot.aggregate ?? AUTO, key => edit(d => {
-      if (key === AUTO) delete d.aggregate; else d.aggregate = key as PlotSpec['aggregate'];
-    }), { maxWidth: '100%', ownerDocument: doc, ariaLabel: 'Combine values by', hook: 'plot-aggregate' });
+    const sel = makeListSelect(options, plot.aggregate ?? AUTO, key => {
+      // The reader is in Advanced: it stays open, even where Automatic leaves its button with nothing to say.
+      advancedOpen = true;
+      choose('plot-aggregate', d => { if (key === AUTO) delete d.aggregate; else d.aggregate = key as PlotSpec['aggregate']; });
+    }, { maxWidth: '100%', ownerDocument: doc, ariaLabel: 'Combine values by', hook: 'plot-aggregate' });
     sel.style.width = '100%';
     return sel;
   }
@@ -533,12 +553,11 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
     ];
     const value = c === undefined || 'follow' in c ? FOLLOW : 'none' in c ? NONE : fieldKey(c);
     const sel = makeListSelect(opts, value, key => {
-      edit(d => {
+      choose('plot-color', d => {
         if (key === FOLLOW) delete d.fields!.color;
         else if (key === NONE) d.fields!.color = { none: true };
         else { const f = fieldByKey(key); if (f) d.fields!.color = f; }
       });
-      if (key.startsWith('binned:') || value.startsWith('binned:')) build();
     }, { maxWidth: '100%', ownerDocument: doc, ariaLabel: 'Colour', searchPlaceholder: 'Filter fields…', hook: 'plot-color' });
     sel.style.width = '100%';
     return withRanges(sel, c && isField(c) ? c : undefined, 'color', (d, fn) => { const b = d.fields!.color; if (b && isField(b) && isBinned(b)) fn(b); });
@@ -555,8 +574,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
     const sel = makeListSelect(options, value, key => {
       const f = fieldByKey(key);
       if (!f) return;
-      edit(d => { d.fields!.rows = f; });
-      if (key.startsWith('binned:') || value.startsWith('binned:')) build();
+      choose('plot-rows', d => { d.fields!.rows = f; });
     }, { maxWidth: '100%', ownerDocument: doc, ariaLabel: 'Rows', emptyText: 'Choose a field…', searchPlaceholder: 'Filter fields…', hook: 'plot-rows' });
     sel.style.width = '100%';
     return withRanges(sel, current, 'rows', (d, fn) => { const b = d.fields!.rows; if (b && isBinned(b)) fn(b); });
@@ -579,11 +597,10 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
     options.push(...rangeEntries('facet'));
     const was = current ? fieldKey(current) : NONE;
     const sel = makeListSelect(options, was, key => {
-      edit(d => {
+      choose('plot-facet', d => {
         if (key === NONE) delete d.fields!.facet;
         else { const f = fieldByKey(key); if (f) d.fields!.facet = f; }
       });
-      if (key.startsWith('binned:') || was.startsWith('binned:')) build();
     }, { maxWidth: '100%', ownerDocument: doc, ariaLabel: 'Panels', searchPlaceholder: 'Filter fields…', hook: 'plot-facet' });
     sel.style.width = '100%';
     return withRanges(sel, current, 'facet', (d, fn) => { const b = d.fields!.facet; if (b && isBinned(b)) fn(b); });
@@ -1013,7 +1030,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
       : c;
     if (!effective || !isField(effective)) return undefined;
     const levels = xLevels();
-    if (levels.length === 1 && sameField(levels[0], effective)) return 'The colour repeats the X axis, so the legend adds nothing. Choose None, or another field.';
+    if (levels.length === 1 && sameField(levels[0], effective)) return 'The colour repeats the X axis: each value keeps its colour, and its chip above the chart shows or hides it. Choose None for one colour.';
     const values = o.valuesOf?.(effective);
     if (values && values.length > 25) return 'Many colours are hard to tell apart. The legend scrolls.';
     return undefined;
@@ -1248,13 +1265,18 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
               if (v === 'share') d.barNorm = 'percent'; else if (v !== AUTO) d.stack = v as 'stack' | 'percent';
             }), doc), W('Shares and stacking add values, so they need a count or a sum.', `Stacked and 100% add the colours up, so they work for a count of ${itemMany}, not for ${rateLow}.`));
           // Stacking adds the colours' values: not meaningful for an average, minimum or the like; a share needs colours to compare.
-          if (plot.aggregate && plot.aggregate !== 'count' && plot.aggregate !== 'sum') lock(barsRow, 'Stacked and 100% add values up, so they need a count or a sum. Change Combine values by (Advanced).', ['stack', 'percent']);
-          const noColour = plot.fields?.color !== undefined && 'none' in plot.fields.color;
-          if (noColour) lock(barsRow, 'Choose a colour to split the bars first.', ['share']);
+          const colour = plot.fields?.color;
+          const splitByDie = [finestFacts(xLevels()), colour && isField(colour) ? factsOf(colour) : undefined].some(f => f?.level === 'die');
+          const addsUp = barsAddUp(plot.aggregate, plot.fields?.y && !Array.isArray(plot.fields.y) ? plot.fields.y as PlotField : undefined, splitByDie);
+          if (!addsUp) lock(barsRow, 'Stacked and 100% add values up, so they need a count or a sum. Change Combine values by (Advanced).', ['stack', 'percent']);
+          if (oneColour()) lock(barsRow, 'Choose a colour to split the bars first.', ['share', 'stack', 'percent']);
           add('layout', barsRow);
           if (single) {
             const cum = makeToggle('Cumulative line (pareto)', !!plot.cumulative, v => edit(d => { if (v) d.cumulative = true; else delete d.cumulative; }), doc);
-            add('layout', plot.sort === 'value' ? cum : lock(cum, 'Needs Order: Largest first.'));
+            // Greyed, with the reason, when it cannot be drawn: on a rate the bars do not add up, whatever the order. One already
+            // on (a chart saved so, or a combine changed after) stays clickable, so it can be turned off.
+            add('layout', !addsUp && !plot.cumulative ? lock(cum, 'A cumulative line adds the bars up, so it needs a count or a sum. Change Combine values by (Advanced).')
+              : plot.sort === 'value' ? cum : lock(cum, 'Needs Order: Largest first.'));
           }
           add('layout', makeToggle('Values on the bars', !!plot.valueLabels, v => edit(d => { if (v) d.valueLabels = true; else delete d.valueLabels; }), doc,
             'Each bar’s value at its end. Shown only when every value fits its bar, so none is left unlabelled.'));
@@ -1283,7 +1305,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
       const parts = { title: [] as HTMLElement[], axes: [] as HTMLElement[], limits: [] as HTMLElement[], scale: [] as HTMLElement[], details: [] as HTMLElement[] };
       parts.title.push(row('Title', titleBoxEl), driftEl);
       syncDrift();
-      if (plot.chart === 'bar' && !plot.stack) parts.scale.push(barColoursBlock());
+      if (plot.chart === 'bar' && (!plot.stack || oneColour())) parts.scale.push(barColoursBlock());
       if (hasContinuousColour()) parts.scale.push(coloursBlock());
       const auto = o.autoText();
       const categorical = plot.chart === 'box' || plot.chart === 'bar';

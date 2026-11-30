@@ -119,7 +119,7 @@ function buildMiniHistogram(
   // area that grows, not the fixed-height title/axis/label rows around it.
   const wrap = el('div', { display: 'flex', flexDirection: 'column', gap: SPACE.xxs, minWidth: '0', flex: '1', minHeight: '0' });
   wrap.appendChild(el('div', {
-    fontSize: FONT.meta, fontWeight: '700', letterSpacing: TRACKING, textTransform: 'uppercase', color: CLR.label,
+    fontSize: FONT.body, fontWeight: '600', letterSpacing: TRACKING, textTransform: 'uppercase', color: CLR.label,
   }, testDef?.name ? `${testDef.name} distribution` : 'Value distribution'));
 
   const spanLow = buckets[0]!.rangeLow;

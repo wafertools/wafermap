@@ -24,7 +24,7 @@
   <div class="demo-intro">
     On a multi-project wafer each reticle holds only a few of one product's dies, so the physical map is mostly empty
     and each die is a few pixels wide. When the occupied columns and rows repeat at a regular pitch, the
-    <strong>Overlays</strong> menu offers <strong>Compact layout</strong>: the empty rows and columns are removed and each
+    <strong>View</strong> menu offers <strong>Compact layout</strong>: the empty rows and columns are removed and each
     group of dies is outlined. Nothing is left out. Legends, yield and statistics are unchanged, and hover text and axis
     labels still give the original die coordinates. This wafer is synthetic: two products share a 14 × 10 die reticle.
     Try <strong>Axis labels</strong> in the same menu, rotate the map to see the XY indicator switch on, and open
@@ -91,7 +91,7 @@
       ],
     });
 
-    // `compact` is a view option like any other: the Compact layout row in the Overlays menu sets it too.
+    // `compact` is a view option like any other: the Compact layout row in the View menu sets it too.
     // The menu offers the row because the dies repeat at a regular pitch; `compact: true` applies it regardless.
     const ctrl = renderWaferMap(document.getElementById('map'), result, {
       viewOptions: { plotMode: 'hardBin', compact: true },

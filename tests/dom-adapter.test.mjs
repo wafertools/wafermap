@@ -339,7 +339,7 @@ function exportRow(window, root, text) {
 }
 
 /** The Summary panel no longer exports itself: Export ▾ lists its Data tables, which open in a modal. Opens it
- *  (a dynamic import, so a tick later) and clicks Statistics > "Test values CSV". */
+ *  (a dynamic import, so a tick later), then Statistics > Export CSV, choosing Test values when it asks which table. */
 async function exportTestValuesCsvFromDataTables(window, root) {
   const open = exportRow(window, root, 'Data tables');
   assert.ok(open, 'Export ▾ lists the Data tables');
@@ -347,9 +347,11 @@ async function exportTestValuesCsvFromDataTables(window, root) {
   const stats = await waitUntil(() => window.document.querySelector('[data-wmap-data-view="statistics"]'));
   assert.ok(stats, 'the Data tables modal opened');
   click(window, stats);
-  const csv = [...window.document.querySelectorAll('button')].find((b) => /Test values CSV$/.test(b.textContent));
-  assert.ok(csv, 'the Statistics view has the Test values CSV button');
+  const csv = window.document.querySelector('[data-wmap-data-export]');
+  assert.ok(csv, 'the Statistics view has an Export CSV button');
   click(window, csv);
+  const which = [...window.document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent === 'Test values');
+  if (which) click(window, which);
 }
 
 async function waitUntil(find, tries = 200) {
@@ -1592,7 +1594,7 @@ test('a single map\'s top row ends with Expand and Help as a group of their own,
     const group = row.querySelector('[data-wmap-toolbar="window"]');
     const tools = row.querySelector('[data-wmap-toolbar="single"]');
     assert.ok(group, 'Expand and Help have a group of their own');
-    assert.equal(group.style.order, '15', 'ordered last, after the page actions (Summary, Export ▾)');
+    assert.equal(group.style.order, '17', 'ordered last, after Maps | Insights, Filter… and Reports');
     assert.ok(group.querySelector('[aria-label="Expand (E)"]') && group.querySelector('[aria-label="User guide"]'), 'it holds Expand and Help');
     assert.equal(tools.querySelector('[aria-label="Expand (E)"]'), null, 'the map tools no longer hold Expand');
     assert.equal(tools.querySelector('[aria-label="User guide"]'), null, 'nor Help');
@@ -2620,7 +2622,13 @@ test('renderWaferMap: right-click on a finding shows it and opens the drilldown 
     rows[0].dispatchEvent(ev);
     assert.equal(ev.defaultPrevented, true, 'the browser menu is replaced');
     for (let i = 0; i < 100 && !window.document.querySelector('[data-wmap-drilldown-menu]'); i++) await new Promise(r => setTimeout(r, 5));
-    assert.ok(window.document.querySelector('[data-wmap-drilldown-menu]'), 'the drilldown menu opened');
+    const menu = window.document.querySelector('[data-wmap-drilldown-menu]');
+    assert.ok(menu, 'the drilldown menu opened');
+    // Named for the finding's place, on exactly the dies it highlights.
+    const finding = statsSummary.findings.find(f => f.id === rows[0].dataset.wmapFinding);
+    const n = finding.highlight.dieKeys.length;
+    const place = finding.variable.kind === 'spatialPattern' ? `the ${finding.comparison.left.toLowerCase()} pattern` : finding.comparison.left;
+    assert.ok(menu.getAttribute('aria-label').startsWith(`Open a chart or table of ${n} die${n === 1 ? '' : 's'} in ${place}`), menu.getAttribute('aria-label'));
     ctrl.destroy();
   } finally {
     cleanup();
@@ -2650,7 +2658,8 @@ test('renderWaferGallery: right-click on a finding opens the drilldown menu on t
     for (let i = 0; i < 100 && !window.document.querySelector('[data-wmap-drilldown-menu]'); i++) await new Promise(r => setTimeout(r, 5));
     const menu = window.document.querySelector('[data-wmap-drilldown-menu]');
     assert.ok(menu, 'the drilldown menu opened');
-    assert.match(menu.getAttribute('aria-label'), /selected on 3 wafers/);
+    // Named for where the finding is, across the wafers it selected.
+    assert.match(menu.getAttribute('aria-label'), /^Open a chart or table of \d+ dies in (the .* pattern|.*Ring.*), across 3 wafers$/);
     gallery.destroy();
   } finally {
     cleanup();
@@ -2690,7 +2699,7 @@ test('renderWaferGallery: right-click on a finding that selects no dies opens th
   }
 });
 
-test('the Maps | Insights switch follows the identity, before the map tools, and alone it takes the right edge', () => {
+test('the Maps | Insights switch is in the trailing group, after the map tools, and alone it takes the right edge', () => {
   const { window, root, cleanup } = setupDom();
   try {
     const mk = (opts) => {
@@ -2702,9 +2711,9 @@ test('the Maps | Insights switch follows the identity, before the map tools, and
     };
     const withToolbar = mk({});
     const sw = root.querySelector('[data-wmap-view-switch]');
-    assert.equal(sw.style.order, '2', 'right after the identity (0) and its divider (1)');
+    assert.equal(sw.style.order, '12', 'after Summary, with Filter… after it');
     const toolbar = root.querySelector('[data-wmap-toolbar="single"]');
-    assert.ok(toolbar && Number(toolbar.style.order) > Number(sw.style.order), 'the map tools come after it, past the spacer');
+    assert.ok(toolbar && Number(toolbar.style.order) < Number(sw.style.order), 'the map tools come before it, after the spacer');
     assert.equal(root.querySelector('[data-wmap-insights-btn]'), null, 'the toolbar has no Insights button of its own');
     withToolbar.destroy();
     root.innerHTML = '';

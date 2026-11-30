@@ -155,10 +155,10 @@ test('the Filter button keeps its place in the chrome row, and stays put and vis
     root.replaceChildren();
     const ctl = mountIt();
     const button = () => root.querySelector(`[${hook}]`);
-    // Last of the drawing controls (Hard bin ▾, Colours ▾, View ▾, Filter…), before the page actions.
-    const isLast = () => button().style.order === '9' && button().parentElement.querySelector('[data-wmap-chrome-spacer]') !== null;
+    // Right after Maps | Insights, in the place that does not move between the views (Reports, Expand and Help follow it).
+    const isLast = () => button().style.order === '13' && button().parentElement.querySelector('[data-wmap-chrome-spacer]') !== null;
     assert.ok(button(), `${name}: has a Filter button`);
-    assert.ok(isLast(), `${name}: it is the last of the drawing controls in the chrome row`);
+    assert.ok(isLast(), `${name}: it is after Maps | Insights in the chrome row`);
     await switchTab(root, 'insights');
     assert.notEqual(button().style.display, 'none', `${name}: still shown in Insights`);
     assert.ok(isLast(), `${name}: same place in Insights`);

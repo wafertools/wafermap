@@ -21,7 +21,7 @@ import { isYieldEligibleDie } from '../core/dies.js';
 import { requireRingCount } from '../core/ringCount.js';
 import { testValue } from '../core/dieTable.js';
 import { plotToSweep } from '../stats/plotSpec.js';
-import { renderPlotChart } from './charts/plotChart.js';
+import { renderPlotChart, type SelectInfo } from './charts/plotChart.js';
 import { renderSweepPanel } from './charts/sweep.js';
 import { makeChartGridWrap, makeSegmented } from './charts/chartShell.js';
 import { confirmDialog } from './confirmDialog.js';
@@ -237,14 +237,14 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
         ? (_i: number, testNumber?: number) => { if (testNumber !== undefined) d.focusTest!(testNumber); }
         : undefined,
     openActionLabel: !d.openWafer && d.focusTest && items.length === 1 ? 'show this test on the map' : undefined,
-    onSelectPoints: (points: PlotPoint[], at: { x: number; y: number }, anchor: HTMLElement, info?: { category?: string; group?: string }) => selectPoints(points, at, anchor, info, over),
+    onSelectPoints: (points: PlotPoint[], at: { x: number; y: number }, anchor: HTMLElement, info?: SelectInfo) => selectPoints(points, at, anchor, info, over),
     // What a click does is said in the reader's words: the wafers behind a mark, not dies to chart or tabulate.
     ...(table ? { selectActionLabel: `choose what to do with those ${(d.words ?? WAFER_WORDS).row.many}`, selectRangeLabel: (d.words ?? WAFER_WORDS).row.many, openActionLabel: `choose what to do with this ${(d.words ?? WAFER_WORDS).row.one}` } : {}),
   });
 
   const menuContext = () => ({ plots: store, getBinColors: d.getBinColors, getReaderColors: d.getReaderColors, onSaveImage: d.onSaveImage, onSaveText: d.onSaveText, onLocateDie: d.locateDie });
 
-  function selectPoints(points: PlotPoint[], at: { x: number; y: number }, anchor: HTMLElement, info?: { category?: string; group?: string }, over: readonly PlotItem[] = items): void {
+  function selectPoints(points: PlotPoint[], at: { x: number; y: number }, anchor: HTMLElement, info?: SelectInfo, over: readonly PlotItem[] = items): void {
     if (table) {
       const selection = tableSelection(points, info, over, items, at);
       if (!selection) return;
@@ -262,7 +262,7 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
       }
       return;
     }
-    const source = sourceFromPoints(points, items, d.testDefs);
+    const source = sourceFromPoints(points, items, d.testDefs, info);
     if (!source) return;
     openDrilldownMenu(at, anchor, source, menuContext());
   }
@@ -374,7 +374,7 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
         const line = doc.createElement('div');
         line.textContent = purpose;
         line.dataset.wmapExamplePurpose = '1';
-        Object.assign(line.style, { fontSize: FONT.meta, color: CLR.label, lineHeight: LEADING.base } as Partial<CSSStyleDeclaration>);
+        Object.assign(line.style, { fontSize: FONT.body, color: CLR.label, lineHeight: LEADING.base } as Partial<CSSStyleDeclaration>);
         // Under the title row: the card's child that holds its title, else its first.
         const title = card.card.dataset.wmapChartTitle;
         const kids = [...card.card.children];

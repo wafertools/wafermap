@@ -11,6 +11,7 @@ import { testLabel, markedTestLabel, isDerivedTest, DERIVED_MARK, DERIVED_KEY } 
 import { prettyKey } from '../core/utils.js';
 import { diagnoseMpwLayout, formatMpwDiagnostics } from '../core/compact.js';
 import { dataColorVars, dataColorsFor, dataColorsName, listDataColorSchemes } from '../renderer/dataColors.js';
+import { getBinColorScheme, isHostGradient, listHostBinColorSchemes, listValueColorSchemes, resolveValueColorFn } from '../renderer/colorSchemes.js';
 import { ICONS } from './icons.js';
 import { PAT_MODE_FIELD, PAT_MODE_KEY } from './patMode.js';
 import { WMAP_VERSION, WMAP_BUILD_TIME } from './version.js';
@@ -1725,7 +1726,7 @@ export function buildModeMenuEl(
           key.setAttribute('role', 'presentation');
           key.textContent = `${DERIVED_MARK} ${DERIVED_KEY}`;
           Object.assign(key.style, {
-            padding: '6px 14px', fontSize: FONT.meta, color: CLR.label,
+            padding: '6px 14px', fontSize: FONT.body, color: CLR.label,
             borderTop: `1px solid ${CLR.menuBorder}`, marginTop: '4px', whiteSpace: 'nowrap',
           } as Partial<CSSStyleDeclaration>);
           subMenu.appendChild(key);
@@ -3411,6 +3412,8 @@ export function openReparentedModal(elements: HTMLElement[], opts: ReparentModal
 export interface PaletteState {
   plotMode: PlotMode;
   dataColors?: string;
+  binColorScheme?: string;
+  valueColorScheme?: string;
   reverseValueScheme?: boolean;
   greyscaleValues?: boolean;
   useDefinedBinColors?: boolean;
@@ -3426,7 +3429,10 @@ export interface PaletteState {
  * - **Greyscale**, with Reverse, draws that measured ramp in greys (it prints in black and white); bins and categories keep their colours;
  * - **Reverse gradient**, when the map shows a measured value (a value map or stacked values; not in Insights, whose charts
  *   have their own Reverse colours where they colour a measurement); it flips the scheme's measured ramp only;
- * - **Use colours from bin definitions**, when some definition carries a colour.
+ * - **Use colours from bin definitions**, when some definition carries a colour;
+ * - **Bin colours** (bin maps and Insights) and **Value colours** (value and stacked maps), when the host registered a bin
+ *   palette or value gradient of its own, or one is chosen: each lists the host's under its own label, with **Scheme
+ *   colours** to go back to the scheme's own. A choice here holds whichever scheme is picked above it.
  *
  * Which entry is ticked comes from the rule the map draws by (`dataColorsName`).
  */
@@ -3434,7 +3440,7 @@ export function makePaletteBtn(
   helpers: ToolbarHelpers,
   getState: () => PaletteState,
   hasDefinedBinColors: () => boolean,
-  apply: (partial: { dataColors?: string; reverseValueScheme?: boolean; greyscaleValues?: boolean; useDefinedBinColors?: boolean }) => void,
+  apply: (partial: { dataColors?: string; binColorScheme?: string; valueColorScheme?: string; reverseValueScheme?: boolean; greyscaleValues?: boolean; useDefinedBinColors?: boolean }) => void,
 ): { btn: HTMLButtonElement; sync: () => void } {
   const btn = helpers.makeCheckMenuBtn(
     'palette', 'Data colours',
@@ -3461,6 +3467,7 @@ export function makePaletteBtn(
         const useDefined = state.useDefinedBinColors ?? true;
         rows.push({ label: 'Use colours from bin definitions', active: useDefined, onClick: () => apply({ useDefinedBinColors: !useDefined }) });
       }
+      rows.push(...hostColourRows(state, apply));
       return rows;
     },
     () => { /* the menu carries the state, not the button */ },
@@ -3470,6 +3477,49 @@ export function makePaletteBtn(
   btn.dataset.wmapColoursButton = '1';
   function sync(): void { /* shown in every mode and view */ }
   return { btn, sync };
+}
+
+/** The maps whose dies a value gradient colours: a measured value and the stacked count maps. */
+const VALUE_GRADIENT_MODES: ReadonlySet<PlotMode> = new Set<PlotMode>(['value', 'stackedValues', 'stackedBins', 'stackedSoftBins', 'stackedFails']);
+
+/**
+ * The Colours menu's Bin colours and Value colours sections: a host's own bin palettes (bin maps and Insights) and value
+ * gradients (value and stacked maps), each under the label it was registered with, after **Scheme colours**. A section
+ * appears only when the host registered one or one is chosen, so a host that registers none sees no change.
+ */
+function hostColourRows(
+  state: PaletteState,
+  apply: (partial: { binColorScheme?: string; valueColorScheme?: string }) => void,
+): CheckMenuRow[] {
+  const rows: CheckMenuRow[] = [];
+  const binMap = state.plotMode === 'hardBin' || state.plotMode === 'softBin' || !!state.insightsOpen;
+  if (binMap) {
+    const current = state.binColorScheme && state.binColorScheme !== 'default' ? state.binColorScheme : 'default';
+    const palettes = listHostBinColorSchemes();
+    if (current === 'accessible') palettes.unshift({ name: 'accessible', label: 'Colour-blind safe' });
+    if (palettes.length) {
+      rows.push({ section: 'Bin colours' });
+      rows.push({ label: 'Scheme colours', active: current === 'default', onClick: () => apply({ binColorScheme: 'default' }) });
+      for (const p of palettes) {
+        const palette = p.name === 'accessible' ? dataColorsFor('okabe-ito').bins : getBinColorScheme(p.name);
+        const swatches = palette ? [...palette.pass.slice(0, 2), ...palette.fail.slice(0, 6)] : undefined;
+        rows.push({ label: p.label, active: current === p.name, swatches, onClick: () => apply({ binColorScheme: p.name }) });
+      }
+    }
+  }
+  if (!state.insightsOpen && VALUE_GRADIENT_MODES.has(state.plotMode)) {
+    const current = state.valueColorScheme && state.valueColorScheme !== 'default' ? state.valueColorScheme : 'default';
+    const gradients = listValueColorSchemes().filter(g => isHostGradient(g.name) || (g.name === current && g.name !== 'default'));
+    if (gradients.length) {
+      rows.push({ section: 'Value colours' });
+      rows.push({ label: 'Scheme colours', active: current === 'default', onClick: () => apply({ valueColorScheme: 'default' }) });
+      for (const g of gradients) {
+        const fn = resolveValueColorFn(g.name);
+        rows.push({ label: g.label, active: current === g.name, swatches: [0, 0.25, 0.5, 0.75, 1].map(fn), onClick: () => apply({ valueColorScheme: g.name }) });
+      }
+    }
+  }
+  return rows;
 }
 
 /** Requested pass/fail display, defaulting to 'off' when unset. */
@@ -3830,7 +3880,7 @@ export function makeExportBtn(
 export function importanceMark(doc: Document, level: 'high' | 'medium' | 'low', word: string, accessibleName: string): HTMLSpanElement {
   const mark = doc.createElement('span');
   Object.assign(mark.style, {
-    display: 'inline-flex', alignItems: 'center', gap: SPACE.xs, fontSize: FONT.meta, whiteSpace: 'nowrap', lineHeight: LEADING.base,
+    display: 'inline-flex', alignItems: 'center', gap: SPACE.xs, fontSize: FONT.body, whiteSpace: 'nowrap', lineHeight: LEADING.base,
     color: level === 'high' ? CLR.warnText : CLR.label, fontWeight: level === 'high' ? '600' : '400',
   } as Partial<CSSStyleDeclaration>);
   const dot = doc.createElement('span');

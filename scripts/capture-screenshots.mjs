@@ -58,7 +58,7 @@
  *   ['selectMode', 'Soft bin', '#my-map']
  *
  *   ['toggleOverlay', 'Ring boundaries']    toggle a check-menu overlay item (menu stays open)
- *   ['toggleOverlay', 'Ring boundaries', 'Overlays']          custom button aria-label
+ *   ['toggleOverlay', 'Ring boundaries', 'View']              custom button aria-label
  *   ['toggleOverlay', 'Flip horizontal',   'Orientation']
  *
  *   ['selectColumns', '3 columns']          pick a column count in gallery toolbar
@@ -70,8 +70,8 @@
  *   ['closeDropdown']                       dismiss any open dropdown (Escape + edge click)
  *   ['closeDropdown', '#my-map']
  *
- *   ['showCursorOn', 'Legend style']        inject fake cursor centred on element by aria-label or CSS selector
- *   ['showCursorOn', 'Legend style', -60, 0]   …with optional pixel nudge (offsetX, offsetY)
+ *   ['showCursorOn', 'View']                inject fake cursor centred on element by aria-label or CSS selector
+ *   ['showCursorOn', 'View', -60, 0]           …with optional pixel nudge (offsetX, offsetY)
  *   ['showCursorOn', '.my-btn']            …by CSS selector
  *   ['hideCursor']                          remove the fake cursor
  *
@@ -129,8 +129,8 @@ async function openSummaryPanel(page, containerSel = '#map') {
   await page.evaluate((sel) => {
     const root = document.querySelector(sel) ?? document;
     const btn = [...root.querySelectorAll('button')]
-      .find(b => b.ariaLabel === 'Summary panel');
-    if (btn && !btn.dataset.active) btn.click();
+      .find(b => b.ariaLabel === 'Summary');
+    if (btn && btn.getAttribute('aria-pressed') !== 'true') btn.click();
   }, containerSel);
   await page.waitForTimeout(600);
   await hoverMapCentre(page, containerSel);
@@ -238,136 +238,74 @@ async function drawBoxSelect(page, containerSel = '#map') {
   }, containerSel);
 }
 
-// Click a single-select dropdown item (menu closes automatically after pick).
-async function selectToolbarDropdownItem(page, btnAriaLabel, itemLabel) {
-  // Ensure the button is visible so Playwright can click it
-  await page.evaluate((label) => {
-    const btn = [...document.querySelectorAll('button')]
-      .find(b => (b.dataset.wmapModeButton ? 'Plot mode' : b.ariaLabel) === label);
-    if (!btn) return;
-    let el = btn.parentElement;
-    while (el) {
-      if (el.hasAttribute('data-wmap-toolbar')) {
-        el.style.opacity = '1'; el.style.visibility = 'visible'; break;
-      }
-      el = el.parentElement;
-    }
-  }, btnAriaLabel);
+// ─── Menus ───────────────────────────────────────────────────────────────────
+//
+// Every toolbar menu is a `[role="menu"]` in the menu layer, whatever button opened it, and its rows are
+// `[role^="menuitem"]`. A row is named by its `aria-label` when it has one (the icon buttons in the View menu, the legend
+// positions, the columns) and otherwise by its text without the tick.
 
-  await page.click(`button[aria-label="${btnAriaLabel}"], button[data-wmap-mode-button][aria-label^="${btnAriaLabel}: "]`);
-  await page.waitForTimeout(300);
-
-  const clicked = await page.evaluate((label) => {
-    const menus = [...document.body.children].filter(el =>
-      el.tagName === 'DIV' && el.style.position === 'fixed'
-    );
-    for (const menu of menus) {
-      // Plain dropdown row: the row div's own text is the label. Tried first
-      // since it's still correct for a genuine plain dropdown (e.g. Plot mode).
-      const row = [...menu.querySelectorAll('div')]
-        .find(d => d.textContent?.trim() === label);
-      if (row) { row.click(); return true; }
-      // Check-menu row (buildCheckMenuEl): the row's own text is "✓" + label
-      // (the tick glyph is always in the DOM, only its CSS visibility toggles),
-      // so match the inner label <span> instead and click its row ancestor —
-      // same fallback toggleToolbarCheckItem already uses for Overlays. Needed
-      // once Legend style became a check-menu (perMap toggle, wmap 0.25.0).
-      const span = [...menu.querySelectorAll('span')]
-        .find(s => s.textContent?.trim() === label);
-      if (span) {
-        const spanRow = span.closest('div');
-        if (spanRow) { spanRow.click(); return true; }
-      }
-    }
-    return false;
-  }, itemLabel);
-
-  if (!clicked) throw new Error(`Dropdown item not found: "${itemLabel}" in "${btnAriaLabel}"`);
-  await page.waitForTimeout(200);
+// The controls were regrouped: a step written for an old button name finds the menu that holds the item now.
+// Returns the button to open and the name its item has there.
+function menuTarget(btnLabel, itemLabel) {
+  if (btnLabel === 'Overlays' || btnLabel === 'Orientation') return ['View', itemLabel];
+  if (btnLabel === 'Legend style') return ['View', itemLabel === undefined ? itemLabel : `Legend position: ${itemLabel}`];
+  if (btnLabel === 'Columns') return ['View', itemLabel === 'Auto' ? 'Columns: Auto' : itemLabel];
+  if (btnLabel === 'Colour scheme' || btnLabel === 'Colours') return ['Data colours', itemLabel];
+  return [btnLabel, itemLabel];
 }
 
-// Toggle a check-menu item (menu stays open). btnAriaLabel defaults to 'Overlays'.
-async function toggleToolbarCheckItem(page, itemLabel, btnAriaLabel = 'Overlays') {
-  // Use a real Playwright click on the button so the browser event loop fully
-  // processes the click before we look for the menu. The button may be invisible
-  // (toolbar opacity:0) so we force it visible first.
-  await page.evaluate((label) => {
-    const btn = [...document.querySelectorAll('button')]
-      .find(b => (b.dataset.wmapModeButton ? 'Plot mode' : b.ariaLabel) === label);
-    if (!btn) return;
-    // Ensure the toolbar is visible so Playwright can click the button
-    let el = btn.parentElement;
-    while (el) {
-      if (el.dataset?.wmapToolbar !== undefined || el.hasAttribute('data-wmap-toolbar')) {
-        el.style.opacity = '1';
-        el.style.visibility = 'visible';
-        break;
-      }
-      el = el.parentElement;
-    }
-  }, btnAriaLabel);
-
-  // Real click so the browser event loop fully settles before continuing
-  await page.click(`button[aria-label="${btnAriaLabel}"], button[data-wmap-mode-button][aria-label^="${btnAriaLabel}: "]`);
+// Click the visible button with this aria-label (the chrome row's, not a hidden gallery card's).
+async function clickToolbarButton(page, btnAriaLabel) {
+  await page.locator(`button[aria-label="${btnAriaLabel}"]:visible, button[data-wmap-mode-button][aria-label^="${btnAriaLabel}: "]:visible`).first().click();
   await page.waitForTimeout(300);
+}
 
-  // Now click the item inside the open menu
-  const clicked = await page.evaluate((label) => {
-    const menus = [...document.body.children].filter(el =>
-      el.tagName === 'DIV' && el.style.position === 'fixed'
-    );
-    for (const menu of menus) {
-      const span = [...menu.querySelectorAll('span')]
-        .find(s => s.textContent?.trim() === label);
-      if (span) {
-        const row = span.closest('div');
-        if (row) { row.click(); return true; }
-      }
-    }
-    return false;
+// Click the row named `itemLabel` in the open menu. Returns whether it was found.
+async function clickOpenMenuItem(page, itemLabel) {
+  return page.evaluate((label) => {
+    const rows = [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')];
+    const row = rows.find(r => (r.getAttribute('aria-label') ?? r.textContent?.replace('✓', '').trim()) === label);
+    if (!row) return false;
+    row.click();
+    return true;
   }, itemLabel);
+}
 
-  if (!clicked) throw new Error(`Overlay item not found: "${itemLabel}"`);
+// Click a menu item. A single-select row closes its menu; a check row or an icon button leaves it open, so close it too.
+async function selectToolbarDropdownItem(page, btnAriaLabel, itemLabel) {
+  const [btn, item] = menuTarget(btnAriaLabel, itemLabel);
+  await clickToolbarButton(page, btn);
+  if (!await clickOpenMenuItem(page, item)) throw new Error(`Dropdown item not found: "${item}" in "${btn}"`);
+  await page.waitForTimeout(200);
+  if (await page.$('[role="menu"]')) { await page.keyboard.press('Escape'); await page.waitForTimeout(150); }
+  // Escape returns focus to the button that opened the menu: no focus ring in a picture.
+  await page.evaluate(() => document.activeElement?.blur?.());
+}
+
+// Toggle a check-menu item (the menu stays open). btnAriaLabel defaults to 'View'.
+async function toggleToolbarCheckItem(page, itemLabel, btnAriaLabel = 'View') {
+  const [btn, item] = menuTarget(btnAriaLabel, itemLabel);
+  // The menu may already be open from the step before: open it only when it is not.
+  if (!await page.$('[role="menu"]')) await clickToolbarButton(page, btn);
+  if (!await clickOpenMenuItem(page, item)) throw new Error(`Menu item not found: "${item}"`);
   await page.waitForTimeout(200);
 }
 
 // Open a dropdown and leave it open (for UI screenshots). Optionally bolds one item.
 async function openToolbarDropdown(page, btnAriaLabel, highlightItemLabel = null, containerSel = '#map') {
-  await page.evaluate(([sel, label]) => {
-    const scope = document.querySelector(sel) ?? document;
-    const btn = [...scope.querySelectorAll('button')]
-      .find(b => (b.dataset.wmapModeButton ? 'Plot mode' : b.ariaLabel) === label);
-    if (btn) btn.click();
-  }, [containerSel, btnAriaLabel]);
-  await page.waitForTimeout(150);
-
-  if (highlightItemLabel) {
+  const [btn, item] = menuTarget(btnAriaLabel, highlightItemLabel ?? undefined);
+  await clickToolbarButton(page, btn);
+  if (item) {
     await page.evaluate((label) => {
-      const menus = [...document.body.children].filter(el => {
-        if (el.tagName !== 'DIV') return false;
-        const s = el.style;
-        return s.position === 'fixed' && el.offsetParent !== null;
-      });
-      for (const menu of menus) {
-        const divRow = [...menu.querySelectorAll('div')]
-          .find(d => d.textContent?.trim() === label);
-        if (divRow) { divRow.style.fontWeight = 'bold'; return; }
-        const span = [...menu.querySelectorAll('span')]
-          .find(s => s.textContent?.trim() === label);
-        if (span) {
-          const row = span.closest('div');
-          if (row) row.style.fontWeight = 'bold';
-          return;
-        }
-      }
-    }, highlightItemLabel);
+      const row = [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')]
+        .find(r => (r.getAttribute('aria-label') ?? r.textContent?.replace('✓', '').trim()) === label);
+      if (row) row.style.fontWeight = 'bold';
+    }, item);
   }
-
-  await page.evaluate((sel) => {
-    const tb = document.querySelector(`${sel} [data-wmap-toolbar]`);
-    if (tb) { tb.style.opacity = '1'; tb.style.visibility = 'visible'; }
-  }, containerSel);
-  await page.waitForTimeout(100);
+  // Menus put focus on their first row, and a disabled row shows its hint: neither belongs in a picture.
+  await page.evaluate(() => document.activeElement?.blur?.());
+  await page.mouse.move(2, 2);
+  await page.waitForTimeout(200);
 }
 
 // Dismiss any open dropdown menu.
@@ -464,8 +402,8 @@ async function runSetup(page, steps) {
         await page.evaluate((sel) => {
           const root = document.querySelector(sel) ?? document;
           const btn  = [...root.querySelectorAll('button')]
-            .find(b => b.ariaLabel === 'Summary panel');
-          if (btn && btn.dataset.active) btn.click();
+            .find(b => b.ariaLabel === 'Summary');
+          if (btn && btn.getAttribute('aria-pressed') === 'true') btn.click();
         }, args[0] ?? '#map');
         await page.waitForTimeout(300);
         break;
@@ -525,10 +463,10 @@ async function runSetup(page, steps) {
         await selectToolbarDropdownItem(page, 'Columns', args[0]);
         break;
 
-      // Toggle a check-menu overlay item.
-      // args: [itemLabel, btnAriaLabel?]  (btnAriaLabel defaults to 'Overlays')
+      // Toggle a check-menu item (the View menu's overlays, or one of its icon buttons).
+      // args: [itemLabel, btnAriaLabel?]  (btnAriaLabel defaults to 'View')
       case 'toggleOverlay':
-        await toggleToolbarCheckItem(page, args[0], args[1] ?? 'Overlays');
+        await toggleToolbarCheckItem(page, args[0], args[1] ?? 'View');
         break;
 
       // Open a dropdown and leave it open for the screenshot.

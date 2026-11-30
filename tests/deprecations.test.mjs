@@ -52,11 +52,7 @@ const EXPECTED = [];
 // A name deprecated after REMOVAL was scheduled goes here with its own later
 // removal version: a removal must follow a release in which the name shipped
 // deprecated.
-const LATER = {
-  // Replaced by data colour schemes in 0.41.0; removed in 0.42.0.
-  registerBinColorScheme: '0.42.0', listBinColorSchemes: '0.42.0', registerValueColorScheme: '0.42.0',
-  listValueColorSchemes: '0.42.0', resolveValueColorFn: '0.42.0',
-};
+const LATER = {};
 const ALL = [...EXPECTED, ...Object.keys(LATER)];
 const removalOf = (name) => LATER[name] ?? REMOVAL;
 

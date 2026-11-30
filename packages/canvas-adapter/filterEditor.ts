@@ -222,7 +222,7 @@ export function buildFilterEditor(o: FilterEditorOptions): FilterEditorHandle {
     const summary = doc.createElement('div');
     summary.dataset.wmapFilterSummary = '1';
     summary.textContent = conditionText(c, o.testDefs, o.attributes, o.words);
-    Object.assign(summary.style, { color: CLR.label, fontSize: FONT.meta } as Partial<CSSStyleDeclaration>);
+    Object.assign(summary.style, { color: CLR.label, fontSize: FONT.body } as Partial<CSSStyleDeclaration>);
     box.appendChild(summary);
     return box;
   }

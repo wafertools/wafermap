@@ -234,7 +234,7 @@ test('chart bars, boxes and lines open what they count when they are not a wafer
   const byId = id => tab.el.querySelector(`[data-wmap-plot-id="${id}"]`);
   const bar = clickUntilMenu(byId('b').querySelector('canvas'), range(60, 80, 1), [20]);
   assert.ok(bar, 'a bar of a lot field');
-  assert.match(bar.getAttribute('aria-label'), /^Open a chart or table of \d+ dies selected/);
+  assert.match(bar.getAttribute('aria-label'), /^Open a chart or table of \d+ dies in Split (TT|FF)/, 'named for the bar clicked');
   const hist = clickUntilMenu(byId('h').querySelector('canvas'), range(64, 80, 1), [20]);
   assert.ok(hist, 'a histogram bar');
   const line = clickUntilMenu(byId('l').querySelector('canvas'), range(64, 80, 1), [20]);

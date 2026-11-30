@@ -187,3 +187,16 @@ test('the height can be set, and a chart sits on the page\'s own background', ()
   assert.equal(card.style.height, '240px');
   assert.equal(card.style.background, 'transparent');
 });
+
+test('a colour that repeats X keeps its chips, so each value can be shown or hidden; a wafer is a category like any other', () => {
+  const byLot = root();
+  renderCharts({ container: byLot, table: makeTable(), plots: [{ id: 'l', chart: 'bar', fields: { x: { meta: 'lot' }, color: { meta: 'lot' } }, aggregate: 'count' }] });
+  const chips = byLot.querySelector('[data-wmap-plot-legend]');
+  assert.ok(chips, 'Lot on X and as the colour: chips');
+  assert.match(chips.textContent, /Lot 1.*Lot 2.*Lot 3/);
+  const byWafer = root();
+  renderCharts({ container: byWafer, table: makeTable(), plots: [{ id: 'w', chart: 'bar', fields: { x: { builtin: 'wafer' }, color: { builtin: 'wafer' } }, aggregate: 'count' }] });
+  const waferChips = byWafer.querySelector('[data-wmap-plot-legend]');
+  assert.ok(waferChips, 'Wafer on X and as the colour: chips, as for any other field');
+  assert.equal(waferChips.children.length, 12, 'one per wafer');
+});

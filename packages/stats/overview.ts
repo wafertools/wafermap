@@ -91,6 +91,36 @@ export function judgedTests(defs: readonly TestDef[]): JudgedTest[] {
 
 const fails = (d: Die, t: JudgedTest): boolean => { const v = dieTestVerdict(d, t.def, t.kind); return v !== undefined && v !== 'pass'; };
 
+/**
+ * The dies each table counts, as one rule per cell, so a click on a count opens exactly the dies it counts. `pass` is the
+ * die's own wafer's pass bins. Every table counts yield-eligible dies only (no partial, edge-excluded or filtered-out die);
+ * `dieTestVerdict` already leaves the others out.
+ */
+export type TableDieRule = (d: Die, pass: ReadonlySet<number>) => boolean;
+
+/** A die of a fail bin, as Tests behind each bin counts it: eligible, binned, and failing under its wafer's pass bins. */
+const inFailBin = (d: Die, pass: ReadonlySet<number>, field: 'hbin' | 'sbin'): boolean =>
+  isYieldEligibleDie(d) && d[field] !== undefined && diePassStatus(d, pass) === false;
+
+/** Tests behind each bin: the dies of one cell (`bin`), or of the row's Dies total (no `bin`: every fail bin). */
+export function behindBinsRule(field: 'hbin' | 'sbin', test: JudgedTest, bin?: number): TableDieRule {
+  return (d, pass) => inFailBin(d, pass, field) && (bin === undefined || d[field] === bin) && fails(d, test);
+}
+
+/** Parametric tests outside limits: the dies of a row, below or above the test's limits. */
+export function outsideLimitsRule(def: TestDef): TableDieRule {
+  return (d) => { const v = dieTestVerdict(d, def, 'spec'); return v === 'failLow' || v === 'failHigh'; };
+}
+
+/** A die a test site's yield counts, in Test fail rate by site and the Summary panel: eligible, with a pass/fail verdict. */
+export const siteJudged = (d: Die, pass: ReadonlySet<number>): boolean =>
+  d.siteNum !== undefined && isYieldEligibleDie(d) && diePassStatus(d, pass) !== undefined;
+
+/** Test fail rate by site: the dies of a site's yield (no `test`), or those failing `test` there. */
+export function siteRule(site: number, test?: JudgedTest): TableDieRule {
+  return (d, pass) => d.siteNum === site && siteJudged(d, pass) && (!test || fails(d, test));
+}
+
 /** Tests behind each bin: for the largest fail bins, how many of each bin's dies fail each test (a die under each it fails). */
 export interface TestsBehindBins {
   /** The bins counted: hard, or soft when the dies carry no hard bin. */
@@ -112,8 +142,8 @@ export function testsBehindBins(wafers: readonly WaferDies[], defs: readonly Tes
   for (const w of wafers) {
     const pass = new Set(w.passBins);
     for (const d of w.dies) {
-      const b = d[field];
-      if (!isYieldEligibleDie(d) || b === undefined || diePassStatus(d, pass) !== false) continue;
+      if (!inFailBin(d, pass, field)) continue;
+      const b = d[field]!;
       binCount.set(b, (binCount.get(b) ?? 0) + 1);
       for (const t of tests) {
         if (!fails(d, t)) continue;
@@ -170,14 +200,14 @@ export function siteFailRates(wafers: readonly WaferDies[], defs: readonly TestD
   for (const w of wafers) {
     const pass = new Set(w.passBins);
     for (const d of w.dies) {
+      if (!siteJudged(d, pass)) continue;
       const verdict = diePassStatus(d, pass);
-      if (d.siteNum === undefined || !isYieldEligibleDie(d) || verdict === undefined) continue;
-      judged.set(d.siteNum, (judged.get(d.siteNum) ?? 0) + 1);
-      if (verdict) passed.set(d.siteNum, (passed.get(d.siteNum) ?? 0) + 1);
+      judged.set(d.siteNum!, (judged.get(d.siteNum!) ?? 0) + 1);
+      if (verdict) passed.set(d.siteNum!, (passed.get(d.siteNum!) ?? 0) + 1);
       for (const t of tests) {
         if (!fails(d, t)) continue;
         const row = failCounts.get(t.def.testNumber) ?? failCounts.set(t.def.testNumber, new Map()).get(t.def.testNumber)!;
-        row.set(d.siteNum, (row.get(d.siteNum) ?? 0) + 1);
+        row.set(d.siteNum!, (row.get(d.siteNum!) ?? 0) + 1);
       }
     }
   }

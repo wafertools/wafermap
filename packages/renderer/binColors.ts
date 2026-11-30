@@ -2,7 +2,7 @@ import type { Die } from '../core/dies.js';
 import { diePassStatus } from '../core/dies.js';
 import { itemPassBins, requirePassBins } from '../core/passBins.js';
 import type { BinDef, WaferWarning } from './buildWaferMap.js';
-import { dataColorsFor } from './dataColors.js';
+import { dataColorsFor, effectiveDataColors } from './dataColors.js';
 
 /** A bin palette: the pass and fail lists of a data colour scheme. */
 type BinColorScheme = { pass: readonly string[]; fail: readonly string[] };
@@ -41,6 +41,8 @@ export interface BinColorOptions {
   passBins: readonly number[];
   /** Data colour scheme whose bin palette colours the bins (`listDataColorSchemes`). Default Classic. */
   dataColors?: string;
+  /** A bin palette in place of the scheme's own (`listBinColorSchemes`), as `WaferPreferences.binColorScheme`. */
+  binColorScheme?: string;
   hbinDefs?: readonly BinDef[];
   sbinDefs?: readonly BinDef[];
   /**
@@ -103,6 +105,8 @@ export interface BinColorSource {
 export interface MapBinColorOptions {
   /** Data colour scheme whose bin palette colours the bins (`listDataColorSchemes`). Default Classic. */
   dataColors?: string;
+  /** A bin palette in place of the scheme's own (`listBinColorSchemes`), as `WaferPreferences.binColorScheme`. */
+  binColorScheme?: string;
   /** Honour `BinDef.color`. Default true. */
   useDefinedBinColors?: boolean;
 }
@@ -174,7 +178,7 @@ export function resolveBinColorsByWafer(
   groups: Iterable<BinPassGroup>,
   options: Omit<BinColorOptions, 'passBins'> = {},
 ): { colors: BinColors; mixedHardBins: number[] } {
-  const scheme = dataColorsFor(options.dataColors).bins;
+  const scheme = dataColorsFor(effectiveDataColors(options.dataColors, options.binColorScheme)).bins;
   const useDefined = options.useDefinedBinColors ?? true;
   const t = tallyGroups(groups);
   const hard = assign(t.hardBins, bin => t.pass.hard.has(bin), scheme, useDefined ? options.hbinDefs : undefined, false);

@@ -150,7 +150,7 @@ that any specific piece of equipment is faulty.
 ## Using it
 
 Pattern classification runs automatically as part of `analyzeWaferMap` and
-appears in What stands out in the Summary panel. No configuration is required.
+appears in Worth a look in the Summary panel. No configuration is required.
 
 ```js
 import { buildWaferMap, analyzeWaferMap } from '@wafertools/wafermap';

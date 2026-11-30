@@ -93,7 +93,7 @@ Some charts show a part of their data at a time. A zoom is only a closer look: t
 - **It needs limits.** A test with no limits has nothing to judge against.
 - **A die with no value is grey**, as it is on the value map, and counts in neither colour.
 
-**Where to find it.** Choose a test in **Plot mode**, then switch on **Limit pass/fail** in the **Overlays** menu. **→ [Demo: Test values](examples/test-values.html)**
+**Where to find it.** Choose a test in **Plot mode**, then switch on **Limit pass/fail** in the **View** menu. **→ [Demo: Test values](examples/test-values.html)**
 
 **See also.** [Test value map](#test-value-map), [Test pass/fail map](#test-passfail-map), [Pass rate by test](#pass-rate-by-test).
 
@@ -110,9 +110,9 @@ Some charts show a part of their data at a time. A zoom is only a closer look: t
 **Notes.**
 
 - **A die with no recorded verdict is no data, not a fail.** It is grey and is counted in neither colour.
-- **A parametric test with recorded verdicts offers it as well**, in the **Overlays** menu as **Test pass/fail**, as an alternative to the [limit pass/fail map](#limit-passfail-map). The two can disagree, and the map shows the tester's side.
+- **A parametric test with recorded verdicts offers it as well**, in the **View** menu as **Test pass/fail**, as an alternative to the [limit pass/fail map](#limit-passfail-map). The two can disagree, and the map shows the tester's side.
 
-**Where to find it.** Choose a go/no-go test in **Plot mode**; for a parametric test, switch on **Test pass/fail** in the **Overlays** menu. **→ [Demo: Test values](examples/test-values.html)**
+**Where to find it.** Choose a go/no-go test in **Plot mode**; for a parametric test, switch on **Test pass/fail** in the **View** menu. **→ [Demo: Test values](examples/test-values.html)**
 
 **See also.** [Limit pass/fail map](#limit-passfail-map), [Test value map](#test-value-map), [Pass rate by test](#pass-rate-by-test).
 
@@ -317,7 +317,7 @@ See [Using a chart's JSON](#using-a-charts-json).
 
 *Yield of each ring on each wafer (or group), as a colour, to show whether a radial pattern is on every wafer or on one.*
 
-**Why it is useful.** The [ring yield](#ring-yield) diagram pools every wafer, so an edge loss on one wafer and a mild edge loss on all of them look alike. Laid out wafer by wafer, a dark cell in one column is a wafer problem and a dark row across every column is a process one.
+**Why it is useful.** The [ring yield](#ring-yield) diagram counts every wafer together, so an edge loss on one wafer and a mild edge loss on all of them look alike. Laid out wafer by wafer, a dark cell in one column is a wafer problem and a dark row across every column is a process one.
 
 **How to read it.** Each row is a ring (Ring 1 the centre) and each column a wafer, or a group when **Group by** is on. A cell's colour is the yield of that ring on that wafer, counting all its tested dies. Hover a cell for its figure and its dies.
 
@@ -346,7 +346,7 @@ See [Using a chart's JSON](#using-a-charts-json).
 - **Four quarters are coarse.** A diagonal or narrow sector shows better in the findings, which also scan compass sectors (8 by default).
 - **Tested dies only**, as in every yield here.
 
-**Where to find it.** **Insights ▸ Overview**, in the Where section under **More charts**: on a lot it is the **Diagram** view of [Quadrant yield by wafer](#quadrant-yield-by-wafer). As a chart, put **Quadrant** on the categories of a [bar chart](#bar-chart) of yield.
+**Where to find it.** **Insights ▸ Overview**, in the Where section, shown when an item there is about quadrants and otherwise under **More charts**: on a lot it is the **Diagram** view of [Quadrant yield by wafer](#quadrant-yield-by-wafer). As a chart, put **Quadrant** on the categories of a [bar chart](#bar-chart) of yield.
 
 **See also.** [Quadrant yield by wafer](#quadrant-yield-by-wafer), [Ring yield](#ring-yield), [Bin map](#bin-map).
 
@@ -356,7 +356,7 @@ See [Using a chart's JSON](#using-a-charts-json).
 
 *Yield of each quarter of the wafer on each wafer (or group), as a colour, to show whether a one-sided pattern is on every wafer or on one.*
 
-**Why it is useful.** The [quadrant yield](#quadrant-yield) diagram pools every wafer, so a quarter that is low on all of them (a tilted probe card, a gradient in the process) looks like one that is very low on a single wafer. Laid out wafer by wafer, a dark row across every column is the first and a dark cell in one column the second.
+**Why it is useful.** The [quadrant yield](#quadrant-yield) diagram counts every wafer together, so a quarter that is low on all of them (a tilted probe card, a gradient in the process) looks like one that is very low on a single wafer. Laid out wafer by wafer, a dark row across every column is the first and a dark cell in one column the second.
 
 **How to read it.** Each row is a quarter (NE, NW, SE, SW) and each column a wafer, or a group when **Group by** is on. A cell's colour is the yield of that quarter on that wafer, counting all its tested dies. Hover a cell for its figure and its dies.
 
@@ -365,7 +365,7 @@ See [Using a chart's JSON](#using-a-charts-json).
 - **Tested dies only**, each wafer judged by its own pass bins.
 - **Only for two wafers or more**; one wafer has the quadrant diagram alone.
 
-**Where to find it.** **Insights ▸ Overview**, in the Where section under **More charts**. To build your own, choose **+ New chart** on **My charts**, set **Chart type** to Heatmap, **Columns (X axis)** to Wafer, **Rows** to Quadrant and **Values (Y axis)** to Yield.
+**Where to find it.** **Insights ▸ Overview**, in the Where section, shown when an item there is about quadrants and otherwise under **More charts**. To build your own, choose **+ New chart** on **My charts**, set **Chart type** to Heatmap, **Columns (X axis)** to Wafer, **Rows** to Quadrant and **Values (Y axis)** to Yield.
 
 **See also.** [Quadrant yield](#quadrant-yield), [Ring yield by wafer](#ring-yield-by-wafer), [Heatmap](#heatmap).
 
@@ -382,10 +382,10 @@ See [Using a chart's JSON](#using-a-charts-json).
 **Notes.**
 
 - **It needs the reticle.** The card appears only when the data states the field size (a reticle configuration); without one there are no cells to draw.
-- **It pools the lot.** One cell is every die at that position across the wafers shown, so a single bad wafer moves it only a little.
+- **It counts the lot together.** One cell is every die at that position across the wafers shown, so a single bad wafer moves it only a little.
 - **Tested dies only.**
 
-**Where to find it.** **Insights ▸ Overview**, in the Where section under **More charts**, when a reticle is set. As a chart, put **Reticle cell** on the categories of a [bar chart](#bar-chart) of yield.
+**Where to find it.** **Insights ▸ Overview**, in the Where section when a reticle is set, shown when an item there is about reticle cells and otherwise under **More charts**. As a chart, put **Reticle cell** on the categories of a [bar chart](#bar-chart) of yield.
 
 **See also.** [Stacked map](#stacked-map), [Ring yield](#ring-yield).
 
@@ -425,7 +425,7 @@ See [Using a chart's JSON](#using-a-charts-json).
 - **Counted over the wafers in view**, with the same tested dies and pass bins as the yield cards. Group by does not split it: the question is about the probe, not the wafer.
 - **A low site is a lead, not a cause.** Check that the site is low on several wafers, and that it does not simply test the edge, before blaming the card.
 
-**Where to find it.** **Insights ▸ Overview**, in the Where section under **More charts**, on a lot whose dies come from two test sites or more. **Edit as chart** opens it as a bar of yield by the Site field.
+**Where to find it.** **Insights ▸ Overview**, in the Where section on a lot whose dies come from two test sites or more, shown when an item there is about test sites and otherwise under **More charts**. **Edit as chart** opens it as a bar of yield by the Site field.
 
 **See also.** [Yield by wafer](#yield-by-wafer), [Reticle cell yield](#reticle-cell-yield).
 
@@ -516,7 +516,7 @@ See [Using a chart's JSON](#using-a-charts-json).
 
 **Notes.**
 
-- **Pooling can make two humps.** A histogram of every die in a lot mixes its splits and wafers; use Group by, or colour a chart by the split, to see whether one hump is really two groups.
+- **Wafers together can make two humps.** A histogram of every die in a lot mixes its splits and wafers; use Group by, or colour a chart by the split, to see whether one hump is really two groups.
 - **Probability plot.** The [probability plot of a test](#probability-plot-of-a-test) beside it draws the same values as one curve per group or site, which overlap more readably than bars.
 - **A limit shows where the values lie, not what the limit should be.** For "what if the limit moved" use a chart with what-if limits (see the [histogram](#histogram)).
 - **It is a chart.** **Edit as chart** opens it as one of your own, and the right-click [histogram of the dies picked](#histogram-of-the-dies-picked) is the same chart for a selection.
@@ -593,7 +593,7 @@ See [Using a chart's JSON](#using-a-charts-json).
 - **What-if limits give the test's pass rate, not the yield.** The yield depends on every test and bin; treat the figure as an aid to a limit discussion.
 - **Colour and panels split what is combined.** A histogram of every die in a lot can show two humps that are really two splits.
 
-**Where to find it.** On **My charts**, choose **+ New chart** and set **Chart type** to Histogram and **Values** to a test; **Colour** and **Panels** split it, and **Bars as**, **Normal curve** and **What-if limits** are further down.
+**Where to find it.** On **My charts**, choose **+ New chart** and set **Chart type** to Histogram and **Values** to a test; **Split and colour by** and **Split into charts by** split it, and **Bars as**, **Normal curve** and **What-if limits** are further down.
 
 <details markdown="1">
 <summary>The chart as JSON</summary>
@@ -624,7 +624,7 @@ See [Using a chart's JSON](#using-a-charts-json).
 - **Hover a point** for its die, its rank in its group and where that rank is plotted; click it to open its wafer, or drag a box to send the dies inside to the drilldown menu.
 - **What-if limits** work as on the [histogram](#histogram).
 
-**Where to find it.** On **My charts**, choose **+ New chart** and set **Chart type** to Probability and **Values (X axis)** to a test; **Colour** gives a curve per group.
+**Where to find it.** On **My charts**, choose **+ New chart** and set **Chart type** to Probability and **Values (X axis)** to a test; **Split and colour by** gives a curve per group.
 
 <details markdown="1">
 <summary>The chart as JSON</summary>
@@ -656,7 +656,7 @@ See [Using a chart's JSON](#using-a-charts-json).
 **Notes.**
 
 - **Dies on one wafer are not independent**, so a large n makes r look more certain than it is.
-- **Groups combined can invent a trend.** When the points pool several values of a split or lot that neither the colour nor the panels divide by, a trend across them may be the groups' offset (Simpson's paradox), and the card warns. Colour by the split, or use panels, to see the relationship inside each group.
+- **Groups combined can invent a trend.** When the points combine several values of a split or lot that neither the colour nor the panels divide by, a trend across them may be the groups' offset (Simpson's paradox), and the card warns. Colour by the split, or use panels, to see the relationship inside each group.
 - **A correlation is not a cause.** Two tests can move together because the same step moves both.
 
 **Where to find it.** **Insights ▸ Correlation**, below the matrix, or from a cell of the [correlation matrix](#test-correlation-matrix). It is a chart: **Edit as chart** opens it as one of your own.
@@ -676,7 +676,7 @@ See [Using a chart's JSON](#using-a-charts-json).
 **Notes.**
 
 - **Fails together.** The **Values | Fails together** choice compares failures instead of values: each cell is the share of the dies failing either of two tests that fail both, judged by the tests' limits, so two symptoms of one defect show as a pair even when their values do not correlate. Tests without limits, and tests that fail on fewer than two dies, are left out; the colour runs from 0 to 1.
-- **Within wafers, by default.** On a lot the matrix takes each wafer's mean off every test first, so it reads how tests move together die to die. With every die together, a lot of process splits mostly measures the splits, which move tests together or apart. **Between wafers** (from five wafers) correlates the wafers' means; **All dies together** is both at once, and warns when the dies pool several values of a split, lot or other field. One wafer picked in the **Wafer** picker is that wafer's dies as they are.
+- **Within wafers, by default.** On a lot the matrix takes each wafer's mean off every test first, so it reads how tests move together die to die. With every die together, a lot of process splits mostly measures the splits, which move tests together or apart. **Between wafers** (from five wafers) correlates the wafers' means; **All dies together** is both at once, and warns when the dies combine several values of a split, lot or other field. One wafer picked in the **Wafer** picker is that wafer's dies as they are.
 - **Tests that move together sit side by side**, so a block of related tests reads as a block.
 - **Dies on one wafer are not independent**, so a pair's n overstates how well it is known.
 - **Correlation says two tests move together, not why.**
@@ -699,7 +699,7 @@ See [Using a chart's JSON](#using-a-charts-json).
 
 - **R² is the share of Y's variation a straight line in X accounts for.** It says nothing about whether a line is the right shape; look at the points.
 - **Colour can be a measured value**, on a gradient with a colour bar under the title stating its range.
-- **Pooling can hide or invent a trend** when a split is not divided by colour or panels, as for the [test scatter](#test-scatter).
+- **Groups combined can hide or invent a trend** when a split is not divided by colour or panels, as for the [test scatter](#test-scatter).
 
 **Where to find it.** On **My charts**, choose **+ New chart**, set **Chart type** to Scatter and the **X axis** and **Y axis**; **Fit line** is below.
 
@@ -851,7 +851,7 @@ See [Using a chart's JSON](#using-a-charts-json).
 - **A sweep is a chart.** It is kept, duplicated, deleted, exported and imported like any other, and is offered in the right-click menu's **Charts** section.
 - **A sweep of tests this lot lacks is kept, and greyed**, with the reason.
 
-**Where to find it.** On **My charts**, **+ New chart** with the **Sweep** chart type starts one on the first tests of the lot, and **Edit** opens it beside a live copy. **→ [Demo: Parametric sweeps](examples/sweeps.html)**; the user guide's [Sweep cards](user-guide.md#sweep-cards) has the detail.
+**Where to find it.** On **My charts**, **+ New chart** with the **Sweep** chart type starts one on the first tests of the lot, and **Edit** opens it beside a live copy. **→ [Demo: Sweeps](examples/sweeps.html)**; the user guide's [Sweep cards](user-guide.md#sweep-cards) has the detail.
 
 **See also.** [Line chart](#line-chart).
 
@@ -874,7 +874,7 @@ See [Using a chart's JSON](#using-a-charts-json).
 - **Ppk here uses the plain standard deviation over every die.** Cp and Cpk in the tables use the within-wafer standard deviation from all wafers, so the two can differ.
 - **Below 30 dies a Ppk is a rough estimate**, and capability indices assume roughly normal values: look at the [histogram](#value-histogram) before quoting one.
 - **The bands are the card's own.** 1.33 is a common target; yours may be different, and the thresholds are a reading aid, not a statement of what is acceptable.
-- **With Group by on, Show decides the dies.** Pick one group in **Show** to see its capability; with **All groups** the card pools every wafer.
+- **With Group by on, Show decides the dies.** Pick one group in **Show** to see its capability; with **All groups** the card takes every wafer's dies together.
 
 **Where to find it.** **Insights ▸ Distributions**, first chart under **All tests**. For the same data as a triangle, see the [capability goal plot](#capability-goal-plot).
 
@@ -1063,7 +1063,7 @@ See [Using a chart's JSON](#using-a-charts-json).
 - **Compare composition with 100%, size with stacked.** A 100% bar hides how many dies a category has.
 - **Many colours need many hues.** A field with dozens of values is hard to read stacked; filter or order it first.
 
-**Where to find it.** On **My charts**, make a bar chart and put the field to split by in **Colour**, then choose **Colours**.
+**Where to find it.** On **My charts**, make a bar chart and put the field to split by in **Split and colour by**, then choose **Colours**.
 
 <details markdown="1">
 <summary>The chart as JSON</summary>
@@ -1124,7 +1124,7 @@ See [Using a chart's JSON](#using-a-charts-json).
 - **Shared axes can squash a small panel.** A group with few values draws small against a group with many; that is the cost of comparing like with like.
 - **Many values make many panels.** A field with dozens of values is better as colours or categories.
 
-**Where to find it.** On **My charts**, choose a field in **Panels** in the chart's settings.
+**Where to find it.** On **My charts**, choose a field in **Split into charts by** in the chart's settings.
 
 <details markdown="1">
 <summary>The chart as JSON</summary>

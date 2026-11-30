@@ -147,7 +147,7 @@ export function buildPanelTable<R>(o: PanelTableOptions<R>): HTMLTableElement {
       const td = mk('td', { padding: `${SPACE.xs} ${SPACE.xs}`, borderBottom: `1px solid ${CLR.separator}`, textAlign: 'right', whiteSpace: 'nowrap' });
       const link = o.rowLink(r);
       if (link) {
-        const a = mk('button', { font: 'inherit', fontSize: FONT.meta, color: CLR.icon, background: 'none', border: 'none', padding: '0',
+        const a = mk('button', { font: 'inherit', fontSize: FONT.body, color: CLR.icon, background: 'none', border: 'none', padding: '0',
           cursor: 'pointer', textDecoration: 'underline', textUnderlineOffset: '2px' }, link.label) as HTMLButtonElement;
         a.type = 'button';
         a.setAttribute('aria-label', link.ariaLabel);

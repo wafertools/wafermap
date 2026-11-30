@@ -22,7 +22,7 @@ test('the gallery\'s Help is a group of its own at the end of the row, not a con
     const group = row.querySelector('[data-wmap-toolbar="window"]');
     assert.ok(group && group.querySelector('[aria-label="User guide"]'), 'Help has a group of its own');
     assert.equal(tools.querySelector('[aria-label="User guide"]'), null, 'the lot tools no longer hold it');
-    assert.equal(group.style.order, '15', 'ordered last, after the page actions (Summary, Export ▾)');
+    assert.equal(group.style.order, '17', 'ordered last, after Maps | Insights, Filter… and Reports');
     const colours = row.querySelector('[data-wmap-colours-button]');
     assert.equal(colours.style.order, '7', 'Colours is right after Hard bin ▾');
     ctrl.destroy();

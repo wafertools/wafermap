@@ -202,16 +202,16 @@ A region compared with the rest of the wafer looks deviant in the opposite direc
 1. The first finding stands, then each further one is re-tested against the rest of the wafer without the regions that stand so far, and the first that still passes stands next. "First" means a loss before a gain (a lower pass rate, or more of a fail bin or a limit failure, before the reverse), then the smallest p-value. So when a failing block and its complement are equally significant, the block is reported ("Rings 2–3 lower pass rate"), not its complement. Test values have no direction of loss and are taken strongest first.
 2. Each finding that stands is re-tested against the rest without every other one that stands, and the weakest that no longer passes is dropped, until all pass.
 
-A gain (a region better than its rest) is always compared with the regions that are not worse: the rest without every region of its family that leans towards a loss, significant or not. A region partly inside a failing quadrant is raised without being significant on its own, and against it a clean region would look good. The same rule applies to rate findings, test-value findings and a lot's pooled findings.
+A gain (a region better than its rest) is always compared with the regions that are not worse: the rest without every region of its family that leans towards a loss, significant or not. A region partly inside a failing quadrant is raised without being significant on its own, and against it a clean region would look good. The same rule applies to rate findings, test-value findings and a lot's findings over all its wafers.
 
 **Effect size gate for test-value findings:**
 
-Test-value findings use Cohen's d (pooled standard deviation), not a proportion delta. Only `minimumEffectSize` applies (`|effectSize| ≥ 0.20`); `minimumRelativeEffect` is not used for these findings.
+Test-value findings use Cohen's d (the difference over the two groups' combined standard deviation), not a proportion delta. Only `minimumEffectSize` applies (`|effectSize| ≥ 0.20`); `minimumRelativeEffect` is not used for these findings.
 
 **Tests implemented:**
 
 - Yield / bin / functional pass rates and limit fail rates: two-proportion z-test (per region vs. the rest of the wafer; a sector vs. the other sectors), or Fisher's exact test when any expected count of the 2×2 table is under 5 (a rare bin, a small region, a nearly clean wafer), where the z-test overstates significance. `stats.method` names the test used: `'two-proportion-z'` or `'fisher-exact'`.
-- Test-value comparisons: Welch-style t (z-approx) with pooled SD → Cohen's d effect size
+- Test-value comparisons: Welch-style t (z-approx) with the combined SD → Cohen's d effect size
 - Contiguous cluster / edge-arc: a permutation test of its size. A group is found because its dies fail, so its own fail rate is no evidence; instead the wafer's fails are scattered at random over the same dies up to 99 times, and the p-value is how often the largest group so made is at least as large: (1 + exceedances) / (1 + shuffles), or 10 / shuffles once ten shuffles have reached it (Besag–Clifford sequential stopping). The smallest p-value is 0.01. The shuffles are seeded from the die layout and the fail count (taken up to the top of a 5% band, which only makes the test stricter), so the same wafer always gives the same p-value, and the wafers of a lot share the work. Comparing each group with the largest makes a wafer's groups one family, so `adjustedPValue` equals `pValue`. `stats.method` is `'permutation'`.
 - Normal tails (every z-based p-value) come from W. J. Cody's rational approximation of erfc, accurate to about 1e-15 relative, so a very small p-value is a number and not rounding noise.
 
@@ -358,7 +358,7 @@ These are computed by the same code the Insights charts and Summary panel use, s
   limitBasis?: 'spec' | 'test' // which pair lsl/usl are: specLow/specHigh when both are given, else limitLow/limitHigh
   mean:       number
   stdOverall: number         // sample stddev (ddof = 1) over every value
-  stdWithin:  number         // pooled within-wafer sample stddev; NaN when no wafer contributed ≥ 2 values
+  stdWithin:  number         // within-wafer sample stddev, combined over the wafers; NaN when no wafer contributed ≥ 2 values
   n:          number         // values counted
   cp:  number | null         // use stdWithin; null without a spec or when stdWithin is NaN or 0
   cpk: number | null
@@ -380,7 +380,7 @@ These are computed by the same code the Insights charts and Summary panel use, s
 
 - **Which pass/fail.** `testSpecYield` (the name is historical) judges values against the test limits (`limitLow`/`limitHigh`), `testFlagYield` reads the tester's own verdict, and `functionalYield` covers functional tests. The two parametric notions can legitimately disagree (guard bands, dynamic or per-site limits), which is why `specVerdictDisagreementDies` counts the difference rather than picking one.
 - **Populations.** Partial and edge-excluded dies are excluded, as for yield; a die with no verdict is never a fail; region yield counts positioned dies with a bin, each judged by its own wafer's pass bins.
-- **Lots.** On `LotStatsSummary.stats` (§7.5), pass rates are each wafer's counts summed per test and are **absent unless every wafer reported them**, since a rate pooled over part of a lot is not the lot's. Capability uses each wafer as a subgroup, so there `stdWithin` is the pooled within-wafer stddev and Cp and Pp differ.
+- **Lots.** On `LotStatsSummary.stats` (§7.5), pass rates are each wafer's counts summed per test and are **absent unless every wafer reported them**, since a rate over part of a lot is not the lot's. Capability uses each wafer as a subgroup, so there `stdWithin` is the within-wafer stddev combined over the wafers, and Cp and Pp differ.
 
 ### 7.5 `LotStatsSummary`
 
@@ -390,16 +390,16 @@ These are computed by the same code the Insights charts and Summary panel use, s
   hasNotableFindings: boolean
   findings: StatsFinding[]             // lot-level findings (repeated patterns, inter-wafer outliers, and a yield or test-mean trend across the wafers); sorted unusual → notable → info
   lot?: Record<string, unknown>        // identity fields EVERY wafer with identity data agrees on (lot ID, product, etc. —
-                                        // wafer-specific keys excluded). A key where wafers disagree (e.g. items pooled
+                                        // wafer-specific keys excluded). A key where wafers disagree (e.g. items combined
                                         // from more than one lot/program) is omitted here, not silently taken from the
                                         // first wafer — see mixedIdentityFields below.
-  mixedIdentityFields?: string[]       // identity keys where the pooled wafers do NOT all agree. Present only when at
+  mixedIdentityFields?: string[]       // identity keys where the wafers taken together do NOT all agree. Present only when at
                                         // least one such key exists — check this before treating `lot` as describing
                                         // the whole batch.
   stats: {
     waferCount: number
     yield?:           LotYield             // { passDies, testedDies, yieldPercent }: passing over judged dies, summed over the wafers
-    capability?:      TestCapability[]     // each wafer a subgroup: stdWithin pooled across wafers; absent unless every wafer has it (§7.4.1)
+    capability?:      TestCapability[]     // each wafer a subgroup: stdWithin combined over the wafers; absent unless every wafer has it (§7.4.1)
     testSpecYield?:   StatsSummary['stats']['testSpecYield']    // counts summed per test; absent unless every wafer has it
     functionalYield?: StatsSummary['stats']['functionalYield']  // counts summed per test; absent unless every wafer has it
     testFlagYield?:   TestVerdictYield[]   // counts summed per test; absent unless every wafer has it
@@ -457,7 +457,7 @@ They read each map's own `passBins` and `ringCount`, so a report cannot judge by
 - **Lot report.** The lot equivalent: lot overview, per-wafer yield table, bin breakdown, ring and quadrant yield, test statistics across the lot, Process Capability, a **Splits** section (one row per wafer with a `metadata.split` — omitted when none has one), and the findings table. It merges bin and test definitions across the maps and reuses any `statsSummary` a map carries.
 - **Findings.** Both render the same findings table. Findings another finding absorbs as an exact restatement (§7.8, `absorbedIds`) are left out, as in the Summary panel.
 
-**Lot grouping.** `renderLotReportHtml` never pools wafers that should not be averaged together. The maps are partitioned by whichever of `lot`/`product`/`testProgram`/`temperature` actually vary across their `wafer.metadata` (a `split` difference alone never splits the report — comparing splits within one report is what that field is for). One population produces one report titled for its lot; several produce side-by-side sections under a banner explaining the split. The on-screen lot Summary panel can legitimately show different numbers for such a load: it displays the host's own `lotStatsSummary` as one pooled view, while the report applies the split.
+**Lot grouping.** `renderLotReportHtml` never combines wafers that should not be averaged together. The maps are partitioned by whichever of `lot`/`product`/`testProgram`/`temperature` actually vary across their `wafer.metadata` (a `split` difference alone never splits the report — comparing splits within one report is what that field is for). One population produces one report titled for its lot; several produce side-by-side sections under a banner explaining the split. The on-screen lot Summary panel can legitimately show different numbers for such a load: it displays the host's own `lotStatsSummary` as one view of all the wafers together, while the report applies the split.
 
 `StatsSummary` → §7.4 · `AnalyzeWaferMapOptions` → §7.3
 
@@ -721,7 +721,7 @@ import { buildFacetTable, facetValueOf, attributeLabel, FACET_NONE_VALUE, mergeT
 | `buildFacetTable(items, options?)` | `FacetField[]` | The distinct-values table over `wafer.metadata` — the *wafer attributes* a chart can group wafers by ("what can I group by?") One entry per metadata key present on at least one item, curated by default (`lot`, `product`, `testProgram`, `temperature`, `split`, `operator`, `testDate`; `waferId` is curated `facet: false` — present but not offered, since it's unique per item by definition), with `options.curation` layered over the defaults. `options.facetableOnly` (default `true`) restricts to curated-`facet:true`-or-uncurated keys; pass `false` to include `waferId` too. |
 | `attributeLabel(key, curation?)` | `string` | A wafer attribute's name: the host's `attributes` entry, else the default, else the key spelled out. The one name Group by, the chart fields, the Wafers table, the header strip and reports give it. |
 | `facetValueOf(metadata, key, curation?)` | `string \| undefined` | The faceting value of one metadata key for one item — date-curated fields (`testDate`) truncate to date-only. |
-| `mergeTestDefs(items)` | `{ defs, conflicts, warnings }` | The ONE test list for a population of wafers. `TestDef.testNumber` identifies a test *within a test program*, so taking any single wafer's `testDefs` as the namespace for a multi-program load pools unrelated measurements under one number and normalises them against the wrong limits. This unions every test number across `items` and reconciles the defs describing each. **An absent field is "not stated", never a disagreement** — mixing a file that states limits with one that does not merges silently, the stated value winning. Only two *stated and different* values conflict, in two tiers. **Hard** (distinct names, distinct units, or `testType` `'P'` vs `'F'`): different measurements sharing a number, so the test is withheld from `defs` entirely — `warnings` carries code `test-def-collision`, severity `error`. **Soft** (same name and unit, both limits stated but different): the same measurement under different specs, so the test stays and its values still pool, but the merged def drops **both** limits — no Cp/Cpk/Pp/Ppk, no spec yield, no limit lines — with code `test-limit-conflict`, severity `warning`. Limits compare on a relative tolerance, not `===`, so a float32 STDF limit and a float64 CSV one cannot manufacture a conflict; names compare trimmed and case-insensitively. Hand `warnings` straight to `collectWarnings` (§5.10) to surface both through the toolbar indicator and Summary banner. `renderWaferGallery` and the Insights tab call this internally — hosts need it only when building their own cross-wafer surface. |
+| `mergeTestDefs(items)` | `{ defs, conflicts, warnings }` | The ONE test list for a population of wafers. `TestDef.testNumber` identifies a test *within a test program*, so taking any single wafer's `testDefs` as the namespace for a multi-program load combines unrelated measurements under one number and normalises them against the wrong limits. This unions every test number across `items` and reconciles the defs describing each. **An absent field is "not stated", never a disagreement** — mixing a file that states limits with one that does not merges silently, the stated value winning. Only two *stated and different* values conflict, in two tiers. **Hard** (distinct names, distinct units, or `testType` `'P'` vs `'F'`): different measurements sharing a number, so the test is withheld from `defs` entirely — `warnings` carries code `test-def-collision`, severity `error`. **Soft** (same name and unit, both limits stated but different): the same measurement under different specs, so the test stays and its values are still combined, but the merged def drops **both** limits — no Cp/Cpk/Pp/Ppk, no spec yield, no limit lines — with code `test-limit-conflict`, severity `warning`. Limits compare on a relative tolerance, not `===`, so a float32 STDF limit and a float64 CSV one cannot manufacture a conflict; names compare trimmed and case-insensitively. Hand `warnings` straight to `collectWarnings` (§5.10) to surface both through the toolbar indicator and Summary banner. `renderWaferGallery` and the Insights tab call this internally — hosts need it only when building their own cross-wafer surface. |
 
 `FACET_NONE_VALUE` (`'(none)'`) is the residual bucket: `buildFacetTable` emits it as a
 `FacetValue.value` for items whose metadata has no value for that field, so the counts

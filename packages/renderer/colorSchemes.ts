@@ -1,9 +1,12 @@
 import { VIRIDIS, lerpKp, valueToGreyscale } from './colorMap.js';
 
-// Plot gradients: the named ramps a My charts plot can choose for itself (`colorGradient`).
+// Value gradients and bin palettes, by name.
 //
-// What the reader sees everywhere else (maps, Insights, tables, reports) is coloured by a data colour scheme
-// (dataColors.ts). These ramps only serve a plot that names its own gradient, and a host that registered one.
+// A data colour scheme (dataColors.ts) colours everything a reader sees by default. A value gradient or bin palette named
+// here replaces one part of it: `valueColorScheme` the measured ramp (and the ramp of a stacked count map),
+// `binColorScheme` the bin palette, on top of whichever scheme the reader chooses (`effectiveDataColors`). A My charts
+// plot can also name a gradient for itself (`colorGradient`). A host registers its own with `registerValueColorScheme`
+// and `registerBinColorScheme`; those are listed in the Colours menu under their own labels.
 
 // ── Value gradients ───────────────────────────────────────────────────────────
 
@@ -23,25 +26,46 @@ export interface ValueColorScheme {
 }
 
 const valueRegistry = new Map<string, ValueColorScheme>();
+/** The gradients the library registers itself; a host's own are every other name. */
+const builtInGradients = new Set<string>();
+/** Bumped on every registration, so a scheme built from a gradient or palette is rebuilt when either changes. */
+let registryVersion = 0;
+
+/** @internal The registration count, for caches built from these registries. */
+export const colorRegistryVersion = (): number => registryVersion;
+
+function registerBuiltInGradient(name: string, scheme: ValueColorScheme): void {
+  valueRegistry.set(name, scheme);
+  builtInGradients.add(name);
+  registryVersion++;
+}
 
 /**
- * Register a named value gradient, making it selectable via the
- * `valueColorScheme` option and listed in the toolbar for value and stacked
- * modes. Call once at startup, before rendering.
+ * Register a named value gradient, making it selectable via the `valueColorScheme` option and listed under its label in
+ * the Colours menu for value and stacked maps. It replaces the data colour scheme's measured ramp while it is chosen,
+ * whichever scheme the reader picks. Call once at startup, before rendering.
  *
- * `forValue` must return a valid CSS colour — an invalid string renders as a
- * silent blank or black die.
+ * `forValue` must return a valid CSS colour (`#rrggbb`, `#rgb` or `rgb()`); an invalid string renders as a silent blank
+ * or black die.
  */
 export function registerValueColorScheme(name: string, scheme: ValueColorScheme): void {
   valueRegistry.set(name, scheme);
+  builtInGradients.delete(name);
+  registryVersion++;
 }
+
+/** @internal Whether `name` is a gradient a host registered (listed in the Colours menu), not one of the library's. */
+export const isHostGradient = (name: string): boolean => valueRegistry.has(name) && !builtInGradients.has(name);
+
+/** @internal Whether `name` is a registered gradient. */
+export const hasValueColorScheme = (name: string): boolean => valueRegistry.has(name);
 
 /** Retrieve a value gradient by name. Falls back to `'default'`, never undefined. */
 export function getValueColorScheme(name?: string): ValueColorScheme {
   return valueRegistry.get(name ?? 'default') ?? valueRegistry.get('default')!;
 }
 
-/** The gradients a plot can choose for itself, as `{ name, label }`, in registration order. */
+/** The registered value gradients, as `{ name, label }`, in registration order (`'default'`, Viridis, first). */
 export function listValueColorSchemes(): Array<{ name: string; label: string }> {
   return [...valueRegistry.entries()].map(([name, s]) => ({ name, label: s.label }));
 }
@@ -100,7 +124,7 @@ export function resolveValueColorFn(name?: string, reversed?: boolean, dark?: bo
  * two menu rows drawing identical maps is the defect that removed the old
  * standalone "Thermal" row.
  */
-registerValueColorScheme('default', {
+registerBuiltInGradient('default', {
   label: 'Default (Viridis)',
   forValue: (t) => lerpKp(VIRIDIS, t) });
 
@@ -118,7 +142,7 @@ const CIVIDIS: readonly [number, number, number][] = [
  * colour-vision deficiency. Was named 'accessible' when bins and values shared
  * one scheme; the bin half of that is now the 'accessible' bin palette.
  */
-registerValueColorScheme('cividis', {
+registerBuiltInGradient('cividis', {
   label: 'Cividis (colour-blind safe)',
   forValue: (t) => lerpKp(CIVIDIS, t) });
 
@@ -128,9 +152,22 @@ registerValueColorScheme('cividis', {
  * habit of "more ink means more", set `reverseValueScheme` rather than reaching
  * for a separate reversed scheme.
  */
-registerValueColorScheme('greyscale', {
+registerBuiltInGradient('greyscale', {
   label: 'Greyscale',
   forValue: (t) => valueToGreyscale(t) });
+
+const PLASMA_KP: readonly [number, number, number][] = [
+  [ 13,   8, 135],
+  [126,   3, 168],
+  [204,  71, 120],
+  [248, 149,  64],
+  [240, 249,  33],
+];
+
+/** Vibrant, perceptually uniform purple → yellow. */
+registerBuiltInGradient('plasma', {
+  label: 'Plasma',
+  forValue: (t) => lerpKp(PLASMA_KP, t) });
 
 const INFERNO_KP: readonly [number, number, number][] = [
   [  0,   0,   4],
@@ -141,9 +178,31 @@ const INFERNO_KP: readonly [number, number, number][] = [
 ];
 
 /** Black → purple → orange → pale yellow; strong ordering on dark dashboards. */
-registerValueColorScheme('inferno', {
+registerBuiltInGradient('inferno', {
   label: 'Inferno',
   forValue: (t) => lerpKp(INFERNO_KP, t) });
+
+// Mako is seaborn's cubehelix-derived sequential ramp, sampled at nine even stops from
+// `sns.color_palette('mako', as_cmap=True)`.
+const MAKO_KP: readonly [number, number, number][] = [
+  [ 11,   4,   5],
+  [ 43,  28,  53],
+  [ 62,  53, 107],
+  [ 59,  86, 152],
+  [ 53, 123, 163],
+  [ 53, 159, 171],
+  [ 75, 194, 173],
+  [153, 221, 182],
+  [222, 245, 229],
+];
+
+/**
+ * Mako (seaborn) — near-black → blue → teal → pale green. Its low end is close to black, which on a light canvas can
+ * read as unfilled.
+ */
+registerBuiltInGradient('mako', {
+  label: 'Mako',
+  forValue: (t) => lerpKp(MAKO_KP, t) });
 
 const TRAFFIC_KP: readonly [number, number, number][] = [
   [ 46, 204,  113],  // green
@@ -155,7 +214,7 @@ const TRAFFIC_KP: readonly [number, number, number][] = [
  * Green → yellow → red, for parameters where low is good and high is bad.
  * Not colour-blind safe: the ends are a red/green pair. Offered for readers who want the convention.
  */
-registerValueColorScheme('traffic', {
+registerBuiltInGradient('traffic', {
   label: 'Traffic (green–yellow–red)',
   forValue: (t) => lerpKp(TRAFFIC_KP, t) });
 
@@ -174,6 +233,49 @@ const JET_KP: readonly [number, number, number][] = [
   [128,   0,   0],  // dark red
 ];
 
-registerValueColorScheme('jet', {
+registerBuiltInGradient('jet', {
   label: 'Jet (MATLAB rainbow)',
   forValue: (t) => lerpKp(JET_KP, t) });
+
+// ── Bin palettes ──────────────────────────────────────────────────────────────
+
+/** A bin palette: pass colours, then fail colours, each taken in bin-number order. */
+export interface BinColorScheme {
+  /** Name shown in the Colours menu. */
+  label: string;
+  pass: readonly string[];
+  fail: readonly string[];
+}
+
+const binRegistry = new Map<string, BinColorScheme>();
+
+/**
+ * Register a named bin palette, making it selectable via the `binColorScheme` option and listed under its label in the
+ * Colours menu for bin maps. It replaces the data colour scheme's bin palette while it is chosen, whichever scheme the
+ * reader picks; `BinDef.color` still wins over it. Call once at startup, before rendering.
+ */
+export function registerBinColorScheme(name: string, scheme: BinColorScheme): void {
+  if (!scheme.pass.length || !scheme.fail.length) throw new Error(`registerBinColorScheme('${name}'): 'pass' and 'fail' must each list at least one colour`);
+  if (name === 'default' || name === 'accessible') throw new Error(`registerBinColorScheme('${name}'): '${name}' is a built-in name; choose another`);
+  binRegistry.set(name, { label: scheme.label, pass: [...scheme.pass], fail: [...scheme.fail] });
+  registryVersion++;
+}
+
+/** @internal A host's bin palette by name, or undefined. */
+export const getBinColorScheme = (name: string | undefined): BinColorScheme | undefined => (name ? binRegistry.get(name) : undefined);
+
+/**
+ * The bin palettes, as `{ name, label }`: `'default'` (the data colour scheme's own bins), `'accessible'` (the Okabe-Ito
+ * scheme's colour-blind safe bins), then each a host registered, in registration order.
+ */
+export function listBinColorSchemes(): Array<{ name: string; label: string }> {
+  return [
+    { name: 'default', label: 'Default' },
+    { name: 'accessible', label: 'Colour-blind safe' },
+    ...[...binRegistry.entries()].map(([name, s]) => ({ name, label: s.label })),
+  ];
+}
+
+/** @internal The host-registered bin palettes, as `{ name, label }`, for the Colours menu. */
+export const listHostBinColorSchemes = (): Array<{ name: string; label: string }> =>
+  [...binRegistry.entries()].map(([name, s]) => ({ name, label: s.label }));

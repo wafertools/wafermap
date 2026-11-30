@@ -80,7 +80,7 @@ The findings list is ranked and filtered by statistical strength and effect size
 
   The relative criterion matters on low-failure-rate wafers. With a 2% background rate, a 4 percentage-point elevation is only 0.04 in absolute terms — well below the 0.20 gate — but is a 200% relative deviation, and is kept. Without the relative criterion that finding would be silently dropped. (A 2-point elevation on the same background is a 100% deviation and only just clears it; a 1-point elevation clears neither gate and produces nothing.)
 
-- **Effect size for test-value findings:** Cohen's d (pooled SD). Only the absolute gate applies; relative effect is not used for continuous measurements.
+- **Effect size for test-value findings:** Cohen's d (the difference over the two groups' combined standard deviation). Only the absolute gate applies; relative effect is not used for continuous measurements.
 - **Minimum sample size** per region is auto-scaled to roughly 1% of wafer die count (minimum 5). Regions smaller than this are not tested.
 
 **Severity** is derived from the adjusted p-value and the strongest satisfied effect criterion. On screen and in the reports it is
@@ -238,7 +238,7 @@ summary.stats.regionYield;                  // { ring, quadrant } yield, with di
 `analyzeWaferLot` returns the same fields for the whole lot. There, capability treats each wafer
 as a subgroup, so Cp (within-wafer spread) and Pp (overall spread) genuinely differ; pass rates and
 region yield sum each wafer's counts, and are left out unless every wafer reported them. Read these
-rather than computing capability or ring yield yourself: the pooled standard deviation and
+rather than computing capability or ring yield yourself: the combined standard deviation and
 per-wafer pass bins are easy to get subtly wrong. `capability` needs `computePerTestStats` (or
 `enableTestValueAnalysis`), because it scans every test value.
 
@@ -277,16 +277,16 @@ For running the stats engine in Node.js without a browser, see the
 **→ [Demo: Statistical findings](../examples/statistics.html#findings)**
 
 
-![What stands out with an item's findings open](../images/guide-findings-panel.png)
+![A wafer's Summary panel beside its map](../images/guide-findings-panel.png)
 
-*What stands out lists the items, each with its impact (bars) and strength (dots); under an item its findings open (here,
-Ioff reading low across rings 1–3, with the cluster and edge-arc findings on the same dies). Click a row to show it on the map.*
+*A wafer's Summary panel: the yield, where the failing dies go, the failing tests and the yield by ring. Worth a look
+follows below them; click a row to show it on the map.*
 
 ## Summary panel
 
 The summary panel is a persistent results panel that sits alongside the wafer map.
-It shows yield, bin distribution, ring and quadrant statistics, test value summaries,
-and What stands out, which holds every finding of strength High or Medium — all in one place.
+It shows the yield, where the failing dies go, the failing tests, the yield on the wafer and
+Worth a look, which lists what was found that costs dies or forms a shape on the wafer — all in one place.
 
 ### Adding a summary panel to a single map
 
@@ -329,18 +329,17 @@ renderWaferMap(container, result, {
 
 ### What the panel shows
 
-The panel is divided into sections:
+The panel reads in the order an engineer checks a wafer or a lot:
 
-| Section | Content |
+| Part | Content |
 | --- | --- |
-| **Yield** | Pass count, fail count, yield %, edge-excluded count |
-| **Hard Bins** | Count and percentage per bin; colour-coded |
-| **Soft Bins** | Count and percentage per soft bin (when sbin data is present) |
-| **Ring analysis** | Per-ring yield breakdown (Ring 1 = centre, Ring N = edge) |
-| **Quadrant analysis** | Per-quadrant yield and die count |
-| **Test values** | Min, mean, max per **parametric** test parameter (`testType` unset or `'P'`) — labelled by `TestDef.name` when provided, otherwise `Test {N}` using the testNumber |
-| **Functional Tests** | Pass/fail counts and pass rate per **functional** test (`testType: 'F'`) — shown instead of mean/max, since a functional test has no measured value; only appears when at least one functional test has data |
-| **What stands out** | The one list of what was found: large items (1% of the dies or more) by impact, small items (strength High or Medium) by strength, and under each item the findings it holds; findings of low strength are counted. Clicking an item or a finding highlights the affected dies on the map |
+| **Title** | The population ("Wafer W03", "Lot PVT-LOT-05 · 25 wafers"), then the yield with its pass bins and one line on the fail bins |
+| **At a glance** | For a lot, a strip of every wafer's yield with the three lowest named. **Where the dies go** (the largest fail bins), **Failing tests** (the tests with the most failing dies, parametric and functional together), **On the wafer** (the yield by ring, on a single wafer) and **Test sites** (with several sites). Each heading opens its full table in the panel's place, with **Back to summary** |
+| **Worth a look** | What was found that costs dies or forms a shape on the wafer, the costliest first. Each row shows its importance (High, Medium or Low), its few words, what it costs ("≈ 120 dies", or the shape) and **Chart**, which opens it in a window with **Show on map** and **Open in Insights**. Rows of Low importance fold under **N more, all Low**. Clicking a row highlights the dies on the map |
+| **Wafer details** / **Lot details** | The fields the wafers share and, under **What was compared**, every comparison the analysis made, including those that found nothing |
+
+Test names come from `TestDef.name` when provided, otherwise `Test {N}`. With a toolbar, **Summary report** and **Data tables**
+are in the **Reports** menu; a panel drawn without a toolbar shows them as buttons of its own.
 
 ### Updating the panel after data changes
 

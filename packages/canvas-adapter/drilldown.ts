@@ -251,8 +251,8 @@ function plotOpener(source: DrilldownSource, ctx: DrilldownContext, anchor: Elem
         binColors: ctx.getBinColors?.(),
         readerColors: ctx.getReaderColors?.(),
         // A drag on the plot opens this menu again on the dies inside it.
-        onSelectPoints: (points, at, el) => {
-          const sub = sourceFromPoints(points, items, source.testDefs);
+        onSelectPoints: (points, at, el, info) => {
+          const sub = sourceFromPoints(points, items, source.testDefs, info);
           if (sub) openDrilldownMenu(at, el, sub, ctx);
         },
       },

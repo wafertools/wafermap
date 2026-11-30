@@ -11,9 +11,9 @@ or anyone else who may use a wafer map application — not for developers integr
 Some features depend on what data the application has loaded (bin names, test
 definitions, test limits, reticle geometry). Where this applies it is noted.
 
-**Getting oriented.** The wafer map is an interactive viewer. A toolbar is always
-present above the map, at the right of its title row — use it to change what the colours represent,
-toggle overlays, rotate or flip the wafer, zoom, select dies, and open the summary
+**Getting oriented.** The wafer map is an interactive viewer. A row of controls is always
+present above the map — use it to change what the colours represent,
+switch layers on the map, rotate or flip the wafer, zoom, select dies, and open the summary
 panel. Hover any die for a tooltip; the panels and tooltips always report the
 original die grid coordinates, never the on-screen position after a rotate or flip.
 
@@ -35,9 +35,9 @@ display does not change the coordinate labels — a die at (3, −2) always read
 ### 1.2 Wafer orientation
 
 The notch (shown as a V-notch or flat edge) marks the physical reference edge of
-the wafer as configured. Use the **Orientation** toolbar controls to rotate or flip
+the wafer as configured. Use **Orientation** in the **View** menu to rotate or flip
 the display to match your convention; die coordinates are unaffected. The first rotate
-or flip also switches on the **XY indicator** (the +X/+Y arrows in the Overlays menu), so
+or flip also switches on the **XY indicator** (the +X/+Y arrows, in the View menu's Overlays), so
 you can see which way the die coordinates now run. It stays on until you switch it off
 there; **Reset orientation** leaves it as it is.
 
@@ -75,7 +75,7 @@ panel and reports.
 **Value mode** shows a continuous colour bar: the colour scale runs from the minimum
 to maximum value, with units when available. The colour bar is informational only —
 clicking it has no effect. To switch to a pass/fail view, use the **Limit pass/fail**
-or **Test pass/fail** option in the Overlays menu (available when test limits are
+or **Test pass/fail** option in the View menu (available when test limits are
 defined, or a recorded verdict exists, for the active test).
 
 **Limit pass/fail mode** replaces the colour bar with a small legend: Pass,
@@ -117,8 +117,7 @@ dies, plus an expandable **"+N dies without position data"** footer beneath the 
 it (click the footer or its chevron) shows the same chart/die-list toggle, scoped to just the
 unpositioned subset.
 
-The toolbar's spatial-only controls (zoom, pan, box select, save image, orientation, overlays,
-legend position) are hidden on a fully positionless card, since there's no map for them to act
+The spatial-only controls (zoom, pan, box select, save image, and the View menu) are hidden on a fully positionless card, since there's no map for them to act
 on. Plot mode and colour scheme stay available — both still drive what the summary shows.
 
 Findings that depend on physical layout — edge ring, quadrants, sectors, reticle position,
@@ -176,7 +175,7 @@ of these **functional tests** as the active test switches the map into
 **Test pass/fail** automatically: a Pass/Fail legend by die count, coloured by
 the tester's own recorded verdict rather than a limit judgement (there is
 no gradient to fall back to). **Test pass/fail** is also available as an
-Overlays option on an ordinary parametric test when it carries recorded
+option in the View menu on an ordinary parametric test when it carries recorded
 verdicts, as an alternative to limit judgement.
 
 ### Values outside a limit set
@@ -217,25 +216,29 @@ appears in a **Derived from** column instead.
 
 ## 3. Toolbar controls
 
-The toolbar sits above the map, at the right of its title row (each card in a gallery has its own), and is always visible. Controls that
-are not applicable to the current mode are hidden automatically. (Hovering the map
+The top row sits above the map and is always visible. It is one bar, the same on a single map, on a gallery and on Insights. It holds the wafer or lot name, what
+you can change about how it is drawn (**Plot mode**, **Colours**, **View**), and the controls for the page as a whole (**Summary**, **Maps | Insights**,
+**Filter…**, **Reports**, **Expand** and **Help**). **Maps | Insights** and **Filter…** are in the same place in every view: only the controls to their left
+(the map tools, **Plot mode**, **View** and **Summary**) come and go. Each card in a gallery also has a small row of map tools of its own. The wafer or lot details beside the name show the fields that fit; **N more fields** opens a card listing every field with all its values, and a card's own name opens the same kind of list for that wafer.
+Controls that do not apply to the current mode are hidden, and a control that applies but cannot be used just now (a greyed, faded one) says why when you
+hover it. (Hovering the map
 shows die tooltips — a separate thing from the toolbar, which is always present.)
 
 ![Single-map toolbar](images/toolbar-single.png)
 
 ### Single map
 
-The top row reads, left to right: the wafer's name, the map tools below, then **Summary**, **Maps | Insights**, **Colours** and **Filter…**, and last **Expand** and **Help** in a group of their own at the right edge. The gallery's top row has the same order. Expand and Help stay in place when you switch to Insights.
+The top row reads, left to right: the wafer's name (with its details, which you can open), the map tools, **Plot mode**, **Colours**, **View**, **Summary**, **Maps | Insights**, **Filter…**, **Reports**, and last **Expand** and **Help** at the right edge. The gallery's top row has the same order, without the map tools, which sit on each card. When you switch to Insights, **Plot mode**, **View**, **Summary** and the map tools go, and everything from **Maps | Insights** on stays exactly where it was.
+
+When the window is narrow the row makes room in steps, so no control is cut off, and it keeps the same words on its buttons in Insights as it had on the map: the metadata after the wafer's name goes first, then the word on **Plot mode**, then the words on the other buttons (they keep their icons), then the ▾, and last **Maps | Insights** gets narrower. Only when all of that is spent does the row wrap onto a second line. On a map with room, the map tools sit in the row; when they do not fit with all the words showing, they move to a row of their own at the top right of the map, beside the Summary panel and never over it.
 
 |                                                               | Control            | Description                                                                                                                                                                                                                                                                                            |
 | ------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | <img src="images/icons/mode.svg" width="20" height="20">      | Plot mode          | Switches the active plot mode (see [Plot modes](#2-plot-modes)). When the toolbar has room on one row, the button also names the current mode (**Hard bin ▾**, or the test's name); otherwise it is the icon alone, and its tooltip says **Plot mode:** and the mode. When multiple tests are available, a test selector appears alongside it.                                                                                                                                                               |
-| <img src="images/icons/overlays.svg" width="20" height="20">  | Overlays           | Check-menu of optional display layers: axis labels, XY axis indicator, ring boundaries, quadrant lines, die coordinate labels, reticle grid (when geometry is configured), Limit pass/fail (Test value mode with limits), Test pass/fail (Test value mode, active test is functional or has recorded verdicts), and **Mark failing dies** (bin modes only). **Compact layout** and **Layout diagnostics** sit at the top of the menu (see [Compact layout](#compact-layout)). **Clear overlays** at the foot turns off everything in the menu at once, and is greyed when nothing is on — so the menu also answers "is anything active?" without you auditing every row. |
-| Colours ▾                                                      | Colours            | A text button in the top row, beside Maps \| Insights, so you can reach it from both. It lists the **data colour schemes** (Classic, Okabe-Ito, Calm, Vivid and Night), each with a strip of its colours. One choice sets every colour that stands for data: the bins, the value colours of test value maps, the yield, pass-rate and count colours, differences, the categories of a split, and the bars and tints of the charts, tables and reports. **Reverse gradient** appears when a map shows a measured value and flips its value colours; it never changes a scale whose direction is its meaning (a yield, a count, a difference). **Use colours from bin definitions** appears when a bin definition carries a colour. A stacked count map always keeps its counts colours, where none is quiet. Value colours run dark at the low end and bright at the high end, so on a stacked map the healthy wafer sits back as dark ground while an edge ring or scratch lights up. **Okabe-Ito** is the scheme to choose for a colour-blind reader: its pass and fail colours stay apart under every common kind of colour blindness. |
+| <img src="images/icons/overlays.svg" width="20" height="20">  | View               | Menu of how the map is drawn, apart from its colours. **Overlays**: optional display layers (see [The View menu](#the-view-menu)). **Legend**: where the bin legend sits, in the bin modes. **Orientation**: rotate and flip the wafer, in four small buttons. The button shows as pressed while anything in the menu differs from the map as it was built. |
+| <img src="images/icons/palette.svg" width="20" height="20">   | Colours            | Beside **Plot mode**, so you can reach it from both **Maps** and **Insights**. It lists the **data colour schemes** (Classic, Okabe-Ito, Calm, Vivid and Night), each with a strip of its colours. One choice sets every colour that stands for data, on every map, chart, table tint, panel bar and report (see [Data colours](#data-colours)). When the map shows a measured value it also offers **Reverse gradient** and **Greyscale**. |
 | <img src="images/icons/logScale.svg" width="20" height="20">  | Log scale          | Test value and Stacked test values modes only. Applies a log₁₀ scale to the colour mapping. Only active when all displayed values are positive. Hidden whenever a pass/fail display is active or the active test is functional.                                                                       |
 | <img src="images/icons/specRange.svg" width="20" height="20"> | Colour bar range     | Test value mode with test limits only. Toggles the colour bar between the **limit range** (default — the colours mean the same thing on every wafer, so maps are comparable) and the **data range** (stretches the scale to the values actually present, which shows more contrast but is not comparable between wafers). |
-| <img src="images/icons/legend.svg" width="20" height="20">    | Legend style       | Bin modes only. Controls where the bin legend is positioned relative to the map: Default (right), Compact, Left, Top, Bottom, or Floating.                                                                                                                                                             |
-| <img src="images/icons/orient.svg" width="20" height="20">   | Orientation        | Menu of display transforms: **Rotate 90° clockwise** (applies cumulatively), **Flip horizontal**, **Flip vertical**, and **Reset orientation**. The first rotate or flip also switches on the XY indicator (see Overlays), which stays on until you switch it off. These change only how the wafer is drawn — die coordinates in tooltips and labels are always the original values, whatever the orientation. Reset is worth knowing about: rotation and mirroring do not combine in the order you applied them, so undoing a few clicks by clicking again does not reliably get you back — Reset does, and is greyed when you are already there. |
 | <img src="images/icons/zoomMode.svg" width="20" height="20">  | Zoom mode          | Click and drag to draw a zoom region.                                                                                                                                                                                                                                                                  |
 | <img src="images/icons/zoomIn.svg" width="20" height="20">    | Zoom in            | Zooms in one step.                                                                                                                                                                                                                                                                                     |
 | <img src="images/icons/zoomOut.svg" width="20" height="20">   | Zoom out           | Zooms out one step.                                                                                                                                                                                                                                                                                    |
@@ -243,14 +246,14 @@ The top row reads, left to right: the wafer's name, the map tools below, then **
 | <img src="images/icons/pan.svg" width="20" height="20">       | Pan mode           | Click and drag to pan the map.                                                                                                                                                                                                                                                                         |
 | <img src="images/icons/boxSelect.svg" width="20" height="20"> | Box select         | Click and drag to select a rectangular group of dies (see [Box select](#43-box-select)). This is the mode a map opens in.                                                                                                                                                                             |
 | <img src="images/icons/drilldown.svg" width="20" height="20"> | Chart | Opens a menu of charts drawn from the selected dies, or from the whole wafer when nothing is selected (see [Charting dies and wafers](#44-charting-dies-and-wafers)). Only shown when there is something to chart. |
+| Summary                                                       | Summary            | Opens and closes the [Summary panel](#6-summary-panel) beside the map. The panel has no close button of its own: use this one. While Insights is open the button is hidden, since there is no map for the panel to highlight. |
+| Filter…                                                       | Filter…            | Narrows the map, the gallery and every Insights tab to the wafers and dies that meet conditions you set (see [Filtering wafers and dies](#filtering-wafers-and-dies)). It does not move between the map, the gallery and Insights. |
+| <img src="images/icons/export.svg" width="20" height="20">    | Reports            | Menu of what you can take away from the whole wafer: **Summary report** (a printable full-detail report) and **Data tables** (the interactive, filterable tables, with CSV export and Copy). Saving the map as a picture is the camera in the map tools. |
 | <img src="images/icons/expand.svg" width="20" height="20">    | Expand             | Opens the map in an enlarged modal overlay. Opening the Summary panel in it widens the modal by the panel's width, so the map keeps its size. A maximise button in the modal grows it to fill the window (or press **F**). Press **Esc** or click outside to close. Useful for detailed inspection without changing the main view. Works in the Insights view too, where it opens the whole chart suite in a wide modal — useful because those charts interact and are best read side by side. Each chart can also be expanded on its own, with the expand button beside its ⋯. |
 | <img src="images/icons/download.svg" width="20" height="20">  | Save image         | Downloads the current map view as a PNG. Captures the canvas as displayed, including all active overlays and the legend.                                                                                                                                                                               |
 | <img src="images/icons/warning.svg" width="20" height="20">   | Data warnings      | Appears **only when there is something to report** about the data behind the map. Click it for the details. A red ⛔ means the map may be positionally wrong — usually that wafer geometry was guessed rather than supplied, so dies may not sit where they appear to. An amber ⚠ means something expected is missing or was skipped, but what is drawn is correct. |
 | <img src="images/icons/help.svg" width="20" height="20">      | User guide         | Opens this guide.                                                                                                                                                                                                                                                                                      |
 
-**Filter…** is the last button in the row, at the right edge, with the **Summary** button and the **Maps | Insights** switch
-before it; it does not move between the map, the gallery and Insights. It narrows the map, the gallery and every
-Insights tab to the wafers and dies that meet conditions you set (see [Filtering wafers and dies](#filtering-wafers-and-dies)).
 
 **This guide's own window** (and a gallery card detached into its own window,
 see [Section 3 — Gallery](#gallery) below) is a floating window, not a modal —
@@ -282,25 +285,37 @@ highlighting one bin at a time.
 **Colours ▾**, a button in the top row beside **Maps | Insights**, chooses the colours that stand for data. One choice reaches every map, chart, table tint, panel bar and report, so a colour means the same thing everywhere. Five sets are built in: **Classic** (the first), **Okabe-Ito** (made for colour-blind readers), **Calm** (soft colours), **Vivid** (strong colours for a bright room) and **Night** (made for dark themes). Each row shows a strip of its colours. An application can add sets of its own.
 
 - **Reverse gradient** appears when the map shows a measured value (a test value, or stacked test values). It flips the value colours, so high values take the colour low values had. It does not change yields, counts or differences, whose colours have a fixed meaning.
+- **Greyscale** appears beside Reverse gradient. It draws the value colours in greys, dark for low and light for high, so the map still reads in a black-and-white print or without colour. It changes the measured values only: bins, categories and the other scales keep their colours. Use it with **Reverse gradient** for "more ink means more".
 - **Use colours from bin definitions** appears when a bin definition carries a colour. Tick it to draw those bins in the colours the definitions give, and untick it to draw every bin in the set's own colours.
+- **Bin colours** and **Value colours** appear when the application has bin colours or value colours of its own. They are listed by name, and they stay when you pick another set above. **Scheme colours** draws the set's own bin colours or value colours instead.
 - **Change colour…** is on a bin's own menu, where the application supports it: right-click a bin in the legend (or press the Menu key or **Shift + F10** on it), or a bin's chip in a chart's key, and choose **Change colour…**. The application then opens its bin definitions at that bin.
 
 In every set a pass bin has its own colours, apart from the colours of the fail bins. A yield or pass rate runs on one fixed scale, from 0% to 100%, and 100% is a colour of its own. A count of zero is the quiet colour of the card, so a bin with no dies never looks like a problem.
 
-### Overlays
+### The View menu
 
-Use the **Overlays** menu to toggle optional display layers on and off:
+**View** holds how the map is drawn, apart from its colours, in sections. The button shows as pressed while anything in the menu differs from the map as it was built. The menu scrolls inside itself if the window is short.
+
+**Overlays** switch optional display layers on and off:
 
 - **Axis labels** — the die coordinates along the bottom and left edges. They appear when you zoom; this row shows
   them all the time, or hides them. **Clear overlays** returns to showing them on zoom. Labels run across the dies
   and no further, and sit clear of the legend wherever it is placed
-- **XY axis indicator** — arrows showing which way the X and Y die coordinates run
+- **XY indicator** — arrows showing which way the X and Y die coordinates run
 - **Ring boundaries** — concentric ring divisions that match the spatial analysis zones
 - **Quadrant lines** — divides the wafer into NE, NW, SE and SW quadrants
-- **Die coordinate labels** — draws the (x, y) grid position inside each die (useful at high zoom)
+- **Die labels** — draws the (x, y) grid position inside each die (useful at high zoom)
 - **Reticle grid** — stepper field grid (only shown when reticle geometry is configured)
 - **Limit pass/fail** — pass/fail colouring for Test value mode, judged against the test limits, when the active test defines them
 - **Test pass/fail** — pass/fail colouring for Test value mode, coloured by the tester's recorded verdict; always on for a functional (no measured value) active test
+- **Mark failing dies** — a hatch on dies that did not pass, so pass and fail stay readable without colour
+- **Compact layout** — on a multi-project wafer only (see [Compact layout](#compact-layout))
+
+**Legend** (bin modes) sets where the bin legend sits: **Right**, **Compact**, **Left**, **Top**, **Bottom** or **Floating**, as one line of choices. In a gallery, **Legend on each map** comes first: off (the default) the legend above the grid stands in for every card's, and the position choices are greyed until you turn it on.
+
+**Orientation** is four small buttons in one line: **Rotate 90° clockwise** (applies cumulatively), **Flip horizontal**, **Flip vertical** and **Reset orientation**. These change only how the wafer is drawn — die coordinates in tooltips and labels are always the original values, whatever the orientation. Reset is worth knowing about: rotation and mirroring do not combine in the order you applied them, so undoing a few clicks by clicking again does not reliably get you back. Reset does, and is greyed when you are already there.
+
+In a gallery the menu also has **Columns** (**Auto**, or 1 to 5 columns of cards) and **Selection** (see [Select on every wafer](#gallery)).
 
 <div data-wmap-demo="overlays" class="wmap-demo"></div>
 
@@ -309,7 +324,7 @@ Use the **Overlays** menu to toggle optional display layers on and off:
 ### Compact layout
 
 On a multi-project wafer, each reticle holds only a few of your dies, so the map is mostly empty and the dies you care
-about are small. When the occupied columns and rows repeat at a regular pitch, the Overlays menu offers
+about are small. When the occupied columns and rows repeat at a regular pitch, the View menu offers
 **Compact layout**. Switch it on and the empty rows and columns disappear, so your dies are drawn as one grid at a
 much larger size, with each group of dies outlined so you can still see the reticles they came from.
 
@@ -337,8 +352,8 @@ much larger size, with each group of dies outlined so you can still see the reti
   a wafer that merely has holes is not offered it. Developers can switch it on regardless with
   `viewOptions: { compact: true }`.
 
-**Layout diagnostics** (also in the Overlays menu) shows what the detector saw as counts and scores only: it holds no
-die positions, bins, test values or wafer names. If a layout is not recognised the way you expect, copy the text or save
+**Layout diagnostics** appears in the View menu while Compact layout is on. It shows what the detector saw as counts and scores only: it holds no
+die positions, bins, test values or wafer names. If the compact layout does not look the way you expect, copy the text or save
 it as a file and send it to whoever supports this software.
 
 ### Keyboard shortcuts
@@ -357,7 +372,7 @@ it as a file and send it to whoever supports this software.
 | **Space (hold) + drag**  | Temporarily pan without leaving the current tool        |
 | **1** to **5**, **0**    | Over a gallery (or with focus in it) or on the Insights tab: set that many columns of cards; over a chart of panels: that chart's columns. **0** is Auto (same as the Columns control) |
 
-![Legend style dropdown open](images/guide-display-legend-style-menu.png)
+![The View menu open](images/guide-display-legend-style-menu.png)
 
 ### Gallery
 
@@ -366,21 +381,18 @@ The gallery control bar applies to all cards simultaneously.
 |                                                              | Control       | Description                                                                                                                                                                        |
 | ------------------------------------------------------------ | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | <img src="images/icons/mode.svg" width="20" height="20">     | Plot mode     | Switches the plot mode for all cards. Names the current mode beside the icon when the toolbar has room on one row.                                                                                                                                              |
-| <img src="images/icons/overlays.svg" width="20" height="20"> | Overlays      | Toggles display layers for all cards simultaneously.                                                                                                                               |
-| Colours ▾                                                    | Colours       | Beside Maps \| Insights. The data colour schemes for all cards and charts, with **Reverse gradient** when the cards show a measured value.                                                                                                         |
-| <img src="images/icons/orient.svg" width="20" height="20">   | Orientation   | Opens the rotate/flip controls, applied to all cards.                                                                                                                              |
-| <img src="images/icons/columns.svg" width="20" height="20">  | Columns       | Sets the number of columns, or press **1** to **5**, or **0** for Auto, while the pointer is over the gallery or focus is in it; it offers no more columns than there are cards. **Auto** fits as many cards as keep each die at least 6 px across, so a dense wafer gets a wider card and a window that cannot hold another column at that width keeps the columns it has; a number divides the full width between that many columns. |
-| <img src="images/icons/boxSelect.svg" width="20" height="20"> | Select on every wafer | A toggle. Off (the default), each card selects on its own. A badge counts the selected die positions; clicking the button while something is selected clears it. On, a box, a click or a clear on any card applies to every card at the same die positions, so a region is read lot-wide; right-click then opens charts and tables of those dies across all the wafers (see [Box select](#43-box-select)). |
-| <img src="images/icons/downloadAll.svg" width="20" height="20"> | Save image    | Downloads the full gallery grid as a single PNG.                                                                                                                                   |
+| <img src="images/icons/palette.svg" width="20" height="20"> | Colours       | Beside **Plot mode**. The data colour schemes for all cards and charts, with **Reverse gradient** and **Greyscale** when the cards show a measured value. |
+| <img src="images/icons/overlays.svg" width="20" height="20"> | View          | Menu for all cards at once. **Overlays**: the display layers. **Legend**: **Legend on each map** adds a legend to every card as well as the shared one above the grid (off by default); while it is on, in bin modes, you also choose where that legend sits on each card. **Orientation**: rotate and flip. **Columns**: **Auto**, or 1 to 5 (or press **1** to **5**, or **0** for Auto, while the pointer is over the gallery or focus is in it; it offers no more columns than there are cards). **Selection**: **Select the same dies on every wafer**. |
+| <img src="images/icons/export.svg" width="20" height="20"> | Reports       | **Summary report** and **Data tables** for the whole lot, and **Gallery image**, which saves the full grid of maps as a single PNG. |
 | <img src="images/icons/aggr.svg" width="20" height="20"> | Aggregation method | Stacked modes only. Selects how values from multiple wafers are combined per die position: Mean, Median, Std Dev, Min, Max, or Count. |
 | <img src="images/icons/logScale.svg" width="20" height="20"> | Log scale     | Test value and Stacked test values modes only. Applies a log₁₀ scale to the colour mapping for all cards. |
-| <img src="images/icons/legend.svg" width="20" height="20"> | Legend style  | **Legend on each map** adds a legend to every card as well as the shared one above the grid (off by default). While it is on, bin modes also let you choose where that legend sits on each card. |
 | <img src="images/icons/specRange.svg" width="20" height="20"> | Colour bar range | Test value mode with test limits only. Toggles all cards between the limit range and the data range. Leave it on the test limits when comparing wafers — the data range rescales per view. |
 | <img src="images/icons/warning.svg" width="20" height="20"> | Data warnings | Appears only when something is worth reporting about the wafers shown. Collected across every wafer and de-duplicated, so a problem affecting all of them is stated once rather than repeated per card. |
 | <img src="images/icons/help.svg" width="20" height="20"> | User guide    | Opens this guide. |
 
-**Filter…** sits last in the row, as on a single map: one filter for the gallery, a single map and Insights (see
-[Filtering wafers and dies](#filtering-wafers-and-dies)).
+**Filter…** and **Summary** sit in the row as on a single map, and **Expand** and **Help** at the right edge. Each card has its own map tools (zoom, pan, select, the camera and the chart menu).
+
+**Select the same dies on every wafer** (in the View menu, under **Selection**) is a mode. Off (the default), each card selects on its own. On, a box, a click or a clear on any card applies to every card at the same die positions, and a small pill in the row, **Same dies on all wafers**, shows it is on and counts the selected die positions. Clicking the pill while something is selected clears the selection and keeps the mode on; clicking it again turns the mode off, which also clears the selection.
 
 Right-click a card anywhere outside its map for **Charts for this wafer**: a
 histogram, process capability or a sweep (see
@@ -532,8 +544,8 @@ Summary panel is shown the same way.
 Use **Ctrl / Cmd + click** to add or remove individual dies. Press **Esc**, or
 click outside the wafer, to clear the selection.
 
-**In a gallery**, each card selects on its own unless you turn on **Select on every
-wafer** in the toolbar. Then a selection made on one card is made at the same die
+**In a gallery**, each card selects on its own unless you turn on **Select the same dies on every
+wafer** (View menu, under **Selection**). Then a selection made on one card is made at the same die
 positions on every card — draw a box round the edge ring, a scratch zone or a
 reticle corner once, and see that region on all the wafers. Right-click (or use
 the **Chart** menu) and the charts and tables open on those dies across the whole
@@ -603,10 +615,10 @@ The menu offers:
   test limits when it has none, with its
   Ppk. Tests beyond the card's width scroll sideways, with the scrollbar under their names or a sideways wheel. Below 30 dies the chart says each Ppk is a rough estimate: a Ppk from a
   handful of dies can be far from the process's real capability.
-- **Charts** you have saved, sweeps included (see [Charts](#charts) and [Sweep cards](#sweep-cards)), and **New chart…** and **New sweep…**.
+- **Charts** you have saved, sweeps included (see [Charts](#charts) and [Sweep cards](#sweep-cards)), and **New chart…** (a sweep is one of its chart types). A saved chart whose tests are all from another test program is listed greyed, with the reason as its hint, in this menu, under My charts and on a sweep's card: it draws again on a lot that has its tests.
 - **Dies** and **Test statistics** — the same tables as Insights' Data tab (see
   [Data tables](#data-tables)), over just these dies: every die as a row, or the
-  Test values and Functional Tests tables. Each has Export CSV and Copy, and a
+  Test values and Functional tests tables. Each view has Copy and Export CSV, and a
   saved file carries the population ("selected on W03") in its name and in a
   Wafer column, so it cannot be mistaken for the whole lot.
 
@@ -696,10 +708,8 @@ which says where the failures are.
 
 The Summary panel docks next to the map and gives you the wafer or lot at a
 glance, with findings sitting directly under the headline numbers so a clicked
-finding can highlight the affected dies right there. The **Summary** button in the row
-above the map, just before Map | Insights, opens and closes it, and shows as pressed while
-it is open. The **▸** button at the end of the panel's title closes it too, and stays in
-view as the panel scrolls. While a **Filter…** is on, the panel describes the wafers and dies the filter
+finding can highlight the affected dies right there. The **Summary** button in the top
+row opens and closes it, and shows as pressed while it is open. The panel has no close button of its own. While a **Filter…** is on, the panel describes the wafers and dies the filter
 keeps, analysed again over them, not the whole lot (see [Filtering wafers and dies](#filtering-wafers-and-dies)).
 
 <div data-wmap-demo="summary-panel" class="wmap-demo"></div>
@@ -721,7 +731,7 @@ The panel reads in the order you would check a lot, top to bottom:
   marked under its bar, and the three lowest are named under the strip ("Below the mean: W04 66.4%, …");
   when every wafer is within a point of the mean, the line says so. **All wafers ▸** opens the table of
   every wafer's yield.
-- **Summary report** and **Data tables**, two buttons under the yield (see below).
+- **Summary report** and **Data tables** are in the **Reports** menu in the top row, not in the panel (see below).
 - **Where the dies go** — the bins, each with its dies and its share of the lot, pass bins first and then
   the failing bins largest first, so the main failure is near the top. The five largest are shown; **N
   more bins ▸** opens the rest.
@@ -812,7 +822,7 @@ analysis that was skipped, appear under the report buttons.
 
 The panel remembers which table is open, and each table's sort, as it re-renders.
 
-**Summary report** opens a printable full-detail report, which you can save as a PDF from your browser's
+**Summary report**, in the **Reports** menu, opens a printable full-detail report, which you can save as a PDF from your browser's
 print dialog. It follows the panel: the summary, **Worth a look** (one table: importance, item and what
 it costs), the wafer yield, the bins, the parametric and functional tests, capability (Cp, Cpk, Pp and
 Ppk), the rings and quadrants, the group comparison and the details, then the findings. A wafer report is
@@ -824,7 +834,7 @@ the map.
 
 ![Wafer summary report](images/report-wafer-summary.png)
 
-A **Data tables** button beside it opens the same tables as Insights' Data tab ([Data tables](#data-tables)) over this wafer, or over the whole lot in a gallery: Statistics, every die, and, for a lot, one row per wafer — each with Export CSV and Copy. It does not need Insights to be switched on.
+**Data tables**, beside it in the **Reports** menu, opens the same tables as Insights' Data tab ([Data tables](#data-tables)) over this wafer, or over the whole lot in a gallery: Statistics, every die, and, for a lot, one row per wafer — each with Export CSV and Copy. It does not need Insights to be switched on.
 
 ### Why some findings name two bins
 
@@ -907,8 +917,8 @@ bin 1 (Pass) or bin 2 (Fail) at that location.*
 
 ## 8. Insights tab
 
-The **Insights** side of the **Maps | Insights** switch (at the far right of the toolbar row, single map or
-gallery) swaps the wafer view for a chart suite computed from the same die data — without leaving the
+The **Insights** side of the **Maps | Insights** switch (at the left of the top row, after the wafer or lot name, on a single map
+or a gallery) swaps the wafer view for a chart suite computed from the same die data — without leaving the
 toolbar. Choose **Maps** to return to the map; the switch stays where it is. While Insights is open the
 buttons that act on the map, the **Summary** button among them, are hidden, since there is no map for the
 [Summary panel](#6-summary-panel) to highlight; **Maps** brings them back.
@@ -919,7 +929,7 @@ shows, how to read it, when to reach for it and where to find it. This section c
 The **Columns** control beside **Group by** and **Show**, or the keys **1** to **5** (and **0** for Auto), sets how many columns of
 cards every section of the tab uses. **Auto** fits as many as the width holds at 420 px or more; a number is the most columns a section uses, dividing the width that many ways,
 and the choice stays while you move between the tabs. A tab uses the smaller of that number and the cards in its fullest section, so a tab
-of two cards is two columns even with 4 chosen.
+of two cards is two columns even with 4 chosen. The Data tab holds tables, not cards, so it has no **Columns**.
 
 Any chart mark that stands for one wafer — a bar in *Yield by wafer*, a box in
 *Test value distribution*, a point in *Test value by wafer order* — can be
@@ -930,9 +940,10 @@ Insights is organised into three chart sub-tabs, a **Data** sub-tab holding the
 same numbers as tables (see *Data tables* below), and a **My charts** sub-tab for your
 own charts and sweeps (see *Charts* and *Sweep cards* below):
 
-- **Overview** — how the lot yielded and why. Headline tiles state the population (wafers, mean per-wafer
-  yield, dies analysed); under them, **Sections:** links to the tab's five sections, **Yield**, **Bins**,
-  **Tests**, **Where** and **Why**. Each section opens with one sentence: the largest item
+- **Overview** — how the lot yielded and why. Headline tiles state the population (wafers, the yield with
+  its pass bins, dies analysed). The tab has five sections, **Yield**, **Bins**, **Tests**, **Where** and **Why**,
+  and the line of links under the tabs goes to each. That line stays on screen while you scroll, marks the
+  section you are reading, and its first link takes you back to the top. Each section opens with one sentence: the largest item
   [Worth a look](#6-summary-panel) holds for it, with its importance as a tag (High, Medium or Low), or the
   plain figures when it holds none ("Hard bin 4 holds 59.9% of the 1,824 failing dies"). Its charts follow:
     - **Yield** — [Yield by wafer](https://wafertools.github.io/wafermap/charts/#yield-by-wafer) and [Bins by wafer](https://wafertools.github.io/wafermap/charts/#bins-by-wafer), each
@@ -944,8 +955,9 @@ own charts and sweeps (see *Charts* and *Sweep cards* below):
     - **Where** — on the tester and on the wafer: **Test fail rate by site**, for a lot tested on several
       sites (the share of each site's dies that fail each test, a cell shaded where a site fails a test at
       more than 2.5 times the other sites' rate), and the yield by ring ([Ring yield by wafer](https://wafertools.github.io/wafermap/charts/#ring-yield-by-wafer),
-      a heatmap or a [diagram](https://wafertools.github.io/wafermap/charts/#ring-yield) of the rings; on a single wafer, the diagram). The other
-      region charts are folded under **More charts**: [Quadrant yield by wafer](https://wafertools.github.io/wafermap/charts/#quadrant-yield-by-wafer),
+      a heatmap or a [diagram](https://wafertools.github.io/wafermap/charts/#ring-yield) of the rings; on a single wafer, the diagram). When an item
+      in the section is about quadrants, reticle cells or test sites, that chart is shown as well, first, so it
+      matches the section's sentence. The other region charts are folded under **More charts**: [Quadrant yield by wafer](https://wafertools.github.io/wafermap/charts/#quadrant-yield-by-wafer),
       [Reticle cell yield](https://wafertools.github.io/wafermap/charts/#reticle-cell-yield) with a reticle set, [Yield by site](https://wafertools.github.io/wafermap/charts/#yield-by-site) and
       [Re-probed dies](https://wafertools.github.io/wafermap/charts/#re-probed-dies) when there are retests.
     - **Why** — [What divides yield](https://wafertools.github.io/wafermap/charts/#what-divides-yield), with four or more wafers and wafer fields to
@@ -1025,10 +1037,10 @@ own charts and sweeps (see *Charts* and *Sweep cards* below):
   (see [Charting dies and wafers](#44-charting-dies-and-wafers)). The selection stays ringed until you change the X or Y test or
   click empty space.
 
-**A wafer is coloured only where colour is the only way to tell wafers apart.** With **Group by** set to Wafer, or in a
-chart that draws one line or histogram per wafer, each wafer takes a colour from one palette, by its place in the wafers
-loaded, so you can follow it from chart to chart. Bars and boxes that already name the wafer on the axis, and the Summary
-panel's strip of wafers, use the plain quantity colour. A split keeps the same colour in every chart and on the map.
+**A wafer is a category like any other.** When a chart's colour is the wafer, each wafer takes a colour from one
+palette, by its place in the wafers loaded, so you can follow it from chart to chart, and its chip above the chart shows
+or hides it, even when the wafers are also on the axis. A chart with no colour uses the plain quantity colour, and so
+does the Summary panel's strip of wafers. A split keeps the same colour in every chart and on the map.
 
 A heatmap's cells and tooltip carry the unit of their value ("71.4%"), as its colour key does. A yield or
 pass-rate heatmap's scale is linear from 0% to 100%, so every yield has its own colour, equal distances on the key
@@ -1036,12 +1048,12 @@ are equal differences in yield, and the key names 25, 50 and 75% between its end
 
 In a gallery with more than one wafer, a **Group by** control appears whenever
 a *wafer attribute* (lot, product, test program, temperature, split, or a custom
-field) actually varies across the loaded wafers — grouping pools or restricts
+field) actually varies across the loaded wafers — grouping combines or restricts
 each panel differently depending on what makes sense for that chart type. Group by
 separates whole wafers; to separate the dies within each wafer, a chart's own
 **Compare by** choices (see [Charts](#charts)) take die regions, bins, sites and
 pass/fail tests as well.
-The **Filter…** button, at the right of the toolbar row, narrows every Insights tab at once, the maps and the gallery with
+The **Filter…** button, in the top row, narrows every Insights tab at once, the maps and the gallery with
 them (see [Filtering wafers and dies](#filtering-wafers-and-dies)). The line that states the filter sits above the tabs,
 with what it keeps (*2 of 3 wafers · 48 of 72 dies*), **Edit…** and **Remove**. Group by and **Show** then work on what the
 filter kept.
@@ -1113,21 +1125,31 @@ Right-click on any wafer's bar, box or point opens the same menu for the whole w
 
 ![Gallery Insights — Data sub-tab](images/guide-insights-data.png)
 
-*Data sub-tab, Statistics view: the Test Values and Functional Tests tables for the lot, each with its own CSV button; **Dies** and **Wafers** are one click away.*
+*Data sub-tab, Statistics view: the Test values and Functional tests tables for the lot, with **Copy** and **Export CSV** above them; **Dies** and **Wafers** are one click away.*
 
 The **Data** sub-tab shows the wafers Insights is scoped to as tables, one at a
 time, chosen with the **Statistics | Wafers | Dies** control. It follows the
 same "Group by" and "Show" scope as the charts.
 
-- **Statistics** — the **Test Values** table (count, min, quartiles, mean, std dev,
+Above each table, the first line says how many wafers or dies it holds and which column filters are on. In
+Wafers and Dies, **N fields are the same on every wafer ▸** opens those fields as a list (the lot, the part
+type and the like): they are not columns, because every row would repeat them, but every export holds them.
+**How to read this ▸** opens what a cell means, what a click on a row does and what a file holds.
+**Copy** and **Export CSV** are at the right; in Statistics, when it shows more than one table, each asks
+which table you want.
+
+- **Statistics** — the **Test values** table (count, min, quartiles, mean, std dev,
   Ppk, limits, the limit yield, and **Below lo** and **Above hi**, the dies outside
-  each limit, for each test, with its N stated) and the **Functional Tests**
+  each limit, for each test, with its N stated) and the **Functional tests**
   pass-rate table. A test's figures share one unit, the one the map's colour bar
   gives it ("1760 MHz" beside "127 MHz"). **By** compares the statistics across
   groups: the lot (or Group by's groups), each wafer, each test site, or any wafer
   field, as one table with a row per test and group.
-- **Dies** — one row per die: wafer, X, Y, ring, quadrant (and reticle cell and shot when a reticle is set), site, bins, a column
-  for each test, and the wafer's metadata. Only the rows in view are drawn, so a
+- **Dies** — one row per die: the wafer, then the wafer fields that put the wafers into groups (a split,
+  a temperature, a program, a tester; the field Group by is set to comes first), X, Y, ring, quadrant (and
+  reticle cell and shot when a reticle is set), site, bins and a column for each test. Each die shows its own
+  wafer's value, so you can filter, sort and plot the dies by those fields. A field with a value of its own on
+  nearly every wafer (a serial number, a time) is in the Wafers table instead. Only the rows in view are drawn, so a
   lot of hundreds of thousands of dies scrolls smoothly. Click a column heading
   to sort by it (again to reverse; a die with no value sorts last).
 - **Wafers** — one row per wafer: the wafer, the field Group by divides it by, the die
@@ -1135,9 +1157,9 @@ same "Group by" and "Show" scope as the charts.
   wafer's dies in it and their share of its tested dies, pass bins first; the eight largest
   are shown, and every bin is in the export), the mean of each test (the first 50), then the
   other attributes that differ between wafers. **Yield-eligible dies** is shown only when it
-  differs from **Dies**. Attributes the same on every wafer (lot, part type, tester…), and a
-  field that repeats the wafer's label, are named in a line above the table and kept in the
-  export.
+  differs from **Dies**. Attributes the same on every wafer (lot, part type, tester…) are behind
+  the link above the table, and a field that repeats the wafer's label is left out; both are
+  kept in the export.
 
 **Filtering a table.** Each column heading of the Dies and Wafers tables (and of **Statistics** when it is compared **By** groups) has a small filter button, three short lines like the one in a spreadsheet. A number column opens a **From** and **To** range; either can be left empty, and **Include blank cells** appears when some cells hold no number. Any other column opens a checklist of its values with how often each occurs, a search box, **Select all** and **Select none**; only the first 200 values are listed, and the search finds the rest. Choose **Apply** to filter, or **Clear** to remove that column's filter. Filters on different columns all apply, so the table keeps the rows that meet every one. A filtered column's heading is tinted, the note above the table says "412 of 5,000 dies shown" and names the filters, and **Clear filters** removes them all. A column filter only narrows the table: the maps, the charts and the page filter are not changed. Each table keeps its filters while you look at another view. The **Data tables** window that the Summary panel opens has the same filters and exports; **Plot columns** is on the Insights Data tab only.
 
@@ -1212,15 +1234,23 @@ In **Setup**, choose the **chart type**, then the field for each role:
 
 - **X axis** and **Y axis** (a histogram has one **Values** field; a box or bar has
   **Categories** instead of a numeric X). Any measured test, a die's X or Y position,
-  a wafer's yield or die count, or a lot field with numbers in it (slot, temperature).
+  a wafer's yield, die count, **Passing dies** or **Failing dies**, or a lot field with numbers in it (slot,
+  temperature). **Passing dies** and **Failing dies** are counts by each wafer's own pass bins, the rule the yield
+  uses: the wafers of a bar are added up, so X **Split** and Y **Failing dies** is the failing dies of each split, and
+  with **Order: Largest first** and **Cumulative line** it is a pareto of them. With a ring, bin, Pass / fail or other
+  per-die field as the categories or the colour, each bar, line point or heatmap cell is the number of those dies there.
   The list is grouped Tests · Die · Wafer and filters by name or test number, so with
   a few hundred tests you type `1050` or `vth` rather than scrolling. A field the chart
   type cannot use is not offered; switching type keeps your fields where they still
   apply and brings back the ones that did not when you switch back.
+- **Pass / fail** is each die's verdict by its own wafer's pass bins, the rule the yield uses, so the share of Pass is
+  the yield; a die the yield leaves out (no bin, edge-excluded) is blank. With **Values (Y axis)** left empty a bar
+  counts dies, so X **Split** with **Split and colour by** Pass / fail shows each split's passing and failing dies
+  side by side or stacked. The Dies table has the same column.
 - **Compare by.** Two controls pick what a chart compares: **Split and colour by** and, on a bar or box, **Categories**. Either takes a
   **wafer attribute** (lot, split, temperature: it separates whole wafers) or a **die region or field** (ring, quadrant, reticle
-  cell, reticle shot, bin, site: it separates the dies within each wafer). **Group by**, above the charts, is the other way to
-  separate wafers: it pools whole wafers by a wafer attribute for every chart on the tab, and a chart's Colour can follow it. A
+  cell, reticle shot, bin, **Pass / fail**, site: it separates the dies within each wafer). **Group by**, above the charts, is the other way to
+  separate wafers: it groups whole wafers by a wafer attribute for every chart on the tab, and a chart's Colour can follow it. A
   die region is never a Group by choice, because a wafer is in one lot but a die is in a ring and a reticle cell at once.
   A **pass/fail test** (a functional test, or a derived one that gives a verdict) is a category too, listed under **Verdicts** as
   `Scan Chain (pass/fail)`: it separates the dies that passed from those that failed, for Colour and Categories and for splitting
@@ -1374,7 +1404,7 @@ In **Setup**, choose the **chart type**, then the field for each role:
   scatter or histogram of yield cannot, and says why.
 
 When fields do not go together, the list says so before you choose: a field that would leave a chart that cannot be
-drawn is dimmed in the **X**, **Y** and **Colour** lists with the reason after it, and does nothing when picked. A chart
+drawn is dimmed in the **X**, **Y** and **Split and colour by** lists with the reason after it, and does nothing when picked. A chart
 that cannot be drawn says in words what is wrong and what to use instead.
 
 The **JSON** tab shows the chart as text, in the format of a saved charts file, for when a chart is easier to copy, share or
@@ -1382,7 +1412,7 @@ paste in than to rebuild with the controls. Edit the text and choose **Apply**; 
 beforehand if a setting would be left out or the text is not a chart. Suggestions appear as you type inside a key or a string and after a comma, brace, colon or bracket, or on demand from the **Suggest** button or **Ctrl/Cmd+Space**: the chart's settings, the words a setting can take, your lot's test numbers and wafer fields. Use **Up** and **Down**, then **Tab** or **Enter** to accept, or **Esc** to close the list. A list that opened by itself leaves **Enter** as a new line until you type a letter or use the arrow keys; **Tab** always accepts. **Discard edits** drops text not yet applied;
 **Ctrl/Cmd+Z** (and **Shift+Ctrl/Cmd+Z**) step back and forward through the text you have typed, accepted or discarded and then through what you have applied, and the window's **Reset** and **Cancel** go back to the chart as it was when the window opened. **Copy** puts the text on the clipboard. The id is not part of the text, and a charts file can be pasted too, and when it holds several charts the tab lists them to choose one.
 
-A heatmap, a scatter coloured by a number, or a bar chart coloured by its value also has **Colours** in Customise. **Automatic** picks by what the value is, from your data colour scheme: a yield or pass rate runs from its worst colour at 50% or less to its best at 100%, on a key that names its breakpoints; a count is quiet at none and stronger with more; a value rescaled around zero (a z-score) runs from one colour below to another above; any other value takes the scheme's value colours, with the Reverse gradient setting. You can choose a gradient for this chart instead (Viridis, Cividis, Greyscale, Inferno, Traffic, Jet), with **Reverse colours** to flip the direction. The automatic scales stay distinguishable for the common kinds of colour blindness; Traffic and Jet do not, so they are labelled so and never automatic.
+A heatmap, a scatter coloured by a number, or a bar chart coloured by its value also has **Colours** in Customise. **Automatic** picks by what the value is, from your data colour scheme: a yield or pass rate runs from its worst colour at 50% or less to its best at 100%, on a key that names its breakpoints; a count is quiet at none and stronger with more; a value rescaled around zero (a z-score) runs from one colour below to another above; any other value takes the scheme's value colours, with the Reverse gradient setting. You can choose a gradient for this chart instead (Viridis, Cividis, Greyscale, Plasma, Inferno, Mako, Traffic, Jet, and any the application adds), with **Reverse colours** to flip the direction. The automatic scales stay distinguishable for the common kinds of colour blindness; Traffic and Jet do not, so they are labelled so and never automatic.
 
 A bar chart also has **Colour bars**: **By their value** colours each bar on a colour key, as a heatmap cell; **Short of the overall yield**, for a yield or pass rate, keeps the bars their colour and turns a bar to the scheme's warning colour when it is 1, 2, or 4 or more points below the yield of all the bars together, stronger the further below. The built-in **Yield by wafer** chart does this, so a low wafer stands out. A gradient is stretched over the chart's own lowest and highest values, so it says "relative to this chart", not "above a target".
 
@@ -1445,7 +1475,7 @@ questions:
 | What it decides | Where | Kept with the chart? |
 | --- | --- | --- |
 | The categories on an axis | the chart's own **X** field | yes |
-| The colour series within it | the chart's own **Colour** field | yes |
+| The colour series within it | the chart's own **Split and colour by** field | yes |
 | Which wafers are in view | the **Show** control above | no, it is the scope |
 
 **Charts in the right-click menu.** Every saved chart is also a row in the menu that
@@ -1454,7 +1484,7 @@ captioned with them.
 
 ![The right-click menu on a selection, with the Charts section](images/guide-plot-drilldown.png)
 
-**New chart…** and **New sweep…** in the same menu start a draft on the selection;
+**New chart…** in the same menu starts a draft on the selection (choose **Sweep** as its chart type for a sweep);
 a draft is kept only if you press **Add to my charts**.
 
 Every change is kept as you make it. If you make a mistake, **Reset** (under the settings) puts the chart back as it was
@@ -1559,7 +1589,7 @@ button opens a menu of what else the card offers about itself:
   nothing to draw yet (no test chosen).
 - **About this chart** (**About this table** on a table) shows one line under the title saying what it shows and how
   to read it; choose it again to hide the line.
-- **Add to report** appears when the program showing the maps makes reports of its own (tsmap's **Report…**): it
+- **Add to report** appears when the program showing the maps makes reports of its own (tsmap's **Presentation…**): it
   adds the chart to that report, and **Remove from report** takes it out again.
 
 Use the arrow keys to move through the menu, **Enter** to choose, **Esc** to close it.
@@ -1738,7 +1768,7 @@ relative to the population in view, so it changes when you narrow the wafers; re
 - **In ranges** cuts a measured value into 2–20 ranges. **Equal counts** gives each range about the same number of
   values (quartiles, deciles), so every box has a similar n; **Equal widths** gives each the same span of values. The edges
   are set over every die plotted, so panels and colours share them.
-- **Panels** repeat the chart per value of a field on shared axes and colours, so panels can be compared by eye.
+- **Split into charts by** repeats the chart per value of a field on shared axes and colours, so panels can be compared by eye.
 - **What-if limits** (histogram and probability plot of one test) draw proposed limits and state the test's pass rate
   now and under them, and how many dies change. It is the pass rate of that test over the dies it judges, not the
   yield, which depends on every test and bin. Treat it as a screening aid for a limit discussion.

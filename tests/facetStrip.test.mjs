@@ -133,3 +133,22 @@ test('widening the strip gives fields back, and narrowing it takes them away', (
 test('an empty table builds no strip', () => {
   assert.equal(buildFacetSummaryChips([]), null);
 });
+
+test('a field is never squeezed to nothing beside its neighbours, where its text would draw over theirs', () => {
+  const row = strip(0);
+  const spans = chips(row);
+  assert.ok(spans.length >= 3);
+  assert.ok(spans.every(c => c.style.flexShrink === '0'), 'every field keeps its width (the first, when it is the one that is cut, may shrink)');
+});
+
+test('a strip moved into another window is watched by that window\'s own ResizeObserver', async () => {
+  const other = new JSDOM('<!doctype html><html><body></body></html>');
+  const made = [];
+  other.window.ResizeObserver = class { constructor(cb) { this.cb = cb; made.push(this); } observe() {} disconnect() {} };
+  const row = strip(300);
+  const before = observers.length;
+  other.window.document.body.appendChild(row);          // adopted into the other document
+  await new Promise(r => setTimeout(r, 700));
+  assert.ok(made.length >= 1, 'an observer made by the window the strip is in');
+  assert.ok(observers.length >= before);
+});

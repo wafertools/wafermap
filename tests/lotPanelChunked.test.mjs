@@ -27,8 +27,14 @@ globalThis.Node = dom.window.Node;
 const {
   renderLotSummaryContent, renderLotSummaryContentSteps,
   renderWaferSummaryContent: renderWaferSummaryContentRaw, renderWaferSummaryContentSteps: renderWaferSummaryContentStepsRaw,
-  buildTestSection, buildTestSectionSteps,
+  buildTestSection, buildTestSectionSteps, TABLE_CSV,
 } = await import('../dist/packages/canvas-adapter/summaryPanel.js');
+/** Saves a statistics table's CSV through the save hook it was built with: the export a Data tab's Export CSV runs. */
+const saveTable = (section) => {
+  const el = section.matches?.('[data-wmap-table-csv]') ? section : section.querySelector('[data-wmap-table-csv]');
+  return TABLE_CSV.get(el).save();
+};
+
 // These panels are built without a map, so each test states the pass bins it judges by.
 const renderWaferSummaryContent = (panel, params) => renderWaferSummaryContentRaw(panel, { passBins: [1], ringCount: 4, ...params });
 const renderWaferSummaryContentSteps = (panel, params) => renderWaferSummaryContentStepsRaw(panel, { passBins: [1], ringCount: 4, ...params });
@@ -123,7 +129,7 @@ test('pooled pass — every displayed statistic matches a naive per-test computa
     allDies, TESTS, undefined, undefined, (text) => { saved.text = text; }, undefined,
     items.map(it => ({ dies: it.dies })), undefined, 'full',
   );
-  [...withCsv.querySelectorAll('button')].find(b => /CSV$/.test(b.textContent)).click();
+  saveTable(withCsv);
   const lines = saved.text.trim().split('\n');
   const header = lines[0].split(',');
   for (const def of TESTS) {

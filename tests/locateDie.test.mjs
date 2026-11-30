@@ -99,7 +99,7 @@ async function openSelectionTable() {
 
 test('a selection table says its rows can be clicked, and a click rings that die and closes the table', async () => {
   const { ctrl, canvas } = await openSelectionTable();
-  assert.match(modal().querySelector('[data-wmap-data-note]').textContent, /Click a row to see that die ringed on the map of its wafer, on the test whose column you click/);
+  assert.match(modal().querySelector('[data-wmap-data-how]').textContent, /Click a row to see that die ringed on the map of its wafer, on the test whose column you click/);
   const before = rings(canvas);
   click(dieRows()[2]);
   assert.equal(modal(), null, 'the table stepped aside');
@@ -179,7 +179,7 @@ test('in Insights, a Data tab row goes back to the map and rings the die', async
   click(host.querySelector('[data-wmap-data-view="dies"]'));
   const rows = () => [...host.querySelectorAll('[data-wmap-data-tab] tbody tr[aria-rowindex]')];
   await waitFor(() => rows().length > 0, 'the Dies table opened');
-  assert.match(host.querySelector('[data-wmap-data-note]').textContent, /Click a row to see that die ringed on the map of its wafer, on the test whose column you click/);
+  assert.match(host.querySelector('[data-wmap-data-how]').textContent, /Click a row to see that die ringed on the map of its wafer, on the test whose column you click/);
   const before = rings(canvas);
   click(rows()[1]);
   assert.equal(ctrl.isInsightsOpen?.() ?? false, false, 'Insights closed');
@@ -216,6 +216,6 @@ test('where the host gives no way to show a die, rows are not offered as clickab
   const w = wafer('W1');
   const { el } = renderDataTables({ doc: document, items: [{ label: 'W1', dies: w.dies, wafer: w.wafer, passBins: w.passBins }], ringCount: w.ringCount, testDefs: w.testDefs, view: 'dies' });
   document.getElementById('root').replaceChildren(el);
-  assert.doesNotMatch(el.querySelector('[data-wmap-data-note]').textContent, /Click a row/);
+  assert.doesNotMatch(el.querySelector('[data-wmap-data-how]').textContent, /Click a row/);
   assert.equal(el.querySelector('tbody tr[aria-rowindex]').style.cursor, '');
 });

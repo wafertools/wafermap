@@ -9,6 +9,7 @@
 import { getDieKey, type Die } from '../core/dies.js';
 import type { Wafer } from '../core/wafer.js';
 import type { TestDef } from '../renderer/buildWaferMap.js';
+import type { StatsFinding } from '../stats/types.js';
 
 /** One wafer's share of a population. */
 export interface DrilldownItem {
@@ -87,4 +88,10 @@ export function selectionPopulation(selected: Die[], f: WaferFacts, all?: readon
 /** Every die of one wafer. */
 export function waferPopulation(dies: Die[], f: WaferFacts): DrilldownSource {
   return make(dies, f.waferLabel ? `on ${f.waferLabel}` : 'on this wafer', f);
+}
+
+/** Where a finding is, for a drilldown title: "in Ring 4 (edge)", "in the edge-local pattern". */
+export function findingPlace(finding: StatsFinding): string {
+  const left = finding.comparison.left;
+  return finding.variable.kind === 'spatialPattern' ? `in the ${left.toLowerCase()} pattern` : `in ${left}`;
 }

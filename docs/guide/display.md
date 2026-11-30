@@ -106,7 +106,7 @@ renderWaferMap(container, result, {
 
 ### Bin legend position
 
-In `hardBin` and `softBin` modes, the bin legend can be placed in six positions via the **Legend style** toolbar button or the `legendPosition` option:
+In `hardBin` and `softBin` modes, the bin legend can be placed in six positions via **View ▾ → Legend** or the `legendPosition` option:
 
 | Value | Behaviour |
 | --- | --- |
@@ -124,10 +124,10 @@ renderWaferMap(container, result, {
   viewOptions: { plotMode: 'hardBin', legendPosition: 'floating' },
 });
 ```
-![Legend style dropdown open](../images/guide-display-legend-style-menu.png)
+![The View menu open](../images/guide-display-legend-style-menu.png)
 
 
-The Legend style button is automatically disabled when the map is in `value` or stacked mode, since those modes use a continuous colour bar instead of a bin legend.
+The Legend choices are left out of the View menu when the map is in `value` or stacked mode, since those modes use a continuous colour bar instead of a bin legend.
 
 For galleries, set it the same way; it applies to all cards:
 
@@ -139,8 +139,7 @@ renderWaferGallery(container, items, {
 
 ### Toolbar reference
 
-The toolbar is always shown — at the top-right of a single map, or as a persistent
-bar above the gallery grid.  Which buttons appear depends on the context and the current data.
+The top row is always shown above a single map, a gallery or the Insights tab. It is one bar, left to right: the name and details, the map tools, **Plot mode**, **Colours**, **View**, **Summary**, **Maps | Insights**, **Filter…**, **Reports**, **Expand**, **Help**. From **Maps | Insights** on the controls are in the same place in every view. Which buttons appear depends on the context and the current data. When the window is narrow the row first drops the details after the name, then the words on its buttons (they keep their icons), and wraps only when nothing is left to drop.
 
 #### Single map toolbar
 
@@ -153,27 +152,24 @@ bar above the gallery grid.  Which buttons appear depends on the context and the
 | <img src="../images/icons/zoomIn.svg" width="20" height="20"> <img src="../images/icons/zoomOut.svg" width="20" height="20"> <img src="../images/icons/reset.svg" width="20" height="20"> | Zoom in / Zoom out / Reset | Always | Step zoom; Reset returns to fitted view |
 | <img src="../images/icons/pan.svg" width="20" height="20"> | Pan mode | Always | Drag to pan |
 | <img src="../images/icons/boxSelect.svg" width="20" height="20"> | Box select | Always | Drag to select a group of dies; fires `onSelect` when provided |
-| <img src="../images/icons/mode.svg" width="20" height="20"> | Plot mode | Always | Opens mode menu: Test value, Hard bin, Soft bin, and Stacked modes (only when map was built with `lotStack`) |
-| Colours | Colours ▾ | Always | A text button in the top row, beside Maps \| Insights: opens the data colour schemes, Reverse gradient and Use colours from bin definitions |
+| <img src="../images/icons/mode.svg" width="20" height="20"> | Plot mode | Always | Opens mode menu: Test value, Hard bin, Soft bin, PAT verdict, and Stacked modes (only when map was built with `lotStack`) |
+| <img src="../images/icons/palette.svg" width="20" height="20"> | Colours | Always | Opens the data colour schemes, **Reverse gradient** and **Greyscale** (value modes) and **Use colours from bin definitions** |
 | <img src="../images/icons/logScale.svg" width="20" height="20"> | Log scale | Value / stacked-values mode only | Toggles log₁₀ colour normalisation; disabled when min ≤ 0; hidden whenever a solid pass/fail display is active or the active test is functional (log scale has no effect on pass/fail colouring) |
 | <img src="../images/icons/specRange.svg" width="20" height="20"> | Colour bar range | Value mode, test has `limitLow` or `limitHigh`, pass/fail display off | Toggles the colour bar's numeric range between the test-limit range (`[limitLow, limitHigh]`) and the data range (actual min/max). Dies outside the limits are flagged with ▽/△ markers in both. |
-| <img src="../images/icons/overlays.svg" width="20" height="20"> | Overlays | Always | Dropdown: Ring boundaries, Quadrant lines, Die labels, Reticle grid (when reticles present), XY indicator, Limit pass/fail (value mode, test has limits), Test pass/fail (value mode, active test is functional or has recorded verdicts) |
-| <img src="../images/icons/legend.svg" width="20" height="20"> | Legend style | Hard bin or soft bin mode only | Dropdown: legend position (default, compact, left, top, bottom, floating) |
-| <img src="../images/icons/orient.svg" width="20" height="20"> | Orientation | Always | Dropdown: Rotate 90° CW, Flip horizontal, Flip vertical |
-| <img src="../images/icons/findings.svg" width="20" height="20"> | Summary | Only when `statsSummary` is provided | Toggles the Summary panel (metadata, yield, bins, ring/quadrant, test values, findings) |
-| <img src="../images/icons/analysis.svg" width="20" height="20"> | Insights | Unless `insights: { enabled: false }` | Swaps the map for this wafer's own chart suite — see [The Insights tab](galleries.md#the-insights-tab) |
+| <img src="../images/icons/overlays.svg" width="20" height="20"> | View | Always | Menu: **Overlays** (Ring boundaries, Quadrant lines, Die labels, Reticle grid when reticles are present, XY indicator, Axis labels, Limit and Test pass/fail, Mark failing dies, Clear overlays, Compact layout when offered), **Legend** (position: Right, Compact, Left, Top, Bottom, Floating; hard bin, soft bin and metadata modes only) and **Orientation** (rotate, flip horizontal, flip vertical, reset) |
+| <img src="../images/icons/filter.svg" width="20" height="20"> | Filter… | Always | Opens the filter window: one filter for the map, the gallery and Insights |
+| <img src="../images/icons/findings.svg" width="20" height="20"> | Summary | Only when `statsSummary` is provided | Toggles the Summary panel. The panel has no close button of its own |
+| <img src="../images/icons/export.svg" width="20" height="20"> | Reports | Always | Menu: **Summary report** and **Data tables** for the wafer as shown |
+| <img src="../images/icons/analysis.svg" width="20" height="20"> | Maps \| Insights | Unless `insights: { enabled: false }` | Swaps the map for this wafer's own chart suite — see [The Insights tab](galleries.md#the-insights-tab) |
 | <img src="../images/icons/expand.svg" width="20" height="20"> | Expand | Unless `showExpandButton: false` | Opens the map in an enlarged modal overlay; canvas reparented — no view rebuild. A maximise button in the modal grows it to fill the window (`F`). `E` key shortcut (also disabled when `showExpandButton: false`). Hidden (and `E` disabled) while the Insights tab is open — see below. |
 | <img src="../images/icons/help.svg" width="20" height="20"> | User guide | Only when `showHelpButton: true` | Opens the built-in end-user guide — a real, separate window when available, falling back to an in-page non-modal floating window when `window.open` is blocked (some embedded WebViews). Callable directly via `openUserGuide()` regardless of `showHelpButton`. `userGuideExtension` inserts a host app's own documentation into it, see [API reference](../api/render-map.md#511-user-guide-extension) |
 
 A gallery card's detached window shows the full toolbar. In the gallery, cards show only the navigation controls
-(download, zoom, pan, select) — the view controls (mode, overlays, orient, etc.) live in the
+(save image, zoom, pan, select, chart) — the view controls (mode, View, and so on) live in the
 shared gallery bar.
 
-**While the Insights tab is open**, every button above except Insights and User guide
-is hidden — none of the others (download, zoom/pan/select, mode, palette, overlays, legend,
-orientation, Expand) apply to the chart suite underneath, and Findings specifically toggles the
-map's own findings panel, which sits behind the Insights tab's opaque overlay with no visible
-effect while it's open. Expand is hidden rather than repurposed: each chart panel inside
+**While the Insights tab is open**, the buttons that act on the map (the map tools, Plot mode, View, Summary) are
+hidden; Maps | Insights, Colours, Filter…, Reports, Expand and Help stay. Each chart panel inside
 Insights has its own Expand, in its ⋯ menu, for enlarging that one chart instead.
 
 #### Gallery control bar
@@ -185,23 +181,17 @@ The gallery control bar is always visible above the card grid.
 | | Button | Condition | What it does |
 | --- | --- | --- | --- |
 | <img src="../images/icons/mode.svg" width="20" height="20"> | Plot mode | Always | Same mode menu as single map; stacked modes always available in the gallery |
-| Colours | Colours ▾ | Always | The same menu, in the top row; applies to all cards and charts |
+| <img src="../images/icons/palette.svg" width="20" height="20"> | Colours | Always | The same menu, in the top row; applies to all cards and charts |
 | <img src="../images/icons/aggr.svg" width="20" height="20"> | Aggregation method | Stacked test values mode only | Selects mean, median, std dev, min, max, or count; re-aggregates all cards immediately |
-| <img src="../images/icons/logScale.svg" width="20" height="20"> | Log scale | Value / stacked-values mode only | Applies to all cards |
-| <img src="../images/icons/specRange.svg" width="20" height="20"> | Colour bar range | Value mode, active test has `limitLow` or `limitHigh`, pass/fail display off | Toggles the colour bar's numeric range: test-limit range ↔ data range. Dies outside the limits are flagged with ▽/△ markers in both; applies to all cards |
-| <img src="../images/icons/overlays.svg" width="20" height="20"> | Overlays | Always | Dropdown: Ring boundaries, Quadrant lines, Die labels, Reticle grid (when any card has reticles), XY indicator, Limit pass/fail (value mode, active test has limits), Test pass/fail (value mode, active test is functional or has recorded verdicts) — applies to all cards |
-| <img src="../images/icons/legend.svg" width="20" height="20"> | Legend style | Always | Dropdown: **Legend on each map** toggle (off by default — the lot legend strip stands in for it), then the per-card legend position, available only while that toggle is on and in a bin or metadata mode |
-| <img src="../images/icons/orient.svg" width="20" height="20"> | Orientation | Always | Dropdown: Rotate 90° CW, Flip horizontal, Flip vertical — applies to all cards |
-| <img src="../images/icons/columns.svg" width="20" height="20"> | Columns | Always | Dropdown: fix the column count to 1–5, or choose **Auto** to let the gallery size columns based on die pitch. Cards are size-capped and pack from the left rather than stretching to fill the width |
-| <img src="../images/icons/downloadAll.svg" width="20" height="20"> | Download all | Always | Exports all cards as a single tiled PNG |
-| <img src="../images/icons/findings.svg" width="20" height="20"> | Summary panel | Only when `lotStatsSummary` is provided | Toggles the summary and findings panel covering every wafer in the gallery |
-| <img src="../images/icons/analysis.svg" width="20" height="20"> | Insights | Unless `insights: { enabled: false }` | Swaps the grid for a chart suite covering every wafer — see [The Insights tab](galleries.md#the-insights-tab) |
+| <img src="../images/icons/logScale.svg" width="20" height="20"> | Log scale | Value / stacked-values mode only | Toggles log₁₀ colour normalisation; disabled when min ≤ 0; hidden whenever a solid pass/fail display is active or the active test is functional (log scale has no effect on pass/fail colouring) |
+| <img src="../images/icons/specRange.svg" width="20" height="20"> | Colour bar range | Value mode, test has `limitLow` or `limitHigh`, pass/fail display off | Toggles the colour bar's numeric range between the test-limit range (`[limitLow, limitHigh]`) and the data range (actual min/max). Dies outside the limits are flagged with ▽/△ markers in both. |
+| <img src="../images/icons/overlays.svg" width="20" height="20"> | View | Always | Menu for all cards: **Overlays** (as on a single map; Reticle grid when any card has reticles), **Legend** (**Legend on each map** toggle, off by default — the lot legend strip stands in for it — then the per-card legend position, available only when it is on), **Orientation**, **Columns** (**Auto**, or 1–5; Auto sizes columns from die pitch) and **Selection** (**Select the same dies on every wafer**) |
+| <img src="../images/icons/filter.svg" width="20" height="20"> | Filter… | Always | The same filter as on a single map |
+| <img src="../images/icons/findings.svg" width="20" height="20"> | Summary | Only when `lotStatsSummary` is provided | Toggles the Summary panel for every wafer in the gallery |
+| <img src="../images/icons/export.svg" width="20" height="20"> | Reports | Always | Menu: **Summary report** and **Data tables** for the lot, and **Gallery image** (all cards as a single tiled PNG; not offered while Insights is open) |
+| <img src="../images/icons/analysis.svg" width="20" height="20"> | Maps \| Insights | Unless `insights: { enabled: false }` | Swaps the card grid for the lot's chart suite — see [The Insights tab](galleries.md#the-insights-tab) |
 | <img src="../images/icons/help.svg" width="20" height="20"> | User guide | Only when `showHelpButton: true` | Opens the built-in end-user guide — a real, separate window when available, falling back to an in-page non-modal floating window when `window.open` is blocked (some embedded WebViews). Callable directly via `openUserGuide()` regardless of `showHelpButton`. `userGuideExtension` inserts a host app's own documentation into it, see [API reference](../api/render-map.md#511-user-guide-extension) |
 
-**While the Insights tab is open**, every button above except Insights and User guide is hidden
-— none of the others (mode, palette, overlays, columns, download, etc.) apply to the chart
-suite underneath, and Summary panel specifically toggles the panel inside the grid body,
-which is already hidden while the Insights tab is showing.
 
 ### Theming the chrome
 
@@ -255,11 +245,62 @@ greyscale, and no bin colour is black or near-black. `listDataColorSchemes()` li
 - **`dataColors`** — the scheme's name. A change reaches every map, chart and table at once.
 - **`reverseValueScheme`** — flips the measured ramp, offered in the menu as **Reverse gradient** when a map shows a
   measured value. The counts, signed and good-to-bad scales are never reversed: their direction is their meaning.
+- **`greyscaleValues`** — draws the measured ramp in greys, dark for low and light for high, whatever the scheme; offered
+  as **Greyscale** beside Reverse gradient. It applies to the dies, the colour bar, the mapless summary, the charts that
+  use the measured ramp and the reports. Bins, categories and every other scale keep their colours. Combine it with
+  `reverseValueScheme` for "more ink means more".
 
-The **Colours** button is a text button beside Maps | Insights, so it is in reach from both views. Its menu lists the
-schemes, each with a strip of its colours, then **Reverse gradient** when it applies, then **Use colours from bin
-definitions** when a definition carries a colour. A stacked count map always uses the scheme's counts scale, so a count of
-zero stays quiet.
+The **Colours** button is a text button beside Plot mode, so it is in reach from both views. Its menu lists the
+schemes, each with a strip of its colours, then **Reverse gradient** and **Greyscale** when they apply, then **Use colours from bin
+definitions** when a definition carries a colour. When you register a bin palette or value gradient of your own (below),
+the menu adds **Bin colours** (on bin maps and in Insights) or **Value colours** (on value and stacked maps), listing yours
+under their labels after **Scheme colours**. A stacked count map uses the scheme's counts scale, so a count of zero stays
+quiet, unless a value gradient of your own is chosen.
+
+All of these are `WaferPreferences` keys (`dataColors`, `binColorScheme`, `valueColorScheme`, `reverseValueScheme`,
+`greyscaleValues`, `useDefinedBinColors`), so `onViewOptionsChange` reports a change with category `'preference'`: save
+them there and pass them back in `viewOptions` to remember a reader's choice.
+
+#### Custom colour schemes
+
+There are three ways to bring your own colours, from the smallest to the largest:
+
+| You want | Use | What it changes |
+| --- | --- | --- |
+| A standard colour for particular bins (a site's bin colour sheet) | `BinDef.color` on `hbinDefs` / `sbinDefs` | Those bins only; the reader can turn it off with **Use colours from bin definitions** |
+| Your own bin palette, or your own gradient for test values | `registerBinColorScheme` / `registerValueColorScheme`, chosen with `binColorScheme` / `valueColorScheme` | The bin colours, or the value colours, whichever data colour scheme the reader picks |
+| A complete set to match your application's theme | `registerDataColorScheme`, chosen with `dataColors` | Every colour that stands for data |
+
+Register once at startup, before any `renderWaferMap` call; a registration is global for the life of the page and appears
+in the Colours menu with no further wiring.
+
+**A bin palette or value gradient.** A bin palette is two lists: `pass` colours, taken from bin 1, and `fail` colours,
+taken from bin 2, each by bin number ([How bin colours are assigned](data.md#how-bin-colours-are-assigned)). A value
+gradient is a function from `t` (0 for the lowest value, 1 for the highest) to a CSS colour.
+
+```ts
+import { registerBinColorScheme, registerValueColorScheme } from '@wafertools/wafermap';
+
+registerBinColorScheme('site-bins', {
+  label: 'Site bins',                        // shown in the Colours menu under Bin colours
+  pass: ['#1a9850', '#91cf60'],              // bin 1, bin 2 if it passes, …
+  fail: ['#d73027', '#4575b4', '#fdae61'],   // the first failing bin from bin 2, …
+});
+registerValueColorScheme('site-thermal', {
+  label: 'Site thermal',                     // shown under Value colours
+  forValue: (t) => `rgb(${Math.round(40 + 200 * t)}, 60, ${Math.round(220 - 180 * t)})`,
+});
+
+renderWaferMap(container, result, {
+  viewOptions: { binColorScheme: 'site-bins', valueColorScheme: 'site-thermal' },
+});
+```
+
+The reader can still pick any data colour scheme: your palette and gradient stay in place, and **Scheme colours** goes
+back to the scheme's own. **Reverse gradient** applies to your gradient; **Greyscale** draws greys in its place.
+`listBinColorSchemes()` and `listValueColorSchemes()` list what is registered, `'default'` in either option means the
+scheme's own, and `'accessible'` is the Okabe-Ito scheme's colour-blind safe bins. `binColorsForMaps(results, {
+binColorScheme })` gives the colours your palette draws, for a table or export of your own.
 
 **Change colour… on one bin.** Pass `onEditBinColor(bin, kind)` (`kind` is `'hard'` or `'soft'`) and a reader can right-click a
 bin's legend entry on a map or in the gallery strip, or a bin's chip in a chart's key (or press the Menu key or
@@ -267,13 +308,7 @@ Shift + F10 on it), and choose **Change colour…**, which calls your function. 
 bin's colour itself lives in `BinDef.color`. A left click still selects the bin, and the menu item and its tooltip
 hint appear only when the function is supplied.
 
-Both `dataColors` and `reverseValueScheme` are `WaferPreferences` keys, so `onViewOptionsChange` reports a change with
-category `'preference'`: save them there and pass them back in `viewOptions` to remember a user's choice. The old
-`binColorScheme` and `valueColorScheme` options are read for one release as a hint; see [Upgrading](../upgrading.md).
-
-#### Registering your own
-
-A scheme is a colour set for each role. Start from a built-in one and change what you need. Give `rating` (a yield or pass rate, 0% to 100%) a lightness that changes one way only: the worst yields the strongest, so on a light card they are the darkest and the best the palest, and on a dark card they are the brightest and the best the deepest. A yield has no neutral middle, and a pale middle makes 50% and 100% look alike in greyscale. Every colour is written `#rrggbb`.
+**A complete data colour scheme.** A scheme is a colour set for each role. Start from a built-in one and change what you need. Give `rating` (a yield or pass rate, 0% to 100%) a lightness that changes one way only: the worst yields the strongest, so on a light card they are the darkest and the best the palest, and on a dark card they are the brightest and the best the deepest. A yield has no neutral middle, and a pale middle makes 50% and 100% look alike in greyscale. Every colour is written `#rrggbb`.
 
 ```ts
 import { registerDataColorScheme, listDataColorSchemes } from '@wafertools/wafermap';

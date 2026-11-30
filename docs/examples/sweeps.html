@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Parametric sweeps — wafermap guide</title>
-  <meta name="description" content="Five parametric characterisation sweeps in wafermap&#x27;s Insights, from temperature inversion and DIBL to data retention. Live demo in your browser.">
+  <title>Sweeps — wafermap guide</title>
+  <meta name="description" content="Six characterisation sweeps in wafermap&#x27;s Insights, from a SET and RESET threshold and temperature inversion to DIBL and data retention. Live demo in your browser.">
   <link rel="stylesheet" href="demo.css">
   <script src="demo-nav.js" defer></script>
   <script type="importmap">{ "imports": {
@@ -26,7 +26,7 @@
   <header class="demo-header">
     <span class="demo-logo">wafer<em>map</em></span>
     <div class="demo-sep"></div>
-    <span class="demo-title">Parametric sweeps</span>
+    <span class="demo-title">Sweeps</span>
     <span class="demo-desc" id="banner"></span>
   </header>
 
@@ -42,8 +42,10 @@
     Every sweep you define is a card on the Insights <strong>My charts</strong> tab, which
     this page opens on. Each line is the median across the dies in scope, with a
     p10–p90 band; the <strong>Show</strong> and <strong>Group by</strong> controls above
-    rescope all five at once. The five below are common characterisation sweeps, each
-    showing a different use of the crossing and the width.
+    rescope all six at once. The six below are common characterisation sweeps, each
+    showing a different use of the crossing and the width. The first is the SET and RESET
+    threshold of a memory cell; the <a href="derived-tests.html">derived tests example</a> asks
+    per-die questions of the same tests.
     <br><br>
     Every sweep is also a <strong>drilldown</strong>: back on the grid, select some dies
     and right-click (or right-click a wafer card) to draw any of these curves — or a
@@ -57,7 +59,7 @@
       <code>buildWaferMap</code>'s input. Each snippet below is its <code>sweep</code>
       (the series and settings); the chart adds the <code>id</code> and <code>title</code>:</p>
     <pre class="spec-wiring">renderWaferGallery(container, items, {
-  insights: { enabled: true, defaultView: 'plot', plots: [ /* the five below, each as
+  insights: { enabled: true, defaultView: 'plot', plots: [ /* the six below, each as
     { id, title, chart: 'sweep', sweep: { series, … } } */ ] },
 });</pre>
     <p>They appear as cards on the My charts tab, where <strong>Edit</strong> opens a sweep
@@ -66,7 +68,46 @@
   </div>
   <div class="spec-list">
     <section>
-      <h3>1 · Temperature inversion</h3>
+      <h3>1 · SET / RESET threshold</h3>
+      <div class="spec-row">
+        <div class="spec-code">
+          <pre>// The pulse amplitude at each of the nine steps, in volts.
+const PULSE_V = [0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.4];
+
+{ id: 'threshold',
+  title: 'SET / RESET threshold — crossing and width',
+  series: [
+    { label: 'SET',   tests: ['1200..1208'], xValues: PULSE_V },
+    { label: 'RESET', tests: ['1210..1218'], xValues: PULSE_V },
+  ],
+  separationAt: [0.40, 0.70, 1.00],   // levels to measure the width at
+  xLabel: 'Pulse amplitude', xUnit: 'V' }</pre>
+        </div>
+        <div class="spec-notes">
+          <p class="look"><strong><code>'1200..1208'</code> names a run of tests</strong> in the
+          same range syntax as <code>t[1200..1208]</code> in a derived-test expression. It expands to the tests declared
+          inside it, ascending, and is checked against <code>xValues</code>: if a test in the range is
+          missing from the data, the card lists the tests it did find and does not measure the
+          crossing or widths, rather than pairing the remaining amplitudes with the wrong tests.</p>
+          <p class="look">SET falls, RESET rises, and they cross near the bottom, so the
+          <em>pair</em> traces a V. Each line is monotonic, so a level above the crossing
+          meets each curve exactly once and the <strong>width</strong> of the V there is
+          unambiguous. It widens as the level rises: 0.40&nbsp;V is a narrow slot just
+          above the crossing, 1.00&nbsp;V is nearly the full sweep.</p>
+          <p class="look"><code>xValues</code> gives the real swept quantity, so the crossing
+          is reported as a pulse amplitude, in volts because of <code>xUnit</code>, rather than
+          "between the 3rd and 4th test". Without it the axis is the ordinal position: test
+          numbers are identifiers and nothing guarantees they are evenly spaced.</p>
+          <p class="look">Each line is the population median with a p10–p90 band, not one trace
+          per die. The per-die view of the same data is the
+          <a href="derived-tests.html">derived tests</a> example, which plots on the map
+          where position is visible.</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h3>2 · Temperature inversion</h3>
       <div class="spec-row">
         <div class="spec-code">
           <pre>{ id: 'fmax-vdd',
@@ -91,7 +132,7 @@
     </section>
 
     <section>
-      <h3>2 · DIBL, on a log scale</h3>
+      <h3>3 · DIBL, on a log scale</h3>
       <div class="spec-row">
         <div class="spec-code">
           <pre>// One derived test per step: log10 of the measured drain current.
@@ -113,7 +154,7 @@
           readable with current on a log scale. That is the <em>y</em> axis, and a sweep
           reads any test, including a <strong>derived</strong> one — so each step is swept
           as <code>log10(t[n])</code>. (A log <em>x</em> axis is <code>xScale</code>; see
-          sweep 5.) The <strong>width</strong> at log10 Id = −7
+          sweep 6.) The <strong>width</strong> at log10 Id = −7
           (100&nbsp;nA) is the gate-voltage shift between the two drain biases at constant
           current — the constant-current threshold shift. Divided by the 0.75&nbsp;V change
           in Vds it is DIBL. The curves never cross, so <code>crossing: false</code> keeps
@@ -127,7 +168,7 @@
     </section>
 
     <section>
-      <h3>3 · Data retention</h3>
+      <h3>4 · Data retention</h3>
       <div class="spec-row">
         <div class="spec-code">
           <pre>const BAKE_H = [0, 24, 48, 96, 168, 336, 500, 750, 1000];
@@ -159,7 +200,7 @@
     </section>
 
     <section>
-      <h3>4 · Output drive strength</h3>
+      <h3>5 · Output drive strength</h3>
       <div class="spec-row">
         <div class="spec-code">
           <pre>// In amps, the bare unit — xUnit prints them as mA.
@@ -186,7 +227,7 @@ const LOAD_A = [0, 2, 4, 6, 8, 10, 12, 14, 16].map(mA => mA / 1000);
     </section>
 
     <section>
-      <h3>5 · Resistance distribution, values from test names</h3>
+      <h3>6 · Resistance distribution, values from test names</h3>
       <div class="spec-row">
         <div class="spec-code">
           <pre>// Tests named "Cum_share= LEVEL_12K / Total_n (…)": the
@@ -239,6 +280,7 @@ const LOAD_A = [0, 2, 4, 6, 8, 10, 12, 14, 16].map(mA => mA / 1000);
     // ── Sweep conditions ─────────────────────────────────────────────────────
     const VDD     = [0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95];   // V
     const VG      = [0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50, 0.55, 0.60];   // V
+    const PULSE_V = [0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.4];             // V, the SET/RESET pulse amplitude
     const BAKE_H  = [0, 24, 48, 96, 168, 336, 500, 750, 1000];                 // h — deliberately uneven
     const LOAD_MA = [0, 2, 4, 6, 8, 10, 12, 14, 16];                           // mA, for the model
     const LOAD_A  = LOAD_MA.map(mA => mA / 1000);                              // A, the bare unit, for the axis
@@ -247,6 +289,7 @@ const LOAD_A = [0, 2, 4, 6, 8, 10, 12, 14, 16].map(mA => mA / 1000);
     const THRESH_OHM = [1e3, 2e3, 5e3, 1e4, 2e4, 5e4, 1e5, 2e5, 5e5, 1e6];      // Ω, for the model only
 
     // ── Test numbers, one block per series ───────────────────────────────────
+    const SET_TESTS = span(1200, 9), RST_TESTS = span(1210, 9);
     const FMAX_COLD = span(3000, 9), FMAX_HOT = span(3010, 9);
     const ID_LIN    = span(3100, 9), ID_SAT   = span(3110, 9);
     const LOG_ID_LIN = span(3200, 9), LOG_ID_SAT = span(3210, 9);   // derived
@@ -257,6 +300,8 @@ const LOAD_A = [0, 2, 4, 6, 8, 10, 12, 14, 16].map(mA => mA / 1000);
     // Characterisation data: no spec limits on the individual sweep points, which
     // is usual — the judgement is made on the curve, not on each point.
     const TEST_DEFS = [
+      ...SET_TESTS.map((tn, i) => ({ testNumber: tn, name: `SET s${i}`,   unit: 'V' })),
+      ...RST_TESTS.map((tn, i) => ({ testNumber: tn, name: `RESET s${i}`, unit: 'V' })),
       ...FMAX_COLD.map((tn, i) => ({ testNumber: tn, name: `Fmax 25C ${VDD[i].toFixed(2)}V`,  unit: 'Hz' })),
       ...FMAX_HOT .map((tn, i) => ({ testNumber: tn, name: `Fmax 125C ${VDD[i].toFixed(2)}V`, unit: 'Hz' })),
       ...ID_LIN   .map((tn, i) => ({ testNumber: tn, name: `Id lin Vg${VG[i].toFixed(2)}`,    unit: 'A' })),
@@ -283,6 +328,15 @@ const LOAD_A = [0, 2, 4, 6, 8, 10, 12, 14, 16].map(mA => mA / 1000);
     ];
 
     const SWEEPS = [
+      {
+        id: 'threshold', title: 'SET / RESET threshold — crossing and width',
+        series: [
+          { label: 'SET',   tests: ['1200..1208'], xValues: PULSE_V },
+          { label: 'RESET', tests: ['1210..1218'], xValues: PULSE_V },
+        ],
+        separationAt: [0.40, 0.70, 1.00],
+        xLabel: 'Pulse amplitude', xUnit: 'V', yLabel: 'Threshold',
+      },
       {
         id: 'fmax-vdd', title: 'Fmax vs VDD — 25 °C vs 125 °C',
         series: [
@@ -350,14 +404,27 @@ const LOAD_A = [0, 2, 4, 6, 8, 10, 12, 14, 16].map(mA => mA / 1000);
         const noise = (k) => rng(r.x, r.y, 100 + 17 * waferIndex + k) - 0.5;   // ±0.5
         const tv = {};
 
-        // 1 · Fmax: Vth falls ~90 mV hot, mobility drops to 72%.
+        // 1 · SET / RESET threshold: two monotonic curves over nine pulse steps. SET falls with the step, RESET rises,
+        // and they meet near the bottom, so the pair traces a V. A quadratic rounds the bottom; RESET has a radial term,
+        // and each curve its own per-die jitter (a shared term would cancel in any difference of the two).
+        {
+          const last = PULSE_V.length - 1;
+          const jitterSet = 0.07 * noise(90), jitterRst = 0.07 * noise(91);
+          PULSE_V.forEach((_, i) => {
+            const t = i / last;
+            tv[SET_TESTS[i]] = Number((0.15 + 0.85 * (1 - t) ** 2 + jitterSet).toFixed(4));
+            tv[RST_TESTS[i]] = Number((0.15 + 0.85 * t ** 2 + jitterRst + 0.06 * radial).toFixed(4));
+          });
+        }
+
+        // 2 · Fmax: Vth falls ~90 mV hot, mobility drops to 72%.
         const dvth = 0.02 * noise(1) + 0.015 * radial;
         VDD.forEach((v, i) => {
           tv[FMAX_COLD[i]] = fmax(v, 0.40 + dvth, 1.00) * (1 + 0.01 * noise(10 + i));
           tv[FMAX_HOT[i]]  = fmax(v, 0.31 + dvth, 0.72) * (1 + 0.01 * noise(20 + i));
         });
 
-        // 2 · Transfer curve: DIBL ~80 mV/V, a little worse at the edge.
+        // 3 · Transfer curve: DIBL ~80 mV/V, a little worse at the edge.
         const vthLin = 0.38 + 0.02 * noise(2) + 0.01 * radial;
         const dibl   = 0.080 + 0.012 * noise(3) + 0.015 * radial;
         const vthSat = vthLin - dibl * 0.75;
@@ -366,7 +433,7 @@ const LOAD_A = [0, 2, 4, 6, 8, 10, 12, 14, 16].map(mA => mA / 1000);
           tv[ID_SAT[i]] =        drainCurrent(vg, vthSat) * (1 + 0.02 * noise(40 + i));
         });
 
-        // 3 · Retention: both states drift with log(time); edge cells leak faster.
+        // 4 · Retention: both states drift with log(time); edge cells leak faster.
         const leak = 1 + 0.25 * radial + 0.1 * noise(4);
         BAKE_H.forEach((h, i) => {
           const L = Math.log10(1 + h / 8);
@@ -374,7 +441,7 @@ const LOAD_A = [0, 2, 4, 6, 8, 10, 12, 14, 16].map(mA => mA / 1000);
           tv[VT_ERASE[i]] = 1.10 + 0.50 * leak * L + 0.04 * noise(60 + i);
         });
 
-        // 4 · Output drive: on-resistance ~75 Ω pull-up, ~60 Ω pull-down, rising
+        // 5 · Output drive: on-resistance ~75 Ω pull-up, ~60 Ω pull-down, rising
         // a little with current. Sized so VOH stays above 0 V across the sweep —
         // a real output cannot pull below its own ground.
         const ron = 1 + 0.08 * noise(5) + 0.10 * radial;
@@ -383,7 +450,7 @@ const LOAD_A = [0, 2, 4, 6, 8, 10, 12, 14, 16].map(mA => mA / 1000);
           tv[VOL[i]] =       ron * (0.060 * ma + 0.0010 * ma * ma) + 0.005 * noise(80 + i);
         });
 
-        // 5 · level distribution: each die's cells are log-normal in resistance
+        // 6 · level distribution: each die's cells are log-normal in resistance
         // (median 10^4.2 ≈ 16 kΩ, higher at the edge); a bake shifts the median
         // up ~2.5× and widens the spread. Each test is the fraction of cells
         // below its threshold — a logistic CDF of log10 R.

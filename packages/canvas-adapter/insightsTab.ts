@@ -66,8 +66,7 @@ import { renderDataSection, type DataView } from './dataTab.js';
 import type { ColumnFilter } from './virtualTable.js';
 import { sourceFromDies, toPlotItems } from './plotItems.js';
 import { rankTestsByWaferSpread } from '../stats/testsByWafer.js';
-import { isYieldEligibleDie } from '../core/dies.js';
-import { binsSentence, ITEM_GROUP, OVERVIEW_GROUP_LABELS, type OverviewGroup, largestCount, siteFailRates, testsBehindBins, testsOutsideLimits, testsSentence, whereSentence, whySentence, yieldSentence } from '../stats/overview.js';
+import { binsSentence, ITEM_GROUP, OVERVIEW_GROUP_LABELS, type OverviewGroup, largestCount, siteFailRates, testsBehindBins, testsOutsideLimits, behindBinsRule, outsideLimitsRule, siteRule, type TableDieRule, testsSentence, whereSentence, whySentence, yieldSentence } from '../stats/overview.js';
 import { renderPlotCard, type CardChoice } from './plotCard.js';
 import type { SelectInfo } from './charts/plotChart.js';
 import { orderFieldValues, axisValues, sentenceTitle, type PlotContext, type PlotItem, type PlotPoint } from '../stats/plotData.js';
@@ -380,6 +379,17 @@ const TAB_TIPS: Partial<Record<InsightsView, string>> = {
 };
 
 /** The test a chart's row or category names, by the label the chart shows it with. */
+/** The Overview's region charts an item can be about. */
+type RegionCard = 'ring' | 'quadrant' | 'reticle' | 'site';
+
+/** Which region chart shows an item: the kind of region its own chart is drawn by (its rows, else its X), if any. */
+function regionCardOf(chart: { fields?: { x?: unknown; rows?: unknown } }): RegionCard | undefined {
+  const builtinOf = (f: unknown): string | undefined =>
+    f && typeof f === 'object' && 'builtin' in f ? String((f as { builtin: unknown }).builtin) : undefined;
+  const b = builtinOf(chart.fields?.rows) ?? builtinOf(chart.fields?.x);
+  return b === 'ring' ? 'ring' : b === 'quadrant' ? 'quadrant' : b === 'reticleCell' || b === 'reticleShot' ? 'reticle' : b === 'site' ? 'site' : undefined;
+}
+
 /** The two tests most correlated die to die once each wafer's means are taken off, by |r|. */
 function strongestWithinPair(wafers: ReadonlyArray<ReadonlyArray<Die>>, tests: TestDef[]): [number, number] | undefined {
   const m = buildCorrelationMatrix(demeanWithinGroups(wafers, tests), tests);
@@ -509,6 +519,107 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     background: CLR.menuBg,
     paddingLeft: contentInset, paddingRight: contentInset, paddingBottom: SPACE.lg } as Partial<CSSStyleDeclaration>);
   tabStickyEl.appendChild(tabBar);
+
+  // The sections of the open tab, as one line of links under the tabs. In the sticky band, so it is in reach wherever the
+  // reader has scrolled, and every section (the first one too) is one click away, which is the way back up. The section in
+  // view is marked as the reader scrolls. One line that scrolls sideways when narrow, so the band never grows taller.
+  const sectionNavEl = doc.createElement('nav');
+  sectionNavEl.setAttribute('aria-label', 'Sections');
+  sectionNavEl.dataset.wmapSectionNav = '1';
+  Object.assign(sectionNavEl.style, {
+    display: 'none', flexWrap: 'nowrap', alignItems: 'center', gap: SPACE.sm, overflowX: 'auto', scrollbarWidth: 'thin',
+    paddingTop: SPACE.sm, fontSize: FONT.body, whiteSpace: 'nowrap',
+  } as Partial<CSSStyleDeclaration>);
+  tabStickyEl.appendChild(sectionNavEl);
+  let stopSectionSpy: (() => void) | null = null;
+  /** Room left between the band and a section scrolled to it, in pixels (the SPACE tokens are CSS lengths, not numbers). */
+  const SECTION_GAP_PX = 8;
+
+  /** The bottom edge of the sticky band, where a section scrolled to should start. */
+  function stickyBottom(): number {
+    return tabStickyEl.getBoundingClientRect().bottom;
+  }
+
+  /**
+   * Fills the section line from the open tab's sections (`data-wmap-nav-section`, its label), or hides it when the tab
+   * has fewer than two. Marks the section in view while the reader scrolls: the last one whose top has reached the band.
+   */
+  function updateSectionNav(): void {
+    stopSectionSpy?.();
+    stopSectionSpy = null;
+    sectionNavEl.innerHTML = '';
+    const targets = [...bodyEl.querySelectorAll<HTMLElement>('[data-wmap-nav-section]')];
+    if (targets.length < 2) { sectionNavEl.style.display = 'none'; return; }
+    sectionNavEl.style.display = 'flex';
+    const buttons = targets.map(target => {
+      const b = doc.createElement('button');
+      b.type = 'button';
+      b.textContent = target.dataset.wmapNavSection ?? '';
+      b.dataset.wmapSectionLink = target.dataset.wmapNavSection ?? '';
+      Object.assign(b.style, { ...controlStyle('outlined'), color: CLR.iconActive, flex: '0 0 auto' } as Partial<CSSStyleDeclaration>);
+      wireControlHover(b, 'outlined');
+      b.addEventListener('click', () => {
+        // Land below the band, not under it.
+        const offset = target.getBoundingClientRect().top - stickyBottom() - SECTION_GAP_PX;
+        const scroller = scrollParentOf(target);
+        if (scroller) scroller.scrollBy({ top: offset });
+        else doc.defaultView?.scrollBy({ top: offset });
+        mark(targets.indexOf(target));
+      });
+      sectionNavEl.appendChild(b);
+      return b;
+    });
+    let current = -1;
+    function mark(i: number): void {
+      if (i === current) return;
+      current = i;
+      buttons.forEach((b, j) => {
+        const on = j === i;
+        b.dataset.on = String(on);
+        if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+        b.style.background = on ? CLR.menuActive : 'none';
+        b.style.fontWeight = on ? '600' : '';
+      });
+      // Keep the marked link in sight on a narrow line.
+      const b = buttons[i];
+      if (b && (b.offsetLeft < sectionNavEl.scrollLeft || b.offsetLeft + b.offsetWidth > sectionNavEl.scrollLeft + sectionNavEl.clientWidth)) {
+        sectionNavEl.scrollLeft = b.offsetLeft - SECTION_GAP_PX;
+      }
+    }
+    const scroller = scrollParentOf(targets[0]);
+    function atBottom(): boolean {
+      if (scroller) return scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
+      const view = doc.defaultView;
+      return !!view && view.scrollY + view.innerHeight >= doc.documentElement.scrollHeight - 2;
+    }
+    function spy(): void {
+      const edge = stickyBottom() + SECTION_GAP_PX * 2;
+      let i = 0;
+      targets.forEach((t, j) => { if (t.getBoundingClientRect().top <= edge) i = j; });
+      // A last section too short to reach the band is the one in view once the page can scroll no further.
+      if (atBottom()) {
+        const view = doc.defaultView;
+        const viewBottom = scroller ? scroller.getBoundingClientRect().bottom : view?.innerHeight ?? 0;
+        targets.forEach((t, j) => { if (t.getBoundingClientRect().top < viewBottom) i = Math.max(i, j); });
+      }
+      mark(i);
+    }
+    // A scroll anywhere (the host's page, its own scrolling box, a gallery body) may move the sections.
+    const onScroll = (): void => spy();
+    doc.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    stopSectionSpy = () => doc.removeEventListener('scroll', onScroll, { capture: true });
+    spy();
+  }
+
+  /** The nearest ancestor that scrolls vertically, or null for the page itself. */
+  function scrollParentOf(el: HTMLElement): HTMLElement | null {
+    const view = doc.defaultView;
+    for (let p = el.parentElement; p && p !== doc.body && p !== doc.documentElement; p = p.parentElement) {
+      const oy = view?.getComputedStyle(p).overflowY;
+      if ((oy === 'auto' || oy === 'scroll') && p.scrollHeight > p.clientHeight) return p;
+    }
+    return null;
+  }
   // Registered once, not per-`render()` — `tabBar` itself persists across
   // sub-tab switches (only its children are torn down and rebuilt), so this
   // would otherwise accumulate a duplicate listener on every switch. Left/
@@ -558,6 +669,8 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
   // and the same count means the same card width in each of the tab's sections. Carried as two CSS variables on the tab's own
   // element, which every chart grid reads (chartShell.makeChartGridWrap), so a change needs no redraw.
   let columnsPref: number | undefined;
+  /** Whether the open tab lays out cards in grids, which Columns sets; the Data tab is tables. */
+  const viewHasCards = (): boolean => activeView !== 'data';
   let columnsSelect: (HTMLElement & { value: string }) | null = null;
   /** The most cards in any grid on screen in the tab; 0 where nothing can be measured (not drawn yet). */
   const fullestGrid = (): number => {
@@ -593,6 +706,8 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
   const onColumnsKey = (e: KeyboardEvent): void => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented) return;
     if (!/^[0-5]$/.test(e.key) || !rootEl.isConnected || rootEl.style.display === 'none') return;
+    // The Data tab has tables, not cards: the keys are not its.
+    if (!viewHasCards()) return;
     // The pointer is over a plot of panels, or a window is open over the tab: the keys are not the tab's.
     if (doc.querySelector('[data-wmap-panels-hover], [role="dialog"]')) return;
     const target = e.target as { closest?: (selector: string) => Element | null } | null;
@@ -782,12 +897,26 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     name: (info: SelectInfo | undefined, oneWafer: boolean) => string, testOf?: (info: SelectInfo | undefined) => number | undefined):
     (points: PlotPoint[], at: { x: number; y: number }, anchor: HTMLElement, info?: SelectInfo) => void {
     return (points, at, anchor, info) => {
-      const dies = new Set(points.map(p => p.die).filter((d): d is Die => !!d));
+      // The dies the marks counted: a die mark's die, a whole-wafer mark's dies its value is made from (`PlotPoint.dies`).
+      const dies = new Set<Die>();
+      let wholeWafers = false;
+      for (const p of points) {
+        if (p.die) dies.add(p.die);
+        else if (p.dies) for (const d of p.dies) dies.add(d);
+        else wholeWafers = true;
+      }
       const whose = new Set(points.map(p => plotItems[p.item]?.waferIndex));
       const among = items.filter(it => whose.has(it.waferIndex));
       // One wafer's menu already says "on W04"; a cell's column would name it twice.
-      openDiesMenuAt(at, anchor, among, name(info, among.length === 1), dies.size ? d => dies.has(d) : () => true, testOf?.(info));
+      openDiesMenuAt(at, anchor, among, name(info, among.length === 1), wholeWafers ? () => true : d => dies.has(d), testOf?.(info));
     };
+  }
+
+  /** The dies behind chart marks: a die mark's die, a whole-wafer mark's dies its value is made from. */
+  function pointDies(points: readonly PlotPoint[]): Set<Die> {
+    const dies = new Set<Die>();
+    for (const p of points) { if (p.die) dies.add(p.die); else if (p.dies) for (const d of p.dies) dies.add(d); }
+    return dies;
   }
 
   /** What a mark's row and column say, for a menu's title: both when the column is a group, the row alone when it is the one wafer the menu names. */
@@ -795,6 +924,13 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     if (info?.cell) return `in ${info.cell.row}${oneWafer ? '' : `, ${info.cell.column}`}`;
     if (info?.category !== undefined) return `in ${info.category}${info.group !== undefined && info.group !== info.category ? `, ${info.group}` : ''}`;
     return fallback;
+  }
+
+  /** `openDiesMenu` on the dies a table cell counts: its rule, each die judged under its own wafer's pass bins. */
+  function openRuleMenu(e: MouseEvent, items: Item[], what: string, rule: TableDieRule, activeTest?: number): void {
+    const counted = new Set<Die>();
+    for (const it of items) { const pass = new Set(it.passBins); for (const d of it.dies) if (rule(d, pass)) counted.add(d); }
+    openDiesMenu(e, items, what, d => counted.has(d), activeTest);
   }
 
   /** `openDiesMenu` for a gesture that reports where it ended rather than handing over its event (a drag). */
@@ -998,18 +1134,15 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
           const bins = new Set(points.map(p => (type === 'hbin' ? p.die?.hbin : p.die?.sbin)));
           if (bins.size !== 1) return;
           const bin = [...bins][0];
-          if (x && !Array.isArray(x) && 'slot' in x) {
-            // A bin's part of one group's bar: the dies picked, wherever they are.
-            const picked = new Set(points.map(p => p.die).filter((d): d is Die => !!d));
-            const whose = new Set(points.map(p => plotItems[p.item]?.waferIndex));
-            openDiesMenuAt(at, anchor, items.filter(it => whose.has(it.waferIndex)), `in ${type === 'hbin' ? 'hard' : 'soft'} bin ${bin}`, d => picked.has(d));
-            return;
-          }
-          // The colour is the group only with Group by on; alone, it is the bin itself.
-          const group = groups ? info?.group : undefined;
-          const among = group !== undefined ? groups?.find(g => g.key === group)?.items ?? [] : items;
-          openDiesMenuAt(at, anchor, among, `in ${type === 'hbin' ? 'hard' : 'soft'} bin ${bin}${group !== undefined ? ` of ${group}` : ''}`,
-            d => isYieldEligibleDie(d) && (type === 'hbin' ? d.hbin : d.sbin) === bin);
+          // The dies the bar (or a bin's part of one group's bar) counted, wherever they are. The colour is the group only
+          // with Group by on and the bin on X; alone, it is the bin itself.
+          const group = x && !Array.isArray(x) && 'slot' in x ? info?.category : groups ? info?.group : undefined;
+          const picked = pointDies(points);
+          const whose = new Set(points.map(p => plotItems[p.item]?.waferIndex));
+          // The bin mix has a part for the dies with no bin.
+          const kind = type === 'hbin' ? 'hard' : 'soft';
+          openDiesMenuAt(at, anchor, items.filter(it => whose.has(it.waferIndex)), `${bin === undefined ? `with no ${kind} bin` : `in ${kind} bin ${bin}`}${group !== undefined ? ` of ${group}` : ''}`,
+            d => picked.has(d));
         },
       },
     });
@@ -1188,13 +1321,15 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
         chart: {
           onSaveImage,
           selectActionLabel: 'chart or tabulate the dies that fail its test',
-          // A bar is a test (in one group): the dies that fail it, judged as the card is showing.
+          // A bar, or a cell of the grid, is a test (in one group): the dies that fail it, judged as the card is showing.
           onSelectPoints: (_points, at, anchor, info) => {
-            const def = allTestDefs.find(d => d.testNumber === info?.test);
+            const test = info?.cell ? testNumberNamed(allTestDefs, info.cell.row) : info?.test;
+            const def = allTestDefs.find(d => d.testNumber === test);
             if (!def) return;
             const kind = kindOf(passRate.current());
-            const among = info?.group !== undefined ? passRateGroups.find(g => g.key === info.group)?.items ?? items : items;
-            openDiesMenuAt(at, anchor, among, `failing ${testLabel(def, def.testNumber)}${info?.group !== undefined ? ` in ${info.group}` : ''}`,
+            const group = info?.cell ? info.cell.column : info?.group;
+            const among = group !== undefined ? passRateGroups.find(g => g.key === group)?.items ?? items : items;
+            openDiesMenuAt(at, anchor, among, `failing ${testLabel(def, def.testNumber)}${group !== undefined ? ` in ${group}` : ''}`,
               d => dieFailsTest(d, def, kind) === true, isParametricTest(def) ? def.testNumber : undefined);
           },
         },
@@ -1274,7 +1409,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
           id: 'card-site', title: 'Yield by site', chart: 'bar', fields: { x: { builtin: 'site' }, y: { builtin: 'yield' }, color: { none: true } }, valueLabels: true,
           ...(sites.size >= 3 ? { axes: { y: { references: [{ stat: 'median' as const }] } } } : {}),
         },
-        chart: { onSaveImage, onSelectPoints: marksMenu(plotItems, items, info => `at site ${info?.category ?? ''}`) },
+        chart: { onSaveImage, onSelectPoints: marksMenu(plotItems, items, info => `at ${info?.category ?? 'a test site'}`) },
       });
       elements.push(card.card);
       named.site = card.card;
@@ -1288,8 +1423,8 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       const grouped = !!groupsForPassRate;
       const card = renderCardWithSave({
         doc, editAsPlot, items: plotItems, ctx: { testDefs: allTestDefs, groupBy: grouped ? analysisGroupKey : undefined, curation: deps.attributes, lotValues, valueColor },
-        spec: { id: 'card-reprobed', title: `Re-probed dies by ring and ${grouped ? groupLabelText ?? 'group' : 'wafer'}`, chart: 'heatmap', aggregate: 'mean', fields: { x: { slot: 'groupBy' }, rows: { builtin: 'ring' }, y: { builtin: 'reprobed' } } },
-        chart: { onSaveImage, onSelectPoints: marksMenu(plotItems, items, (info, one) => `re-probed ${cellName(info, one, 'in a ring')}`) },
+        spec: { id: 'card-reprobed', title: sentenceTitle(`Re-probed dies by ring and ${grouped ? groupLabelText ?? 'group' : 'wafer'}`, []), chart: 'heatmap', aggregate: 'mean', fields: { x: { slot: 'groupBy' }, rows: { builtin: 'ring' }, y: { builtin: 'reprobed' } } },
+        chart: { onSaveImage, onSelectPoints: marksMenu(plotItems, items, (info, one) => cellName(info, one, 'in a ring')) },
       });
       card.card.style.minHeight = '300px';
       elements.push(card.card);
@@ -1482,7 +1617,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     if (note) {
       const n = doc.createElement('div');
       n.textContent = note;
-      Object.assign(n.style, { fontSize: FONT.meta, color: CLR.label, lineHeight: LEADING.base } as Partial<CSSStyleDeclaration>);
+      Object.assign(n.style, { fontSize: FONT.body, color: CLR.label, lineHeight: LEADING.base } as Partial<CSSStyleDeclaration>);
       card.appendChild(n);
     }
     const body = doc.createElement('div');
@@ -1507,7 +1642,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
         sw.style.cssText = `${chartSwatchCss(h.swatch)};margin-right:${SPACE.xs};vertical-align:baseline`;
         th.prepend(sw);
       }
-      Object.assign(th.style, { textAlign: h.numeric ? 'right' : 'left', fontWeight: '500', color: CLR.label, fontSize: FONT.meta, padding: `${SPACE.xs} ${SPACE.sm}`, borderBottom: `1px solid ${CLR.menuBorder}`, whiteSpace: 'nowrap' } as Partial<CSSStyleDeclaration>);
+      Object.assign(th.style, { textAlign: h.numeric ? 'right' : 'left', fontWeight: '500', color: CLR.label, fontSize: FONT.body, padding: `${SPACE.xs} ${SPACE.sm}`, borderBottom: `1px solid ${CLR.menuBorder}`, whiteSpace: 'nowrap' } as Partial<CSSStyleDeclaration>);
       tr0.appendChild(th);
     }
     const thead = doc.createElement('thead'); thead.appendChild(tr0); t.appendChild(thead);
@@ -1548,7 +1683,6 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     if (!behind) return null;
     const { field, bins } = behind;
     let colours = field === 'sbin' ? getBinColors().soft : getBinColors().hard;
-    const binOf = (d: Die): number | undefined => d[field];
     const shown = behind.rows.map(r => ({ ...r.test, total: r.total, counts: r.counts }));
     const max = largestCount(behind.rows);
     const { card, body } = tableCard('Tests behind each bin', 'Dies in each fail bin that fail each test. A die that fails several tests counts under each. Click a count for its dies.');
@@ -1570,9 +1704,8 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       (r, c, e) => {
         const t = shown[r];
         const bin = bins[c - 1];
-        openDiesMenu(e, items, `failing ${testLabel(t.def, t.def.testNumber)}${bin !== undefined ? ` in ${field === 'sbin' ? 'soft' : 'hard'} bin ${bin}` : ''}`,
-          d => isYieldEligibleDie(d) && (bin === undefined ? binOf(d) !== undefined : binOf(d) === bin) && dieFailsTest(d, t.def, t.kind) === true,
-          isParametricTest(t.def) ? t.def.testNumber : undefined);
+        openRuleMenu(e, items, `failing ${testLabel(t.def, t.def.testNumber)}${bin !== undefined ? ` in ${field === 'sbin' ? 'soft' : 'hard'} bin ${bin}` : ' in a fail bin'}`,
+          behindBinsRule(field, { def: t.def, kind: t.kind }, bin), isParametricTest(t.def) ? t.def.testNumber : undefined);
       }));
     };
     fill();
@@ -1580,7 +1713,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     if (behind.more > 0) {
       const more = doc.createElement('div');
       more.textContent = `${behind.more} more tests fail dies: see the Data tab.`;
-      Object.assign(more.style, { fontSize: FONT.meta, color: CLR.label } as Partial<CSSStyleDeclaration>);
+      Object.assign(more.style, { fontSize: FONT.body, color: CLR.label } as Partial<CSSStyleDeclaration>);
       card.appendChild(more);
     }
     return card;
@@ -1610,7 +1743,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     body.appendChild(miniTable(
       [{ label: 'Test' }, { label: '' }, { label: 'Dies', numeric: true }, { label: 'Low / high', numeric: true }, { label: 'Ppk', numeric: true }],
       rows.map(r => [testLabel(r.def, r.def.testNumber), bar(r.lo, r.hi), (r.lo + r.hi).toLocaleString('en-GB'), `${r.lo} / ${r.hi}`, ppkCell(r.ppk)]),
-      (ri, _c, e) => { const r = rows[ri]; openDiesMenu(e, items, `outside the limits of ${testLabel(r.def, r.def.testNumber)}`, d => dieFailsTest(d, r.def, 'spec') === true, r.def.testNumber); }));
+      (ri, _c, e) => { const r = rows[ri]; openRuleMenu(e, items, `outside the limits of ${testLabel(r.def, r.def.testNumber)}`, outsideLimitsRule(r.def), r.def.testNumber); }));
     return card;
   }
 
@@ -1637,9 +1770,9 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       [yieldRow, ...ranked.map(t => [testLabel(t.def, t.def.testNumber), ...sites.map((_s, k) => pctCell(t.rates[k], t.flags[k]))])],
       (r, c, e) => {
         const site = sites[c - 1];
-        if (r === 0) { openDiesMenu(e, items, `at site ${site}`, d => d.siteNum === site && isYieldEligibleDie(d)); return; }
+        if (r === 0) { openRuleMenu(e, items, `at site ${site}`, siteRule(site)); return; }
         const t = ranked[r - 1];
-        openDiesMenu(e, items, `failing ${testLabel(t.def, t.def.testNumber)} at site ${site}`, d => d.siteNum === site && dieFailsTest(d, t.def, t.kind) === true,
+        openRuleMenu(e, items, `failing ${testLabel(t.def, t.def.testNumber)} at site ${site}`, siteRule(site, { def: t.def, kind: t.kind }),
           isParametricTest(t.def) ? t.def.testNumber : undefined);
       }));
     return { card, flagged: ranked.some(t => t.flagged) };
@@ -1673,6 +1806,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       if (!cards.length) return null;
       const box = doc.createElement('section');
       box.dataset.wmapOverviewSection = id;
+      box.dataset.wmapNavSection = OVERVIEW_GROUP_LABELS[id];
       Object.assign(box.style, { display: 'flex', flexDirection: 'column', gap: SPACE.sm } as Partial<CSSStyleDeclaration>);
       const h = doc.createElement('h3');
       h.textContent = OVERVIEW_GROUP_LABELS[id];
@@ -1736,8 +1870,21 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     // 4. Where: on the tester (sites) and on the wafer (rings); the other region charts behind "More charts".
     {
       const sites = siteFailCard(items, allTestDefs);
-      const where = [...(sites ? [sites.card] : []), ...(details.named.ring ? [details.named.ring] : [])];
-      const more = (['quadrant', 'reticle', 'site', 'reprobed'] as const).flatMap(k => (details.named[k] ? [details.named[k]!] : []));
+      // The kinds of region the section's items are about, from the chart each item is drawn as: such a region's chart is
+      // shown with the ring and site charts, not folded under More charts, so the sentence and the charts tell one story.
+      const whereItems = itemsOf('where');
+      const namedKinds = new Set(whereItems.map(it => regionCardOf(it.chart)).filter((k): k is RegionCard => !!k));
+      // Each region's card carries the keys of the items about it, so an item's Chart link lands on that card.
+      for (const k of namedKinds) {
+        const card = details.named[k];
+        const keys = whereItems.filter(it => regionCardOf(it.chart) === k).map(synthesisKey);
+        if (card && keys.length) card.dataset.wmapWorthKeys = keys.join(WORTH_KEY_SEPARATOR);
+      }
+      // The region the leading item is about first, as the sentence names it; then the others named; then the charts shown
+      // always (the test sites, the rings).
+      const named = [...namedKinds].map(k => details.named[k]).filter((c): c is HTMLElement => !!c);
+      const where = [...new Set([...named, ...(sites ? [sites.card] : []), ...(details.named.ring ? [details.named.ring] : [])])];
+      const more = (['quadrant', 'reticle', 'site', 'reprobed'] as const).filter(k => !namedKinds.has(k as RegionCard)).flatMap(k => (details.named[k] ? [details.named[k]!] : []));
       // With nothing of its own to show, the section shows the other region charts directly rather than dropping them.
       const shown = where.length ? where : more;
       const rest = where.length ? more : [];
@@ -1776,23 +1923,8 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       sections.push(section('why', whySentence(listed), [commonality.card], true));
     }
 
-    // The sections, linked from the lot line.
+    // The sections are linked from the line under the tabs (`updateSectionNav`), which stays in reach while they scroll.
     const present = sections.filter((x): x is HTMLElement => !!x);
-    if (tiles && present.length > 1) {
-      const links = doc.createElement('div');
-      Object.assign(links.style, { marginLeft: 'auto', display: 'flex', gap: SPACE.sm, alignItems: 'baseline', fontSize: FONT.meta, color: CLR.label } as Partial<CSSStyleDeclaration>);
-      links.append('Sections:');
-      for (const sec of present) {
-        const b = doc.createElement('button');
-        b.type = 'button';
-        b.textContent = sec.querySelector('h3')?.textContent ?? '';
-        Object.assign(b.style, { border: 'none', background: 'none', padding: '0', cursor: 'pointer', font: 'inherit', color: CLR.iconActive } as Partial<CSSStyleDeclaration>);
-        wireControlHover(b, 'bare');
-        b.addEventListener('click', () => sec.scrollIntoView({ block: 'start' }));
-        links.appendChild(b);
-      }
-      tiles.appendChild(links);
-    }
     for (const sec of present) outer.appendChild(sec);
 
     // Part average testing: one line that opens its card in place.
@@ -1919,6 +2051,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     const el = doc.createElement('h3');
     el.textContent = text;
     el.dataset.wmapRowHeading = hook;
+    el.dataset.wmapNavSection = text;
     Object.assign(el.style, { gridColumn: '1 / -1', margin: `${SPACE.md} 0 0`, color: CLR.value, fontSize: FONT.heading, fontWeight: '600' } as Partial<CSSStyleDeclaration>);
     return el;
   }
@@ -2195,7 +2328,8 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
         onSelectPoints: (points, at, anchor) => {
           const wafers = new Set(points.map(pt => pt.item));
           if (wafers.size === 1 && openOnTest) { openOnTest([...wafers][0]); return; }
-          const picked = new Set(points.map(pt => pt.die).filter((d): d is Die => !!d));
+          // A point is a wafer's mean: the dies it averages (`PlotPoint.dies`).
+          const picked = pointDies(points);
           const whose = new Set(points.map(pt => plotItems[pt.item]?.waferIndex));
           openDiesMenuAt(at, anchor, items.filter(it => whose.has(it.waferIndex)), 'selected in the trend', d => picked.has(d), activeSectionTest ?? undefined);
         },
@@ -2535,8 +2669,9 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       v => setColumns(v === 'auto' ? undefined : Number(v)),
       { hook: 'insights-columns', maxWidth: '90px', ownerDocument: doc, hint: 'The most cards that sit side by side (a tab with fewer cards uses fewer); the keys 1 to 5 set it and 0 returns to Auto' },
     );
-    columnsSelect = columnsLabel.querySelector('button') as (HTMLElement & { value: string }) | null;
-    controlsRow.appendChild(columnsLabel);
+    // Only on a tab of cards: the Data tab is tables, where it would do nothing.
+    columnsSelect = viewHasCards() ? columnsLabel.querySelector('button') as (HTMLElement & { value: string }) | null : null;
+    if (viewHasCards()) controlsRow.appendChild(columnsLabel);
 
     let helpBtn: HTMLButtonElement | null = null;
     if (deps.onOpenGuide) {
@@ -2621,6 +2756,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     if (allItems.length === 0) {
       // The filter kept nothing: say so where the charts would be, rather than draw every chart empty.
       bodyEl.appendChild(filterKeepsNothing(doc, 'wmapInsightsFilterEmpty'));
+      updateSectionNav();
       return;
     }
     const cached = opts?.keepSections ? sectionCache.get(activeView) : undefined;
@@ -2660,6 +2796,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
 
     bodyEl.appendChild(section.card);
     applyColumns();
+    updateSectionNav();
   }
 
   return {
@@ -2667,6 +2804,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     render,
     destroy: () => {
       doc.removeEventListener('keydown', onColumnsKey);
+      stopSectionSpy?.();
       columnsObserver?.disconnect();
       stopWatchingTheme();
       dropSectionCache();
@@ -2678,9 +2816,14 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     showWorthCard: (key) => {
       if (activeView !== 'overview') { activeView = 'overview'; render({ keepSections: true }); }
       // An item about the yield of groups of wafers is drawn in What divides yield.
-      const card = [...bodyEl.querySelectorAll<HTMLElement>('[data-wmap-worth-key], [data-wmap-worth-keys]')].find(c => c.dataset.wmapWorthKey === key || !!c.dataset.wmapWorthKeys?.split(WORTH_KEY_SEPARATOR).includes(key))
+      // The innermost element that carries the key: a region's own chart before the section that holds it.
+      const card = [...bodyEl.querySelectorAll<HTMLElement>('[data-wmap-worth-key], [data-wmap-worth-keys]')].filter(c => c.dataset.wmapWorthKey === key || !!c.dataset.wmapWorthKeys?.split(WORTH_KEY_SEPARATOR).includes(key)).pop()
         ?? (groupYieldKeys.has(key) ? bodyEl.querySelector<HTMLElement>('[data-wmap-commonality]') ?? undefined : undefined);
       if (!card) return false;
+      // A chart folded under More charts is opened first, or there is nothing to scroll to.
+      const folded = card.parentElement?.style.display === 'none' ? card.parentElement : null;
+      const opener = folded?.previousElementSibling as HTMLElement | null;
+      if (opener?.dataset.wmapOverviewMore && opener.getAttribute('aria-expanded') === 'false') opener.click();
       // After the frames in which opening Insights restores its own scroll position, which would otherwise undo this.
       const view = doc.defaultView;
       const reveal = () => card.scrollIntoView({ block: 'center' });

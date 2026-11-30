@@ -121,3 +121,65 @@ test('every item of Worth a look has one Chart link, which opens the finding win
   click(window, w2.querySelector('[data-wmap-finding-show]'));
   section.remove(); none.remove();
 });
+
+test('the sections are linked from a line in the sticky band under the tabs, which marks the one jumped to', () => {
+  const { tab } = mount();
+  const nav = tab.el.querySelector('[data-wmap-section-nav]');
+  assert.ok(nav, 'a line of section links');
+  assert.equal(nav.getAttribute('aria-label'), 'Sections');
+  assert.equal(nav.parentElement.style.position, 'sticky', 'in the band that stays on screen, not in a card that scrolls away');
+  const links = [...nav.querySelectorAll('button')];
+  const names = sections(tab).map(sec => sec.dataset.wmapNavSection);
+  assert.deepEqual(links.map(b => b.textContent), names, 'one link per section, in order, the first one too');
+  let scrolled = 0;
+  const was = window.scrollBy;
+  window.scrollBy = () => { scrolled++; };
+  try {
+    click(window, links[links.length - 1]);
+    assert.equal(scrolled, 1, 'a link scrolls to its section');
+    assert.equal(links[links.length - 1].getAttribute('aria-current'), 'true', 'and marks it');
+    assert.equal(links.filter(b => b.getAttribute('aria-current')).length, 1, 'one section marked at a time');
+    click(window, links[0]);
+    assert.equal(links[0].getAttribute('aria-current'), 'true', 'the first section is the way back up');
+  } finally { window.scrollBy = was; }
+  assert.equal(tab.el.querySelector('[data-wmap-overview-section] nav'), null, 'no row of links left inside the Overview');
+});
+
+test('the section line follows the open tab, and is hidden on a tab with fewer than two sections', () => {
+  const { tab } = mount();
+  click(window, tab.el.querySelector('[data-wmap-insights-tab="distributions"]'));
+  const nav = tab.el.querySelector('[data-wmap-section-nav]');
+  const labels = [...nav.querySelectorAll('button')].map(b => b.textContent);
+  assert.ok(labels.includes('Test by test') && labels.includes('All tests'), labels.join());
+  click(window, tab.el.querySelector('[data-wmap-insights-tab="data"]'));
+  assert.equal(nav.style.display, 'none');
+});
+
+test('Where shows the chart of the region its items name, first, and an item\'s Chart link lands on that chart', () => {
+  const Q = { name: 'worth-quadrant', wafers: 6, tests: 'both', signatures: [{ region: 'quadrant-NE', p: 0.45, bin: 5 }] };
+  const qMaps = buildLot(Q);
+  const qLot = analyzeWaferLot(qMaps);
+  const qItems = qMaps.map((m, i) => ({ ...m, label: `W${i + 1}` }));
+  const qSyn = buildSynthesis(qLot, { passBins: passBinsOf(Q) });
+  const whereItem = qSyn.items.find(it => (it.category === 'patterns' || it.category === 'sites') && /quadrant/i.test(JSON.stringify(it.chart)));
+  assert.ok(whereItem, `a Where item about a quadrant: ${qSyn.items.map(i => i.brief).join(' | ')}`);
+  const root = document.getElementById('root');
+  root.innerHTML = '';
+  const tab = createInsightsTab({
+    getRingCount: () => 4, getItems: () => qItems, getLotStats: () => qLot,
+    getBinColors: () => ({ hard: new Map(), soft: new Map(), shared: { hard: [], soft: [] }, pass: { hard: new Set(), soft: new Set() } }),
+  });
+  root.appendChild(tab.el);
+  tab.render();
+  const where = tab.el.querySelector('[data-wmap-overview-section="where"]');
+  const key = synthesisKey(whereItem);
+  const carrying = [...where.querySelectorAll('[data-wmap-worth-keys]')].filter(c => c.dataset.wmapWorthKeys.split('\u001f').includes(key));
+  assert.equal(carrying.length, 1, 'one chart carries the item');
+  const card = carrying[0];
+  assert.match(card.textContent, /Quadrant/i, 'and it is the quadrant chart');
+  assert.notEqual(card.parentElement.style.display, 'none', 'shown, not folded under More charts');
+  const cards = [...where.querySelectorAll('[data-wmap-chart-card]')].filter(c => c.parentElement.style.display !== 'none');
+  assert.ok(cards[0] === card || card.contains(cards[0]), 'first, as the sentence names it');
+  assert.ok(tab.showWorthCard(key), 'the Chart link finds it');
+  assert.equal(card.style.outline.includes('2px'), true, 'and outlines that chart, not the section');
+});

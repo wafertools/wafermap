@@ -15,7 +15,13 @@ globalThis.HTMLDivElement = dom.window.HTMLDivElement;
 globalThis.Node = dom.window.Node;
 
 const { fileNumber, csvCell, csvLine, tableToCsv } = await import('../dist/packages/core/tableCsv.js');
-const { buildTestSection } = await import('../dist/packages/canvas-adapter/summaryPanel.js');
+const { buildTestSection, TABLE_CSV } = await import('../dist/packages/canvas-adapter/summaryPanel.js');
+/** Saves a statistics table's CSV through the save hook it was built with: the export a Data tab's Export CSV runs. */
+const saveTable = (section) => {
+  const el = section.matches?.('[data-wmap-table-csv]') ? section : section.querySelector('[data-wmap-table-csv]');
+  return TABLE_CSV.get(el).save();
+};
+
 const { buildDieListSection } = await import('../dist/packages/canvas-adapter/dieList.js');
 
 test('fileNumber keeps every real digit and drops float noise', () => {
@@ -120,7 +126,7 @@ test('the test-values export writes statistics at full precision', () => {
   ];
   const saved = {};
   const section = buildTestSection(same, [TEST], undefined, undefined, (t) => { saved.text = t; });
-  [...section.querySelectorAll('button')].find(b => /CSV$/.test(b.textContent)).click();
+  saveTable(section);
   const [header, row] = saved.text.split('\n');
   const cols = header.split(',');
   const cells = row.split(',');

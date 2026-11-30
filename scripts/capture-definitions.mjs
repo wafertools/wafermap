@@ -51,12 +51,12 @@
  *
  *   ['mouseUp']                             release the mouse button (after boxSelect)
  *
- *   ['selectDropdown', 'Legend style', 'Bottom']  pick from any single-select dropdown
+ *   ['selectDropdown', 'Legend style', 'Bottom']  pick a legend position (the View menu's Legend section)
  *   ['selectMode', 'Soft bin']              shorthand for selectDropdown on 'Plot mode'
  *   ['selectColumns', '3 columns']          shorthand for selectDropdown on 'Columns'
  *
  *   ['toggleOverlay', 'Ring boundaries']    toggle a check-menu overlay item (menu stays open)
- *   ['toggleOverlay', 'Ring boundaries', 'Overlays']          custom button aria-label
+ *   ['toggleOverlay', 'Ring boundaries', 'View']              custom button aria-label
  *   ['toggleOverlay', 'Flip horizontal',   'Orientation']
  *   — always follow with ['closeDropdown'] then ['hover'] when done toggling
  *
@@ -71,8 +71,8 @@
  *   ['clickLegendRow', 2, 4]              click row 2 of a 4-row right-side legend (toggles highlightBin)
  *   ['clickLegendRow', 2, 4, '#my-map']
  *
- *   ['showCursorOn', 'Legend style']        inject fake cursor centred on element by aria-label or CSS selector
- *   ['showCursorOn', 'Legend style', -60, 0]   …with optional pixel nudge (offsetX, offsetY)
+ *   ['showCursorOn', 'View']                inject fake cursor centred on element by aria-label or CSS selector
+ *   ['showCursorOn', 'View', -60, 0]   …with optional pixel nudge (offsetX, offsetY)
  *   ['showCursorOn', '.my-btn']            …by CSS selector
  *   ['showCursorOn', '[data-wmap-dropdown-value="teal-rose"]']   …on a dropdown item by its value (toolbar dropdowns only)
  *   ['showCursorOn', '[data-wmap-finding-active]']               …on the currently active finding row in the panel
@@ -292,7 +292,7 @@ export const CAPTURES = [
     wait: 600,
     setup: [['toggleOverlay', 'Ring boundaries'],
     ['toggleOverlay', 'XY indicator'],
-    ['showCursorOn', 'Overlays', 90, 120]],
+    ['showCursorOn', 'View', 90, 120]],
   },
 
   // ── guide-geometry-inference.png — §4 Geometry: four maps showing inference levels ─
@@ -357,7 +357,7 @@ export const CAPTURES = [
     page: '/examples/test-values.html',
     selector: '.demo-content',
     wait: 800,
-    setup: [['toggleOverlay', 'Limit pass/fail'], ['showCursorOn', 'Overlays', 90, 140]],
+    setup: [['toggleOverlay', 'Limit pass/fail'], ['showCursorOn', 'View', 90, 140]],
   },
 
   // ── guide-test-values-functional.png — §6 Functional tests: Continuity forced into Test pass/fail ─
@@ -430,8 +430,8 @@ export const CAPTURES = [
       ['closePanel'],
       ['selectDropdown', 'Legend style', 'Floating'],
       ['wait', 400],
-      ['openDropdown', 'Legend style'],
-      ['showCursorOn', 'Legend style', 4, 180],
+      ['openDropdown', 'View'],
+      ['showCursorOn', 'View', 4, 180],
     ],
   },
 
@@ -987,24 +987,16 @@ export const CAPTURES = [
     page: '/examples/statistics.html#summary-panel',
     wait: 1000,
     screenshotFn: async (page, outFile) => {
-      // Open the summary panel
-      await page.evaluate(() => {
-        const btn = [...document.querySelectorAll('button')]
-          .find(b => b.ariaLabel === 'Summary panel');
-        if (btn && !btn.dataset.active) btn.click();
-      });
-      await page.waitForTimeout(600);
+      // The report is in the Reports menu of the top row.
 
       // The report opens IN-PAGE, in a modal with an <iframe srcdoc>, since
       // 0.26.0's `openReportModal` replaced the old `window.open` popup. This
       // step waited for a `page` event that no longer fires, so both report
       // captures had been failing silently ever since — nothing fails the build
       // on a capture error, so the images just went stale.
-      await page.evaluate(() => {
-        const btn = [...document.querySelectorAll('button')]
-          .find(b => b.textContent?.trim() === 'Summary report');
-        if (btn) btn.click();
-      });
+      await page.locator('button[aria-label="Reports"]:visible').first().click();
+      await page.waitForTimeout(300);
+      await page.locator('[role="menu"] [role="menuitem"]').filter({ hasText: 'Summary report' }).first().click();
       const frame = page.locator('.wmap-modal-box iframe');
       await frame.waitFor({ state: 'visible', timeout: 15000 });
       await page.waitForTimeout(600);
@@ -1019,32 +1011,11 @@ export const CAPTURES = [
     page: '/examples/statistics.html#lot-findings',
     wait: 2000,
     screenshotFn: async (page, outFile) => {
-      // Panel opens by default (defaultOpen: true in this demo).
-      // Ensure we're at lot-level view — click the gallery-bar Summary panel button
-      // which is scoped to [data-wmap-toolbar="gallery"].
-      await page.evaluate(() => {
-        const galleryBar = document.querySelector('[data-wmap-toolbar="gallery"]');
-        const btn = galleryBar && [...galleryBar.querySelectorAll('button')]
-          .find(b => b.ariaLabel === 'Summary panel');
-        if (btn && !btn.dataset.active) btn.click();
-      });
-      await page.waitForTimeout(600);
-
-      // Find the visible summary panel (the lot-level one is open by default).
-      // It's the panel whose display is not 'none' and which is not inside a card.
+      // The lot's report is in the Reports menu of the gallery's top row (the visible one, not a card's own).
       // In-page modal, not a popup — see the note on the wafer-summary capture.
-      await page.evaluate(() => {
-        // The LOT panel's button, not a card's: the lot summary panel is the one
-        // NOT inside a .wmap-gallery-card. Without this scope the first match is
-        // a wafer card's own button, and the capture silently shows a Wafer
-        // Summary under the lot-report filename.
-        const btn = [...document.querySelectorAll('button')]
-          .find(b =>
-            b.textContent?.trim() === 'Summary report' &&
-            !b.closest('.wmap-gallery-card')
-          );
-        if (btn) btn.click();
-      });
+      await page.locator('button[aria-label="Reports"]:visible').first().click();
+      await page.waitForTimeout(300);
+      await page.locator('[role="menu"] [role="menuitem"]').filter({ hasText: 'Summary report' }).first().click();
       const frame = page.locator('.wmap-modal-box iframe');
       await frame.waitFor({ state: 'visible', timeout: 15000 });
       await page.waitForTimeout(600);
@@ -1091,7 +1062,7 @@ export const CAPTURES = [
     selector: '.demo-content',
     wait: 1000,
     setup: [['toggleOverlay', 'Reticle grid'], ['toggleOverlay', 'Reticle grid'], 
-    ['showCursorOn', 'Overlays', 90, 120]],
+    ['showCursorOn', 'View', 90, 120]],
 
   },
 
@@ -1150,12 +1121,12 @@ export const CAPTURES = [
 
   // ── Toolbar strips ────────────────────────────────────────────────────────────
 
-  // toolbar-single: hover to reveal toolbar then screenshot just the toolbar bar
+  // toolbar-single: the whole top row (the chrome row), map tools included
   {
     file: 'toolbar-single',
     group: 'toolbar',
     page: '/examples/first-map.html',
-    selector: '[data-wmap-toolbar="single"]',
+    selector: '[data-wmap-chrome-row]',
     wait: 800,
     viewport: { width: 1280, height: 800 },
     setup: [['hover']],
@@ -1168,7 +1139,7 @@ export const CAPTURES = [
     page: '/examples/statistics.html#lot-gallery',
     wait: 2000,
     viewport: { width: 1450, height: 900 },
-    selector: '[data-wmap-toolbar="gallery"]',
+    selector: '[data-wmap-chrome-row]',
   },
 
   // ── Charts from your own data (experimental) ───────────────────────────────────────

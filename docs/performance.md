@@ -49,10 +49,10 @@ number repeated in six places is a number that will be wrong in five of them.
 | Entry point | gzipped | When it is downloaded |
 | --- | --- | --- |
 | `@wafertools/wafermap` — the data and stats layer, no DOM | **~102 KB** | Always, if you import it |
-| `@wafertools/wafermap/render` — the interactive renderer | **~205 KB** | Always, if you render |
-| Insights chart suite | +~136 KB | On first open, only if `insights` is left on (the default) |
-| In-app user guide | +~74 KB | On first open of the guide |
-| Summary report builders | +~10 KB | When a report is opened from the Summary panel or the gallery |
+| `@wafertools/wafermap/render` — the interactive renderer | **~212 KB** | Always, if you render |
+| Insights chart suite | +~141 KB | On first open, only if `insights` is left on (the default) |
+| In-app user guide | +~95 KB | On first open of the guide |
+| Summary report builders | +~10 KB | When a report is opened from the Reports menu |
 
 Two things worth reading off that table:
 
@@ -173,7 +173,7 @@ The library now decides, the same way in every app. The default, `'auto'`,
 values (dies × tests, summed over a lot's wafers, about a second in the slower
 engine) it runs; above that it is skipped, the summary records it
 (`stats.testValueAnalysis`, with the size and an estimated time), and the
-renderers' What stands out says so with an **Analyse** button. The offer
+renderers' Worth a look says so with a button to run it. The offer
 appears where the reader is already looking rather than in a menu they have no
 reason to open, and it states the price, because an unpriced button on a lot
 where the answer takes half a minute is worse than no button.
@@ -227,7 +227,7 @@ work instead of re-scanning every die:
 |---|---|---|
 | Box plot | up to ~1ms | **~2µs** |
 | Bin pareto | up to ~175µs | **~2µs** |
-| Capability | up to ~21ms | **shared** — the pooled per-test pass is computed once per population and reused |
+| Capability | up to ~21ms | **shared** — the per-test pass over all the dies is computed once per population and reused |
 | Correlation, scatter, histogram | up to ~21ms | *(always reads raw die values — no reuse path, by design)* |
 
 **Practical effect:** if a user opens the Summary panel first and then the
@@ -235,7 +235,7 @@ Insights tab, box plot and bin pareto are effectively free. If Insights is
 the *first* thing they open, everything computes fresh — still fast, just
 not quite as fast.
 
-**The per-test pass over a lot's pooled dies is computed once**, whoever asks for
+**The per-test pass over all a lot's dies together is computed once**, whoever asks for
 it first: the lot Summary panel, the Insights Overview and the capability chart
 share one computation instead of running three. It is memoised on the population
 it describes, so any change to that population recomputes it — there is no
@@ -282,7 +282,7 @@ per-wafer analysis itself internally — for a 6-wafer lot, that's roughly six
 times the per-wafer `analyzeWaferMap` cost from the table above, paid a
 second time for no benefit. With `perWaferSummaries` supplied, the lot-level
 pass adds no measurable time on top of the per-wafer work you already did:
-lot capability, pass rates and region yield are pooled from the wafer summaries
+lot capability, pass rates and region yield are combined from the wafer summaries
 rather than recomputed from the dies (well under a millisecond for 25 wafers of
 4,000 dies and 15 tests).
 Either way the absolute cost is small at typical lot sizes — this is a free

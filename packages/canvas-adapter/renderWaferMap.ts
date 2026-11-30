@@ -37,7 +37,7 @@ import type { WaferAttributeDef } from '../stats/facets.js';
 // TYPE-ONLY, for the same reason: drilldown opens chart panels, loaded on first use.
 import type { DrilldownContext } from './drilldown.js';
 import { plotStoreFor, type WithPlotStore } from './plotStore.js';
-import { selectionPopulation, waferPopulation, type DrilldownSource } from './chartPopulation.js';
+import { findingPlace, selectionPopulation, waferPopulation, type DrilldownSource } from './chartPopulation.js';
 import { sourceFromBins } from './plotItems.js';
 import { createIdentityHeader, collapsedLabel, type IdentityHeaderController } from './identityHeader.js';
 import { getDieKey, hasPosition, isPositionedDie } from '../core/dies.js';
@@ -46,7 +46,7 @@ import type { PageFilterController } from './pageFilter.js';
 import { buildDieListSection, type DieListDisplayOptions } from './dieList.js';
 import { buildMaplessSummary } from './maplessSummary.js';
 import { resolveBinColors, binColorWarning, type BinColors } from '../renderer/binColors.js';
-import { migrateColorOptions, type LegacyColorOptions } from '../renderer/dataColors.js';
+import { effectiveDataColors } from '../renderer/dataColors.js';
 import { isPassBin, requirePassBins } from '../core/passBins.js';
 import { PAT_MODE_FIELD, PAT_MODE_KEY, isPatMode, patModeOffered, withPatField, withPatVerdicts } from './patMode.js';
 import { requireRingCount } from '../core/ringCount.js';
@@ -66,6 +66,19 @@ export interface WaferPreferences {
    * pass/fail display, categories, and the bars and tints of the charts, tables and reports.
    */
   dataColors?:             string;
+  /**
+   * A bin palette in place of the data colour scheme's own: a name from `listBinColorSchemes()`, such as one registered
+   * with `registerBinColorScheme`. Default `'default'` (the scheme's bins). It holds whichever scheme the reader picks,
+   * and the Colours menu lists a host's palettes under their own labels for bin maps. `BinDef.color` still wins over it.
+   */
+  binColorScheme?:         string;
+  /**
+   * A value gradient in place of the data colour scheme's measured ramp: a name from `listValueColorSchemes()`, such as
+   * one registered with `registerValueColorScheme`. Default `'default'` (the scheme's ramp). It colours measured values
+   * and the stacked count maps, holds whichever scheme the reader picks, and the Colours menu lists a host's gradients
+   * under their own labels for value maps. Reverse gradient applies to it; Greyscale draws greys in its place.
+   */
+  valueColorScheme?:       string;
   /**
    * Flip the scheme's measured ramp so high values take its low-end colour. Default false. Offered in the Data colours
    * menu as "Reverse gradient"; applies to the dies, the colorbar and the mapless summary together. Has no effect on the
@@ -231,7 +244,7 @@ export interface WaferDisplayState {
  * Use the `category` hint in {@link RenderOptions.onViewOptionsChange} to decide
  * whether a change is worth persisting.
  */
-export type WaferViewOptions = WaferPreferences & WaferDisplayState & LegacyColorOptions;
+export type WaferViewOptions = WaferPreferences & WaferDisplayState;
 
 /**
  * The drawing parameters `renderWaferMap` forwards to the canvas, listed
@@ -498,7 +511,7 @@ export interface WaferMapController {
  */
 // A record over every key of the type, so the list below cannot leave one out.
 const PREFERENCE_KEY_SET: Record<keyof WaferPreferences, true> = {
-  dataColors: true, reverseValueScheme: true, greyscaleValues: true, useDefinedBinColors: true,
+  dataColors: true, binColorScheme: true, valueColorScheme: true, reverseValueScheme: true, greyscaleValues: true, useDefinedBinColors: true,
   showDieLabels: true, showRingBoundaries: true, showQuadrantBoundaries: true, showReticle: true, showXYIndicator: true,
   showAxes: true, legendPosition: true, colorbarRangeMode: true, markFailingDies: true, fallbackFormat: true,
   chartAxisIncludesLimits: true, chartClipOutliers: true, chartLimitLines: true,
@@ -509,7 +522,7 @@ const PREFERENCE_KEYS = new Set<keyof WaferViewOptions>(WAFER_PREFERENCE_KEYS);
 /** Options that change die colours without changing what the view contains —
  *  any of them means every colour-bearing surface (panels, footer) redraws. */
 export const COLOR_KEYS: readonly (keyof CardViewOptions)[] = [
-  'dataColors', 'reverseValueScheme', 'greyscaleValues', 'useDefinedBinColors', 'binColors',
+  'dataColors', 'binColorScheme', 'valueColorScheme', 'reverseValueScheme', 'greyscaleValues', 'useDefinedBinColors', 'binColors',
 ];
 
 export function classifyChanged(keys: (keyof WaferViewOptions)[]): 'preference' | 'state' | 'mixed' {
@@ -846,16 +859,16 @@ export function renderWaferMapCard(
     flexShrink: '0', minWidth: '0' } as Partial<CSSStyleDeclaration>);
   outerFrame.appendChild(chromeRowEl);
   outerFrame.appendChild(mapBox);
-  // Takes the row's free space, so Summary, Maps | Insights, Colours, Filter… and Expand keep the trailing edge in both views,
+  // Takes the row's free space, so Colours, Reports, Maps | Insights, Filter… and Expand keep the trailing edge in both views,
   // even when the map tools are hidden (in Insights) and nothing else would push them there. The identity (first) and the
   // map tools (after it) are ordered either side of it.
   const chromeSpacerEl = ownerDocument.createElement('div');
   chromeSpacerEl.dataset.wmapChromeSpacer = '1';
   Object.assign(chromeSpacerEl.style, { flex: '1 1 0', minWidth: '0', order: '3' } as Partial<CSSStyleDeclaration>);
   chromeRowEl.appendChild(chromeSpacerEl);
-  // The dividers between the row's zones (chromeRow.ts): after the identity, after the map tools, before the page
-  // actions and before Expand and Help. Each shows only between visible controls, and only in a chrome row.
-  const chromeSeps = [1, 5, 10, 14].map(order => chromeRowEl.appendChild(chromeSeparator(ownerDocument, order)));
+  // The dividers between the row's zones (chromeRow.ts): after the map tools, after the controls that come and go, before
+  // Maps | Insights and before Expand and Help. Each shows only between visible controls, and only in a chrome row.
+  const chromeSeps = [5, 11, 14, 16].map(order => chromeRowEl.appendChild(chromeSeparator(ownerDocument, order)));
 
   /**
    * Hide the chrome row outright when it holds nothing visible.
@@ -1097,7 +1110,7 @@ export function renderWaferMapCard(
   let filterButtonEl: HTMLButtonElement | null = null;
   if (insightsEnabled) {
     viewSwitch = createViewSwitch(ownerDocument, 'Map', 'wafer', open => setInsightsOpen(open));
-    viewSwitch.el.style.order = '2';
+    viewSwitch.el.style.order = '12';
     if (showToolbar) fitViewSwitch(viewSwitch.el);
     // Alone (no toolbar), it takes the row's right edge itself.
     if (!showToolbar) viewSwitch.el.style.marginLeft = 'auto';
@@ -1109,7 +1122,7 @@ export function renderWaferMapCard(
     filterButtonEl = bandButton(ownerDocument, 'Filter…', 'wmapMapFilterOpen',
       'Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab',
       () => { void ensurePageFilter().then(ctl => ctl.openEditor(filterButtonEl ?? container, [filterSource()])); });
-    filterButtonEl.style.order = '9';
+    filterButtonEl.style.order = '13';
     if (showToolbar) chromeButtonFrom(filterButtonEl, 'filter', 'Filter…');
     chromeRowEl.appendChild(filterButtonEl);
   }
@@ -1255,7 +1268,7 @@ export function renderWaferMapCard(
   // The reader's saved plots, one list for the Plot tab and for the drilldown menu.
   const plotStore = (insightsOpts as WithPlotStore | undefined)?.plotStore ?? plotStoreFor(insightsOpts);
   /** The reader's colour preferences, for the charts this map opens (Insights, My charts, a selection's plots). */
-  const readerColors = (): ReaderColors => ({ dataColors: viewOpts.dataColors, reverseValueScheme: viewOpts.reverseValueScheme, greyscaleValues: viewOpts.greyscaleValues, onEditBinColor: options.onEditBinColor });
+  const readerColors = (): ReaderColors => ({ dataColors: effectiveDataColors(viewOpts.dataColors, viewOpts.binColorScheme, viewOpts.valueColorScheme), reverseValueScheme: viewOpts.reverseValueScheme, greyscaleValues: viewOpts.greyscaleValues, onEditBinColor: options.onEditBinColor });
   const drilldownCtx: DrilldownContext = { plots: plotStore, getBinColors: () => currentView.binColors, getReaderColors: readerColors, attributes: options.attributes, onSaveImage: exportHooks.onSaveImage, onSaveText: exportHooks.onSaveText, onLocateDie: (die, _wi, tn) => locateDieOnTest(die, tn) };
   /** Read live: `testDefs` changes with `setData`. */
   const drilldownOffered = (): boolean => !isMapless;
@@ -1410,7 +1423,7 @@ export function renderWaferMapCard(
     flipX:                  false,
     flipY:                  false,
     legendPosition:         'default',
-    ...migrateColorOptions(initialViewOptions) };
+    ...initialViewOptions };
 
   // ── Insights tab (opt-in) ────────────────────────────────────────────────────
   // Same shared chart suite `renderWaferGallery`'s own `insights` shows for a
@@ -1419,6 +1432,9 @@ export function renderWaferMapCard(
   // click-to-open-wafer (the only wafer is already the one on screen).
   let insightsTab: InsightsTabHandle | null = null;
   let insightsOpen = false;
+  // The step the chrome row was at when Insights opened, held while it is open so the buttons keep the width they had (see `ChromeFitOptions.hold`).
+  let chromeHeldStep: number | null = null;
+  let chromeStepNow: () => number = () => 0;
   /** In flight or resolved — so a double-click can't build two tabs. */
   let insightsLoad: Promise<InsightsTabHandle | null> | null = null;
 
@@ -1660,6 +1676,7 @@ export function renderWaferMapCard(
     // itself stays, in space the Insights view was already reserving for it.
     // isMapless: this group (download/zoom/pan/select) has nothing to act on
     // with no map drawn — stays hidden regardless of Insights state.
+    chromeHeldStep = open ? chromeStepNow() : null;
     if (mapToolsEl) mapToolsEl.style.display = (open || isMapless) ? 'none' : 'flex';
     if (mapViewControlsEl) mapViewControlsEl.style.display = open ? 'none' : 'flex';
     if (btnView) btnView.style.display = (open || isMapless) ? 'none' : 'flex';
@@ -1774,7 +1791,8 @@ export function renderWaferMapCard(
 
   function rebuildView(): void {
     const so = viewOpts;
-    setDataColorVars(container, so.dataColors, mapIsDark());
+    const drawColors = effectiveDataColors(so.dataColors, so.binColorScheme, so.valueColorScheme);
+    setDataColorVars(container, drawColors, mapIsDark());
     // The canvas draw list only ever shows positioned dies — an unpositioned
     // die is never placed on the map, only surfaced via the die-list.
     // The PAT verdict mode draws copies of the dies carrying their verdict, judged over the dies the filter keeps.
@@ -1784,7 +1802,7 @@ export function renderWaferMapCard(
     currentView = buildView(wafer, positioned, {
       compact:                viewOpts.compact ? (viewOpts.compactMap ?? buildCompactMap(positioned)) : undefined,
       plotMode:               so.plotMode,
-      dataColors:             so.dataColors,
+      dataColors:             drawColors,
       signedValues:           so.signedValues,
       darkTheme:              mapIsDark(),
       reverseValueScheme:     so.reverseValueScheme,
@@ -1795,7 +1813,7 @@ export function renderWaferMapCard(
       // show the rest, and they must colour a bin exactly as the map does. A
       // gallery supplies its gallery-wide assignment instead.
       binColors: so.binColors ?? resolveBinColors(currentDies, {
-        passBins, dataColors: so.dataColors, hbinDefs, sbinDefs,
+        passBins, dataColors: drawColors, hbinDefs, sbinDefs,
         useDefinedBinColors: so.useDefinedBinColors }),
       // Sets ViewRect.binFail and picks pass vs fail colours against the
       // caller's own pass/fail definition, so neither can disagree with the
@@ -2652,7 +2670,7 @@ export function renderWaferMapCard(
           const panelEl = summaryPanelEl ?? autoSummaryPanelEl;
           if (panelEl) setSummaryPanelOpen(panelEl.style.display === 'none');
         });
-        summaryToggle.el.style.order = '12';
+        summaryToggle.el.style.order = '10';
         chromeRowEl.appendChild(summaryToggle.el);
 
         // Export ▾: the Summary report and the Data tables, what a reader takes away from the whole wafer.
@@ -2660,7 +2678,7 @@ export function renderWaferMapCard(
         btnExport = exportBtn.btn;
         syncExportBtn = exportBtn.sync;
         labelChromeButton(btnExport, 'Reports', { menu: true });
-        btnExport.style.order = '13';
+        btnExport.style.order = '15';
         chromeRowEl.appendChild(btnExport);
         refreshSummaryButton();
 
@@ -2689,7 +2707,7 @@ export function renderWaferMapCard(
           markMenuTrigger(btnWarnings, false);
           // Before Summary: a fact about the whole wafer, as the panel is. Its own divider is not drawn: the row's
           // dividers separate the zones.
-          btnWarnings.style.order = '11';
+          btnWarnings.style.order = '9';
           chromeRowEl.appendChild(btnWarnings);
           syncWarningButton();
         }
@@ -2708,7 +2726,7 @@ export function renderWaferMapCard(
         windowGroupEl.dataset.wmapToolbar = 'window';
         // No box of its own: the chrome row is the surface.
         Object.assign(windowGroupEl.style, {
-          order: '15', flexShrink: '0', display: 'flex', alignItems: 'center', borderRadius: RADIUS.control, pointerEvents: 'auto' } as Partial<CSSStyleDeclaration>);
+          order: '17', flexShrink: '0', display: 'flex', alignItems: 'center', borderRadius: RADIUS.control, pointerEvents: 'auto' } as Partial<CSSStyleDeclaration>);
         if (showExpandButton) {
           btnExpand = makeBtn('expand', 'Expand (E)', onExpand ?? openExpandModal);
           windowGroupEl.appendChild(btnExpand);
@@ -2736,7 +2754,9 @@ export function renderWaferMapCard(
         labelCut: () => metadataBadge?.nameCut() ?? false,
         refitIdentity: () => metadataBadge?.refit(),
         arrange: rich => placeMapTools(rich),
+        hold: () => chromeHeldStep,
       });
+      chromeStepNow = () => chromeFit?.step() ?? 0;
       applyChromeMode();
 
       // No hover show/hide. The bar used to sit at 0.35 opacity and fade in
@@ -2888,11 +2908,10 @@ export function renderWaferMapCard(
     // lacks. A detached card has its own palette control, though: choosing a
     // bin palette there is an explicit request to resolve colours locally.
     // Without clearing the inherited map, rebuildView deliberately prefers it
-    // over binColorScheme and the menu appears to do nothing. The gallery's
+    // over the chosen colours and the menu appears to do nothing. The gallery's
     // own update path always supplies its freshly resolved binColors in the
     // same patch, so preserve that authoritative assignment.
-    partial = migrateColorOptions(partial);
-    if (('dataColors' in partial || 'useDefinedBinColors' in partial)
+    if (('dataColors' in partial || 'binColorScheme' in partial || 'useDefinedBinColors' in partial)
         && !('binColors' in partial) && viewOpts.binColors !== undefined) {
       partial = { ...partial, binColors: undefined };
     }
@@ -3538,7 +3557,10 @@ export function renderWaferMapCard(
   /** Right-click on a finding in the Summary panel: show it on the map if it is not shown, then open the drilldown menu on its dies. */
   function onFindingMenu(id: string, row: HTMLElement, at: { x: number; y: number }): void {
     if (summaryActiveFindingId !== id) row.click();
-    openDrilldown(at, summaryPanelEl ?? autoSummaryPanelEl ?? canvas);
+    const finding = statsNow()?.findings.find(f => f.id === id);
+    const keys: readonly string[] | undefined = finding && 'dieKeys' in finding.highlight ? finding.highlight.dieKeys : undefined;
+    const same = !!keys && keys.length === selectedKeys.size && keys.every(k => selectedKeys.has(k));
+    openDrilldown(at, summaryPanelEl ?? autoSummaryPanelEl ?? canvas, same && finding ? findingPlace(finding) : undefined);
   }
 
   /**
@@ -3583,10 +3605,13 @@ export function renderWaferMapCard(
     render();
   }
 
-  function openDrilldown(at: { x: number; y: number }, anchor: HTMLElement): void {
+  function openDrilldown(at: { x: number; y: number }, anchor: HTMLElement, named?: string): void {
     if (!drilldownOffered()) return;
     const over = (options as CardRenderOptions).drilldownSourceOverride?.();
-    const source = over?.source ?? drilldownSource();
+    const own0 = drilldownSource();
+    // Named for what was clicked (a finding's region) when that is what the selection holds.
+    const label = mapIdentity();
+    const source = over?.source ?? (named ? { ...own0, population: label ? `${named} on ${label}` : named } : own0);
     const ctx: DrilldownContext = { ...drilldownCtx, ...over?.ctx };
     if (!over && selectedKeys.size > 0) ctx.onInvertSelection = invertSelection;
     // The override covers dies selected on several wafers; this wafer's own selection is one row away.

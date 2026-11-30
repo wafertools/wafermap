@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Derived tests and sweeps — wafermap guide</title>
-  <meta name="description" content="Tests computed per die from an expression, and a run of tests read as a response curve with its crossing point measured. Live wafermap demo.">
+  <title>Derived tests — wafermap guide</title>
+  <meta name="description" content="Tests computed per die from an expression: differences, ratios, ranges and pass/fail verdicts, each an ordinary test from then on. Live wafermap demo.">
   <link rel="stylesheet" href="demo.css">
   <script src="demo-nav.js" defer></script>
   <script type="importmap">{ "imports": {
@@ -26,12 +26,12 @@
   <header class="demo-header">
     <span class="demo-logo">wafer<em>map</em></span>
     <div class="demo-sep"></div>
-    <span class="demo-title">Derived tests and parametric sweeps</span>
+    <span class="demo-title">Derived tests</span>
     <span class="demo-desc" id="banner"></span>
   </header>
 
   <div class="demo-intro">
-    Two ways to ask a question the test program did not record an answer to.
+    A question the test program did not record an answer to, asked of every die.
     <br><br>
     A <strong>derived test</strong> is computed per die from other tests on the same
     die — pass <code>derivedTests</code> to <code>buildWaferMap</code> and it becomes an
@@ -40,25 +40,19 @@
     is no <code>eval</code>, no <code>new&nbsp;Function</code> and no third-party
     expression engine, so a set of them is safe to share between teams as plain JSON.
     <br><br>
-    A <strong>sweep</strong> reads an ordered run of tests as a response curve instead
-    of as independent tests, and measures the pair: where two curves cross and how far
-    apart they are at a given level. This lot sweeps a SET and a RESET threshold across
-    nine steps. For more sweeps, see the <a href="sweeps.html">parametric sweeps</a>
-    example.
-    <br><br>
-    The two are configured in different places, and the page is in two parts to match:
-    derived tests are part of the <em>data</em> (<code>buildWaferMap</code>), a sweep is
-    a <em>chart</em> (the renderer's <code>insights</code> options).
+    This lot measured two threshold curves, SET and RESET, at nine pulse steps (tests
+    1200 to 1218). The derived tests below are questions about them: the gap between the
+    curves at one step, the span of one curve, a ratio of two other tests, and
+    pass/fail verdicts built from those. To read the same tests as curves, with where
+    they cross and how far apart they are, see the <a href="sweeps.html">sweeps example</a>.
     <br><br>
     <strong>Where to look:</strong> the map below opens on a derived test, and the
     plot-mode menu lists the others beside the measured tests, marked
-    <strong>†</strong>. The sweep is a chart, so it is in the <strong>Insights</strong>
-    tab — the <strong>Insights</strong> side of the gallery's Maps | Insights switch, which this page opens
-    on its <strong>My charts</strong> tab (or use <em>Show the sweep</em> below).
+    <strong>†</strong>.
   </div>
 
   <div class="spec-part">
-    <h2>Part 1 · Derived tests — part of the data</h2>
+    <h2>Derived tests — part of the data</h2>
     <p>Passed to <code>buildWaferMap</code> as <code>derivedTests</code>, beside the
       measured <code>testDefs</code>: from then on each is a test like any other. In
       <a href="https://wafertools.github.io/tsmap/">tsmap</a> they are rows of the
@@ -149,76 +143,6 @@
 
   </div>
 
-  <div class="spec-part">
-    <h2>Part 2 · A sweep — a chart of the data</h2>
-    <p>Not a test and not in the same list: a sweep is a <em>chart definition</em>,
-      passed to the renderer as a chart with <code>chart: 'sweep'</code> in
-      <code>insights.plots</code> and drawn on the Insights My charts tab. It reads tests —
-      measured or derived — but adds none. In tsmap it is saved with your charts, not
-      with the test definitions.</p>
-    <p>This page has one sweep. The <a href="sweeps.html"><strong>parametric sweeps
-      example</strong></a> has five, each a different use of the crossing and the width
-      — temperature inversion, DIBL on a log scale, data retention, output drive with
-      an x unit, and a resistance distribution read from the test names onto a
-      log axis.</p>
-  </div>
-  <div class="spec-list">
-    <section>
-      <h3>SET / RESET threshold sweep</h3>
-      <div class="spec-row">
-        <div class="spec-code">
-          <pre>// The pulse amplitude at each of the nine steps, in volts.
-const PULSE_V = [0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.4];
-
-renderWaferGallery(container, items, {
-  insights: {
-    enabled: true,           // adds the Insights tab to the toolbar
-    defaultView: 'plot',     // …and opens it on the My charts tab
-    plots: [{
-      id: 'threshold',
-      title: 'SET / RESET threshold — crossing and width',
-      chart: 'sweep',
-      sweep: { series: [
-        { label: 'SET',   tests: ['1200..1208'], xValues: PULSE_V },
-        { label: 'RESET', tests: ['1210..1218'], xValues: PULSE_V },
-      ],
-        separationAt: [0.40, 0.70, 1.00],   // levels to measure the width at
-        xLabel: 'Pulse amplitude', xUnit: 'V',
-      },
-    }],
-  },
-});</pre>
-          <button type="button" class="spec-action" id="show-sweep">Show the sweep ↓</button>
-        </div>
-        <div class="spec-notes">
-          <p class="look"><strong>A sweep is a chart, not a test</strong>, so it is not in
-          the map's plot-mode menu: it is a card on the <strong>Insights</strong> view's
-          <strong>My charts</strong> tab. The button under the code opens it.</p>
-          <p class="look"><strong><code>'1200..1208'</code> is the same range syntax as
-          <code>t[1200..1208]</code> in the <code>SET Span</code> expression above</strong>,
-          read by the same code, so the same text always names the same tests. It expands
-          to the tests declared inside it, ascending, and is checked against
-          <code>xValues</code>: if a test in the range is missing from the data, the card
-          lists the tests it did find and does not measure the crossing or widths, rather
-          than pairing the remaining amplitudes with the wrong tests.</p>
-          <p class="look">SET falls, RESET rises, and they cross near the bottom — so the
-          <em>pair</em> traces a V. Each line is monotonic, so a level above the crossing
-          meets each curve exactly once and the <strong>width</strong> of the V there is
-          unambiguous. It widens as the level rises: 0.40&nbsp;V is a narrow slot just
-          above the crossing, 1.00&nbsp;V is nearly the full sweep.</p>
-          <p class="look"><code>xValues</code> gives the real swept quantity, so the crossing
-          is reported as a pulse amplitude — in volts, because of <code>xUnit</code> —
-          rather than "between the 3rd and 4th test". Without
-          it the axis is the ordinal position — test numbers are identifiers and nothing
-          guarantees they are evenly spaced.</p>
-          <p class="look">Each line is the population median with a p10–p90 band, not one
-          trace per die. The per-die view of the same data is the derived tests above,
-          plotted on the map where position is visible.</p>
-        </div>
-      </div>
-    </section>
-  </div>
-
   <div class="demo-content">
     <div id="stage"><div id="gallery"></div></div>
   </div>
@@ -243,7 +167,6 @@ renderWaferGallery(container, items, {
     // exist for. Each line is monotonic, so a level above the crossing meets
     // each curve exactly once and its width is unambiguous.
     const STEPS     = [0, 1, 2, 3, 4, 5, 6, 7, 8];
-    const PULSE_V   = STEPS.map(i => 0.8 + 0.2 * i);          // the swept quantity, V
     const SET_TESTS = STEPS.map(i => 1200 + i);
     const RST_TESTS = STEPS.map(i => 1210 + i);
 
@@ -326,19 +249,6 @@ renderWaferGallery(container, items, {
       },
     ];
 
-    const SWEEPS = [{
-      id: 'threshold',
-      title: 'SET / RESET threshold — crossing and width',
-      series: [
-        { label: 'SET',   tests: ['1200..1208'], xValues: PULSE_V },
-        { label: 'RESET', tests: ['1210..1218'], xValues: PULSE_V },
-      ],
-      // Levels above the crossing, so the V's width is measurable at each.
-      separationAt: [0.40, 0.70, 1.00],
-      xLabel: 'Pulse amplitude', xUnit: 'V',
-      yLabel: 'Threshold',
-    }];
-
     const testDefs = [...TEST_DEFS, FUNCTIONAL_TEST_DEF, ...SWEEP_DEFS];
 
     const items = [];
@@ -376,7 +286,7 @@ renderWaferGallery(container, items, {
 
     renderWaferGallery(document.getElementById('gallery'), items, {
       lotStatsSummary,
-      insights:     { enabled: true, plots: SWEEPS.map(({ id, title, ...sweep }) => ({ id, title, chart: 'sweep', sweep })), defaultView: 'plot' },
+      insights:     { enabled: true },
       summaryPanel: { placement: 'right' },
       // Open on the derived switching window, so the first thing on screen is a map of
       // something no instrument measured.
@@ -384,22 +294,10 @@ renderWaferGallery(container, items, {
       showHelpButton: true,
     });
 
-    // "Show the sweep": scroll to the gallery and press the Insights side of its Maps | Insights switch —
-    // the same control a reader would use, so the page shows where it is rather
-    // than opening the tab by some route the reader cannot repeat. The gallery
-    // opens Insights on the My charts tab because of `defaultView` above.
-    document.getElementById('show-sweep').addEventListener('click', () => {
-      const gallery = document.getElementById('gallery');
-      gallery.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      // The Maps | Insights switch's Insights tab; `aria-selected` says whether it is already open.
-      const insights = gallery.querySelector('[data-wmap-view="insights"]');
-      if (insights && insights.getAttribute('aria-selected') !== 'true') insights.click();
-    });
-
     const derivedCount = items[0].testDefs.filter(d => d.derived).length;
     document.getElementById('banner').textContent =
       `${WAFER_COUNT} wafers · ${items.reduce((n, i) => n + i.dies.length, 0).toLocaleString()} dies · `
-      + `${testDefs.length} measured tests + ${derivedCount} derived · 1 sweep over ${STEPS.length} steps`;
+      + `${testDefs.length} measured tests + ${derivedCount} derived`;
   </script>
 
 </body>

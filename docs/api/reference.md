@@ -348,14 +348,17 @@ measured under simulated deuteranopia, protanopia and tritanopia, and no bin col
 (`tests/dataColors.test.mjs` and `tests/binPalettes.test.mjs` re-measure them). `reverseValueScheme` flips the measured
 ramp only.
 
-The old `binColorScheme` and `valueColorScheme` options are read for one release as a hint (`'accessible'` is
-`'okabe-ito'`), and these are deprecated and removed in 0.42.0 ([Upgrading](../upgrading.md)):
+A host's own bin palettes and value gradients are registered by name and chosen with the `binColorScheme` and
+`valueColorScheme` preferences. A chosen palette replaces the scheme's bin palette, and a chosen gradient its measured
+ramp (and the ramp of a stacked count map), whichever scheme the reader picks; `BinDef.color` still wins over a palette.
+The Colours menu lists them under their labels, with **Scheme colours** to go back to the scheme's own. `'default'` means
+the scheme's own; `'accessible'` is the Okabe-Ito scheme's colour-blind safe bins.
 
 ```ts
-registerBinColorScheme(name: string, scheme: BinColorScheme): void      // registers Classic with your bin palette as a scheme
-listBinColorSchemes(): Array<{ name: string; label: string }>
-registerValueColorScheme(name: string, scheme: ValueColorScheme): void  // offered only to a plot that names it
-listValueColorSchemes(): Array<{ name: string; label: string }>
+registerBinColorScheme(name: string, scheme: BinColorScheme): void     // { label, pass: string[], fail: string[] }
+listBinColorSchemes(): Array<{ name: string; label: string }>          // 'default', 'accessible', then yours
+registerValueColorScheme(name: string, scheme: ValueColorScheme): void // { label, forValue(t), forDarkValue?(t) }
+listValueColorSchemes(): Array<{ name: string; label: string }>        // the built-in gradients, then yours
 resolveValueColorFn(name?: string, reversed?: boolean): (t: number) => string
 ```
 

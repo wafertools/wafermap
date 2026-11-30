@@ -441,7 +441,22 @@ other fifteen. Check every theme before collapsing two tokens into one.
 | --- | --- | --- |
 | Heading | 13px+ | card and panel headings, identity titles; stat values sit higher still (16–20px) |
 | Body and controls | **12px** | prose, table cells, hints, and **every interactive control** — buttons, segmented toggles, pills, selects, menu rows |
-| Secondary meta | 11px | uppercase micro-labels (which carry `letterSpacing`, so they read larger than 11px suggests) and ornaments — disclosure arrows, count badges |
+| Secondary meta | 11px | annotation only: a count, a unit, a share beside a figure, a one-line sub-label under a number, and ornaments — disclosure arrows, count badges. Never a sentence a reader needs to understand a chart or a finding |
+
+**Descriptive text is body size.** The line under a chart's title that says what it shows, a finding's sentence, a note
+that explains a table, a hint: all body size (12px), in the muted colour if it is secondary. Muted colour is how text is
+made quieter; a smaller size is not. Only annotation (see the table) uses the meta tier.
+
+**Clickable text and headings are body size or larger, whatever tier the text around them is in.** A link, a disclosure
+heading ("Where the dies go ▸"), a segmented option, a row button, a column heading and a section heading are all read
+or hit on purpose, so none is below 12px, and an interactive element must look interactive (a border, the link colour
+or an underline — not muted grey alone). The Insights section links went unnoticed for exactly this reason: 11px, muted,
+unbordered, in the far corner of a wide strip. `tests/interactiveTextSize.test.mjs` fails if any clickable text or heading
+in the Summary panel or an Insights tab sets a size under 12px. Watch `font: 'inherit'`: it resets an element's own
+`fontSize`, so set the size after it.
+
+**Selected and active states are text too.** The accent colour on the selected ground (`--wmap-bg-active`) must clear
+4.5:1, like any text. tsmap's `scripts/check-theme-contrast.mjs` measures `--accent` on `--bg-selected` in every theme.
 
 **In wmap the tiers are derived from one token, not hardcoded.** `--wmap-font-size`
 (default 12px) is the single lever; `FONT.*` and `fontPx()` in `toolbar.ts` derive

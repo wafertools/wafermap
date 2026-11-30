@@ -178,12 +178,10 @@
     const T = {
       standOut:    () => byText('*', /^Worth a look$/i),
       findings:    () => byText('*', /^[▸▾]\s*\d+ findings$/i),
-      selectEvery: () => visible('button[aria-label^="Select the same dies on every wafer"]'),
+      view:        () => visible('[data-wmap-toolbar="gallery"] button[aria-label="View"]'),
       plotMode:    () => visible('[data-wmap-toolbar="gallery"] button[aria-label^="Plot mode"]'),
-      overlays:    () => visible('[data-wmap-toolbar="gallery"] button[aria-label="Overlays"]'),
       insights:    () => visible('[data-wmap-view="insights"]'),
-      report:      () => byText('button', /^Summary report$/),
-      dataTables:  () => byText('button', /^Data tables$/),
+      reports:     () => visible('[data-wmap-toolbar="gallery"] button[aria-label="Reports"]'),
       lotLegend:   () => visible('[data-wmap-tip^="Right-click: charts and tables"]'),
       expand:      () => visible('[data-wmap-expand-btn="1"]'),
     };
@@ -195,10 +193,10 @@
         story: '<strong>Edge ring.</strong> Eight wafers that lose dies over their outer rows, where dies fail continuity or draw too much Iddq. The questions are how much it costs and whether it is on every wafer.',
         steps: [
           { text: 'Read <strong>Worth a look</strong> in the Summary panel: the edge ring, the wafers it is on and the bins that make up its loss. Click its row to show those dies on every wafer.', target: T.standOut },
-          { text: 'Turn on <strong>Select the same dies on every wafer</strong> in the toolbar, then drag a box across the edge of any wafer. The same die positions are selected on all eight.', target: T.selectEvery },
+          { text: 'Turn on <strong>View → Selection → Select the same dies on every wafer</strong>, then drag a box across the edge of any wafer. The same die positions are selected on all eight.', target: T.view },
           { text: '<strong>Right-click</strong> a selected die and choose <strong>Value histogram</strong>: Iddq of just those dies across the lot, with the population stated. <strong>Dies</strong> in the same menu gives the table, with Export CSV.' },
           { text: 'Set <strong>Plot mode → Stacked hard bins</strong> to see the ring as one lot map, each position coloured by how many wafers failed there.', target: T.plotMode },
-          { text: 'Open <strong>Summary report</strong> for a printable report that starts with the same headline, then the bins, regions, tests and findings.', target: T.report },
+          { text: 'Open <strong>Reports → Summary report</strong> for a printable report that starts with the same headline, then the bins, regions, tests and findings.', target: T.reports },
         ],
       },
       'parametric': {
@@ -206,7 +204,7 @@
         plotMode: 'value',
         story: '<strong>Parametric.</strong> Twelve wafers, four of each process corner, that lose yield to a measurement rather than a defect: Iddq rises toward the edge and in one hotspot per wafer, Vref drifts from left to right, and the fast corner (FF) leaks most.',
         steps: [
-          { text: 'The maps show Iddq. Dies above its limit carry a △ mark over their colour, so the distribution stays readable. <strong>Overlays → Limit pass/fail</strong> turns it into a pass/fail map instead.', target: T.overlays },
+          { text: 'The maps show Iddq. Dies above its limit carry a △ mark over their colour, so the distribution stays readable. <strong>View → Limit pass/fail</strong> turns it into a pass/fail map instead.', target: T.view },
           { text: 'Switch <strong>Plot mode</strong> to Vref: a left-to-right gradient that reaches its high limit at the right-hand edge of every wafer.', target: T.plotMode },
           { text: 'Open <strong>Insights → Distributions</strong> and click a test in <strong>Process capability</strong>: the box plot, histogram and wafer-to-wafer trend all move to that test.', target: T.insights },
           { text: 'In <strong>Correlation</strong>, click a cell of the matrix to plot that pair, then drag a rectangle over the outlying dies in the scatter to chart and tabulate just those dies.' },
@@ -232,7 +230,7 @@
           { text: 'The Summary panel has no <strong>Worth a look</strong> section for this lot, because no region, wafer or test costs as much as a yield point. Nothing needs chasing, and the panel says so by leaving it out.' },
           { text: 'Open <strong>Insights</strong>. <strong>Yield by wafer</strong> shows the spread; click a bar to open that wafer\'s map, or right-click it for charts of that wafer.', target: T.insights },
           { text: 'On the <strong>My charts</strong> tab, choose <strong>Examples</strong> for one chart of each type, and <strong>Add all</strong> to keep them. A chart is a recipe your application keeps, so it is drawn again on the next lot.' },
-          { text: 'The <strong>Data</strong> tab has the lot as tables (statistics, wafers, dies) with Export CSV. <strong>Data tables</strong> in the Summary panel opens the same tables without leaving the maps.', target: T.dataTables },
+          { text: 'The <strong>Data</strong> tab has the lot as tables (statistics, wafers, dies) with Export CSV. <strong>Reports → Data tables</strong> opens the same tables without leaving the maps.', target: T.reports },
         ],
       },
     };

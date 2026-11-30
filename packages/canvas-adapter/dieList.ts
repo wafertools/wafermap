@@ -436,7 +436,7 @@ export function buildDieListSection(
   // the only thing that absorbs (or gives up) space when the box resizes.
   const headerRow = el(doc, 'div', { display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: '0' });
   headerRow.appendChild(el(doc, 'div', {
-    fontSize: FONT.meta, fontWeight: '700', letterSpacing: TRACKING, textTransform: 'uppercase', color: CLR.label,
+    fontSize: FONT.body, fontWeight: '600', letterSpacing: TRACKING, textTransform: 'uppercase', color: CLR.label,
   }, options.title ?? `Die list (${dies.length})`));
 
   const exportBtn = el(doc, 'button', {

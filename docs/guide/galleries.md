@@ -149,7 +149,7 @@ Switching to a stacked mode rebuilds the card set automatically; switching back
 restores the original per-wafer cards.
 
 **Aggregation method.** For Stacked test values the default aggregation is `mean`.
-Change it via the **Σ button** in the gallery control bar (visible only in this mode),
+Change it with the **Aggregation method** button (Σ) in the top row (shown only in this mode),
 or programmatically:
 
 ```ts
@@ -167,11 +167,14 @@ code is required.
 
 ### Summary panel in a gallery
 
-For a gallery, call `analyzeWaferLot` and pass the result as `lotStatsSummary` — that's all you need. `analyzeWaferLot` runs per-wafer analysis internally, so the result contains complete findings for every wafer. A "Summary" button appears in the control bar opening one panel — no tabs — with:
+For a gallery, call `analyzeWaferLot` and pass the result as `lotStatsSummary` — that's all you need. `analyzeWaferLot` runs per-wafer analysis internally, so the result contains complete findings for every wafer. **Summary** in the top row opens and closes one panel for the lot, read in the order an engineer checks a lot:
 
-- lot-level findings: cross-wafer patterns and yield outliers
-- a **Wafer Yield** section listing every wafer, each row badged with its own findings count; clicking a row detaches that wafer's card into its own window with its summary panel
-- a **Findings report** button covering every wafer's findings in one printable document
+- its title names the population, then the yield and one line on the fail bins
+- the lot at a glance: a strip of every wafer's yield with the three lowest named and **All wafers ▸**, **Where the dies go** (the largest fail bins), **Failing tests** and, with several test sites, **Test sites**; each heading opens its full table in the panel's place
+- **Worth a look**: what was found that costs dies or forms a shape on the wafer, costliest first, each with its importance (High, Medium or Low) and a **Chart** button
+- **Lot details**, with **What was compared**
+
+The **Summary report** and **Data tables** are in the **Reports** menu (a panel drawn without a toolbar keeps its own buttons for them). Opening a wafer from the panel shows its card in its own window with its own summary.
 
 See [Lot-level statistical findings](#lot-level-statistical-findings) for the full example.
 
@@ -204,19 +207,23 @@ See also: [Demo: Lot-level findings with stacked modes](../examples/statistics.h
 - **Regional patterns across the lot** — a yield, bin, functional pass rate, limit-fail rate
   or test value that differs in a ring, quadrant, sector, reticle position or test site. Each
   comparison is tested on every wafer's data together (Stouffer's Z over each wafer's own
-  test, weighted by die count), with the same significance and effect gates as a single
-  wafer, so a pattern too faint on some wafers to be reported alone is still found. The
-  finding reads, for example, "Ring 4 (edge) has HBin 2 occurrence 11.2 percentage points
-  higher than the rest of the map, all wafers' data combined; higher on 8/8 wafers": the
-  figure is the lot's, and *N/M* counts the wafers whose region differs in that direction.
+  test, weighted by die count), so a pattern too faint on some wafers to be reported alone is
+  still found. A lot reports a region whose rate differs from the rest by 5 points or more,
+  when the difference is significant and goes the same way on at least 60% of the wafers (a
+  single wafer needs 20 points or a doubled fail rate). The finding reads, for example,
+  "Ring 4 (edge) has HBin 2 occurrence 11.2 percentage points higher than the rest of the
+  wafer, all wafers' data combined; higher on 8/8 wafers": the figure is the lot's, and *N/M*
+  counts the wafers whose region differs in that direction.
 - **Repeated patterns** — clusters, edge arcs and spatial-pattern labels reported on ≥ 2
-  wafers, counted by the wafers that report them
+  wafers, counted by the wafers that report them. A finding of strength High on a single
+  wafer is listed for the lot by its wafer ("W03: Cluster at (−1, 1)"), unless the lot already
+  has a finding of the same kind there.
 - **Inter-wafer yield outliers** — wafers whose yield stands apart from the rest, reported
   against the median of the wafers analysed. 3–7 wafers: Dixon's Q test on the lowest and
   highest wafer (95%: notable; 99%: unusual). 8 or more: Tukey's fences over the wafers'
   yields (beyond 1.5 × IQR: notable; beyond 3 × IQR: unusual). Either way the wafer must also
   be at least 3 yield points from the median. The finding calls it the "lot median" only when every wafer records the
-  same lot ID; a set pooled from several lots, or with no lot IDs, reads "median of all wafers".
+  same lot ID; a set combining several lots, or with no lot IDs, reads "median of all wafers".
 
 It runs per-wafer analysis internally, so a single call gives you everything — no separate `analyzeWaferMap` per item is needed.
 
@@ -238,11 +245,8 @@ renderWaferGallery(container, items, {
 
 Pass `computePerTestStats: true` to also populate `lotSummary.perWaferTestStats` — a per-wafer × per-test five-number summary (min/Q1/median/Q3/max plus mean/stddev/count) ready for box-plot rendering. Each entry corresponds to one wafer and has a `tests` array with the same shape as `StatsSummary.stats.perTestStats`. (`enableTestValueAnalysis: true` populates it too, but also runs the much more expensive regional Welch findings pass — prefer `computePerTestStats` when you only need distribution stats for box plots.)
 
-A **Summary panel** button appears in the gallery control bar. Clicking it opens one panel:
-yield, bin breakdown and ring/quadrant statistics across all the wafers, cross-wafer findings,
-and a Wafer Yield list with each wafer badged by its own findings count — click a wafer to
-detach its card into its own window with its full per-wafer findings. The header names the
-population: `Lot LOT123 · 13 wafers` when every wafer records one lot ID, otherwise
+**Summary** in the top row opens the lot's panel (see [Summary panel in a gallery](#summary-panel-in-a-gallery)).
+Its title names the population: `Lot LOT123 · 13 wafers` when every wafer records one lot ID, otherwise
 `26 wafers from 2 lots` (or `13 wafers` with no lot IDs).
 
 
@@ -284,15 +288,31 @@ renderWaferGallery(container, items, { insights: { enabled: true } });
 
 Either way, a **Maps | Insights** switch appears at the far right of the toolbar row, after the toolbar, and stays in the same place in both views. Choosing **Insights** swaps the map (or gallery grid) for the chart suite; choosing **Maps** — the toolbar stays visible and usable throughout — returns to the map. Pass `defaultOpen: true` to land on the charts instead of the map, for a surface where the analysis is the point rather than an option — the [Insights example](../examples/insights.html) does exactly that. Panels read parametric test values, so pass `testDefs` to `buildWaferMap` if you want the pass-rate chart, capability, box plots, histograms, the trend chart, correlation, and scatter to have data; yield and bin pareto only need `die.hbin`/`die.sbin`.
 
-The toolbar itself adapts: mode, palette, overlay, orientation, Expand, and Summary controls (and, in a gallery, columns/download) are hidden while the Insights tab is open — none of them apply to the chart suite, and Summary specifically toggles the map/gallery summary panel, which sits behind (or inside the now-hidden grid body of) the Insights view with no visible effect. Only Insights and User guide stay visible. Expand has no single view left to enlarge once Insights owns the screen — each chart panel inside Insights has its own Expand, in its ⋯ menu, for enlarging just that chart.
+The top row keeps its place while Insights is open: **Colours**, **Maps | Insights**, **Filter…**, **Reports**, **Expand** and
+**Help** stay where they were, and only the controls that act on the map itself (the map tools, **Plot mode**, **View** and
+**Summary**) are hidden. Each chart inside Insights has its own Expand, in its ⋯ menu, for enlarging just that chart.
 
-The tab lays out three chart sub-tabs, then **Data** and **My charts**. Sweeps are cards on the My charts tab (see [Derived tests and sweeps](#derived-tests-and-sweeps)):
+The tab has three chart sub-tabs, then **Data** and **My charts**. Sweeps are cards on the My charts tab (see [Derived tests and sweeps](#derived-tests-and-sweeps)):
 
-- **Overview** — headline tiles naming the population (wafers, dies analysed and excluded, and for a lot the mean wafer yield), a **per-test pass rate** chart (worst test first, one sub-bar per group when grouping is active), a yield bar labelled with the actual pass bins in use and marked with a dashed median reference, and a hard/soft bin pareto.
-- **Distributions** — process capability, a test-value box plot, a value histogram, and a **wafer-to-wafer trend** (one point per wafer at its mean, ±1σ whiskers, the die-weighted lot mean as a centre line, and the test's limits where it has them). The trend is always in slot order and has no sort control by design — drift only reads in the population's own sequence.
-- **Correlation** — a Pearson-r matrix (each cell carrying its own `n`) and a die-level X/Y scatter that prints `r` and `n` for the pair it is showing.
+- **Overview** — how the lot yielded and why. Headline tiles name the population (wafers, the yield with its pass bins,
+  dies analysed). Its five sections are **Yield**, **Bins**, **Tests**, **Where** and **Why**; each opens
+  with one sentence from Worth a look, then its charts (yield and bins by wafer, the bin pareto, tests outside their limits
+  and pass rate by test, the yield by site and by ring, and what divides yield). Where also shows the chart of any
+  region its items are about (quadrants, reticle cells, test sites), first; the other region charts are under **More charts**.
+- **Distributions** — **Test by test** (a histogram, a box plot by wafer, the values by test site when there are two sites
+  or more, a probability plot and the **wafer-to-wafer trend**, all for one test) and **All tests** (process capability and
+  tests by wafer). The trend is always in wafer order and has no sort control by design: drift only reads in the
+  population's own sequence.
+- **Correlation** — a matrix of how the tests move together (**Values**, Pearson r, or **Fails together**), read **Within
+  wafers** by default (each wafer's mean taken off first), with **Between wafers** and **All dies together** as choices, and
+  a die-level X/Y scatter that prints `r` and `n` for the pair it is showing.
 
-Clicking a capability box drives the box plot, histogram and trend's selected test in place; clicking a correlation-matrix cell drives the scatter panel's X/Y in place — the same live cross-linking the toolbar's own mode/colour controls give you elsewhere.
+A line of section links sits under the sub-tabs, in the band that stays on screen while the charts scroll: on Overview its
+five sections, on Distributions **Test by test** and **All tests**. It marks the section in view, and its first link goes
+back to the top.
+
+Clicking a capability box selects that test for the charts of Test by test; clicking a correlation-matrix cell sets the
+scatter's X and Y.
 
 ### Grouping (gallery only)
 
@@ -307,19 +327,19 @@ renderWaferGallery(container, items, {
 
 The **Data** sub-tab shows the same scope as tables — per-test statistics, every die, and one row per wafer — with **Export CSV** and **Copy** on each, and the Dies table can be written wide (a column per test) or long (a row per die per test). The export hook is the one you already pass: `onSaveText` receives a string, or a `Blob` for a table of a million cells or more, so write `blob.stream()` for that case. Details in the [API reference](../api/render-map.md#59-insights-tab).
 
-Passing `lotStatsSummary` (see [Lot-level statistical findings](#lot-level-statistical-findings)) also makes the yield panel reuse each wafer's already-computed yield instead of recomputing it — so the Insights tab's numbers always agree with the gallery's own Summary panel and any exported report. Each panel consumes an active grouping in whatever way suits that chart type: yield/bin-pareto/box-plot pool one row per group with click-to-drill; histogram overlays one series per group; capability and correlation restrict to one group at a time via their own "Group:" dropdown (pooling either would be statistically misleading); scatter never restricts, colouring every group's points instead. Full behavior for each panel is in the [API reference](../api/gallery.md#610-insights-tab).
+Passing `lotStatsSummary` (see [Lot-level statistical findings](#lot-level-statistical-findings)) also makes the yield panel reuse each wafer's already-computed yield instead of recomputing it — so the Insights tab's numbers always agree with the gallery's own Summary panel and any exported report. Each panel consumes an active grouping in whatever way suits that chart type: yield/bin-pareto/box-plot draw one row per group with click-to-drill; histogram overlays one series per group; capability and correlation restrict to one group at a time via their own "Group:" dropdown (combining groups in either would mislead); scatter never restricts, colouring every group's points instead. Full behavior for each panel is in the [API reference](../api/gallery.md#610-insights-tab).
 
 For a single wafer, or a gallery where nothing varies, there's simply no "Group by" control to show — every panel already displays that population directly.
 
 ### Narrowing to one wafer
 
-Histogram, correlation, and scatter each draw one shared chart rather than one per wafer, so when ungrouped they pool every wafer by default. A "Wafer: `All wafers ▾`" picker on each of those three panels lets you narrow to a single wafer instead — useful when correlation or scatter's "Mixed `<field>`" warning appears (comparing wafers that differ on a groupable field can be misleading, the same Simpson's-paradox concern grouping addresses at the lot level).
+The histogram, the correlation matrix and the scatter each draw one shared chart rather than one per wafer (the matrix reads within wafers unless you choose otherwise). A "Wafer: `All wafers ▾`" picker on those panels lets you narrow to a single wafer instead — useful when correlation or scatter's "Mixed `<field>`" warning appears (comparing wafers that differ on a groupable field can be misleading, the same Simpson's-paradox concern grouping addresses at the lot level).
 
 ### Opening a wafer from a chart
 
 Clicking a leaf row in the yield bar or the box plot — or a point on the trend chart — opens that wafer in a modal. A box-plot click is context-aware: it opens the wafer already in **test-value mode on the test you were looking at**, not the toolbar's default plot mode — so drilling from "Idsat" in the box plot lands you on the Idsat colour map, not a hard-bin view you'd have to switch away from.
 
-**→ [Demo: Your first wafer map](../examples/first-map.html)** and **[Demo: Building a lot gallery](../examples/statistics.html#lot-gallery)** both have the Insights tab enabled — click the toolbar's Insights button in either to try it. **[Demo: Chart gallery](../examples/insights.html)** opens on it and lists every chart and table the tab holds.
+**→ [Demo: Your first wafer map](../examples/first-map.html)** and **[Demo: Building a lot gallery](../examples/statistics.html#lot-gallery)** both have the Insights tab enabled — choose **Insights** in the **Maps | Insights** switch in either to try it. **[Demo: Chart gallery](../examples/insights.html)** opens on it and lists every chart and table the tab holds.
 
 ### Saved charts: the My charts tab, kept by the host
 
@@ -427,12 +447,16 @@ values were combined, and how many dies were left out for a missing value. **→
 ### The Data tab and drilldown
 
 The **Data** tab is the scope as tables: **Statistics**, **Dies** (one row per die, sortable, drawn virtually so hundreds of thousands of dies scroll smoothly) and
-**Wafers**. Open it first with `insights: { defaultView: 'data' }`. The Dies export is **Wide** or **Long**. A die row shows that die on its map. The Summary panel's
-**Data tables** button opens the same tables in a modal even with Insights off.
+**Wafers**. Open it first with `insights: { defaultView: 'data' }`. Each column of the Dies and Wafers tables has a filter, and
+**Export CSV** and **Copy** hold the filtered rows or every row (**Rows: Filtered | All**). The Dies export is **Wide** or **Long**.
+A die row shows that die on its map. **Data tables** in the **Reports** menu opens the same tables in a window even with Insights off.
+The Dies table carries the wafer fields that put the wafers into groups (from the wafers' `metadata`, named through `attributes`)
+as columns after Wafer, so the dies can be filtered and plotted by them; a field the same on every wafer is named once behind a
+link above the table, and every export holds it.
 
 Right-clicking a map, a gallery card, a finding, a bin in a legend or a chart mark opens the **drilldown** menu on exactly the dies it counts: the charts, the saved charts
 and **Dies**, **Test statistics** and, over several wafers, **Wafers**. In a gallery, Ctrl/Cmd+click a card's header to pick whole wafers, or turn on the toolbar's
-**Select on every wafer** to apply a box or click made on one card at the same die positions on all of them, so a region (the edge ring, a scratch zone, a reticle
+**Select the same dies on every wafer** (View menu, Selection) to apply a box or click made on one card at the same die positions on all of them, so a region (the edge ring, a scratch zone, a reticle
 corner) is read lot-wide. Neither needs any wiring; every table's **Export CSV** goes through `onSaveText`.
 
 ### Naming wafer attributes
@@ -457,7 +481,7 @@ to group by.
 
 Two features for test data that means more together than test by test. A **derived test** computes a new per-die value from the tests already on the die — a shift, a ratio, a margin — and from the build onwards behaves as an ordinary test. A **sweep** reads an ordered run of tests as one response curve and measures the pair of curves against each other. They pair naturally: a sweep shows you the population's curve, and the per-die view of the same thing is a derived scalar plotted on the map, where position is visible.
 
-**→ [Demo: Derived tests and sweeps](../examples/derived-tests.html)**
+**→ [Demo: Derived tests](../examples/derived-tests.html)**
 
 ### Computing a test from other tests
 
@@ -522,9 +546,9 @@ renderWaferGallery(container, items, {
 });
 ```
 
-A sweep is a chart with `chart: 'sweep'`, so it is a card on the **My charts** sub-tab, kept and shared like any other chart (`plots`, `onPlotsChange`, Export and Import) — on a single map or a gallery alike. **+ New sweep** starts one in the app and **Edit** opens a sweep editor beside the curve; pass `defaultView: 'plot'` to open on the tab. `insights.sweeps` still works but is deprecated: each entry is drawn as a sweep chart under its own `id`, and `readPlotsFile` reads a `tsmap-sweeps` file.
+A sweep is a chart with `chart: 'sweep'`, so it is a card on the **My charts** sub-tab, kept and shared like any other chart (`plots`, `onPlotsChange`, Export and Import) — on a single map or a gallery alike. **+ New chart** with the chart type **Sweep** starts one in the app and **Edit** opens a sweep editor beside the curve; pass `defaultView: 'plot'` to open on the tab. `insights.sweeps` still works but is deprecated: each entry is drawn as a sweep chart under its own `id`, and `readPlotsFile` reads a `tsmap-sweeps` file.
 
-**→ [Example: Parametric sweeps](../examples/sweeps.html)** — five characterisation sweeps: temperature inversion, DIBL, data retention, output drive, and a resistance distribution read from test names on a log axis.
+**→ [Example: Sweeps](../examples/sweeps.html)** — six characterisation sweeps: a SET and RESET threshold, temperature inversion, DIBL, data retention, output drive, and a resistance distribution read from test names on a log axis.
 
 **Give the swept quantity whenever you know it.** Without it the x axis is the ordinal position in the sequence, because test numbers are identifiers — nothing guarantees they are evenly spaced or even ascending, and interpolating a crossing point along them would assume a scale the data never claimed. With it, the crossing is reported in dBm rather than "somewhere between the third and fourth test". There are two ways to give it:
 
@@ -622,7 +646,7 @@ const summary = analyzeWaferMap(result);
 openReportModal(renderWaferReportHtml(result, summary));   // summary is optional — omitted, it is computed
 ```
 
-**Lot summary report** — the lot-level equivalent: per-wafer yield table, bin breakdown, ring/quadrant yield, lot test stats and lot findings. Pass the built maps; bin and test definitions are merged across them, and a load spanning more than one lot, product, program or temperature is split into separate labelled sections rather than pooled:
+**Lot summary report** — the lot-level equivalent: per-wafer yield table, bin breakdown, ring/quadrant yield, lot test stats and lot findings. Pass the built maps; bin and test definitions are merged across them, and a load spanning more than one lot, product, program or temperature is split into separate labelled sections rather than combined:
 
 ```ts
 import { renderLotReportHtml } from '@wafertools/wafermap/stats';

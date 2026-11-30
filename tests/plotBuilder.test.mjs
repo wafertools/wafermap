@@ -759,7 +759,7 @@ test('hovering a line names the x and each series\' value there', async () => {
   const t = tip(card);
   assert.ok(t);
   assert.match(t.textContent, /^Wafer: W\d+/, 'a wafer-order axis names the wafer');
-  assert.match(t.textContent, /\(1 wafers\)/);
+  assert.match(t.textContent, /\(1 wafer\)/);
 });
 
 test('a chart that cannot be drawn still has a name in its heading', async () => {
@@ -1532,7 +1532,7 @@ test('Customise offers the colours of a heatmap or a scatter coloured by a numbe
   const labelsOf = rows.map(r => r.textContent);
   // Automatic and the reader's gradients: the fixed-meaning scales (signed, rating, counts) come with Automatic, never as a pick.
   assert.ok(labelsOf.some(l => l.startsWith('Automatic')) && labelsOf.some(l => l.includes('Cividis')) && labelsOf.some(l => l.includes('Traffic')), labelsOf.join('|'));
-  assert.ok(!labelsOf.some(l => l.includes('Blue to orange') || l.includes('Rating') || l.includes('Counts') || l.includes('Plasma')), labelsOf.join('|'));
+  assert.ok(!labelsOf.some(l => l.includes('Blue to orange') || l.includes('Rating') || l.includes('Counts')), labelsOf.join('|'));
   click(rows.find(r => r.textContent.includes('Cividis')));
   assert.equal(heat.emitted.at(-1).colorGradient, 'cividis', 'a map gradient, by its name');
   const rev = [...heat.e.el.querySelectorAll('input[type="checkbox"], [role="switch"]')].find(x => (x.closest('label')?.textContent ?? x.getAttribute('aria-label') ?? '').includes('Reverse colours'));
@@ -1767,17 +1767,72 @@ test('Advanced names what it holds and opens itself when it is not at its defaul
 });
 
 test('a control blocked by another setting stays, greyed, with the reason', () => {
-  const { e } = editor({ ...BAR, aggregate: 'mean' });
+  // With colours to stack, so only the setting under test blocks anything.
+  const coloured = { color: { builtin: 'wafer' } };
+  const { e } = editor({ ...BAR, fields: { ...BAR.fields, ...coloured }, aggregate: 'mean' });
   const stacked = [...e.el.querySelectorAll('input[type="radio"]')].find(r => r.value === 'stack');
   assert.ok(stacked && stacked.disabled, 'Stacked is shown and disabled');
   assert.ok([...e.el.querySelectorAll('[data-wmap-plot-why-disabled]')].some(w => /need a count or a sum/.test(w.textContent)));
-  const { e: e2 } = editor(BAR);
+  // A bar of counts adds up: Stacked is offered.
+  const COUNTS = { ...BAR, fields: { x: { meta: 'split' }, ...coloured } };
+  const { e: e2 } = editor(COUNTS);
   assert.equal([...e2.el.querySelectorAll('input[type="radio"]')].find(r => r.value === 'stack').disabled, false);
   // A cumulative line needs the largest-first order; a nested chart cannot order or cut.
   const cum = [...e2.el.querySelectorAll('label')].find(l => /Cumulative line/.test(l.textContent));
   assert.ok(cum.querySelector('input').disabled);
+  assert.ok([...e2.el.querySelectorAll('[data-wmap-plot-why-disabled]')].some(w => /Largest first/.test(w.textContent)));
+  // Yield by split (Combine values by left on Automatic) is a rate: neither stacks nor has a cumulative line, in any order.
+  const { e: rate } = editor({ ...BAR, fields: { ...BAR.fields, ...coloured }, sort: 'value' });
+  assert.ok([...rate.el.querySelectorAll('input[type="radio"]')].find(r => r.value === 'stack').disabled, 'a yield does not stack');
+  const rateCum = [...rate.el.querySelectorAll('label')].find(l => /Cumulative line/.test(l.textContent));
+  assert.ok(rateCum.querySelector('input').disabled, 'nor take a cumulative line, though it is largest first');
+  assert.ok([...rate.el.querySelectorAll('[data-wmap-plot-why-disabled]')].some(w => /adds the bars up, so it needs a count or a sum/.test(w.textContent)));
+  // Failing dies on Y add up: Stacked and the cumulative line are offered, with no combine to choose.
+  const { e: fails } = editor({ ...BAR, fields: { x: { meta: 'split' }, y: { builtin: 'failDies' }, ...coloured }, sort: 'value' });
+  assert.equal([...fails.el.querySelectorAll('input[type="radio"]')].find(r => r.value === 'stack').disabled, false);
+  assert.equal([...fails.el.querySelectorAll('label')].find(l => /Cumulative line/.test(l.textContent)).querySelector('input').disabled, false);
+  // One already on stays clickable, so it can be turned off.
+  const { e: saved } = editor({ ...BAR, sort: 'value', cumulative: true });
+  const savedCum = [...saved.el.querySelectorAll('label')].find(l => /Cumulative line/.test(l.textContent)).querySelector('input');
+  assert.ok(savedCum.checked && !savedCum.disabled);
   const { e: e3 } = editor({ ...BOX, fields: { ...BOX.fields, x: [{ meta: 'split' }, { builtin: 'wafer' }] } });
   assert.ok([...e3.el.querySelectorAll('[data-wmap-plot-why-disabled]')].some(w => /nested levels/.test(w.textContent)));
+});
+
+test('a field list greys by the choices now made: after the colour changes, the Y list follows at once', () => {
+  const { e, emitted } = editor({ id: 'b', chart: 'box', fields: { x: { builtin: 'wafer' }, y: { test: 1050, name: 'Vth' }, color: { builtin: 'ring' } } });
+  const yieldRow = () => {
+    click(e.el.querySelector('[data-wmap-select="plot-y"]'));
+    const off = optionRows().find(r => r.textContent.startsWith('Yield')).getAttribute('aria-disabled');
+    document.body.click();
+    return off;
+  };
+  assert.equal(yieldRow(), 'true');
+  pick(e.el, 'plot-color', 'None: one colour, no legend');
+  assert.deepEqual(emitted.at(-1).fields.color, { none: true });
+  assert.equal(yieldRow(), null);
+  assert.equal(document.activeElement, e.el.querySelector('[data-wmap-select="plot-color"]'), 'focus stays on the list used');
+});
+
+test('stacked bars are offered once the chart has colours to stack, and one colour keeps Colour bars', () => {
+  const { e } = editor({ id: 'b', chart: 'bar', fields: { x: { builtin: 'wafer' }, color: { none: true } }, stack: 'percent' });
+  const radio = v => [...e.el.querySelectorAll('input[type="radio"]')].find(r => r.value === v);
+  assert.ok(radio('stack').disabled && radio('percent').disabled);
+  assert.ok([...e.el.querySelectorAll('[data-wmap-plot-why-disabled]')].some(w => /Choose a colour/.test(w.textContent)));
+  click(tabButton(e.el, 'Customise'));
+  assert.ok(e.el.querySelector('[data-wmap-select="plot-color-bars"]'));
+  click(tabButton(e.el, 'Setup'));
+  pick(e.el, 'plot-color', 'Split');
+  assert.equal(radio('stack').disabled, false);
+});
+
+test('choosing Combine values by keeps Advanced open and updates the bar layouts', () => {
+  const { e } = editor({ id: 'b', chart: 'bar', fields: { x: { meta: 'split' }, y: { builtin: 'failDies' }, color: { builtin: 'wafer' } }, aggregate: 'mean' });
+  const stack = () => [...e.el.querySelectorAll('input[type="radio"]')].find(r => r.value === 'stack');
+  assert.ok(stack().disabled);
+  pick(e.el, 'plot-aggregate', 'Automatic');
+  assert.equal(stack().disabled, false);
+  assert.equal(e.el.querySelector('[data-wmap-plot-advanced]').getAttribute('aria-expanded'), 'true');
 });
 
 test('the colour note says when the colour repeats the X axis', () => {

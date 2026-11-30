@@ -194,8 +194,8 @@ it is handed, because it has no way to know which tests anyone will look at.
 - **Capability, pass rates, region yield and the spatial-pattern label come back from
   the analysis** — `stats.capability` (with `computePerTestStats`), `stats.testSpecYield`,
   `stats.testFlagYield`, `stats.functionalYield`, `stats.regionYield` and
-  `stats.spatialPattern`, on wafer and lot summaries alike. Do not compute Cp/Cpk or ring yield yourself: the pooled
-  within-wafer stddev and per-wafer pass bins are easy to get subtly wrong.
+  `stats.spatialPattern`, on wafer and lot summaries alike. Do not compute Cp/Cpk or ring yield yourself: the within-wafer
+  stddev combined over the wafers and per-wafer pass bins are easy to get subtly wrong.
 - **Reports from code: `renderWaferReportHtml(result, summary)` and
   `renderLotReportHtml(results)`** — they take the built maps, so pass bins and ring
   count cannot be wrong. They run in Node.

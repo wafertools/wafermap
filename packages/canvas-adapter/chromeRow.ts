@@ -1,6 +1,8 @@
 // The chrome row: the one row above a single map, the gallery and Insights. It is one surface (one border, one
-// shadow) holding three zones in the same order in every view: what is shown (the identity, Map | Insights), how it is
-// drawn (Hard bin ▾, Colours ▾, View ▾, Filter…), and actions on the whole page (Summary, Export ▾, Expand, Help).
+// shadow). Left to right: the identity, which takes the free space; the map tools, Hard bin ▾, Colours ▾ and View ▾; then
+// Summary, Map | Insights and Filter…, Reports ▾, Expand and Help. Items trail the free space, so those on the right
+// of the controls that come and go with the view (the map tools, Hard bin ▾, View ▾, Summary) never move when those
+// appear or disappear: Map | Insights and Filter… are in the same place in every view.
 // Shared by renderWaferMap and renderWaferGallery, so the order, the surface and the way the row gives up width exist once.
 //
 // The row never wraps while a step below can still make it fit. Each step drops one kind of part, marked on the part
@@ -20,6 +22,8 @@ const LAST_STEP = 4;
 
 /** The row's own look: one surface, so the controls read as one bar rather than a box per group. */
 export function styleChromeSurface(row: HTMLElement): void {
+  // Marked so a test or a screenshot can find the whole row, which `data-wmap-toolbar` no longer is (it marks the map tools).
+  row.dataset.wmapChromeRow = '1';
   Object.assign(row.style, {
     display: 'flex', alignItems: 'center', flexWrap: 'nowrap', gap: '2px',
     minHeight: '40px', boxSizing: 'border-box', padding: `0 ${SPACE.sm}`,
@@ -169,6 +173,12 @@ export interface ChromeFitOptions {
   arrange?: (rich: boolean) => void;
   /** False while the row is not a chrome row (a gallery card's map, whose row holds only its tools): nothing is fitted. */
   active?: () => boolean;
+  /**
+   * A step the row may not go below, or null. The row's controls change between the views (Insights hides several), so
+   * left alone each view would fit its own way and the words on the buttons would come and go as the reader switches,
+   * moving the controls that are meant to stay put. The host holds the step the map view needed while Insights is open.
+   */
+  hold?: () => number | null;
 }
 
 /** Fit a chrome row by the steps above, now and whenever its width changes. */
@@ -189,13 +199,14 @@ export function fitChromeRow(row: HTMLElement, opts: ChromeFitOptions = {}): Chr
     try {
       row.style.flexWrap = 'nowrap';
       lastWidth = row.clientWidth;
+      const held = Math.min(LAST_STEP, Math.max(0, opts.hold?.() ?? 0));
       if (opts.arrange) {
         opts.arrange(true);
-        if (tryStep(0)) { last = 0; return; }
-        if (tryStep(FIT_STEP.modeName)) { last = FIT_STEP.modeName; return; }
+        if (held === 0 && tryStep(0)) { last = 0; return; }
+        if (held <= FIT_STEP.modeName && tryStep(FIT_STEP.modeName)) { last = FIT_STEP.modeName; return; }
         opts.arrange(false);
       }
-      let s = 0;
+      let s = held;
       while (!tryStep(s) && s < LAST_STEP) s++;
       last = s;
       // Every step spent: wrap rather than clip a control out of reach.

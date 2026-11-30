@@ -14,6 +14,7 @@
 
 import type { Wafer } from '../core/wafer.js';
 import { isYieldEligibleDie, diePassStatus } from '../core/dies.js';
+import { siteJudged, siteRule } from '../stats/overview.js';
 import { getDieKey, type Die, type PositionedDie } from '../core/dies.js';
 import { excludedCounts, testValue } from '../core/dieTable.js';
 import { limitSetName } from '../renderer/valueFilter.js';
@@ -81,7 +82,7 @@ const PANEL_BG    = CLR.panelBg;
 const BORDER      = `1px solid ${CLR.menuBorder}`;
 const LABEL_COLOR = CLR.label;
 const VALUE_COLOR = CLR.value;
-const TITLE_SIZE  = '10px';
+const TITLE_SIZE  = FONT.body;   // a heading is read, so it is body size, not the 10px it used to be
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -107,12 +108,22 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return e;
 }
 
+/**
+ * A statistics table's export, for a host's one Copy / Export CSV row (the Data tab's Statistics view): its title, the
+ * file name, and the columns and rows at full precision. Set on the table's element by the builders when the table is
+ * not the docked panel's own.
+ */
+export interface TableCsv {
+  title: string; fileName: string; build: () => { columns: CsvColumn<any>[]; rows: readonly unknown[] };
+  /** Saves the CSV through the save hook the table was built with. */
+  save: () => void | Promise<void>;
+}
+export const TABLE_CSV = new WeakMap<HTMLElement, TableCsv>();
+
 function sectionTitle(label: string): HTMLDivElement {
   const d = el('div', {
     fontSize:      TITLE_SIZE,
     fontWeight:    '700',
-    letterSpacing: TRACKING,
-    textTransform: 'uppercase',
     color:         LABEL_COLOR,
     marginBottom: SPACE.sm,
   }, label);
@@ -498,6 +509,52 @@ export function buildFieldList(pairs: ReadonlyArray<readonly [string, string]>):
   return grid;
 }
 
+/**
+ * Opens a card listing fields one per line (`buildFieldList`) under `anchor`, the one card a strip's "N more fields" and the
+ * Data tab's "fields the same on every wafer" open. It scrolls when long and closes on Escape (focus back to `trigger`), a
+ * click outside, or the returned function. `trigger` is marked expanded while it is open.
+ */
+export function openFieldListCard(o: {
+  anchor: HTMLElement; trigger: HTMLElement; pairs: ReadonlyArray<readonly [string, string]>; label?: string; onClose?: () => void;
+}): () => void {
+  const { anchor, trigger } = o;
+  const doc = anchor.ownerDocument;
+  const card = doc.createElement('div');
+  card.setAttribute('role', 'dialog');
+  card.setAttribute('aria-label', o.label ?? 'All fields');
+  card.tabIndex = -1;
+  const at = anchor.getBoundingClientRect();
+  const win = doc.defaultView ?? window;
+  const width = Math.min(560, (win.innerWidth || 800) - 24);
+  Object.assign(card.style, {
+    position: 'fixed', top: `${at.bottom + 6}px`, left: `${Math.max(12, Math.min(at.left, (win.innerWidth || 800) - width - 12))}px`,
+    width: `${width}px`, maxHeight: `${Math.max(160, (win.innerHeight || 800) - at.bottom - 24)}px`, overflowY: 'auto',
+    boxSizing: 'border-box', padding: `${SPACE.md} ${SPACE.lg}`, background: CLR.menuBg, border: `1px solid ${CLR.menuBorder}`,
+    borderRadius: RADIUS.control, boxShadow: SHADOW.menu, pointerEvents: 'auto', fontSize: FONT.body, color: CLR.text,
+  } as Partial<CSSStyleDeclaration>);
+  card.appendChild(buildFieldList(o.pairs));
+  menuLayerFor(anchor).appendChild(card);
+  let open = true;
+  const close = (refocus: boolean): void => {
+    if (!open) return;
+    open = false;
+    card.remove();
+    doc.removeEventListener('pointerdown', onOutside, true);
+    doc.removeEventListener('keydown', onKey, true);
+    trigger.setAttribute('aria-expanded', 'false');
+    o.onClose?.();
+    if (refocus) trigger.focus();
+  };
+  const onOutside = (e: Event): void => { if (!card.contains(e.target as Node) && !trigger.contains(e.target as Node)) close(false); };
+  const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') { e.stopPropagation(); close(true); } };
+  doc.addEventListener('pointerdown', onOutside, true);
+  doc.addEventListener('keydown', onKey, true);
+  trigger.setAttribute('aria-expanded', 'true');
+  trigger.setAttribute('aria-haspopup', 'dialog');
+  card.focus();
+  return () => close(false);
+}
+
 /** Order-preserving [key, value] pairs from a metadata-like record, with
  *  null/undefined/empty-string entries dropped. The single source of truth
  *  for "what counts as a displayable metadata field" — shared by the map
@@ -544,6 +601,20 @@ const stripFieldRank = (key: string): number => {
 
 /** The resize observers behind each strip, held weakly by the strip itself. */
 const stripObservers = new WeakMap<HTMLElement, ResizeObserver>();
+/** The way to lay a strip out for a width its host chose. */
+const stripFitters = new WeakMap<HTMLElement, (px: number) => number>();
+
+/**
+ * Lay a metadata strip out for `px` of room, now, and return the width its fields (and the "N more fields" button) take.
+ * For a strip that is only as wide as its content, such as the one in the chrome row: the host measures what the other
+ * controls leave, hands it here, and sizes the strip to the answer, so fields are hidden only when there is no room.
+ * Returns 0 for an element that is not a strip.
+ */
+export function fitMetadataStrip(row: HTMLElement, px: number): number {
+  // The strip may sit inside the element that `buildMetadataStripRow` returns (a stacked-lot line goes above it).
+  const strip = [row, ...Array.from(row.querySelectorAll<HTMLElement>('*'))].find(e => stripFitters.has(e));
+  return strip ? stripFitters.get(strip)!(px) : 0;
+}
 
 /** Most values one field lists on the strip, however much room there is. */
 const STRIP_MAX_VALUES = 12;
@@ -585,7 +656,9 @@ export function buildFacetSummaryChips(
     f.values.slice(0, k).map(v => v.value).join(', ') + (k < f.values.length ? ', \u2026' : '');
 
   const chips = ordered.map(field => {
-    const chip = el('span', { whiteSpace: 'nowrap', minWidth: '0' });
+    // Never shrinks: a field that does not fit is hidden (see `layout`), and one that is shown whole must not be squeezed to nothing
+    // beside its neighbours, where its text would draw over theirs.
+    const chip = el('span', { whiteSpace: 'nowrap', minWidth: '0', flexShrink: '0' });
     const label = el('span', { color: LABEL_COLOR });
     const value = document.createTextNode('');
     chip.append(label, value);
@@ -621,38 +694,11 @@ export function buildFacetSummaryChips(
    * (it sits in a row of controls, where a wrapped line is cramped and cut off), and the card scrolls when the list is long.
    */
   function openPopover(): void {
-    const doc = row.ownerDocument;
-    const card = doc.createElement('div');
-    card.setAttribute('role', 'dialog');
-    card.setAttribute('aria-label', 'All fields');
-    card.tabIndex = -1;
-    const at = row.getBoundingClientRect();
-    const win = doc.defaultView ?? window;
-    const width = Math.min(560, (win.innerWidth || 800) - 24);
-    Object.assign(card.style, {
-      position: 'fixed', top: `${at.bottom + 6}px`, left: `${Math.max(12, Math.min(at.left, (win.innerWidth || 800) - width - 12))}px`,
-      width: `${width}px`, maxHeight: `${Math.max(160, (win.innerHeight || 800) - at.bottom - 24)}px`, overflowY: 'auto',
-      boxSizing: 'border-box', padding: `${SPACE.md} ${SPACE.lg}`, background: CLR.menuBg, border: `1px solid ${CLR.menuBorder}`,
-      borderRadius: RADIUS.control, boxShadow: SHADOW.menu, pointerEvents: 'auto', fontSize: FONT.body, color: CLR.text,
-    } as Partial<CSSStyleDeclaration>);
-    card.appendChild(buildFieldList(ordered.map(f => [attributeLabel(f.key, curation), f.values.map(x => x.value).join(', ')] as const)));
-    menuLayerFor(row).appendChild(card);
-    const close = (refocus: boolean): void => {
-      card.remove();
-      doc.removeEventListener('pointerdown', onOutside, true);
-      doc.removeEventListener('keydown', onKey, true);
-      closePopover = null;
-      toggle.setAttribute('aria-expanded', 'false');
-      if (refocus) toggle.focus();
-    };
-    const onOutside = (e: Event): void => { if (!card.contains(e.target as Node) && !toggle.contains(e.target as Node)) close(false); };
-    const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') { e.stopPropagation(); close(true); } };
-    doc.addEventListener('pointerdown', onOutside, true);
-    doc.addEventListener('keydown', onKey, true);
-    closePopover = () => close(false);
-    toggle.setAttribute('aria-expanded', 'true');
-    toggle.setAttribute('aria-haspopup', 'dialog');
-    card.focus();
+    closePopover = openFieldListCard({
+      anchor: row, trigger: toggle,
+      pairs: ordered.map(f => [attributeLabel(f.key, curation), f.values.map(x => x.value).join(', ')] as const),
+      onClose: () => { closePopover = null; },
+    });
   }
 
   /**
@@ -661,20 +707,26 @@ export function buildFacetSummaryChips(
    * value, and every field after it, goes behind "N more fields". Asked of the layout, not predicted
    * from character counts. With no width yet (not mounted, or an ancestor is hidden) the earlier fixed
    * rule applies: the primary fields with `maxValuesPerField` values, the rest behind the button.
+   *
+   * `forcedPx` is the room a host has worked out for the strip (see `fitMetadataStrip`), for a strip that sizes to its
+   * content instead of filling a box: the width the strip itself has would only ever be what it already takes.
+   * Returns the width the shown fields and the button take.
    */
-  function layout(): void {
-    const px = row.clientWidth;
+  let forcedUsed: number | null = null;
+  function layout(forcedPx?: number): number {
+    const px = forcedPx ?? row.clientWidth;
+    let usedWidth = 0;
     toggle.setAttribute('aria-expanded', String(!!closePopover));
     Object.assign(row.style, { flexWrap: 'nowrap', overflow: 'hidden' });
     let shown = 0;
-    if (!px) {
+    if (!px && forcedPx === undefined) {
       for (const c of chips) {
         const primary = stripFieldRank(c.field.key) !== Number.MAX_SAFE_INTEGER;
         c.chip.style.display = primary ? '' : 'none';
         if (primary) { c.setValues(Math.min(c.field.values.length, maxValuesPerField)); shown++; }
       }
     } else {
-      const gapPx = parseFloat(getComputedStyle(row).columnGap) || 0;
+      const gapPx = parseFloat((row.ownerDocument.defaultView ?? window).getComputedStyle(row).columnGap) || 0;
       toggle.textContent = `${chips.length} more fields`;
       const toggleW = toggle.getBoundingClientRect().width + gapPx;
       let used = 0;
@@ -691,24 +743,55 @@ export function buildFacetSummaryChips(
         // The first field is always shown, clipped if it must be, rather than an empty strip.
         c.setValues(k);
         c.chip.style.display = '';
-        if (shown === 0) Object.assign(c.chip.style, { overflow: 'hidden', textOverflow: 'ellipsis' });
+        if (shown === 0) Object.assign(c.chip.style, { overflow: 'hidden', textOverflow: 'ellipsis', flexShrink: '1' });
         used += lead + w;
         shown++;
       });
+      usedWidth = used;
     }
     const hidden = chips.length - shown;
     toggle.textContent = `${hidden} more field${hidden === 1 ? '' : 's'}`;
     toggle.style.display = hidden > 0 ? '' : 'none';
+    if (hidden > 0 && px) usedWidth += (parseFloat((row.ownerDocument.defaultView ?? window).getComputedStyle(row).columnGap) || 0) + toggle.getBoundingClientRect().width;
+    return usedWidth;
   }
 
   toggle.addEventListener('click', () => { if (closePopover) closePopover(); else openPopover(); });
   layout();
-  // Re-fit when the strip's width changes (a resized window, a panel opening beside it).
-  if (typeof ResizeObserver !== 'undefined') {
-    const observer = new ResizeObserver(() => layout());
+  stripFitters.set(row, (px: number) => { const used = layout(px); forcedUsed = used; return used; });
+  // Re-fit when the strip's width changes (a resized window, a panel opening beside it). The observer is made by the window the
+  // strip is in NOW: a strip is built before it is placed, and a panel moved into a detached wafer's own window is then in a
+  // window whose layout an observer of the opener's does not report. So look again, for a few seconds, until the strip has an
+  // observer of the window it is in; a strip that moves later is caught by the same look when its width next changes.
+  let observer: ResizeObserver | null = null;
+  let observedBy: Window | null = null;
+  const observeInOwnWindow = (): void => {
+    const win = row.ownerDocument.defaultView as (Window & typeof globalThis) | null;
+    // The window's own class where it has one, else the global (a host without a window of its own, or a test harness).
+    const RO = win?.ResizeObserver ?? (typeof ResizeObserver !== 'undefined' ? ResizeObserver : undefined);
+    if (!win || win === observedBy || !RO) return;
+    observer?.disconnect();
+    observedBy = win;
+    observer = new RO(() => {
+      observeInOwnWindow();
+      // A strip sized by its host (`fitMetadataStrip`) is already laid out for the width the host gave it.
+      if (forcedUsed !== null && Math.abs(row.clientWidth - forcedUsed) <= 12) return;
+      forcedUsed = null;
+      layout();
+    });
     observer.observe(row);
     // Kept alive by the row it watches: an observer nothing references can be collected before it ever fires.
     stripObservers.set(row, observer);
+    layout();
+  };
+  observeInOwnWindow();
+  {
+    let tries = 0;
+    const look = (): void => {
+      observeInOwnWindow();
+      if (++tries < 40) setTimeout(look, 250);
+    };
+    setTimeout(look, 250);
   }
   return row;
 }
@@ -1432,15 +1515,7 @@ export function* buildTestSectionSteps(
   title.style.marginBottom = '0';
   headerRow.appendChild(title);
 
-  const exportBtn = document.createElement('button');
-  exportBtn.type = 'button';
-  exportBtn.textContent = 'Test values CSV';
-  wireTooltip(exportBtn, 'Save the test-values table as a CSV file');
-  Object.assign(exportBtn.style, {
-    ...controlStyle('outlined'),
-  } as Partial<CSSStyleDeclaration>);
-  wireControlHover(exportBtn);
-  exportBtn.addEventListener('click', () => {
+  const buildCsv = () => {
     // Values are written as plain numbers at full precision (tableCsv.ts), not in
     // the screen's formatting. Units are per-test (the "Unit" column) rather than
     // baked into each value, so every value column is one consistent kind of cell.
@@ -1488,16 +1563,12 @@ export function* buildTestSectionSteps(
       data.push({ header: DERIVED_CSV_HEADER, get: r => derivedCsvCell(r.entry) });
     }
     const idCols = [...resolveCsvIdentityColumns(csv, data.map(c => c.header)), ...csvPopulationColumn(csv)];
-    exportCsv<Row>(
-      [...idCols.map(c => ({ header: c.label, get: () => c.constant ?? '' })), ...data],
-      rows, 'test-values.csv', onSaveText,
-    );
-  });
-  // The docked Summary panel (which owns its collapsed state, so passes `panel`) does not export:
-  // its "Data tables" button opens the same tables with Export CSV and Copy. A stateless build
-  // (the Data tab's Statistics view and modal) keeps the button.
-  const exportable = panel === undefined;
-  if (exportable) headerRow.appendChild(exportBtn);
+    return { columns: [...idCols.map(c => ({ header: c.label, get: () => c.constant ?? '' })), ...data] as CsvColumn<any>[], rows };
+  };
+  // The docked Summary panel (which owns its collapsed state, so passes `panel`) does not export: Data tables opens the
+  // same tables with Export CSV and Copy. A stateless build (the Data tab's Statistics view) registers its export, and the
+  // view's own Copy / Export CSV row offers it.
+  if (panel === undefined) { outer.dataset.wmapTableCsv = 'test-values'; TABLE_CSV.set(outer, { title: 'Test values', fileName: 'test-values.csv', build: buildCsv, save: () => { const b = buildCsv(); return exportCsv(b.columns, b.rows, 'test-values.csv', onSaveText); } }); }
   outer.appendChild(headerRow);
 
   const table = el('table', {
@@ -1526,13 +1597,10 @@ export function* buildTestSectionSteps(
   for (const h of headers) {
     const th = el('th', {
       textAlign:    h === 'Test' ? 'left' : 'right',
-      // Meta tier: an uppercase, letter-spaced micro-label is 11px/600 by the
-      // type scale, not 12px/700. At body size and 700 it out-shouted the data
-      // underneath it — the header is a signpost, the numbers are the content.
+      // Body size at 600: a column heading is read to know what the numbers are, so it is never below the body
+      // size. The weight, the letter spacing and the muted colour keep it quieter than the data under it.
       fontWeight:   '600',
-      fontSize:     FONT.meta,
-      letterSpacing: TRACKING,
-      textTransform: 'uppercase',
+      fontSize:     FONT.body,
       color:        LABEL_COLOR,
       padding:      '3px 8px 5px',
       borderBottom: `1px solid ${CLR.menuBorder}`,
@@ -1611,7 +1679,6 @@ export function* buildTestSectionSteps(
     stateKey: 'testValues',
     panel,
     render: content => content.appendChild(tableBlock),
-    control: exportable ? () => exportBtn : undefined,
   });
   return shell;
 }
@@ -1662,15 +1729,7 @@ export function buildFunctionalTestSection(
   title.style.marginBottom = '0';
   headerRow.appendChild(title);
 
-  const exportBtn = document.createElement('button');
-  exportBtn.type = 'button';
-  exportBtn.textContent = 'Functional CSV';
-  wireTooltip(exportBtn, 'Save the functional-tests table as a CSV file');
-  Object.assign(exportBtn.style, {
-    ...controlStyle('outlined'),
-  } as Partial<CSSStyleDeclaration>);
-  wireControlHover(exportBtn);
-  exportBtn.addEventListener('click', () => {
+  const buildCsv = () => {
     type Row = typeof rows[number];
     const data: CsvColumn<Row>[] = [
       { header: 'Test', get: r => unmarkedLabel(r.label) },
@@ -1682,16 +1741,9 @@ export function buildFunctionalTestSection(
     // As the parametric export: plain names, and the derivation as a column.
     if (rows.some(r => isDerivedTest(r))) data.push({ header: DERIVED_CSV_HEADER, get: r => derivedCsvCell(r) });
     const idCols = [...resolveCsvIdentityColumns(csv, data.map(c => c.header)), ...csvPopulationColumn(csv)];
-    exportCsv<Row>(
-      [...idCols.map(c => ({ header: c.label, get: () => c.constant ?? '' })), ...data],
-      rows, 'functional-tests.csv', onSaveText,
-    );
-  });
-  // The docked Summary panel (which owns its collapsed state, so passes `panel`) does not export:
-  // its "Data tables" button opens the same tables with Export CSV and Copy. A stateless build
-  // (the Data tab's Statistics view and modal) keeps the button.
-  const exportable = panel === undefined;
-  if (exportable) headerRow.appendChild(exportBtn);
+    return { columns: [...idCols.map(c => ({ header: c.label, get: () => c.constant ?? '' })), ...data] as CsvColumn<any>[], rows };
+  };
+  if (panel === undefined) { outer.dataset.wmapTableCsv = 'functional-tests'; TABLE_CSV.set(outer, { title: 'Functional tests', fileName: 'functional-tests.csv', build: buildCsv, save: () => { const b = buildCsv(); return exportCsv(b.columns, b.rows, 'functional-tests.csv', onSaveText); } }); }
   outer.appendChild(headerRow);
 
   const table = el('table', {
@@ -1705,10 +1757,8 @@ export function buildFunctionalTestSection(
   for (const h of fnHeaders) {
     headRow.appendChild(el('th', {
       textAlign:     h === 'Test' ? 'left' : 'right',
-      fontWeight:    '700',
+      fontWeight:    '600',
       fontSize:      FONT.body,
-      letterSpacing: TRACKING,
-      textTransform: 'uppercase',
       color:         LABEL_COLOR,
       padding:       '3px 8px 5px',
       borderBottom:  `1px solid ${CLR.menuBorder}`,
@@ -1751,7 +1801,7 @@ export function buildFunctionalTestSection(
   headerRow.remove();
   const { outer: shell } = collapsibleSection(
     titleText, true,
-    { stateKey: 'functionalTests', panel, render: content => content.appendChild(fnBlock), control: exportable ? () => exportBtn : undefined },
+    { stateKey: 'functionalTests', panel, render: content => content.appendChild(fnBlock) },
   );
   return shell;
 }
@@ -1919,10 +1969,10 @@ function showOnMapMark(): HTMLSpanElement {
 /** A small text link (Chart, Full table): never inside a row button, since a button in a button is invalid. */
 function textLink(label: string, onClick: () => void, aria?: string): HTMLButtonElement {
   const b = el('button', {
-    border: 'none', background: 'none', padding: `0 ${SPACE.xs}`, fontSize: FONT.meta, color: CLR.icon, cursor: 'pointer',
+    border: 'none', background: 'none', padding: `0 ${SPACE.xs}`, fontSize: FONT.body, color: CLR.icon, cursor: 'pointer',
     textDecoration: 'underline', textUnderlineOffset: '2px', flexShrink: '0', alignSelf: 'center', font: 'inherit',
   }, label) as HTMLButtonElement;
-  b.style.fontSize = FONT.meta;
+  b.style.fontSize = FONT.body;   // `font: inherit` above resets the size, so it is set again here
   b.type = 'button';
   if (aria) b.setAttribute('aria-label', aria);
   wireControlHover(b, 'bare');
@@ -2042,7 +2092,7 @@ export function buildSynthesisSection(
   /** A finding of an item's evidence, or of the low-strength list: its strength and its sentence, showing its dies. */
   const findingRow = (f: StatsFinding): HTMLElement => {
     const r = row({ kind: 'finding', id: f.id }, [sevDot(f.severity), el('span', { flex: '1', minWidth: '0' }, plainBinTerms(f.summary)), marked()]);
-    r.style.fontSize = FONT.meta;
+    r.style.fontSize = FONT.body;   // a clickable row
     return r;
   };
   /**
@@ -2055,7 +2105,7 @@ export function buildSynthesisSection(
     const wrap = el('div', { marginLeft: SPACE.sm });
     const open = ui.opened.has(key) || findings.some(f => f.id === activeFindingId);
     const btn = el('button', {
-      border: 'none', background: 'none', padding: `0 ${SPACE.xs}`, fontSize: FONT.meta, color: CLR.icon, cursor: 'pointer', textAlign: 'left',
+      border: 'none', background: 'none', padding: `0 ${SPACE.xs}`, fontSize: FONT.body, color: CLR.icon, cursor: 'pointer', textAlign: 'left',
     }, `${open ? '▾' : '▸'} ${label}`) as HTMLButtonElement;
     btn.type = 'button';
     btn.setAttribute('aria-expanded', String(open));
@@ -2121,7 +2171,7 @@ export function buildSynthesisSection(
     detail.append(back, title);
     // The row that was focused is hidden now: the keyboard moves to Back (which also scrolls it into view).
     if (!wasDetail) back.focus();
-    if (v.note) detail.appendChild(el('div', { fontSize: FONT.meta, color: LABEL_COLOR, marginBottom: SPACE.sm, lineHeight: LEADING.base }, v.note));
+    if (v.note) detail.appendChild(el('div', { fontSize: FONT.body, color: LABEL_COLOR, marginBottom: SPACE.sm, lineHeight: LEADING.base }, v.note));
     const content = el('div', {});
     detail.appendChild(content);
     // A view's build may return its teardown (a chart's); anything else it returns (a table it appended) is not one.
@@ -2142,7 +2192,7 @@ export function buildSynthesisSection(
   const verdict = el('div', { marginBottom: SPACE.sm });
   verdict.dataset.wmapVerdict = '1';
   verdict.appendChild(el('div', { fontSize: '22px', fontWeight: '600', color: CLR.value, lineHeight: LEADING.tight }, m ? `Yield ${m[1]}` : verdictText));
-  if (m && m[2]) verdict.appendChild(el('div', { fontSize: FONT.meta, color: LABEL_COLOR, lineHeight: LEADING.base, marginTop: SPACE.xxs }, m[2].replace(/^\(|\)\.?$/g, '').replace(/\), /, '; ')));
+  if (m && m[2]) verdict.appendChild(el('div', { fontSize: FONT.body, color: LABEL_COLOR, lineHeight: LEADING.base, marginTop: SPACE.xxs }, m[2].replace(/^\(|\)\.?$/g, '').replace(/\), /, '; ')));
   list.appendChild(verdict);
   // The report and the tables behind everything below, where a reader looks for them first.
   if (extras.reportRow) { extras.reportRow.style.margin = `0 0 ${SPACE.md}`; list.appendChild(extras.reportRow); }
@@ -2158,7 +2208,7 @@ export function buildSynthesisSection(
     const label = `${tests.length} tests`;
     const open = ui.opened.has(`tests:${key}`) || tests.some(t => t.sel.key === activeSelection);
     const btn = el('button', {
-      border: 'none', background: 'none', padding: `0 ${SPACE.xs}`, fontSize: FONT.meta, color: CLR.icon, cursor: 'pointer', textAlign: 'left',
+      border: 'none', background: 'none', padding: `0 ${SPACE.xs}`, fontSize: FONT.body, color: CLR.icon, cursor: 'pointer', textAlign: 'left',
     }, `${open ? '▾' : '▸'} ${label}`) as HTMLButtonElement;
     btn.type = 'button';
     btn.setAttribute('aria-expanded', String(open));
@@ -2171,7 +2221,7 @@ export function buildSynthesisSection(
       li.setAttribute('role', 'listitem');
       const on = activeSelection === t.sel.key;
       const r = el('button', {
-        display: 'flex', gap: SPACE.sm, alignItems: 'baseline', width: '100%', textAlign: 'left', font: 'inherit', fontSize: FONT.meta,
+        display: 'flex', gap: SPACE.sm, alignItems: 'baseline', width: '100%', textAlign: 'left', font: 'inherit', fontSize: FONT.body,
         color: CLR.text, border: `1px solid ${on ? CLR.controlBorder : 'transparent'}`, borderRadius: RADIUS.container,
         background: on ? CLR.bgActive : 'transparent', padding: `${SPACE.xxs} ${SPACE.sm}`, cursor: 'pointer',
       }) as HTMLButtonElement;
@@ -2299,7 +2349,7 @@ export function buildSynthesisSection(
 
   if (shown.length || folded.length || possible.length) {
     const h = el('div', { display: 'flex', alignItems: 'baseline', gap: SPACE.sm, margin: `${SPACE.md} 0 ${SPACE.xs}` });
-    const title = el('span', { fontSize: FONT.meta, fontWeight: '600', color: LABEL_COLOR }, 'Worth a look');
+    const title = el('span', { fontSize: FONT.body, fontWeight: '600', color: LABEL_COLOR }, 'Worth a look');
     title.setAttribute('role', 'heading');
     title.setAttribute('aria-level', '3');
     h.appendChild(title);
@@ -2325,7 +2375,7 @@ export function buildSynthesisSection(
       const lows = rest.filter(x => x.band !== 'possible').length;
       const label = `${rest.length} more${lows === rest.length ? ', all Low' : ''}`;
       const btn = el('button', {
-        border: 'none', background: 'none', padding: `${SPACE.xs} ${SPACE.sm}`, fontSize: FONT.meta, color: CLR.icon, cursor: 'pointer', textAlign: 'left',
+        border: 'none', background: 'none', padding: `${SPACE.xs} ${SPACE.sm}`, fontSize: FONT.body, color: CLR.icon, cursor: 'pointer', textAlign: 'left',
       }, `${open ? '▾' : '▸'} ${label}`) as HTMLButtonElement;
       btn.type = 'button';
       btn.dataset.wmapMore = 'worth';
@@ -2352,7 +2402,7 @@ export function buildSynthesisSection(
       const box = el('div', { marginTop: SPACE.md });
       box.dataset.wmapChecked = '1';
       box.appendChild(el('div', { fontWeight: '600', color: CLR.value, marginBottom: SPACE.xxs }, 'What was compared'));
-      box.appendChild(el('div', { fontSize: FONT.meta, color: LABEL_COLOR, lineHeight: LEADING.base }, checked));
+      box.appendChild(el('div', { fontSize: FONT.body, color: LABEL_COLOR, lineHeight: LEADING.base }, checked));
       content.appendChild(box);
     } });
     const b = el('button', {
@@ -2371,7 +2421,7 @@ export function buildSynthesisSection(
     b.addEventListener('click', () => showView(details.id));
     list.appendChild(b);
   } else {
-    list.appendChild(el('div', { fontSize: FONT.meta, lineHeight: LEADING.base, color: LABEL_COLOR, marginTop: SPACE.md }, checked));
+    list.appendChild(el('div', { fontSize: FONT.body, lineHeight: LEADING.base, color: LABEL_COLOR, marginTop: SPACE.md }, checked));
   }
   // Without the report button at the top (a host that draws this section alone), the report is offered here.
   if (onOpenReport && !extras.reportRow) {
@@ -2433,7 +2483,7 @@ function buildFindingsNoticeRow(notice: FindingsNotice, ownerDocument: Document)
     fontSize: FONT.body, color: CLR.value }, notice.message, ownerDocument));
   if (notice.detail) {
     row.appendChild(el('div', {
-      fontSize: FONT.meta, color: LABEL_COLOR }, notice.detail, ownerDocument));
+      fontSize: FONT.body, color: LABEL_COLOR }, notice.detail, ownerDocument));
   }
   if (notice.actionLabel && notice.onAction) {
     const btn = el('button', controlStyle('outlined') as Record<string, string>,
@@ -2893,6 +2943,20 @@ function openDataTablesModal(
 // ── Reference views: the detail behind the results, one sortable table each ─────────────────────────────────────────
 
 /** One wafer the panel covers, as its reference views read it. `index` is its lot `waferIndex` (0 on a single map). */
+/** Which dies a panel row shows, each judged under its own wafer's pass bins. */
+type DiePick = (d: Die, pass: ReadonlySet<number>) => boolean;
+
+/** The keys of the dies `pick` accepts, by wafer: what a panel row shows on the maps. */
+function keysByWafer(wafers: readonly RefWafer[], pick: DiePick): Record<number, string[]> {
+  const by: Record<number, string[]> = {};
+  for (const w of wafers) {
+    const pass = new Set(w.passBins);
+    const keys = w.dies.filter(d => pick(d, pass)).map(getDieKey);
+    if (keys.length) by[w.index] = keys;
+  }
+  return by;
+}
+
 interface RefWafer {
   index: number;
   label: string;
@@ -2937,11 +3001,7 @@ function referenceViews(o: {
   const pct = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${v.toFixed(1)}%`);
   const views: ReferenceView[] = [];
   const show = (sel: DieSelection) => (onShowDies ? () => onShowDies(sel) : undefined);
-  const keysWhere = (pick: (d: Die) => boolean): Record<number, string[]> => {
-    const by: Record<number, string[]> = {};
-    for (const w of o.wafers) { const keys = w.dies.filter(pick).map(getDieKey); if (keys.length) by[w.index] = keys; }
-    return by;
-  };
+  const keysWhere = (pick: DiePick) => keysByWafer(o.wafers, pick);
 
   // Wafers: each wafer's yield, with the fields that tell the wafers apart (a split, a tool), lowest first.
   if (o.lot && o.wafers.length > 1) {
@@ -3144,7 +3204,7 @@ function glanceSections(o: GlanceInput, openView: (id: string) => void, synthesi
     const h = el('div', { display: 'flex', alignItems: 'baseline', gap: SPACE.sm, margin: `${SPACE.md} 0 ${SPACE.xs}` });
     const t = view ? textLink(`${title} ▸`, () => openView(view), `${title}: the full table`) : el('span', {}, title);
     if (view) t.dataset.wmapReference = view;
-    Object.assign(t.style, { fontSize: FONT.meta, fontWeight: '600', color: LABEL_COLOR, padding: '0', textDecoration: 'none' } as Partial<CSSStyleDeclaration>);
+    Object.assign(t.style, { fontSize: FONT.body, fontWeight: '600', color: LABEL_COLOR, padding: '0', textDecoration: 'none' } as Partial<CSSStyleDeclaration>);
     t.setAttribute('role', 'heading');
     t.setAttribute('aria-level', '3');
     h.appendChild(t);
@@ -3175,11 +3235,7 @@ function glanceSections(o: GlanceInput, openView: (id: string) => void, synthesi
     return b;
   };
   const show = (sel: DieSelection) => (onShowDies ? () => onShowDies(sel) : undefined);
-  const keysWhere = (pick: (d: Die) => boolean): Record<number, string[]> => {
-    const by: Record<number, string[]> = {};
-    for (const w of o.wafers) { const keys = w.dies.filter(pick).map(getDieKey); if (keys.length) by[w.index] = keys; }
-    return by;
-  };
+  const keysWhere = (pick: DiePick) => keysByWafer(o.wafers, pick);
 
   // ── The wafers, as a strip (a lot) ──────────────────────────────────────────────────────────────────────────────
   const ranked = o.wafers.filter(w => w.yieldPercent !== null);
@@ -3227,7 +3283,7 @@ function glanceSections(o: GlanceInput, openView: (id: string) => void, synthesi
     line.setAttribute('vector-effect', 'non-scaling-stroke');
     svg.appendChild(line);
     box.appendChild(svg);
-    const names = el('div', { fontSize: FONT.meta, color: LABEL_COLOR, lineHeight: LEADING.base, display: 'flex', flexWrap: 'wrap', gap: `0 ${SPACE.xs}`, alignItems: 'baseline' });
+    const names = el('div', { fontSize: FONT.body, color: LABEL_COLOR, lineHeight: LEADING.base, display: 'flex', flexWrap: 'wrap', gap: `0 ${SPACE.xs}`, alignItems: 'baseline' });
     names.appendChild(el('span', {}, lowest.length ? 'Below the mean:' : 'Every wafer within a point of the mean'));
     lowest.forEach((w, i) => {
       const link = textLink(`${w.label} ${pct(w.yieldPercent!)}${i < lowest.length - 1 ? ',' : ''}`, () => onShowDies?.({ key: `wafer:${w.index}`, label: w.label, waferIndices: [w.index] }), `Outline ${w.label} on the map`);
@@ -3323,7 +3379,7 @@ function glanceSections(o: GlanceInput, openView: (id: string) => void, synthesi
       }
       if (quads.length) {
         const lo = minOf(quads.map(q => q.yieldPercent)), hi = maxOf(quads.map(q => q.yieldPercent));
-        box.appendChild(el('div', { fontSize: FONT.meta, color: LABEL_COLOR, padding: `${SPACE.xxs} ${SPACE.sm}` }, `Quadrants ${pct(lo)}–${pct(hi)}.`));
+        box.appendChild(el('div', { fontSize: FONT.body, color: LABEL_COLOR, padding: `${SPACE.xxs} ${SPACE.sm}` }, `Quadrants ${pct(lo)}–${pct(hi)}.`));
       }
       out.push(box);
     }
@@ -3334,12 +3390,10 @@ function glanceSections(o: GlanceInput, openView: (id: string) => void, synthesi
   for (const w of o.wafers) {
     const passSet = new Set(w.passBins);
     for (const d of w.dies) {
-      if (d.siteNum === undefined || !isYieldEligibleDie(d)) continue;
-      const v = diePassStatus(d, passSet);
-      if (v === undefined) continue;
-      const t = siteTally.get(d.siteNum) ?? siteTally.set(d.siteNum, { pass: 0, total: 0 }).get(d.siteNum)!;
+      if (!siteJudged(d, passSet)) continue;
+      const t = siteTally.get(d.siteNum!) ?? siteTally.set(d.siteNum!, { pass: 0, total: 0 }).get(d.siteNum!)!;
       t.total++;
-      if (v) t.pass++;
+      if (diePassStatus(d, passSet)) t.pass++;
     }
   }
   if (siteTally.size > 1) {
@@ -3357,12 +3411,13 @@ function glanceSections(o: GlanceInput, openView: (id: string) => void, synthesi
         const key = `site:${site}`;
         const on = site === flagged;
         box.appendChild(glanceRow([el('span', { flex: '1', fontWeight: on ? '600' : '400', color: on ? CLR.warnText : CLR.text }, `Site ${site}`), bar(y / 100, on ? CLR.warnText : QUANTITY_BAR, '96px'), el('span', { width: '44px', textAlign: 'right' }, pct(y))],
-          show({ key, label: `Site ${site}`, dieKeysByWafer: keysWhere(d => d.siteNum === site && isYieldEligibleDie(d)) }), key, activeSelection === key));
+          // The dies the yield beside it is out of.
+          show({ key, label: `Site ${site}`, dieKeysByWafer: keysWhere(siteRule(site)) }), key, activeSelection === key));
       }
-      if (siteItem) box.appendChild(el('div', { fontSize: FONT.meta, color: LABEL_COLOR, lineHeight: LEADING.base, padding: `${SPACE.xxs} ${SPACE.sm}` }, plainBinTerms(siteItem.reason)));
+      if (siteItem) box.appendChild(el('div', { fontSize: FONT.body, color: LABEL_COLOR, lineHeight: LEADING.base, padding: `${SPACE.xxs} ${SPACE.sm}` }, plainBinTerms(siteItem.reason)));
     } else {
       const ys = sites.map(([, t]) => 100 * t.pass / t.total);
-      box.appendChild(el('div', { fontSize: FONT.meta, color: LABEL_COLOR, lineHeight: LEADING.base, padding: `0 ${SPACE.sm}` },
+      box.appendChild(el('div', { fontSize: FONT.body, color: LABEL_COLOR, lineHeight: LEADING.base, padding: `0 ${SPACE.sm}` },
         `${pct(minOf(ys))}–${pct(maxOf(ys))} across ${sites.length} sites; about ${count(sites[0][1].total)} dies each is too few to tell them apart.`));
     }
     out.push(box);

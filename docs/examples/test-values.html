@@ -26,7 +26,7 @@
     Continuous parametric data stored in <code>die.testValues</code> as a <code>testNumber → value</code> map.
     <code>testDefs</code> gives each test a name and unit — the toolbar mode menu, tooltips, and colorbar all update automatically.
     Vth has test limits defined (<code>limitLow</code> / <code>limitHigh</code>): in <strong>Test value</strong> mode dies outside them keep the gradient fill and are flagged with a ▽/△ triangle marker (in either colorbar range).
-    Enable <strong>Limit pass/fail</strong> (via the Overlays menu or the button below) to replace the gradient with categorical pass·fail-low·fail-high colouring — reads <code>passFailDisplay: 'spec'</code>. The button is disabled for tests without limits.
+    Enable <strong>Limit pass/fail</strong> (via the View menu or the button below) to replace the gradient with categorical pass·fail-low·fail-high colouring — reads <code>passFailDisplay: 'spec'</code>. The button is disabled for tests without limits.
     Use the toolbar bracket button to switch the colorbar between the limit window and the full data range.
     Continuity is a <strong>functional</strong> test (<code>testType: 'F'</code>) — it has no measured value, only a recorded verdict in <code>die.testPass</code>. Selecting it always renders as <strong>Test pass/fail</strong> (<code>passFailDisplay: 'test'</code>), forced regardless of the requested display, since a functional test has nothing to show on a gradient.
   </div>
@@ -231,7 +231,7 @@
     const VTH_TEST = 1060; // only test with limits — start here so the demo is self-explanatory
 
     // Mount in value mode on Vth so out-of-spec dies (▽/△ markers) are visible immediately.
-    // The Overlays menu exposes "Limit pass/fail" (limits) and "Test pass/fail" (recorded
+    // The View menu exposes "Limit pass/fail" (limits) and "Test pass/fail" (recorded
     // verdict, always on for a functional active test) toggles when applicable.
     const ctrl = renderWaferMap(document.getElementById('map'), result, {
       viewOptions: {

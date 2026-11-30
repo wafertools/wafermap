@@ -80,7 +80,7 @@ The solid, categorical colouring shown in `value` plot mode in place of the cont
 
 ## Process capability (Cp / Cpk / Pp / Ppk)
 
-A statistical measure of how well a parametric test's values fit within its limits (spec limits where it has both, its test limits otherwise) — the Insights tab's Distributions sub-tab plots one box per test, normalised so `limitLow = 0` and `limitHigh = 1` where both limits are defined, worst `Ppk` first. `Cp`/`Cpk` ("potential"/short-term capability) use the pooled *within-wafer* standard deviation, treating each wafer as the natural short-term subgroup; `Cp` ignores how centered the distribution is, `Cpk` penalizes an off-center mean. `Pp`/`Ppk` ("performance"/long-term capability) use the plain standard deviation across every die instead. Higher is better; ≥1.33 is a common (but process-specific) threshold for "capable." `Cp`/`Cpk` are omitted when no wafer contributes at least two values (no within-subgroup variance is computable). Tests missing one or both limits are not omitted from the chart — they still appear (muted, dashed, no capability indices), normalized onto their own observed range instead, and sorted after tests with limits by most-variable-first, since a lot with sparse limit coverage would otherwise render an all-but-empty chart. *Library mapping: `StatsSummary.stats.capability` and `LotStatsSummary.stats.capability` (`TestCapability`), from `analyzeWaferMap`/`analyzeWaferLot` with `computePerTestStats`.*
+A statistical measure of how well a parametric test's values fit within its limits (spec limits where it has both, its test limits otherwise) — the Insights tab's Distributions sub-tab plots one box per test, normalised so `limitLow = 0` and `limitHigh = 1` where both limits are defined, worst `Ppk` first. `Cp`/`Cpk` ("potential"/short-term capability) use the *within-wafer* standard deviation, combined over the wafers, treating each wafer as the natural short-term subgroup; `Cp` ignores how centered the distribution is, `Cpk` penalizes an off-center mean. `Pp`/`Ppk` ("performance"/long-term capability) use the plain standard deviation across every die instead. Higher is better; ≥1.33 is a common (but process-specific) threshold for "capable." `Cp`/`Cpk` are omitted when no wafer contributes at least two values (no within-subgroup variance is computable). Tests missing one or both limits are not omitted from the chart — they still appear (muted, dashed, no capability indices), normalized onto their own observed range instead, and sorted after tests with limits by most-variable-first, since a lot with sparse limit coverage would otherwise render an all-but-empty chart. *Library mapping: `StatsSummary.stats.capability` and `LotStatsSummary.stats.capability` (`TestCapability`), from `analyzeWaferMap`/`analyzeWaferLot` with `computePerTestStats`.*
 
 ## Welch test, Kruskal–Wallis and q-value
 
@@ -138,7 +138,7 @@ records the same lot ID ("Lot LOT123 · 13 wafers", "lot median"); otherwise it 
 
 ## Wafer attribute
 
-A fact about a whole wafer that came with the data or was assigned afterwards: its lot, product, test program, temperature, operator, test date, slot, or a label such as a process **split**. A wafer attribute separates *wafers*; it is what **Group by** pools them on. A split (TT, FF, SS…) is one wafer attribute, not a separate mechanism. *Library mapping: `WaferMetadata`, the `attributes` render option, `attributeLabel`.*
+A fact about a whole wafer that came with the data or was assigned afterwards: its lot, product, test program, temperature, operator, test date, slot, or a label such as a process **split**. A wafer attribute separates *wafers*; it is what **Group by** groups them by. A split (TT, FF, SS…) is one wafer attribute, not a separate mechanism. *Library mapping: `WaferMetadata`, the `attributes` render option, `attributeLabel`.*
 
 ## Die region
 
@@ -150,11 +150,11 @@ The outcome of a go/no-go: a functional test's pass or fail, or a derived test t
 
 ## Group by
 
-Pools whole *wafers* by a wafer attribute (lot, split, temperature) for every chart on the Insights tab, so each chart draws one group per value. It takes wafer attributes only. To separate the dies within each wafer, use **Compare by**.
+Groups whole *wafers* by a wafer attribute (lot, split, temperature) for every chart on the Insights tab, so each chart draws one group per value. It takes wafer attributes only. To separate the dies within each wafer, use **Compare by**.
 
 ## Compare by
 
-What a single chart separates its marks by: its **Colour**, and on a bar or box its **Categories**. It takes a wafer attribute or a die region, a bin, a site or a verdict. Where **Group by** pools wafers for the whole tab, Compare by acts on one chart.
+What a single chart separates its marks by: its **Split and colour by**, and on a bar or box its **Categories (X axis)**. It takes a wafer attribute or a die region, a bin, a site or a verdict. Where **Group by** groups wafers for the whole tab, Compare by acts on one chart.
 
 ## Lot stack
 

@@ -15,10 +15,9 @@ import {
 
 test('listValueColorSchemes — the reader\'s gradients for a measured value, and only those', () => {
   const names = listValueColorSchemes().map(s => s.name);
-  for (const expected of ['default', 'cividis', 'greyscale', 'inferno', 'traffic', 'jet']) {
+  for (const expected of ['default', 'cividis', 'greyscale', 'plasma', 'inferno', 'mako', 'traffic', 'jet']) {
     assert.ok(names.includes(expected), `missing gradient: ${expected}`);
   }
-  for (const gone of ['plasma', 'mako']) assert.ok(!names.includes(gone), `${gone} is not offered`);
   for (const fixed of ['counts', 'diverging']) assert.ok(!names.includes(fixed), `${fixed} has a fixed meaning, so it is not a choice`);
 });
 

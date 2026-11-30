@@ -93,7 +93,10 @@ test('Statistics is the default view, and keeps the test-values table and its ex
   const { items, lot } = lotItems(3);
   const tab = mount(items, lot);
   assert.equal(tab.el.querySelector('[data-wmap-data-view="statistics"]').getAttribute('aria-checked'), 'true');
-  assert.ok([...dataRoot(tab).querySelectorAll('button')].some(b => b.textContent === 'Test values CSV'));
+  // One Copy / Export CSV row, as in Wafers and Dies; the tables publish their export to it rather than carry buttons.
+  assert.ok(dataRoot(tab).querySelector('[data-wmap-data-export]') && dataRoot(tab).querySelector('[data-wmap-data-copy]'));
+  assert.ok(dataRoot(tab).querySelector('[data-wmap-table-csv="test-values"]'), 'the test-values table offers its export');
+  assert.ok(![...dataRoot(tab).querySelectorAll('button')].some(b => /CSV$/.test(b.textContent) && !b.dataset.wmapDataExport), 'no per-table CSV buttons');
   assert.match(dataRoot(tab).textContent, /vth/);
 });
 
@@ -105,9 +108,8 @@ test('with Group by, Statistics shows one block per group', () => {
   const option = [...dom.window.document.querySelectorAll('[role="option"]')].find(o => o.textContent.trim().startsWith('Split'));
   assert.ok(option, 'the split field is offered');
   click(option);
-  const headings = [...dataRoot(tab).children[1].querySelectorAll(':scope > div > div')]
-    .map(d => d.textContent).filter(t => /: (TT|FF)$/.test(t));
-  assert.equal(headings.length, 2, headings.join(' | '));
+  const blocks = [...dataRoot(tab).querySelectorAll('[data-wmap-stats-group]')].map(b => b.dataset.wmapStatsGroup);
+  assert.deepEqual(blocks.sort(), ['Split: FF', 'Split: TT']);
 });
 
 // ── Dies ─────────────────────────────────────────────────────────────────────
@@ -162,7 +164,7 @@ test('Dies: switching to Long keeps the sort, writes a row per die per test, and
   // 48 dies × 2 tests, less the 2 dies (one per wafer) with no idsat result.
   assert.equal(rows.length, 48 * 2 - 2);
   assert.ok(rows.every(r => r.split(',')[header.indexOf('Value')] !== ''));
-  assert.match(dataRoot(tab).querySelector('[data-wmap-data-note]').textContent, /Long format/);
+  assert.match(dataRoot(tab).querySelector('[data-wmap-data-how]').textContent, /Long format/);
 });
 
 test('Dies: Copy is offered for a small table and puts tab-separated text on the clipboard', async () => {
@@ -200,7 +202,16 @@ test('Wafers: a row per wafer with the lot yield figure, metadata and per-test m
   // The numbers come first; what differs between wafers follows them; what is the same on every wafer is said once.
   assert.ok(heads.indexOf('Yield %') < heads.indexOf('vth (V) mean') && heads.indexOf('vth (V) mean') < heads.indexOf('Split'), `numbers before attributes: ${heads}`);
   assert.ok(!heads.includes('Lot'), 'the lot, the same on every wafer, is not repeated down a column');
-  assert.match(dataRoot(tab).querySelector('[data-wmap-wafers-same]').textContent, /^Same on every wafer: .*Lot LOT1/);
+  // Named once, behind a link that opens them as a list (the lot details strip's card), not a run-on line.
+  const shared = dataRoot(tab).querySelector('[data-wmap-data-shared]');
+  assert.match(shared.textContent, /^\d+ fields? (is|are) the same on every wafer ▸$/);
+  click(shared);
+  const card = dom.window.document.querySelector('[role="dialog"][aria-label="Fields the same on every wafer"]');
+  assert.ok(card, 'the link opens the field card');
+  assert.match(card.textContent, /Lot\s*LOT1/);
+  assert.equal(shared.getAttribute('aria-expanded'), 'true');
+  card.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(dom.window.document.querySelector('[aria-label="Fields the same on every wafer"]'), null, 'Escape closes it');
   click(dataRoot(tab).querySelector('[data-wmap-data-export]'));
   assert.equal(saved.n, 'wafers.csv');
   const lines = saved.c.split('\n');
@@ -237,7 +248,11 @@ test('Statistics: with Group by on, one table compares every test across the gro
   assert.equal(rows[0][0], rows[1][0]);
   assert.deepEqual([rows[0][1], rows[1][1]].sort(), ['FF', 'TT']);
   assert.notEqual(rows[0][0], rows[2][0]);
-  click(box.querySelector('[data-wmap-group-stats-csv]'));
+  // Several tables on the view: Export CSV asks which.
+  click(dataRoot(tab).querySelector('[data-wmap-data-export]'));
+  const choice = [...dom.window.document.querySelectorAll('[role="menuitem"]')].find(i => /Compared across Split/.test(i.textContent));
+  assert.ok(choice, 'the comparison is offered by its title');
+  click(choice);
   assert.match(saved.n, /^statistics-by-split\.csv$/);
   const lines = saved.c.split('\n');
   assert.equal(lines[0], 'Test number,Test,Unit,Split,N,Min,Q1,Median,Mean,Q3,Max,Std dev,Below lo,Above hi,Ppk,Limit yield %');
@@ -479,5 +494,67 @@ test('Wafers: each hard bin is a column of dies and share, and Yield-eligible di
   assert.ok(!heads.includes('Yield-eligible dies'), 'every die is yield-eligible here');
   const cell = dataRoot(tab).querySelector('tbody tr[aria-rowindex]').children[heads.findIndex(h => /^Bin 1/.test(h))].textContent;
   assert.match(cell, /^\d[\d,]* · \d+\.\d%$/);
+  tab.destroy();
+});
+
+// ── Dies: the fields of each die's wafer ─────────────────────────────────────
+
+test('Dies: a wafer field that groups the wafers is a column after Wafer, with each die\'s own value, and is in the export', async () => {
+  const { items, lot } = lotItems(4);
+  let saved;
+  const tab = mount(items, lot, 'data', { onSaveText: (c, n) => { saved = { c, n }; } });
+  choose(tab, 'dies');
+  const heads = [...dataRoot(tab).querySelectorAll('th')].map(t => t.textContent);
+  assert.equal(heads[0], 'Wafer');
+  assert.equal(heads[1], 'Split', `the grouping field follows Wafer: ${heads}`);
+  assert.ok(!heads.includes('Lot'), 'a field the same on every wafer is not a column');
+  // Named behind the link, as in the Wafers table.
+  assert.match(dataRoot(tab).querySelector('[data-wmap-data-shared]').textContent, /the same on every wafer/);
+  // A filter on it narrows the dies; a die's value is its own wafer's.
+  const cells = drawnRows(tab).map(r => [...r.children].map(c => c.textContent));
+  for (const c of cells) assert.equal(c[1], Number(c[0].slice(1)) % 2 ? 'TT' : 'FF', `${c[0]} is ${c[1]}`);
+  click(dataRoot(tab).querySelector('[data-wmap-data-export]'));
+  const text = typeof saved.c === 'string' ? saved.c : await saved.c.text();
+  const [header, ...lines] = text.trim().split('\n');
+  const h = header.split(',');
+  assert.ok(h.includes('Split') && h.includes('Lot'), `both are in the export: ${header}`);
+  const w = h.indexOf('Wafer'), sp = h.indexOf('Split');
+  assert.deepEqual([...new Set(lines.map(l => l.split(',')).map(c => `${c[w]}=${c[sp]}`))].sort(), ['W1=TT', 'W2=FF', 'W3=TT', 'W4=FF']);
+  tab.destroy();
+});
+
+test('Dies: with Group by set, its field comes first', () => {
+  const { items, lot } = lotItems(4);
+  const tab = mount(items, lot, 'data');
+  tab.el.querySelector('[data-wmap-select="group-by"]').click();
+  [...dom.window.document.querySelectorAll('[role="option"]')].find(o => /^Split/.test(o.textContent)).click();
+  choose(tab, 'dies');
+  const heads = [...dataRoot(tab).querySelectorAll('th')].map(t => t.textContent);
+  assert.equal(heads[1], 'Split');
+  tab.destroy();
+});
+
+test('Columns sets cards, so the Data tab, which is tables, has no Columns control and ignores its keys', () => {
+  const { items, lot } = lotItems(3);
+  const tab = mount(items, lot, 'overview');
+  assert.ok(tab.el.querySelector('[data-wmap-select="insights-columns"]'), 'Overview has Columns');
+  click(tab.el.querySelector('[data-wmap-insights-tab="data"]'));
+  assert.equal(tab.el.querySelector('[data-wmap-select="insights-columns"]'), null, 'the Data tab has none');
+  dom.window.document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: '2', bubbles: true }));
+  click(tab.el.querySelector('[data-wmap-insights-tab="overview"]'));
+  assert.equal(tab.el.querySelector('[data-wmap-select="insights-columns"]').textContent.replace(/\s*▾\s*$/, '').trim(), 'Auto', 'a key pressed on the Data tab changed nothing');
+  tab.destroy();
+});
+
+test('Dies: a Pass / fail column after the bins, by each die\'s wafer\'s pass bins, plotted as the Pass / fail field', () => {
+  const { items, lot } = lotItems(2);
+  const tab = mount(items, lot, 'data');
+  choose(tab, 'dies');
+  const heads = [...dataRoot(tab).querySelectorAll('thead tr:first-child th')].map(t => t.textContent);
+  const at = heads.indexOf('Pass / fail');
+  assert.ok(at > heads.indexOf('Hard bin'), `after the bins: ${heads}`);
+  const rows = drawnRows(tab).map(r => [...r.children].map(c => c.textContent));
+  const hb = heads.indexOf('Hard bin');
+  for (const c of rows) assert.equal(c[at], c[hb] === '1' ? 'Pass' : 'Fail', `bin ${c[hb]} is ${c[at]}`);
   tab.destroy();
 });

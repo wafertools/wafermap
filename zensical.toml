@@ -54,38 +54,44 @@ nav = [
     { "Overview" = "examples/index.md" },
     { "Start here" = [
       { "Showcase"                       = "examples/showcase.html"      },
-      { "Charting a selection"           = "examples/drilldown.html"     },
+      { "Your first wafer map"           = "examples/first-map.html"      },
+      { "Loading CSV data"               = "examples/csv-data.html"       },
     ]},
-    { "What your users get" = [
+    { "Reading a wafer and a lot" = [
       { "Findings, Summary panel and galleries" = "examples/statistics.html" },
       { "Chart gallery"                  = "examples/insights.html"        },
       { "Charts, tables and attributes"  = "examples/insights-plots.html"  },
+      { "Charting a selection"           = "examples/drilldown.html"     },
       { "Filtering wafers and dies"      = "examples/filters.html"         },
-      { "Validity limits"                = "examples/validity-limits.html" },
-      { "Derived tests and sweeps"       = "examples/derived-tests.html"   },
-      { "Parametric sweeps"              = "examples/sweeps.html"          },
-      { "Reticle overlays"               = "examples/reticle.html"         },
-      { "Multi-project wafers"           = "examples/multi-project-wafer.html" },
-      { "Multi-site parallel testing"    = "examples/test-sites.html"      },
-      { "Real wafer data (WM-811K)"      = "examples/real-data.html"       },
-      { "Mixed patterns (MixedWM38)"     = "examples/mixedwm38.html"       },
     ]},
-    { "Building it: data in" = [
-      { "Your first wafer map"           = "examples/first-map.html"      },
-      { "Loading CSV data"               = "examples/csv-data.html"       },
+    { "Your data" = [
       { "Geometry and inference"         = "examples/geometry.html"       },
       { "Bins and yield"                 = "examples/named-bins.html"     },
       { "Test values"                    = "examples/test-values.html"    },
+      { "Validity limits"                = "examples/validity-limits.html" },
       { "Bin colours"                    = "examples/bin-colours.html"    },
       { "Retests"                        = "examples/retests.html"        },
       { "Metadata / layout mode"         = "examples/metadata-mode.html"  },
     ]},
-    { "Building it: display, interaction and scale" = [
+    { "Display and interaction" = [
       { "Display control"                = "examples/display-control.html" },
       { "Theming"                        = "examples/theming.html"         },
       { "Interaction API"                = "examples/interaction.html"     },
+    ]},
+    { "Wafer layouts" = [
+      { "Reticle overlays"               = "examples/reticle.html"         },
+      { "Multi-project wafers"           = "examples/multi-project-wafer.html" },
+      { "Multi-site parallel testing"    = "examples/test-sites.html"      },
+    ]},
+    { "Advanced analysis" = [
+      { "Derived tests"                   = "examples/derived-tests.html"   },
+      { "Sweeps"                          = "examples/sweeps.html"          },
+    ]},
+    { "Scale and real data" = [
       { "Web Worker"                     = "examples/worker.html"          },
       { "wafermap vs Plotly.js"          = "examples/comparison.html"      },
+      { "Real wafer data (WM-811K)"      = "examples/real-data.html"       },
+      { "Mixed patterns (MixedWM38)"     = "examples/mixedwm38.html"       },
     ]},
     { "Experimental: charts from your own data" = [
       { "Charts only"                    = "examples/own-data-charts-only.html"    },

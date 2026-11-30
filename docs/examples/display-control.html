@@ -80,7 +80,7 @@
     <div class="demo-sep"></div>
     <span class="demo-title">Controlling the display</span>
     <span class="demo-desc">
-      setOptions · onViewOptionsChange · registerDataColorScheme · toolbar ↔ external controls stay in sync
+      setOptions · onViewOptionsChange · your own colours · toolbar ↔ external controls stay in sync
     </span>
   </header>
 
@@ -89,10 +89,12 @@
     The external controls in the sidebar stay in sync with the toolbar — change either one and both update.
     The programmatic action buttons demonstrate <code>resetZoom()</code> and <code>highlightBin</code>.
     <br><br>
-    The <strong>Data colours</strong> dropdown includes <strong>teal-rose</strong>, which this page registers with
-    <code>registerDataColorScheme()</code> before rendering. Pick it here, or open the toolbar's own <strong>Colours</strong>
-    menu and see it listed there too. That is the point of registering rather than passing colours per call: a registered
-    scheme becomes available everywhere, with no further wiring.
+    This page brings its own colours in the two ways a host usually needs. <strong>Site bins</strong> and
+    <strong>Site thermal</strong> are a bin palette and a value gradient, registered with
+    <code>registerBinColorScheme()</code> and <code>registerValueColorScheme()</code>; the map starts with them, and they
+    stay when you pick another data colour scheme. <strong>Teal / Rose</strong> is a complete data colour scheme,
+    registered with <code>registerDataColorScheme()</code>. Choose them here or in the toolbar's own <strong>Colours</strong>
+    menu, which lists all three: a registered colour set is available everywhere, with no further wiring.
     Note these are the <em>data</em> colours (dies, charts and tints). Theming the surrounding chrome is a separate
     mechanism — see the <a href="theming.html">theming demo</a>.
   </div>
@@ -135,6 +137,22 @@
             </div>
 
             <div class="ctrl-row">
+              <label>Bin colours</label>
+              <select id="ext-bins">
+                <option value="default">Scheme colours</option>
+                <option value="site-bins">Site bins</option>
+              </select>
+            </div>
+
+            <div class="ctrl-row">
+              <label>Value colours</label>
+              <select id="ext-values">
+                <option value="default">Scheme colours</option>
+                <option value="site-thermal">Site thermal</option>
+              </select>
+            </div>
+
+            <div class="ctrl-row">
               <label>Rotation</label>
               <select id="ext-rotation">
                 <option value="0">0°</option>
@@ -163,7 +181,17 @@
 
         <!-- ── The custom scheme registered by this page ── -->
         <div class="section" id="custom-schemes">
-          <div class="section-heading">Custom colour scheme</div>
+          <div class="section-heading">Custom colour schemes</div>
+          <div class="info-box">
+            <code>registerBinColorScheme('site-bins', { label, pass, fail })</code><br>
+            <code>registerValueColorScheme('site-thermal', { label, forValue })</code>
+            <br><br>
+            A bin palette is <code>pass</code> colours for passing bins and <code>fail</code> colours for the rest; the bin
+            number picks the colour within its list, so a bin keeps its colour in every lot. A value gradient maps 0 (lowest)
+            to 1 (highest) to a colour. Chosen with <code>binColorScheme</code> and <code>valueColorScheme</code>, they
+            replace those colours of whichever data colour scheme the reader picks.
+          </div>
+          <div class="swatch-row" id="sw-site"></div>
           <div class="info-box">
             <code>registerDataColorScheme('teal-rose', { measured, rating, signed, counts, categories, bins, passFail, quantity })</code>
             <br><br>
@@ -171,7 +199,8 @@
             signed scale, a counts scale, categories, a bin palette (<code>pass</code> colours for passing bins and
             <code>fail</code> colours for the rest, so the bin number picks the colour within its list and a bin keeps
             its colour in every lot), the pass/fail display and a bar colour. Schemes are global, persist for the life
-            of the page, and appear in the toolbar's Colours menu automatically.
+            of the page, and appear in the toolbar's Colours menu automatically. Use one to match your application's
+            theme; for your own bins or test-value colours alone, the two calls above are enough.
           </div>
           <div class="swatch-row" id="sw-custom"></div>
         </div>
@@ -209,6 +238,14 @@
               <td id="st-colours">—</td>
             </tr>
             <tr>
+              <td>binColorScheme</td>
+              <td id="st-bins">—</td>
+            </tr>
+            <tr>
+              <td>valueColorScheme</td>
+              <td id="st-values">—</td>
+            </tr>
+            <tr>
               <td>rotation</td>
               <td id="st-rotation">—</td>
             </tr>
@@ -229,12 +266,33 @@
   </div>
 
   <script type="module">
-    import { buildWaferMap, registerDataColorScheme } from 'wafermap';
+    import { buildWaferMap, registerBinColorScheme, registerValueColorScheme, registerDataColorScheme } from 'wafermap';
     import { analyzeWaferMap } from 'wafermap/stats';
     import { renderWaferMap } from 'wafermap/render';
     import { makeResults, WAFER_CONFIG, DIE_CONFIG, TEST_DEFS } from './data.js';
 
-    // ── Register a custom data colour scheme before any renderWaferMap call ───────
+    // ── Register your own colours before any renderWaferMap call ──────────────────
+    //
+    // A bin palette and a value gradient: each replaces that part of whichever data colour scheme the reader picks,
+    // and the Colours menu lists them under Bin colours and Value colours.
+
+    const SITE_PASS = ['#1a9850', '#91cf60'];
+    const SITE_FAIL = ['#d73027', '#4575b4', '#fdae61', '#762a83'];
+    registerBinColorScheme('site-bins', { label: 'Site bins', pass: SITE_PASS, fail: SITE_FAIL });
+
+    // t is 0 for the lowest value on the colour bar and 1 for the highest.
+    const SITE_STOPS = [[49, 54, 149], [116, 173, 209], [254, 224, 144], [244, 109, 67], [165, 0, 38]];
+    registerValueColorScheme('site-thermal', {
+      label: 'Site thermal',
+      forValue: (t) => {
+        const u = Math.min(1, Math.max(0, t)) * (SITE_STOPS.length - 1);
+        const i = Math.min(SITE_STOPS.length - 2, Math.floor(u)), f = u - i;
+        const [r, g, b] = SITE_STOPS[i].map((v, k) => Math.round(v + (SITE_STOPS[i + 1][k] - v) * f));
+        return `rgb(${r}, ${g}, ${b})`;
+      },
+    });
+
+    // ── And a complete data colour scheme ─────────────────────────────────────────
     //
     // A scheme is a colour set for each role (measured, rating, signed, counts, categories, bins, passFail,
     // quantity). Schemes are global and persist for the lifetime of the page. Once registered, 'teal-rose' is
@@ -262,7 +320,11 @@
       quantity: '#5a8f9b',
     });
 
-    // Swatch strip for the registered bin palette.
+    // Swatch strips for the registered bin palettes.
+    for (const c of [...SITE_PASS, ...SITE_FAIL]) {
+      document.getElementById('sw-site').insertAdjacentHTML('beforeend',
+        `<div class="swatch" style="background:${c}" title="${c}"></div>`);
+    }
     for (const c of [...TEAL_ROSE_PASS, ...TEAL_ROSE_FAIL]) {
       document.getElementById('sw-custom').insertAdjacentHTML('beforeend',
         `<div class="swatch" style="background:${c}" title="${c}"></div>`);
@@ -307,6 +369,8 @@
     const ctrl = renderWaferMap(document.getElementById('map'), result, {
       viewOptions: {
         plotMode: 'hardBin',
+        binColorScheme: 'site-bins',
+        valueColorScheme: 'site-thermal',
       },
       // The panel follows the toolbar: switching plot mode re-opens the bin
       // breakdown on the matching bin type, which is the behaviour this page is
@@ -337,6 +401,8 @@
         const want = opts.dataColors ?? 'classic';
         if (el.value !== want && [...el.options].some(o => o.value === want)) el.value = want;
       }
+      document.getElementById('ext-bins').value = opts.binColorScheme ?? 'default';
+      document.getElementById('ext-values').value = opts.valueColorScheme ?? 'default';
 
       const rotEl = document.getElementById('ext-rotation');
       const rotVal = String(opts.rotation ?? 0);
@@ -350,12 +416,15 @@
     function updateStateDisplay(opts) {
       document.getElementById('st-mode').textContent = opts.plotMode ?? '—';
       document.getElementById('st-colours').textContent = opts.dataColors ?? 'classic';
+      document.getElementById('st-bins').textContent = opts.binColorScheme ?? 'default';
+      document.getElementById('st-values').textContent = opts.valueColorScheme ?? 'default';
       document.getElementById('st-rotation').textContent = `${opts.rotation ?? 0}°`;
       document.getElementById('st-rings').textContent = String(opts.showRingBoundaries ?? false);
       document.getElementById('st-quads').textContent = String(opts.showQuadrantBoundaries ?? false);
     }
 
     // Seed the state display with initial values
+    syncExternalControls(ctrl.getOptions());
     updateStateDisplay(ctrl.getOptions());
 
     // ── External control → ctrl.setOptions() ────────────────────────────────
@@ -371,6 +440,16 @@
 
     document.getElementById('ext-colours').addEventListener('change', e => {
       ctrl.setOptions({ dataColors: e.target.value });
+      updateStateDisplay(ctrl.getOptions());
+    });
+
+    document.getElementById('ext-bins').addEventListener('change', e => {
+      ctrl.setOptions({ binColorScheme: e.target.value });
+      updateStateDisplay(ctrl.getOptions());
+    });
+
+    document.getElementById('ext-values').addEventListener('change', e => {
+      ctrl.setOptions({ valueColorScheme: e.target.value });
       updateStateDisplay(ctrl.getOptions());
     });
 
