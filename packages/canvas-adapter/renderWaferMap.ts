@@ -19,11 +19,11 @@ import { openUserGuideWindow, registerGuideOpener, type UserGuideExtension } fro
 import { waferIdentityLabel } from '../core/waferLabel.js';
 import { metadataDisplayValue } from '../core/metadata.js';
 import { withExportContext } from './exportName.js';
-import type { SummaryPanelOptions, FindingsNotice } from './summaryPanel.js';
+import type { SummaryPanelOptions, FindingsNotice, DieSelection } from './summaryPanel.js';
 import { testValueNotice } from './testValueOffer.js';
 import { axisPrefsFromOptions, optionsFromAxisPrefs, CHART_PREF_KEYS } from './chartPrefs.js';
 import {
-  createSummaryPanelEl, wrapWithSummaryPanel, renderWaferSummaryContentSteps, waferExportActions, exportActionList } from './summaryPanel.js';
+  createSummaryPanelEl, wrapWithSummaryPanel, renderWaferSummaryContentSteps, waferExportActions, exportActionList, binRowFilter } from './summaryPanel.js';
 import { runChunked, type ChunkedRun } from './chunked.js';
 import { collectWarnings, buildWarningsMenuEl, severityOf, type WarningsOptions, type WaferWarning } from './warnings.js';
 // TYPE-ONLY. A value import here would pull the whole Insights chart suite
@@ -1888,13 +1888,22 @@ export function renderWaferMapCard(
   // The test a "What stands out" row is showing (its values, its failing dies selected), or null.
   // Released with the active finding: it describes the map the same way.
   let summaryActiveTest: number | null = null;
-  // The panel row (a bin, a region, a functional test) whose dies the map shows, by its key, or null.
+  // The panel row (a region, a functional test) whose dies the map shows, by its key, or null. A bin row holds no state
+  // of its own: it is marked while the legend filter holds its bin.
   let summaryActiveSelection: string | null = null;
   // The plot mode and test in use before a panel row first changed them, put back when that row is
   // clicked again. Dropped when the user changes the view themselves (`releaseActiveFinding`).
   let viewBeforeFinding: Pick<CardViewOptions, 'plotMode' | 'activeTest'> | null = null;
   function rememberViewBeforeFinding(): void {
-    if (summaryActiveFindingId === null && summaryActiveTest === null && summaryActiveSelection === null) viewBeforeFinding = { plotMode: viewOpts.plotMode, activeTest: viewOpts.activeTest };
+    viewBeforeFinding ??= { plotMode: viewOpts.plotMode, activeTest: viewOpts.activeTest };
+  }
+  /** Whether a finding, a test or a die row of the panel is the one the map shows. */
+  const summaryRowActive = (): boolean =>
+    summaryActiveFindingId !== null || summaryActiveTest !== null || summaryActiveSelection !== null;
+  function forgetSummaryRow(): void {
+    summaryActiveFindingId = null;
+    summaryActiveTest = null;
+    summaryActiveSelection = null;
   }
   function restoreViewBeforeFinding(): void {
     applyOpts({ ...(viewBeforeFinding ?? {}), highlightBin: undefined });
@@ -2042,6 +2051,7 @@ export function renderWaferMapCard(
       // Drives which bin type the panel's bin breakdown opens on, so a soft-bin
       // map is never described by a hard-bin breakdown.
       plotMode: viewOpts.plotMode ?? 'hardBin',
+      highlightBin: viewOpts.highlightBin,
       // The identity header already renders this wafer's metadata (its expandable
       // panel is built from the same helpers), so the panel must not print it a
       // second time. When the host suppresses that header the panel is the only
@@ -2069,8 +2079,13 @@ export function renderWaferMapCard(
         } else showTestOnMap(testNumber);
       },
       activeSelection: summaryActiveSelection,
-      // A bin, a region, a functional test: its dies selected on the map (a bin also picked out in the legend); again to clear.
+      // A bin: the map filtered to it, as its legend entry does. A region, a functional test: its dies selected on the
+      // map; again to clear.
       onShowDies: (sel) => {
+        if (sel.bin) {
+          filterToBinRow(sel.bin, !!sel.additive);
+          return;
+        }
         if (summaryActiveSelection === sel.key) {
           summaryActiveSelection = null;
           selectionFromKeys([]);
@@ -2080,10 +2095,6 @@ export function renderWaferMapCard(
           summaryActiveFindingId = null;
           summaryActiveTest = null;
           summaryActiveSelection = sel.key;
-          if (sel.bin) {
-            const mode = sel.bin.kind === 'hardBin' ? 'hardBin' : 'softBin';
-            applyOpts({ plotMode: viewOpts.plotMode === mode ? viewOpts.plotMode : mode, highlightBin: sel.bin.bin });
-          }
           selectionFromKeys(sel.dieKeysByWafer?.[0] ?? []);
         }
         renderSummaryPanel();
@@ -2112,6 +2123,19 @@ export function renderWaferMapCard(
     applyOpts({ plotMode: 'value', activeTest: testNumber, highlightBin: undefined });
     selectionFromKeys(statsNow()?.stats.testFailures?.[testNumber]?.dieKeys);
     renderSummaryPanel();
+  }
+
+  /** A click on a bin's row: the legend's toggle, releasing whatever row selected dies. Taking the last bin out puts back
+   *  the view the panel changed from. */
+  function filterToBinRow(bin: NonNullable<DieSelection['bin']>, additive: boolean): void {
+    const next = binRowFilter(bin, additive, { plotMode: viewOpts.plotMode ?? 'hardBin', highlightBin: viewOpts.highlightBin });
+    if (next.highlightBin !== undefined) rememberViewBeforeFinding();
+    if (summaryRowActive()) {
+      forgetSummaryRow();
+      selectionFromKeys([]);
+    }
+    if (next.highlightBin === undefined) restoreViewBeforeFinding();
+    else applyOpts(next);
   }
 
   /** Shows a finding's dies on the map, as its row in the panel does. */
@@ -2292,10 +2316,10 @@ export function renderWaferMapCard(
    *  finding the panel shows as active no longer describes the map: release it,
    *  and the half of its view the user did not just replace. */
   function releaseActiveFinding(changed: 'selection' | 'legend' = 'selection'): void {
-    if (summaryActiveFindingId === null && summaryActiveTest === null && summaryActiveSelection === null) return;
-    summaryActiveFindingId = null;
-    summaryActiveTest = null;
-    summaryActiveSelection = null;
+    // A legend click is the user's own view: nothing is put back over it later.
+    if (changed === 'legend') viewBeforeFinding = null;
+    if (!summaryRowActive()) return;
+    forgetSummaryRow();
     viewBeforeFinding = null;
     if (changed === 'selection') applyOpts({ highlightBin: undefined });
     else { selectedKeys = new Set(); onSelect?.([]); }
@@ -2923,6 +2947,7 @@ export function renderWaferMapCard(
       partial = { ...partial, binColors: undefined };
     }
     const prevMode = viewOpts.plotMode;
+    const prevHighlightBin = viewOpts.highlightBin;
     viewOpts = { ...viewOpts, ...partial };
     // The charts' axis settings reach an open Insights tab, and redraw no map.
     if (CHART_PREF_KEYS.some(k => k in partial)) insightsTab?.setAxisPrefs(axisPrefsFromOptions(viewOpts));
@@ -2952,7 +2977,8 @@ export function renderWaferMapCard(
     render();
     const modeChanged = partial.plotMode !== undefined && partial.plotMode !== prevMode;
     const colorsChanged = COLOR_KEYS.some(k => k in partial);
-    if (colorsChanged || modeChanged) renderSummaryPanel();
+    // The panel's bin rows are marked by the legend filter.
+    if (colorsChanged || modeChanged || viewOpts.highlightBin !== prevHighlightBin) renderSummaryPanel();
     // The charts take the reader's colours too, and the Colours menu is in reach while Insights shows: its cards draw again
     // where they stand, so the page does not flash or move.
     if (colorsChanged && insightsOpen) insightsTab?.repaintColours();

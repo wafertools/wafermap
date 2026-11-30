@@ -62,7 +62,7 @@ import { exportCsv, type CsvColumn } from './tableExport.js';
 // Re-exported from its original home so existing importers keep working; the
 // implementation now lives in core/utils.ts (see its comment).
 export { csvField } from '../core/utils.js';
-import { type Chunked, drain, maxOf, minOf } from '../core/utils.js';
+import { type Chunked, drain, maxOf, minOf, asList, toggleHighlight } from '../core/utils.js';
 import { capabilityShade } from './cellShade.js';
 import { metadataDisplayValue } from '../core/metadata.js';
 import type { WaferMetadata } from '../core/metadata.js';
@@ -1921,10 +1921,40 @@ export interface DieSelection {
   waferIndices?: number[];
   /** Die keys (`getDieKey`) per wafer, lot `waferIndex` → keys. On a single map, index 0. */
   dieKeysByWafer?: Record<number, string[]>;
-  /** A bin to pick out in the legend. */
+  /** A bin row: filters the map to the bin, as its legend entry does ({@link binRowFilter}). */
   bin?: { kind: 'hardBin' | 'softBin'; bin: number };
+  /** A bin row clicked with Ctrl/Cmd: the bin is added to the filter, or taken out of it. */
+  additive?: boolean;
   /** A test to plot on the cards (a test that differs between groups: its values, with the group's wafers outlined). */
   test?: number;
+}
+
+/**
+ * The plot mode and legend filter after a click on a bin's row: the same toggle as the bin's legend entry, on a map of
+ * that bin kind (a gallery's stack of that kind stays as it is). A map showing something else changes to the bin first.
+ */
+export function binRowFilter(
+  { kind, bin }: NonNullable<DieSelection['bin']>, additive: boolean,
+  now: { plotMode?: PlotMode; highlightBin?: number | number[] },
+): { plotMode: PlotMode; highlightBin: number | number[] | undefined } {
+  const shown = binKindShown(now.plotMode) === kind;
+  return { plotMode: shown ? now.plotMode! : kind, highlightBin: toggleHighlight(shown ? now.highlightBin : undefined, bin, additive) };
+}
+
+/** The bin kind a plot mode shows, its stack included. */
+const binKindShown = (mode: PlotMode | undefined): 'hardBin' | 'softBin' | undefined =>
+  mode === 'hardBin' || mode === 'stackedBins' ? 'hardBin' : mode === 'softBin' || mode === 'stackedSoftBins' ? 'softBin' : undefined;
+
+const binRowKey = (mode: 'hard' | 'soft', bin: number): string => `bin:${mode}:${bin}`;
+
+/** A row's click: shows its selection; Ctrl/Cmd on a bin row adds to the filter, as on the legend. */
+const showRow = (onShowDies: ((selection: DieSelection) => void) | undefined) => (sel: DieSelection) =>
+  (onShowDies ? (e: MouseEvent) => onShowDies(sel.bin && (e.ctrlKey || e.metaKey) ? { ...sel, additive: true } : sel) : undefined);
+
+/** The keys of the bin rows the map is filtered to, so a row is marked exactly while its legend entry is. */
+function filteredBinRowKeys(plotMode: PlotMode | undefined, highlightBin: number | number[] | undefined): Set<string> {
+  const kind = binKindShown(plotMode);
+  return new Set(kind ? asList(highlightBin).map(bin => binRowKey(kind === 'hardBin' ? 'hard' : 'soft', bin)) : []);
 }
 
 /** A row under the finding categories that opens a detail view: wafers, regions, bins, tests, details. */
@@ -2982,6 +3012,8 @@ function referenceViews(o: {
   sbinDefs?: BinDef[];
   binColors: BinColors;
   plotMode?: PlotMode;
+  /** The map's legend filter: the bin rows it holds are marked. */
+  highlightBin?: number | number[];
   testSpecYield?: NonNullable<StatsSummary['stats']['testSpecYield']>;
   functionalYield?: NonNullable<StatsSummary['stats']['functionalYield']>;
   actions: SynthesisSectionActions;
@@ -3000,8 +3032,8 @@ function referenceViews(o: {
   const sortOf = (id: string, key: string, dir: 1 | -1): PanelTableSort => ui.sorts.get(id) ?? ui.sorts.set(id, { key, dir }).get(id)!;
   const pct = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${v.toFixed(1)}%`);
   const views: ReferenceView[] = [];
-  const show = (sel: DieSelection) => (onShowDies ? () => onShowDies(sel) : undefined);
-  const keysWhere = (pick: DiePick) => keysByWafer(o.wafers, pick);
+  const show = showRow(onShowDies);
+  const filtered = filteredBinRowKeys(o.plotMode, o.highlightBin);
 
   // Wafers: each wafer's yield, with the fields that tell the wafers apart (a split, a tool), lowest first.
   if (o.lot && o.wafers.length > 1) {
@@ -3068,7 +3100,7 @@ function referenceViews(o: {
     });
   }
 
-  // Bins: each bin's share of the dies, in its map colour; a row picks it out in the legend and shows its dies.
+  // Bins: each bin's share of the dies, in its map colour; a row filters the map to it, as its legend entry does.
   if (o.binsAreData) {
     const allDies = o.wafers.flatMap(w => w.dies);
     const kinds = (['hard', 'soft'] as const).map(mode => {
@@ -3094,9 +3126,8 @@ function referenceViews(o: {
                 { key: 'dies', label: 'Dies', numeric: true, value: r => r.count, text: r => r.count.toLocaleString('en-GB') },
                 { key: 'share', label: 'Share', numeric: true, value: r => r.percent, text: r => pct(r.percent), bar: { colour: r => colors.get(r.bin) } },
               ],
-              rows: k.rows, sort: sortOf(`bins:${k.mode}`, 'share', -1), rowKey: r => `bin:${k.mode}:${r.bin}`, activeKey: activeSelection,
-              onRow: r => show({ key: `bin:${k.mode}:${r.bin}`, label: r.label, bin: { kind, bin: r.bin },
-                dieKeysByWafer: keysWhere(d => isYieldEligibleDie(d) && (k.mode === 'hard' ? d.hbin : d.sbin) === r.bin) }),
+              rows: k.rows, sort: sortOf(`bins:${k.mode}`, 'share', -1), rowKey: r => binRowKey(k.mode, r.bin), activeKey: filtered,
+              onRow: r => show({ key: binRowKey(k.mode, r.bin), label: r.label, bin: { kind, bin: r.bin } }),
               rerender, ownerDocument: content.ownerDocument,
             }));
           }
@@ -3218,7 +3249,7 @@ function glanceSections(o: GlanceInput, openView: (id: string) => void, synthesi
     return track;
   };
   /** One glance row: a button that shows its dies on the map, or a plain row when nothing can show them. */
-  const glanceRow = (cells: HTMLElement[], act: (() => void) | undefined, key: string, active: boolean, tip?: string): HTMLElement => {
+  const glanceRow = (cells: HTMLElement[], act: ((e: MouseEvent) => void) | undefined, key: string, active: boolean, tip?: string): HTMLElement => {
     const style = { display: 'flex', alignItems: 'center', gap: SPACE.sm, width: '100%', textAlign: 'left', font: 'inherit', fontSize: FONT.body,
       lineHeight: LEADING.base, color: CLR.text, border: `1px solid ${active ? CLR.controlBorder : 'transparent'}`, borderRadius: RADIUS.container,
       background: active ? CLR.bgActive : 'transparent', padding: `${SPACE.xxs} ${SPACE.sm}`, fontVariantNumeric: 'tabular-nums' } as Partial<CSSStyleDeclaration>;
@@ -3234,7 +3265,8 @@ function glanceSections(o: GlanceInput, openView: (id: string) => void, synthesi
     b.addEventListener('click', act);
     return b;
   };
-  const show = (sel: DieSelection) => (onShowDies ? () => onShowDies(sel) : undefined);
+  const show = showRow(onShowDies);
+  const filtered = filteredBinRowKeys(o.plotMode, o.highlightBin);
   const keysWhere = (pick: DiePick) => keysByWafer(o.wafers, pick);
 
   // ── The wafers, as a strip (a lot) ──────────────────────────────────────────────────────────────────────────────
@@ -3324,9 +3356,9 @@ function glanceSections(o: GlanceInput, openView: (id: string) => void, synthesi
         const name = el('span', { flex: '1', minWidth: '0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' });
         name.append(`Bin ${r.bin}`);
         if (r.name) name.appendChild(el('span', { color: LABEL_COLOR }, ` ${r.name}`));
-        const key = `bin:${mode}:${r.bin}`;
+        const key = binRowKey(mode, r.bin);
         box.appendChild(glanceRow([sw, name, bar(r.count / fails[0].count, colour, '44px'), el('span', { width: '44px', textAlign: 'right' }, count(r.count)), el('span', { width: '40px', textAlign: 'right', color: LABEL_COLOR }, pct(r.percent))],
-          show({ key, label: r.label, bin: { kind, bin: r.bin }, dieKeysByWafer: keysWhere(d => isYieldEligibleDie(d) && (mode === 'hard' ? d.hbin : d.sbin) === r.bin) }), key, activeSelection === key,
+          show({ key, label: r.label, bin: { kind, bin: r.bin } }), key, filtered.has(key),
           `${r.label}\n${SHOW_ON_MAP_TIP}`));
       }
       if (fails.length > GLANCE_ROWS) {
@@ -3474,6 +3506,8 @@ export function* renderWaferSummaryContentSteps(
      * has data, which is the old (wrong-for-soft-bin-maps) behaviour.
      */
     plotMode?:    PlotMode;
+    /** The map's legend filter, so the bin rows say what the legend says. */
+    highlightBin?: number | number[];
     fallbackFormat?: 'si' | 'engineering';
     onFindingClick?: (finding: StatsFinding, row: HTMLButtonElement) => void;
     activeFindingId?: string | null;
@@ -3521,7 +3555,7 @@ export function* renderWaferSummaryContentSteps(
     wafer, dies, yieldSummary, dataCoverage,
     hbinDefs, sbinDefs, testDefs,
     statsSummary, passBins, ringCount,
-    binColors, plotMode,
+    binColors, plotMode, highlightBin,
     onFindingClick, activeFindingId = null, onTestClick, activeTest = null, onShowChart,
     findingsNotice,
     attributes, metadataShownElsewhere,
@@ -3559,7 +3593,7 @@ export function* renderWaferSummaryContentSteps(
   const colours = binColors ?? resolveBinColors(dies, { passBins, hbinDefs, sbinDefs });
   const actions: SynthesisSectionActions = { onFindingClick, activeFindingId, onTestClick, activeTest, binColors: colours, onShowChart, attributes, notice: findingsNotice, onShowDies, activeSelection };
   const refInput: GlanceInput = {
-    panel, lot: false, ringCount: () => ringCount, hbinDefs, sbinDefs, binColors: colours, plotMode, binsAreData,
+    panel, lot: false, ringCount: () => ringCount, hbinDefs, sbinDefs, binColors: colours, plotMode, highlightBin, binsAreData,
     wafers: [{ index: 0, label: wafer.metadata?.waferId !== undefined ? String(wafer.metadata.waferId) : 'This wafer', wafer, dies, passBins,
       yieldPercent: statsSummary.stats.yieldPercent ?? null, metadata: wafer.metadata ?? undefined }],
     testSpecYield: statsSummary.stats.testSpecYield, functionalYield: statsSummary.stats.functionalYield,
@@ -3674,6 +3708,8 @@ export function* renderLotSummaryContentSteps(
     binColors?:       BinColors;
     /** The gallery's active plot mode — see the wafer panel's `plotMode`. */
     plotMode?:        PlotMode;
+    /** The gallery's legend filter — see the wafer panel's `highlightBin`. */
+    highlightBin?:    number | number[];
     fallbackFormat?:  'si' | 'engineering';
     onFindingClick?:  (finding: StatsFinding, row: HTMLButtonElement) => void;
     activeFindingId?: string | null;
@@ -3710,7 +3746,7 @@ export function* renderLotSummaryContentSteps(
     lotSummary, items,
     hbinDefs, sbinDefs, testDefs,
     passBins, ringCount: ringCountOpt,
-    binColors, plotMode,
+    binColors, plotMode, highlightBin,
     onFindingClick, activeFindingId = null, onTestClick, activeTest = null, onShowChart,
     onWaferClick,
     findingsNotice,
@@ -3787,7 +3823,7 @@ export function* renderLotSummaryContentSteps(
   const present = items.map((it, i) => ({ it, i })).filter((x): x is { it: NonNullable<typeof x.it>; i: number } => !!x.it);
   const population = describeWaferPopulation(lotSummary.perWafer.map(pw => pw.summary.wafer));
   const refInput: GlanceInput = {
-    panel, lot: true, ringCount: lotRingCount, hbinDefs, sbinDefs, binColors: lotBinColors, plotMode, binsAreData: true,
+    panel, lot: true, ringCount: lotRingCount, hbinDefs, sbinDefs, binColors: lotBinColors, plotMode, highlightBin, binsAreData: true,
     groupFields: (() => {
       const syn = buildSynthesis(lotSummary, { passBins: lotPassBins, attributes });
       const all = [...syn.items, ...(syn.also?.items ?? []), ...(syn.possible ?? [])];

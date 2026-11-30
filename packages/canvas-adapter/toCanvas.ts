@@ -10,7 +10,7 @@ import { valueColorFn } from '../renderer/dataColors.js';
 import { NO_DATA_FILL } from '../renderer/colorMap.js';
 import { contrastTextColor } from '../renderer/colorMap.js';
 import { fmt, fmtColorbarAxis } from '../renderer/fmt.js';
-import { resolveCanvasTheme, type CanvasTheme } from './canvasTheme.js';
+import { resolveCanvasTheme, fadedDieAlpha, type CanvasTheme } from './canvasTheme.js';
 import { hitGridDims } from './hitGrid.js';
 
 /**
@@ -557,9 +557,10 @@ export function drawMapCanvas(
   // Batch rectangles by fill color — one beginPath/fill per unique color instead of per die.
   // Uses ctx.rect() on pre-parsed ViewRect coords, eliminating svgPathToCanvas string parsing.
   if (view.rectangles.length > 0) {
+    // Faded dies are batched by why they are faded, not by colour: their colour is the theme's.
     const byColor = new Map<string, ViewRect[]>();
     for (const rect of view.rectangles) {
-      const fill = String(rect.fill);
+      const fill = rect.faded ?? String(rect.fill);
       let group = byColor.get(fill);
       if (!group) { group = []; byColor.set(fill, group); }
       group.push(rect);
@@ -575,7 +576,9 @@ export function drawMapCanvas(
     const scale = ppm * dpr, ox = originX * dpr, oy = originY * dpr, g = view.dieGap / 2;
     if (snapDies) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); }
     for (const [fill, group] of byColor) {
-      ctx.fillStyle = fill;
+      const faded = fill === 'legend' || fill === 'filter' ? fill : null;
+      ctx.fillStyle = faded ? theme.text : fill;
+      ctx.globalAlpha = faded ? fadedDieAlpha(theme, faded) : 1;
       for (let i = 0; i < group.length; i += PATH_SHAPES) {
         ctx.beginPath();
         const end = Math.min(group.length, i + PATH_SHAPES);
@@ -594,6 +597,7 @@ export function drawMapCanvas(
         ctx.fill();
       }
     }
+    ctx.globalAlpha = 1;
     if (snapDies) ctx.restore();
     // Die outlines (constant colour and width), stroked as their merged edges,
     // not one rectangle per die: WebKit's canvas (the desktop app on Linux)

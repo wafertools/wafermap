@@ -15,6 +15,7 @@
 
 import type { WmapTokenName } from './toolbar.js';
 import { isDarkColour } from '../renderer/colorMap.js';
+import type { ViewRect } from '../renderer/buildView.js';
 
 /** Chrome colours drawn onto the canvas, resolved from `--wmap-*` per draw. */
 export interface CanvasTheme {
@@ -106,6 +107,21 @@ export function sharedCanvasTheme(root: HTMLElement): () => CanvasTheme {
     return theme;
   };
 }
+
+/** The share of the text colour a faded die takes, on a light ground and on a dark one. */
+const FADED_ALPHA: Record<NonNullable<ViewRect['faded']>, readonly [light: number, dark: number]> = {
+  legend: [0.07, 0.16],
+  // A step stronger, so the wafer's shape and the dropped positions stay readable.
+  filter: [0.13, 0.24],
+};
+
+/**
+ * How much of the theme's text colour a faded die takes over the wafer ground. Laid over the ground with this alpha,
+ * so it follows the theme whatever CSS colour syntax the host's tokens use. A dark ground takes more: the same step
+ * reads fainter there.
+ */
+export const fadedDieAlpha = (theme: CanvasTheme, why: NonNullable<ViewRect['faded']>): number =>
+  FADED_ALPHA[why][isDarkColour(theme.waferFill) ? 1 : 0];
 
 /** Whether a canvas background colour is dark, so a gradient with a dark form (`counts`) takes it. */
 export const isDarkCanvas = (background: string | undefined): boolean => isDarkColour(background);

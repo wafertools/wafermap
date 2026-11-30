@@ -51,7 +51,7 @@ import { asList, compareNatural, arrayEqual, toggleHighlight } from '../core/uti
 import { buildCompactMap, compactLayoutOffered, type CompactMap } from '../core/compact.js';
 import type { SummaryPanelOptions, FindingsNotice, DieSelection } from './summaryPanel.js';
 import { attachExpandableMetadata } from './identityHeader.js';
-import { createSummaryPanelEl, buildMetadataStripRow, fitMetadataStrip, metadataEntries, renderLotSummaryContentSteps, reportMapsFromItems, lotExportActions, exportActionList } from './summaryPanel.js';
+import { createSummaryPanelEl, buildMetadataStripRow, fitMetadataStrip, metadataEntries, renderLotSummaryContentSteps, reportMapsFromItems, lotExportActions, exportActionList, binRowFilter } from './summaryPanel.js';
 import { commonMetadata, prettyKey, type WaferAttributeDef } from '../stats/facets.js';
 import type { TestDef } from '../renderer/buildWaferMap.js';
 import { testLabel, markedTestLabel } from '../renderer/testLabel.js';
@@ -1045,14 +1045,17 @@ export function renderWaferGallery(
   // The test a "What stands out" row is showing (its values, its failing dies ringed), or null.
   // Released by everything that releases a finding, since it describes the map the same way.
   let activeLotTest: number | null = null;
-  /** The panel row (a group, a wafer, a bin, a region, a functional test) whose dies the cards show, by its key. */
+  /** The panel row (a group, a wafer, a region, a functional test) the cards show, by its key. A bin row holds no state
+   *  of its own: it is marked while the legend filter holds its bin. */
   let activeLotSelection: string | null = null;
   // The shared plot mode and test before a panel row first changed them, put back when that row is
   // clicked again. Dropped when the user changes the view themselves.
   let viewBeforeFinding: { plotMode: PlotMode | undefined; activeTest: number | undefined } | null = null;
   function rememberViewBeforeFinding(): void {
-    if (activeLotFindingId === null && activeLotTest === null) viewBeforeFinding = { plotMode: sharedOpts.plotMode, activeTest: sharedOpts.activeTest };
+    viewBeforeFinding ??= { plotMode: sharedOpts.plotMode, activeTest: sharedOpts.activeTest };
   }
+  /** Whether a finding, a test or a die or wafer row of the lot panel is the one the cards show. */
+  const lotRowActive = (): boolean => activeLotFindingId !== null || activeLotTest !== null || activeLotSelection !== null;
   function restoreViewBeforeFinding(): void {
     if (viewBeforeFinding) updateShared({ ...viewBeforeFinding }, { fireCallback: false });
     viewBeforeFinding = null;
@@ -1193,19 +1196,20 @@ export function renderWaferGallery(
   // the cards' selection callbacks are not mistaken for the user's.
   let settingFindingSelection = false;
 
-  function clearDieZoneHighlight(): void {
+  /** Clears every card's selection, but for the card the user has just selected on (`keep`). */
+  function clearDieZoneHighlight(keep?: (typeof cardControllers)[number]): void {
     settingFindingSelection = true;
-    for (const ctrl of cardControllers) if (ctrl) ctrl.clearSelection();
+    for (const ctrl of cardControllers) if (ctrl && ctrl !== keep) ctrl.clearSelection();
     settingFindingSelection = false;
   }
 
   /** A card's selection callback: the user's own selection change releases the
-   *  active lot finding, as it does a single map's, then reaches the host. */
-  function cardOnSelect(item: WaferMapDisplayItem): (dies: Die[]) => void {
+   *  active lot row, as it does a single map's, then reaches the host. */
+  function cardOnSelect(item: WaferMapDisplayItem, ownCard = true): (dies: Die[]) => void {
     return (dies) => {
-      if (!settingFindingSelection && (activeLotFindingId !== null || activeLotTest !== null)) {
+      if (!settingFindingSelection && lotRowActive()) {
         viewBeforeFinding = null;
-        clearLotFindingHighlight();
+        clearLotFindingHighlight(ownCard ? cardControllers[currentItems.indexOf(item)] : undefined);
         renderGallerySummaryPanel();
       }
       cardSelectionCounts.set(item, dies.length);
@@ -1714,6 +1718,7 @@ export function renderWaferGallery(
         // See renderWaferMap's equivalent — the lot bin breakdown follows the
         // gallery's active plot mode.
         plotMode:       sharedOpts.plotMode ?? 'hardBin',
+        highlightBin:   sharedOpts.highlightBin,
         fallbackFormat: sharedOpts.fallbackFormat,
         activeFindingId: activeLotFindingId,
         warnings: (options.warnings?.display ?? true) ? currentWarnings : [],
@@ -1745,9 +1750,14 @@ export function renderWaferGallery(
         } : undefined,
         // A wafer's Open link, and an item found on one wafer alone: open the wafer on its bins.
         onWaferClick: openYieldWindow,
-        // A group's wafers, a wafer, a bin, a region, a functional test: shown on the cards; again to clear.
+        // A bin: the cards filtered to it, as its legend entry does. A group's wafers, a wafer, a region, a functional
+        // test: shown on the cards; again to clear.
         activeSelection: activeLotSelection,
         onShowDies: (sel) => {
+          if (sel.bin) {
+            filterToLotBinRow(sel.bin, !!sel.additive);
+            return;
+          }
           const again = activeLotSelection === sel.key;
           if (!again) rememberViewBeforeFinding();
           clearLotFindingHighlight();
@@ -1786,21 +1796,27 @@ export function renderWaferGallery(
     findingScopedCards = [];
   }
 
-  function clearLotFindingHighlight(): void {
+  /** Takes the active row off the cards, leaving the legend filter as it is. */
+  function releaseLotRow(keep?: (typeof cardControllers)[number]): void {
     activeLotFindingId = null;
     activeLotTest = null;
     activeLotSelection = null;
     clearFindingHighlight();
-    clearDieZoneHighlight();
+    clearDieZoneHighlight(keep);
     restoreFindingScopedCards();
+  }
+
+  function clearLotFindingHighlight(keep?: (typeof cardControllers)[number]): void {
+    releaseLotRow(keep);
     updateShared({ highlightBin: undefined }, { fireCallback: false });
   }
 
-  /** A legend click releases the active lot finding: the user has changed what
-   *  the map shows, so the finding no longer describes it. */
+  /** A legend click releases the active lot row: the user has changed what
+   *  the map shows, so the row no longer describes it. */
   function releaseLotFindingForLegend(): void {
-    if (activeLotFindingId === null && activeLotTest === null) return;
+    // A legend click is the user's own view: nothing is put back over it later.
     viewBeforeFinding = null;
+    if (!lotRowActive()) return;
     clearLotFindingHighlight();
     renderGallerySummaryPanel();
   }
@@ -1871,23 +1887,32 @@ export function renderWaferGallery(
   }
 
   /**
-   * A panel row that is not a finding or a test: outline its wafers, ring its dies on each card, and pick out its bin in
-   * the legend (on a bin plot of that kind).
+   * A panel row that is not a finding, a test or a bin: outline its wafers and ring its dies on each card.
    */
   function applyLotSelection(sel: DieSelection): void {
     activeLotSelection = sel.key;
-    if (sel.bin) {
-      const mode = sel.bin.kind === 'hardBin' ? 'hardBin' : 'softBin';
-      const stackedOfKind = sel.bin.kind === 'hardBin' ? 'stackedBins' : 'stackedSoftBins';
-      const now = sharedOpts.plotMode ?? 'hardBin';
-      updateShared({ plotMode: now === mode || now === stackedOfKind ? now : mode, highlightBin: sel.bin.bin }, { fireCallback: false });
-    }
     // A test that differs between groups: its values on the cards, the group's wafers outlined, no dies picked out.
     if (sel.test !== undefined) showTestOnCards(sel.test, sel.waferIndices ?? null);
     const byWafer = Object.entries(sel.dieKeysByWafer ?? {}).filter(([, keys]) => keys.length);
     markWafers(sel.waferIndices ?? byWafer.map(([ci]) => Number(ci)));
     if (STACKED_MODES.has(sharedOpts.plotMode ?? 'hardBin')) return;
     for (const [ci, keys] of byWafer) applyDieZoneHighlight(keys, [Number(ci)]);
+  }
+
+  /** A click on a bin's row: the lot legend's toggle, releasing whatever row selected dies. Taking the last bin out puts
+   *  back the view the panel changed from. */
+  function filterToLotBinRow(bin: NonNullable<DieSelection['bin']>, additive: boolean): void {
+    const next = binRowFilter(bin, additive, { plotMode: sharedOpts.plotMode ?? 'hardBin', highlightBin: sharedOpts.highlightBin });
+    if (next.highlightBin !== undefined) rememberViewBeforeFinding();
+    if (lotRowActive()) {
+      releaseLotRow();
+      renderGallerySummaryPanel();
+    }
+    if (next.highlightBin !== undefined) updateShared(next, { fireCallback: false });
+    else {
+      updateShared({ highlightBin: undefined }, { fireCallback: false });
+      restoreViewBeforeFinding();
+    }
   }
 
   function applyLotFindingHighlight(finding: StatsFinding, row?: HTMLButtonElement): void {
@@ -3915,6 +3940,7 @@ export function renderWaferGallery(
     }
     if (CHART_PREF_KEYS.some(k => k in partial)) insightsTab?.setAxisPrefs(axisPrefsFromOptions({ ...sharedOpts, ...partial }));
     const prevMode = sharedOpts.plotMode;
+    const prevHighlightBin = sharedOpts.highlightBin;
     const wasPat = isPatMode(sharedOpts);
     const prevLegendBlocked = perCardLegendBlockedReason() !== null;
     sharedOpts = { ...sharedOpts, ...partial };
@@ -3995,7 +4021,8 @@ export function renderWaferGallery(
     syncLegendStyleBtn();
     syncPaletteBtn();
     const modeChanged = partial.plotMode !== undefined && partial.plotMode !== prevMode;
-    if (COLOR_KEYS.some(k => k in partial) || modeChanged) renderGallerySummaryPanel();
+    // The panel's bin rows are marked by the legend filter.
+    if (COLOR_KEYS.some(k => k in partial) || modeChanged || sharedOpts.highlightBin !== prevHighlightBin) renderGallerySummaryPanel();
     // The charts take the reader's colours too, and the Colours menu is in reach while Insights shows: its cards draw again
     // where they stand, so the page does not flash or move.
     if (COLOR_KEYS.some(k => k in partial) && insightsOpen) insightsTab?.repaintColours();
@@ -4745,7 +4772,7 @@ export function renderWaferGallery(
       onSaveText:      options.onSaveText,
       downloadFilename: options.downloadFilename,
       onClick:         item.onClick,
-      onSelect:        cardOnSelect(item),
+      onSelect:        cardOnSelect(item, false),
       insights:        cardInsights,
       // This view is already detached into its own window (a real popup or
       // the in-page fallback) — there is nowhere sensible for it to "expand"

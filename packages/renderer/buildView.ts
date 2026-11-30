@@ -108,6 +108,12 @@ export interface ViewRect {
    */
   specMark?: 'failLow' | 'failHigh';
   /**
+   * This die is set aside: outside the legend filter (`'legend'`: `highlightBin`, `highlightMetadataValue`) or
+   * dropped by the page filter (`'filter'`). A renderer that has a theme draws it faded towards that theme; `fill` is
+   * the faded colour for a light ground.
+   */
+  faded?: 'legend' | 'filter';
+  /**
    * This die's bin is NOT in `passBins` — i.e. it failed. Set only in the bin
    * modes, where the bin IS the verdict.
    *
@@ -1297,7 +1303,7 @@ function pushDieRectangles(
   if (die.filteredOut) {
     rectangles.push({
       x: physX, y: physY, width: sw, height: sh,
-      fill: FILTERED_OUT_FILL, type: 'stacked', metadata: die.metadata,
+      fill: FILTERED_OUT_FILL, faded: 'filter', type: 'stacked', metadata: die.metadata,
     });
     return;
   }
@@ -1315,7 +1321,7 @@ function pushDieRectangles(
       !highlightBin.has(getBin(die)!)) {
     rectangles.push({
       x: physX, y: physY, width: sw, height: sh,
-      fill: DIM_FILL, type: 'hardBin', metadata: die.metadata,
+      fill: DIM_FILL, faded: 'legend', type: 'hardBin', metadata: die.metadata,
     });
     return;
   }
@@ -1325,7 +1331,7 @@ function pushDieRectangles(
       !highlightMetadataValue.has(getMetadataValue(die)!)) {
     rectangles.push({
       x: physX, y: physY, width: sw, height: sh,
-      fill: DIM_FILL, type: 'metadata', metadata: die.metadata,
+      fill: DIM_FILL, faded: 'legend', type: 'metadata', metadata: die.metadata,
     });
     return;
   }

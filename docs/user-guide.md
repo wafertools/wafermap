@@ -94,8 +94,9 @@ displayed — the test name (and number, in limit pass/fail mode), the bin type,
 wafer count.
 
 Clicking a bin swatch in the legend filters the display to that bin: every other bin is
-greyed out. **Ctrl / Cmd + click** adds or removes further bins, so several can be shown
-together. Clicking the only bin shown again clears the filter
+faded towards the background. **Ctrl / Cmd + click** adds or removes further bins, so several can be shown
+together. Clicking the only bin shown again clears the filter. A bin's row in the Summary panel is the same
+control: it filters the map in the same way, is marked while its bin is filtered in, and selects no dies
 (see [Highlight bin](#3-toolbar-controls)).
 
 ### 1.5 Wafers and dies with no position data
@@ -262,8 +263,8 @@ and resized by its corner grip. Collapse shrinks it to a small title strip
 without closing it; click the same button (now **Show contents**) to restore it.
 While the window is maximized only restore and close are shown.
 
-**Highlight bin** — in bin modes, click any bin swatch in the legend to highlight
-that bin and dim all others. Click again to clear. Useful for isolating a specific
+**Highlight bin** — in bin modes, click any bin swatch in the legend, or a bin's row in the Summary panel, to
+highlight that bin and fade all others. Click again to clear. Useful for isolating a specific
 failure category across the wafer.
 
 <div data-wmap-demo="bin-highlight" class="wmap-demo"></div>
@@ -746,7 +747,8 @@ The panel reads in the order you would check a lot, top to bottom:
 A heading with **▸** opens its full table in the panel's place, with **Back to summary** to return. Click
 a column heading to sort by it, and again to reverse the order. A bar beside a figure is scaled to the
 largest value in its column; a bin's bar is in the bin's colour. Click a row (a wafer, a bin, a test, a
-ring or quadrant, a site) to show it on the map. The tables are:
+ring or quadrant, a site) to show it on the map. A bin's row filters the map to that bin, as its legend
+entry does, with **Ctrl / Cmd + click** for several bins. The tables are:
 
 - **All wafers** — each wafer's own yield, lowest first, with a field that tells the wafers apart (a
   split, a tester) and **Open**, which opens the wafer.

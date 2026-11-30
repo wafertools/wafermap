@@ -24,6 +24,23 @@ under `### Breaking`.
 
 ## [Unreleased]
 
+### Changed
+
+- A bin's row in the Summary panel works as its legend entry does, on a map and in a gallery: a click filters the
+  display to the bin, **Ctrl / Cmd + click** adds or removes further bins, and a second click on the only bin clears the
+  filter. The row is marked exactly while its bin is filtered in, whichever of the two was clicked. It selects no dies,
+  so `onSelect` is not called for it; right-click the bin's legend entry for charts and tables of its dies. A map
+  showing something else still changes to the bin first, and returns when the row is clicked again.
+- Dies outside a bin or metadata filter, and dies the page **Filter…** drops, are faded towards the theme: the
+  theme's text colour laid faintly over the wafer, on light, dark and host themes alike. Dropped dies take a slightly
+  stronger shade.
+
+### Fixed
+
+- In a gallery, a legend click releases whichever Summary panel row is showing dies or wafers on the cards, and
+  clears that row's selection and outlines.
+- In a gallery, selecting dies on a card while a Summary panel row is showing keeps the new selection.
+
 ## [0.41.0] — 2026-11-30
 
 ### Breaking

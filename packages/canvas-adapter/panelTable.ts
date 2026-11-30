@@ -39,10 +39,10 @@ export interface PanelTableOptions<R> {
   sort: PanelTableSort;
   /** A row's stable key, for the selected row. */
   rowKey: (r: R) => string;
-  /** The row whose dies the map shows now. */
-  activeKey?: string | null;
+  /** The row whose dies the map shows now, or the rows when it can show several. */
+  activeKey?: string | ReadonlySet<string> | null;
   /** Shows a row's dies on the map. Omitted, or undefined for a row, ⇒ the row does not act. */
-  onRow?: (r: R) => (() => void) | undefined;
+  onRow?: (r: R) => ((e: MouseEvent) => void) | undefined;
   /** A row's tooltip. */
   rowTip?: (r: R) => string | undefined;
   /** A small link at a row's end (Open a wafer), separate from the row's own action. */
@@ -99,7 +99,7 @@ export function buildPanelTable<R>(o: PanelTableOptions<R>): HTMLTableElement {
   for (const r of rows) {
     const key = o.rowKey(r);
     const act = o.onRow?.(r);
-    const active = !!o.activeKey && o.activeKey === key;
+    const active = typeof o.activeKey === 'string' ? o.activeKey === key : !!o.activeKey?.has(key);
     const tr = mk('tr', { background: active ? CLR.bgActive : '', cursor: act ? 'pointer' : 'default' });
     tr.dataset.wmapRow = key;
     o.columns.forEach((c, i) => {
@@ -138,7 +138,7 @@ export function buildPanelTable<R>(o: PanelTableOptions<R>): HTMLTableElement {
         btn.setAttribute('aria-pressed', active ? 'true' : 'false');
         const tip = o.rowTip?.(r);
         if (tip) wireTooltip(btn, tip);
-        btn.addEventListener('click', e => { e.stopPropagation(); act!(); });
+        btn.addEventListener('click', e => { e.stopPropagation(); act!(e); });
         td.appendChild(btn);
       }
       tr.appendChild(td);
@@ -158,7 +158,7 @@ export function buildPanelTable<R>(o: PanelTableOptions<R>): HTMLTableElement {
       tr.appendChild(td);
     }
     if (act) {
-      tr.addEventListener('click', () => act());
+      tr.addEventListener('click', e => act(e));
       tr.addEventListener('mouseenter', () => { if (!active) tr.style.background = CLR.bgHover; });
       tr.addEventListener('mouseleave', () => { tr.style.background = active ? CLR.bgActive : ''; });
     }

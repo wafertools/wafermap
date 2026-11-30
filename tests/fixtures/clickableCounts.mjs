@@ -440,9 +440,16 @@ const DIE_VIEWS = ['ref:bins', 'ref:tests', 'ref:functional', 'ref:failing', 're
 
 /**
  * Clicks every row of the panel and of its tables. `shownDies` reads what the click put on the map or maps; the second
- * click takes it off again.
+ * click takes it off again. A bin row selects nothing: it filters the map, read from `options` (the controller's).
  */
-async function clickPanel(panel, items, where, shownDies) {
+async function clickPanel(panel, items, where, shownDies, options) {
+  /** The dies the legend filter leaves lit. */
+  const filtered = () => {
+    const { plotMode, highlightBin } = options();
+    const lit = [highlightBin ?? []].flat();
+    const field = plotMode === 'softBin' ? 'sbin' : 'hbin';
+    return count(items, d => eligible(d) && lit.includes(d[field]));
+  };
   const wrong = [], kinds = new Set();
   const rows = () => [...panel().querySelectorAll(PANEL_ROWS)].filter(r => !r.closest('[style*="display: none"]'));
   const visit = async (viewName) => {
@@ -455,7 +462,7 @@ async function clickPanel(panel, items, where, shownDies) {
       const claim = panelClaim(key, cells, items);
       row.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
       await tick(20);
-      const held = await shownDies();
+      const held = key.startsWith('bin:') ? filtered() : await shownDies();
       const expected = count(items, claim.pick);
       const name = `${where} · ${viewName} · ${key}`;
       agree(wrong, name, { shown: claim.shown, held, expected });
@@ -502,7 +509,7 @@ export function panelCounts() { for (const lotCase of LOTS.filter(l => l.name ==
       const ctrl = renderWaferMap(div, map, { statsSummary: analyzeWaferMap(map, { computePerTestStats: true }), onSelect: d => { selected = d; }, summaryPanel: { placement: 'right' } });
       const panel = () => div.querySelector('[data-wmap-results]')?.parentElement ?? div;
       await until(() => div.querySelector('[data-wmap-glance]'), 'the panel');
-      const { wrong, kinds } = await clickPanel(panel, [map], map.label, async () => selected.length);
+      const { wrong, kinds } = await clickPanel(panel, [map], map.label, async () => selected.length, () => ctrl.getOptions());
       ctrl.destroy();
       for (const k of ['bin', 'test', 'region']) assert.ok(kinds.has(k), `a ${k} row was clicked: ${[...kinds]}`);
       assert.deepEqual(wrong, [], wrong.join('\n'));
@@ -528,7 +535,7 @@ export function panelCounts() { for (const lotCase of LOTS.filter(l => l.name ==
       }
       return undefined;
     };
-    const { wrong, kinds } = await clickPanel(panel, items, 'lot', shown);
+    const { wrong, kinds } = await clickPanel(panel, items, 'lot', shown, () => ctrl.getOptions());
 
     // The bin legend above the maps: each entry's menu opens the dies its count states.
     const field = items[0].dies.every(d => d.hbin === undefined) ? 'sbin' : 'hbin';
