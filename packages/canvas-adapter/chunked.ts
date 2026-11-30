@@ -86,3 +86,21 @@ export function runChunked<T>(
     },
   };
 }
+
+/**
+ * Runs `work` in a task of its own once the browser has painted what the current one built, for one piece too large to
+ * share that first paint. A plain `setTimeout` can run before the paint, so it waits for a frame first; in a hidden
+ * page, which gets no frames, it only takes its own task. Returns a function that calls it off.
+ */
+export function afterPaint(work: () => void, ownerDocument: Document): () => void {
+  const win = ownerDocument.defaultView;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let frame: number | undefined;
+  const queue = (): void => { frame = undefined; timer = setTimeout(work, 0); };
+  if (ownerDocument.visibilityState !== 'hidden' && win?.requestAnimationFrame) frame = win.requestAnimationFrame(queue);
+  else queue();
+  return () => {
+    if (frame !== undefined) win?.cancelAnimationFrame(frame);
+    if (timer !== undefined) clearTimeout(timer);
+  };
+}

@@ -22,7 +22,7 @@
 // were by default, from the first render, whenever "Group by" was set.
 
 import type { Die, PositionedDie } from '../core/dies.js';
-import type { ReaderColors } from './charts/divergingScale.js';
+import { divergingColor, type ReaderColors } from './charts/divergingScale.js';
 import type { Wafer } from '../core/wafer.js';
 import type { LotStatsSummary, StatsSummary } from '../stats/types.js';
 import { LEVEL_WORD } from '../stats/presentation.js';
@@ -56,17 +56,18 @@ import { renderDifferenceMapPanel } from './differenceMapPanel.js';
 import type { RenderableWaferMap } from './renderWaferMap.js';
 import type { SweepSpec } from '../stats/sweep.js';
 import { renderCorrelationPanel } from './charts/correlation.js';
-import { chartSwatchCss, cardFrameStyle, pairCards, setCardReportHook, type CardReportHook, makeChartGridWrap, makeLabeledSelect, makeLinkedGroupSelect, makeLinkedTestSelect, makeWaferSelect, makeTestSelect, isExpandedCard, makeLinkedAxisPrefs, onRepaint, repaintCards, makeToggle, limitLines, limitExtent, shouldIncludeLimitsByDefault, hasBothLimitKinds, type AxisPrefs, type WaferContextMenuHandler } from './charts/chartShell.js';
+import { chartSwatchCss, cardFrameStyle, pairCards, setCardReportHook, type CardReportHook, makeChartGridWrap, makeLabeledSelect, makeLinkedGroupSelect, makeLinkedTestSelect, makeWaferSelect, makeTestSelect, isExpandedCard, makeLinkedAxisPrefs, onRepaint, repaintCards, quietOf, makeToggle, limitLines, limitExtent, shouldIncludeLimitsByDefault, hasBothLimitKinds, type AxisPrefs, type WaferContextMenuHandler } from './charts/chartShell.js';
 import { maxOf, minOf } from '../core/utils.js';
 import { buildYieldData, buildYieldDataCombined } from '../stats/yield.js';
 import { buildLotTestSectionSteps, buildLotFunctionalSection, buildMetadataStripBox } from './summaryPanel.js';
-import { runChunked } from './chunked.js';
+import { afterPaint, runChunked } from './chunked.js';
 import { buildRegionYieldData, buildRingRegions, buildQuadrantRegions, buildReticlePositionRegions, diesInRegion, type RegionYieldDatum } from '../stats/regions.js';
 import { renderDataSection, type DataView } from './dataTab.js';
 import type { ColumnFilter } from './virtualTable.js';
 import { sourceFromDies, toPlotItems } from './plotItems.js';
 import { rankTestsByWaferSpread } from '../stats/testsByWafer.js';
-import { binsSentence, ITEM_GROUP, OVERVIEW_GROUP_LABELS, type OverviewGroup, largestCount, siteFailRates, testsBehindBins, testsOutsideLimits, behindBinsRule, outsideLimitsRule, siteRule, type TableDieRule, testsSentence, whereSentence, whySentence, yieldSentence } from '../stats/overview.js';
+import { binShiftRule, SHIFT_MIN_DIES, SHIFT_MIN_PASSING, testShiftsByBinSteps, type TestShiftsByBin } from '../stats/binShifts.js';
+import { binsSentence, ITEM_GROUP, OVERVIEW_GROUP_LABELS, type OverviewGroup, largestCount, siteFailRates, testsBehindBins, testsOutsideLimits, behindBinsRule, outsideLimitsRule, siteRule, type TableDieRule, testsSentence, binShiftSentence, shiftText, whereSentence, whySentence, yieldSentence } from '../stats/overview.js';
 import { renderPlotCard, type CardChoice } from './plotCard.js';
 import type { SelectInfo } from './charts/plotChart.js';
 import { orderFieldValues, axisValues, sentenceTitle, type PlotContext, type PlotItem, type PlotPoint } from '../stats/plotData.js';
@@ -1627,7 +1628,8 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
   }
 
   /** A compact table: header cells, then rows of cells (text, or an element); `numeric` columns align right. */
-  function miniTable(head: Array<{ label: string; numeric?: boolean; swatch?: string }>, rows: Array<Array<string | HTMLElement>>, onCell?: (r: number, c: number, e: MouseEvent) => void): HTMLTableElement {
+  function miniTable(head: Array<{ label: string; numeric?: boolean; swatch?: string }>, rows: Array<Array<string | HTMLElement>>, onCell?: (r: number, c: number, e: MouseEvent) => void,
+    opens: (r: number, c: number) => boolean = () => true): HTMLTableElement {
     const t = doc.createElement('table');
     Object.assign(t.style, { width: '100%', borderCollapse: 'collapse', fontSize: FONT.body, color: CLR.text, fontVariantNumeric: 'tabular-nums' } as Partial<CSSStyleDeclaration>);
     const tr0 = doc.createElement('tr');
@@ -1653,7 +1655,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
         const td = doc.createElement('td');
         if (typeof cell === 'string') td.textContent = cell; else td.appendChild(cell);
         Object.assign(td.style, { padding: `${SPACE.xxs} ${SPACE.sm}`, borderBottom: `1px solid ${CLR.separator}`, textAlign: head[ci]?.numeric ? 'right' : 'left', whiteSpace: ci === 0 ? 'nowrap' : '' } as Partial<CSSStyleDeclaration>);
-        if (onCell && ci > 0) {
+        if (onCell && ci > 0 && opens(ri, ci)) {
           td.style.cursor = 'pointer';
           td.addEventListener('click', e => onCell(ri, ci, e));
           // The same drill-down from the keyboard: the cell takes focus, and Enter or Space opens it where it stands.
@@ -1662,7 +1664,8 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
             if (e.key !== 'Enter' && e.key !== ' ') return;
             e.preventDefault();
             const box = td.getBoundingClientRect();
-            onCell(ri, ci, new MouseEvent('click', { clientX: box.left + box.width / 2, clientY: box.bottom, bubbles: true }));
+            // Dispatched on the cell, so the menu has it as its anchor and gets the focus back to it.
+            td.dispatchEvent(new (doc.defaultView ?? window).MouseEvent('click', { clientX: box.left + box.width / 2, clientY: box.bottom, bubbles: true }));
           });
         }
         tr.appendChild(td);
@@ -1717,6 +1720,80 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       card.appendChild(more);
     }
     return card;
+  }
+
+  /**
+   * Test shifts in each fail bin: for each fail bin, how far its dies read from the passing dies on each test
+   * (stats/binShifts.ts). A cell opens its dies.
+   */
+  function testShiftsCard(items: Item[], shifts: TestShiftsByBin): HTMLElement {
+    const { field, bins, rows } = shifts;
+    const binWord = field === 'sbin' ? 'Soft bin' : 'Bin';
+    const { card, body } = tableCard('Test shifts in each fail bin',
+      'How far each fail bin’s middle value is from that of the passing dies on the same wafer, in standard deviations (σ) of the passing dies. '
+      + 'A shaded, bold cell is a clear difference: 1σ or more, and more than chance would give. It does not show why the dies failed. Click a cell for its dies.');
+    const cell = (r: number, k: number): HTMLElement => {
+      const c = rows[r].cells[k];
+      const span = doc.createElement('span');
+      span.textContent = c ? shiftText(c.shift) : '·';
+      // The end of the reader's signed scale on the cell's side, deeper for a larger shift, up to 3σ.
+      const end = c?.clear ? divergingColor(c.shift > 0 ? 1 : 0, getReaderColors().dataColors, quietOf(rootEl)) : '';
+      Object.assign(span.style, { display: 'block', textAlign: 'right', padding: '0 4px', borderRadius: RADIUS.control, fontWeight: c?.clear ? '600' : '',
+        color: c?.clear ? CLR.value : '',
+        background: c?.clear ? `color-mix(in srgb, ${end} ${Math.round(12 * Math.min(3, Math.abs(c.shift)))}%, transparent)` : 'transparent' } as Partial<CSSStyleDeclaration>);
+      return span;
+    };
+    // Drawn again where it stands when the reader's colours change: the bins' and the scale's colours are read each time.
+    const fill = (): void => {
+      const colours = field === 'sbin' ? getBinColors().soft : getBinColors().hard;
+      const table = miniTable(
+        [{ label: 'Test' }, ...bins.map(b => ({ label: `${binWord} ${b.bin} (${b.dies.toLocaleString('en-GB')})`, numeric: true, swatch: colours.get(b.bin) }))],
+        rows.map((row, r) => [testLabel(row.def, row.def.testNumber), ...bins.map((_b, k) => cell(r, k))]),
+        (r, c, e) => {
+          const { def } = rows[r];
+          const { bin } = bins[c - 1];
+          openRuleMenu(e, items, `in ${binWord === 'Bin' ? 'hard bin' : 'soft bin'} ${bin} with a value for ${testLabel(def, def.testNumber)}`,
+            binShiftRule(items, field, def.testNumber, bin), def.testNumber);
+        },
+        (r, c) => !!rows[r].cells[c - 1]);
+      // On the table cell, which takes the keyboard focus: how many dies the figure is of, and whether it is clear.
+      table.querySelectorAll('tbody tr').forEach((tr, r) => rows[r].cells.forEach((c, k) => wireTooltip(tr.children[k + 1] as HTMLElement,
+        c ? `${c.n.toLocaleString('en-GB')} dies with a value${c.clear ? ' · a clear difference' : ''}` : `Fewer than ${SHIFT_MIN_DIES} dies with a value`)));
+      body.replaceChildren(table);
+    };
+    fill();
+    onRepaint(card, fill);
+    const notes = [
+      ...(shifts.more ? [`Showing the ${rows.length} tests that differ most, of ${rows.length + shifts.more}.`] : []),
+      ...(rows.some(r => r.cells.some(c => !c)) ? [`· means fewer than ${SHIFT_MIN_DIES} dies with a value.`] : []),
+      ...(shifts.leftOut ? [`A wafer with fewer than ${SHIFT_MIN_PASSING} passing dies for a test is left out of that test.`] : []),
+    ];
+    if (notes.length) {
+      const note = doc.createElement('div');
+      note.textContent = notes.join(' ');
+      Object.assign(note.style, { fontSize: FONT.body, color: CLR.label, lineHeight: LEADING.base } as Partial<CSSStyleDeclaration>);
+      card.appendChild(note);
+    }
+    return card;
+  }
+
+  /**
+   * Tests by wafer (z-scores): the tests whose wafers differ most, as a grid. On Distributions, and on the Overview when
+   * no test can be judged. Needs two wafers and two tests that differ between them.
+   */
+  function testsByWaferCard(items: Item[], plotItems: ReturnType<typeof toPlotItems>, ctx: Parameters<typeof renderCardWithSave>[0]['ctx'], testDefs: TestDef[]): ReturnType<typeof renderCardWithSave> | undefined {
+    const gridTests = items.length >= 2
+      ? rankTestsByWaferSpread(items.map(it => ({ dies: it.dies })), testDefs.filter(t => t.testNumber !== undefined && isParametricTest(t)).map(t => t.testNumber!), TESTS_BY_WAFER)
+      : [];
+    if (gridTests.length < 2) return undefined;
+    const handle = renderCardWithSave({
+      doc, editAsPlot, items: plotItems, ctx,
+      spec: { id: 'card-tests-wafer', title: 'Tests by wafer (z-scores)', chart: 'heatmap', level: 'wafer', aggregate: 'mean', normalize: 'zscore',
+        fields: { x: { builtin: 'wafer' }, y: { tests: gridTests } } },
+      chart: { onSaveImage, onSelectPoints: marksMenu(plotItems, items, (info, one) => `${one ? '' : `in ${info?.cell?.column ?? 'the group'}, `}for ${info?.cell?.row ?? 'a test'}`, info => testNumberNamed(testDefs, info?.cell?.row)) },
+    });
+    handle.card.style.minHeight = '300px';
+    return handle;
   }
 
   /** Parametric tests outside their limits: below and above, as two shades of one bar, with Ppk from the capability figures. */
@@ -1801,6 +1878,19 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     const itemsOf = (section: string) => listed.filter(it => ITEM_GROUP[it.category] === section);
     groupYieldKeys = new Set();
 
+    /** A section's one sentence, with its level when it is an item's. */
+    const sentenceLine = (id: OverviewGroup, sentence: { text: string; level?: 'high' | 'medium' | 'low' }): HTMLElement => {
+      const p = doc.createElement('div');
+      p.dataset.wmapOverviewSentence = id;
+      Object.assign(p.style, { display: 'flex', alignItems: 'baseline', gap: SPACE.sm, fontSize: FONT.body, color: CLR.text, lineHeight: LEADING.base,
+        borderLeft: `3px solid ${sentence.level === 'high' ? CLR.warnText : CLR.controlBorder}`, padding: `${SPACE.xxs} 0 ${SPACE.xxs} ${SPACE.md}` } as Partial<CSSStyleDeclaration>);
+      if (sentence.level) p.appendChild(importanceMark(doc, sentence.level, LEVEL_WORD[sentence.level], `Impact: ${LEVEL_WORD[sentence.level]}`));
+      const t = doc.createElement('span');
+      t.textContent = sentence.text;
+      p.appendChild(t);
+      return p;
+    };
+
     /** One section: a heading, one sentence (its top item with its level, else its own figures), then its cards. */
     const section = (id: OverviewGroup, sentence: { text: string; level?: 'high' | 'medium' | 'low' } | null, cards: HTMLElement[], full = false): HTMLElement | null => {
       if (!cards.length) return null;
@@ -1814,17 +1904,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       box.appendChild(h);
       const keys = itemsOf(id).map(synthesisKey);
       if (keys.length) box.dataset.wmapWorthKeys = keys.join(WORTH_KEY_SEPARATOR);
-      if (sentence) {
-        const p = doc.createElement('div');
-        p.dataset.wmapOverviewSentence = id;
-        Object.assign(p.style, { display: 'flex', alignItems: 'baseline', gap: SPACE.sm, fontSize: FONT.body, color: CLR.text, lineHeight: LEADING.base,
-          borderLeft: `3px solid ${sentence.level === 'high' ? CLR.warnText : CLR.controlBorder}`, padding: `${SPACE.xxs} 0 ${SPACE.xxs} ${SPACE.md}` } as Partial<CSSStyleDeclaration>);
-        if (sentence.level) p.appendChild(importanceMark(doc, sentence.level, LEVEL_WORD[sentence.level], `Impact: ${LEVEL_WORD[sentence.level]}`));
-        const t = doc.createElement('span');
-        t.textContent = sentence.text;
-        p.appendChild(t);
-        box.appendChild(p);
-      }
+      if (sentence) box.appendChild(sentenceLine(id, sentence));
       if (full) for (const c of cards) box.appendChild(c);
       else { const grid = makeChartGridWrap(doc); for (const c of cards) grid.appendChild(c); box.appendChild(grid); }
       return box;
@@ -1860,11 +1940,67 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       sections.push(section('bins', facts, [yieldBins.binCard, ...(behind ? [behind] : [])]));
     }
 
-    // 3. Tests: outside limits with Ppk, and every test's pass rate.
+    // 3. Tests: outside limits with Ppk, and every test's pass rate. With no test that can be judged (no limits, tester
+    // flags or functional tests): how the tests differ in each fail bin, and between wafers.
     {
       const limits = limitsCard(items, testDefs);
-      const facts = testsSentence((summary?.stats as { testSpecYield?: Array<{ label: string; failLowDies: number; failHighDies: number; totalDies: number }> } | undefined)?.testSpecYield);
-      sections.push(section('tests', facts, [...(limits ? [limits] : []), ...(details.named.passRate ? [details.named.passRate] : [])]));
+      if (limits || details.named.passRate) {
+        const facts = testsSentence((summary?.stats as { testSpecYield?: Array<{ label: string; failLowDies: number; failHighDies: number; totalDies: number }> } | undefined)?.testSpecYield);
+        sections.push(section('tests', facts, [...(limits ? [limits] : []), ...(details.named.passRate ? [details.named.passRate] : [])]));
+      } else sections.push(unjudgedTestsSection());
+    }
+
+    /**
+     * Tests when none can be judged. Neither card holds up the rest of the Overview: on a large lot the shifts take
+     * seconds and are worked out in slices, and the grid is drawn once the Overview is on screen.
+     */
+    function unjudgedTestsSection(): HTMLElement | null {
+      const parametric = testDefs.filter(isParametricTest).length;
+      if (!parametric) return null;
+      const wantsGrid = items.length >= 2 && parametric >= 2;
+      const busy = (text: string): HTMLElement => {
+        const card = plainCard();
+        card.textContent = text;
+        Object.assign(card.style, { color: CLR.label, fontSize: FONT.body } as Partial<CSSStyleDeclaration>);
+        card.setAttribute('aria-busy', 'true');
+        return card;
+      };
+      let box: HTMLElement | null = null;
+      /** Puts a finished card in its slot, or takes the slot away; a section left with no card goes too. */
+      const settle = (slot: HTMLElement, card: HTMLElement | null): void => {
+        if (card) { slot.replaceWith(card); return; }
+        slot.remove();
+        if (box && !box.querySelector('[data-wmap-chart-title], [aria-busy]')) { box.remove(); updateSectionNav(); }
+      };
+
+      const shiftsSlot = busy('Comparing the fail bins’ test values…');
+      const placeShifts = (shifts: TestShiftsByBin | null): void => {
+        settle(shiftsSlot, shifts ? testShiftsCard(items, shifts) : null);
+        if (shifts) box?.querySelector('h3')?.after(sentenceLine('tests', binShiftSentence(shifts)));
+      };
+      let early: { shifts: TestShiftsByBin | null } | null = null;
+      // A short first slice: a small lot's shifts are there at once, a large lot's barely delay the Overview.
+      const run = runChunked(testShiftsByBinSteps(items, testDefs), {
+        firstSliceMs: 30,
+        onDone: shifts => { if (box) placeShifts(shifts); else early = { shifts }; },
+      });
+      destroys.push(() => run.cancel());
+      const ready = early as { shifts: TestShiftsByBin | null } | null;
+      if (ready && !ready.shifts && !wantsGrid) return null;
+
+      const gridSlot = wantsGrid ? busy('Drawing Tests by wafer…') : null;
+      box = section('tests', null, [shiftsSlot, ...(gridSlot ? [gridSlot] : [])]);
+      if (ready) placeShifts(ready.shifts);
+      if (gridSlot) {
+        destroys.push(afterPaint(() => {
+          const plotItems = toPlotItems(items.map(it => ({ label: it.identity ?? it.label, dies: it.dies, waferIndex: it.waferIndex, wafer: it.wafer, passBins: it.passBins, ringCount: getRingCount() })));
+          const grid = testsByWaferCard(items, plotItems,
+            { testDefs, groupBy: groups ? analysisGroupKey : strongestField(items), curation: deps.attributes, lotValues, valueColor }, testDefs);
+          if (grid) destroys.push(grid.destroy);
+          settle(gridSlot, grid?.card ?? null);
+        }, doc));
+      }
+      return box;
     }
 
     // 4. Where: on the tester (sites) and on the wafer (rings); the other region charts behind "More charts".
@@ -2404,20 +2540,9 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     // instead of forcing a large dead box next to functional siblings.
     // Every test at once: the tests whose wafers (or groups) differ most, as a grid of z-scores, first since it says which
     // test to look at in the panels below. One test per row, rescaled so a ppm shift and a volt shift share the colours.
-    const gridTests = items.length >= 2
-      ? rankTestsByWaferSpread(items.map(it => ({ dies: it.dies })), testDefs.filter(t => t.testNumber !== undefined && isParametricTest(t)).map(t => t.testNumber!), TESTS_BY_WAFER)
-      : [];
-    const testsGrid = gridTests.length >= 2
-      ? renderCardWithSave({
-        // A column per wafer, the wafers of a group side by side: by Group by when it is set, else by the field that divides
-        // yield most clearly, so a pattern that belongs to a split reads as a block of columns rather than stripes.
-        doc, editAsPlot, items: plotItems, ctx: grouped ? plotCtx : { ...plotCtx, groupBy: trendColour },
-        spec: { id: 'card-tests-wafer', title: 'Tests by wafer (z-scores)', chart: 'heatmap', level: 'wafer', aggregate: 'mean', normalize: 'zscore',
-          fields: { x: { builtin: 'wafer' }, y: { tests: gridTests } } },
-        chart: { onSaveImage, onSelectPoints: marksMenu(plotItems, items, (info, one) => `${one ? '' : `in ${info?.cell?.column ?? 'the group'}, `}for ${info?.cell?.row ?? 'a test'}`, info => testNumberNamed(testDefs, info?.cell?.row)) },
-      })
-      : undefined;
-    if (testsGrid) testsGrid.card.style.minHeight = '300px';
+    // A column per wafer, the wafers of a group side by side: by Group by when it is set, else by the field that divides
+    // yield most clearly, so a pattern that belongs to a split reads as a block of columns rather than stripes.
+    const testsGrid = testsByWaferCard(items, plotItems, grouped ? plotCtx : { ...plotCtx, groupBy: trendColour }, testDefs);
     // Test by test first: an engineer usually arrives with a test in mind. The test is chosen once for all of these cards
     // (a card keeps its own picker for when it is expanded).
     if (hasSharedPicker) {

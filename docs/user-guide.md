@@ -952,6 +952,9 @@ own charts and sweeps (see *Charts* and *Sweep cards* below):
       fail bin that fail each test (a die that fails several tests counts under each).
     - **Tests** — **Parametric tests outside limits** (the dies below the low limit and above the high limit,
       and each test's Ppk against the same limits) and [Pass rate by test](https://wafertools.github.io/wafermap/charts/#pass-rate-by-test).
+      When there is nothing to judge a test by (no limits, no pass/fail flag from the tester and no pass/fail
+      test), the section shows **Test shifts in each fail bin** and [Tests by wafer](https://wafertools.github.io/wafermap/charts/#tests-by-wafer)
+      instead (see *Tests without limits* below).
     - **Where** — on the tester and on the wafer: **Test fail rate by site**, for a lot tested on several
       sites (the share of each site's dies that fail each test, a cell shaded where a site fails a test at
       more than 2.5 times the other sites' rate), and the yield by ring ([Ring yield by wafer](https://wafertools.github.io/wafermap/charts/#ring-yield-by-wafer),
@@ -965,6 +968,27 @@ own charts and sweeps (see *Charts* and *Sweep cards* below):
       whole tab by that field.
 
   [Part average testing](https://wafertools.github.io/wafermap/charts/#part-average-testing-pat), at the foot of the tab, is one line that opens its card.
+
+  **Tests without limits.** Bins still say which dies failed, so **Test shifts in each fail bin** compares the
+  test values of each fail bin's dies with those of the passing dies on the same wafer.
+
+    - **A cell** is how far the middle value (median) of the bin's dies is from that of the passing dies, in
+      standard deviations (σ) of the passing dies. +2.0σ reads high, −2.0σ reads low. σ is worked out from the
+      middle half of the passing values (interquartile range ÷ 1.35), so a few extreme readings do not change it;
+      where that half is all one value, it is the ordinary standard deviation.
+    - **A shaded, bold cell** is a clear difference: 1σ or more, and more than chance would give for the number
+      of cells compared.
+    - **What is compared:** up to six of the largest fail bins and the ten tests that differ most. A cell needs 10
+      dies with a value and shows · with fewer. A wafer needs 10 passing dies with a value, or it is left out of
+      that test.
+    - **Click a cell** (or press Enter on it) for charts and tables of its dies. The section's opening sentence
+      names the largest clear difference.
+    - **A difference is not a cause.** It shows that the values differ, not why the dies failed. For example, a
+      test that changes from the centre of the wafer to its edge can differ for a bin whose dies are at the edge.
+
+  **Tests by wafer** beside it shows which tests change from wafer to wafer, for two wafers or more. With no fail
+  bin of 10 dies or more, it is shown alone. On a large lot the two cards appear a moment after the rest of the
+  Overview.
 
   With Group by on, the yield bar and the pareto draw a bar per group (click a group's bar to see its wafers,
   **Back** to return). The pass-rate card offers up to three ways of judging, whichever the data supports:

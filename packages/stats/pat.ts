@@ -22,13 +22,11 @@ import type { Die } from '../core/dies.js';
 import { diePassStatus } from '../core/dies.js';
 import { testValuesReader } from '../core/dieTable.js';
 import { isParametricTest, type TestDef } from '../renderer/buildWaferMap.js';
-import { fiveNumberSummary } from './math.js';
+import { fiveNumberSummary, IQR_SIGMA } from './math.js';
 import { capabilityLimits } from './capability.js';
 
 /** Robust sigmas each side of the median. */
 export const PAT_K = 6;
-/** The interquartile range of a normal distribution in standard deviations. */
-export const PAT_IQR_SIGMA = 1.35;
 /** Passing values a wafer needs on a test before its PAT limits mean anything. */
 export const PAT_MIN_DIES = 30;
 /**
@@ -104,7 +102,7 @@ function compute(dies: readonly Die[], testDefs: readonly TestDef[], passBins: r
     const vs = passingValues[k];
     if (vs.length < PAT_MIN_DIES) { skipped.push({ testNumber: t.testNumber, reason: 'few-values' }); return; }
     const q = fiveNumberSummary(Float64Array.from(vs));
-    const robustSigma = (q.q3 - q.q1) / PAT_IQR_SIGMA;
+    const robustSigma = (q.q3 - q.q1) / IQR_SIGMA;
     if (!(robustSigma > 0)) { skipped.push({ testNumber: t.testNumber, reason: 'no-spread' }); return; }
     const rawLo = q.median - PAT_K * robustSigma, rawHi = q.median + PAT_K * robustSigma;
     limits.set(t.testNumber, {

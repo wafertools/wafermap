@@ -31,10 +31,8 @@
 // no LSL/USL to measure against) but are NOT dropped from the result — a
 // dataset where most tests lack full limits would otherwise render an
 // all-but-empty chart. Those rows (`hasSpec: false`) instead normalize their
-// box onto their own observed [min, max] range and sort by raw variability
-// (`stdOverall`, worst/most-variable first) since Ppk isn't available as a
-// ranking signal. See `buildCapabilityData`'s sort comment for the two-tier
-// ordering this produces.
+// box onto their own observed [min, max] range and follow in test number order:
+// without limits there is no scale on which tests in different units compare.
 
 import type { Die } from '../core/dies.js';
 import { isYieldEligibleDie } from '../core/dies.js';
@@ -266,13 +264,13 @@ function capabilityFromMoments(
  * Ppk is a stronger, spec-relative signal than raw spread. Within the spec'd
  * tier, worst (lowest) Ppk first; null Ppk (zero variance — every value
  * identical) means "as good as it gets," so those sort last within the tier.
- * Within the unspec'd tier (no Ppk to rank by at all), most variable (highest
- * stdOverall) first, since that's the closest available proxy for "needs attention."
+ * The unspec'd tier is in test number order: a spread in a test's own units does
+ * not rank it against another's.
  */
-function sortCapability<T extends { hasSpec: boolean; stdOverall: number; ppk: number | null }>(rows: T[]): T[] {
+function sortCapability<T extends { testNumber: number; hasSpec: boolean; ppk: number | null }>(rows: T[]): T[] {
   return rows.sort((a, b) => {
     if (a.hasSpec !== b.hasSpec) return a.hasSpec ? -1 : 1;
-    if (!a.hasSpec) return b.stdOverall - a.stdOverall;
+    if (!a.hasSpec) return a.testNumber - b.testNumber;
     if (a.ppk === null && b.ppk === null) return 0;
     if (a.ppk === null) return 1;
     if (b.ppk === null) return -1;
@@ -288,7 +286,7 @@ function sortCapability<T extends { hasSpec: boolean; stdOverall: number; ppk: n
  * (`hasSpec: false`), normalized onto their own observed range instead, so a
  * lot where most tests lack full limits doesn't render as an empty chart.
  * Sorted spec'd-first (worst-Ppk-first within that tier), then unspec'd
- * (most-variable-first within that tier).
+ * (in test number order).
  */
 export function buildCapabilityData(items: CapabilityItem[], testDefs: TestDef[]): CapabilityDatum[] {
   return drain(buildCapabilityDataSteps(items, testDefs));

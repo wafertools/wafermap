@@ -37,18 +37,18 @@ test('buildCapabilityData — unspec\'d tests normalize onto their own [min, max
   assert.ok(Math.abs(d.median - 0.5) < 1e-9);
 });
 
-test('buildCapabilityData — sorts spec\'d tests ahead of unspec\'d, unspec\'d by most-variable-first', () => {
+test('buildCapabilityData — sorts spec\'d tests ahead of unspec\'d, unspec\'d by test number', () => {
   const items = [{
     dies: [
       { x: 0, y: 0, testValues: { 1: 5, 2: 1, 3: 1 } },
-      { x: 1, y: 0, testValues: { 1: 5, 2: 9, 3: 1.1 } },
-      { x: 2, y: 0, testValues: { 1: 5, 2: 5, 3: 0.9 } },
+      { x: 1, y: 0, testValues: { 1: 5, 2: 1.1, 3: 900 } },
+      { x: 2, y: 0, testValues: { 1: 5, 2: 0.9, 3: 500 } },
     ],
   }];
   const testDefs = [
     { testNumber: 1, name: 'Spec\'d', limitLow: 0, limitHigh: 10 },
-    { testNumber: 2, name: 'Wide, no spec' },
-    { testNumber: 3, name: 'Narrow, no spec' },
+    { testNumber: 3, name: 'Large units, no spec' },
+    { testNumber: 2, name: 'Small units, no spec' },
   ];
   const out = buildCapabilityData(items, testDefs);
   assert.deepEqual(out.map(d => d.testNumber), [1, 2, 3]);

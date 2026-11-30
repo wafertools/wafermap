@@ -6,6 +6,8 @@ import { diePassStatus, isYieldEligibleDie, type Die } from '../core/dies.js';
 import { maxOf } from '../core/utils.js';
 import { binFieldOf, isParametricTest, type TestDef } from '../renderer/buildWaferMap.js';
 import { plainBinTerms } from '../renderer/fmt.js';
+import { testLabel } from '../renderer/testLabel.js';
+import type { TestShiftsByBin } from './binShifts.js';
 import { buildCapabilityFigures } from './capability.js';
 import { dieTestVerdict, type TestPassKind } from './testPassRate.js';
 import type { SynthesisCategory, SynthesisItem } from './synthesis.js';
@@ -67,6 +69,23 @@ export function testsSentence(specYield: ReadonlyArray<{ label: string; failLowD
     : null;
 }
 
+/** A shift in standard deviations: one decimal, whole numbers from ten. */
+const sigmas = (v: number): string => (Math.abs(v) >= 9.95 ? count(Math.abs(v)) : Math.abs(v).toFixed(1));
+
+/** A cell of Test shifts in each fail bin: "+2.8σ", "−2.7σ", "0.0σ". */
+export function shiftText(shift: number): string {
+  const text = sigmas(shift);
+  return `${text === '0.0' ? '' : shift > 0 ? '+' : '−'}${text}σ`;
+}
+
+/** Tests' sentence when no test can be judged: "Hard bin 3 dies read iddq 2.8σ above passing dies." */
+export function binShiftSentence(shifts: Pick<TestShiftsByBin, 'field' | 'lead'>): OverviewSentence {
+  const l = shifts.lead;
+  return { text: l
+    ? `${shifts.field === 'sbin' ? 'Soft' : 'Hard'} bin ${l.bin} dies read ${plainBinTerms(testLabel(l.def, l.def.testNumber))} ${sigmas(l.cell.shift)}σ ${l.cell.shift > 0 ? 'above' : 'below'} passing dies.`
+    : 'No fail bin differs clearly from the passing dies on any test.' };
+}
+
 /** Where's sentence: its leading item, else that nothing stands out (when it has anything to show). */
 export function whereSentence(items: readonly SynthesisItem[], hasCharts: boolean): OverviewSentence | null {
   return itemSentence(items, 'where') ?? (hasCharts ? { text: 'No region, pattern or test site stands out.' } : null);
@@ -98,8 +117,8 @@ const fails = (d: Die, t: JudgedTest): boolean => { const v = dieTestVerdict(d, 
  */
 export type TableDieRule = (d: Die, pass: ReadonlySet<number>) => boolean;
 
-/** A die of a fail bin, as Tests behind each bin counts it: eligible, binned, and failing under its wafer's pass bins. */
-const inFailBin = (d: Die, pass: ReadonlySet<number>, field: 'hbin' | 'sbin'): boolean =>
+/** @internal A die of a fail bin, as the bin tables count it: eligible, binned, and failing under its wafer's pass bins. */
+export const inFailBin = (d: Die, pass: ReadonlySet<number>, field: 'hbin' | 'sbin'): boolean =>
   isYieldEligibleDie(d) && d[field] !== undefined && diePassStatus(d, pass) === false;
 
 /** Tests behind each bin: the dies of one cell (`bin`), or of the row's Dies total (no `bin`: every fail bin). */

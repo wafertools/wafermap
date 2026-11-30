@@ -2,7 +2,7 @@
 // recorded values. Tests with both a lower and upper limit (spec limits, or
 // test limits when there are none) normalize low→0/high→1 and get full Cp/Cpk/Pp/Ppk, sorted worst-Ppk-first; tests
 // without full limits still render (muted, dashed) normalized onto their own
-// observed range, sorted after the spec'd tests by most-variable-first —
+// observed range, after the spec'd tests, in test number order —
 // see `buildCapabilityData` in stats/capability.ts for the two-tier sort.
 // Ported from tsmap's charts/capability.ts (the first host to build this) —
 // the first panel in wmap's own Analysis tab, proving the pattern: wmap now
@@ -182,12 +182,12 @@ export function renderCapabilityPanel(options: CapabilityPanelOptions): Capabili
     method.dataset.wmapCaption = '1';
     method.textContent = allUnspec
       ? 'No test has both limits, so each is normalised to its own observed range '
-        + '(min = 0, max = 1) and sorted most-variable first. Ppk needs limits, so none is shown.'
+        + '(min = 0, max = 1), in test number order. Ppk needs limits, so none is shown.'
       : (basis === 'mixed'
           ? 'Normalised to each test\'s spec limits (LSL = 0, USL = 1), or its test limits '
             + '(Lo limit = 0, Hi limit = 1) where it has no spec limits, worst Ppk first. '
           : `Normalised to ${limitNames(basis).noun} (${limitNames(basis).lo} = 0, ${limitNames(basis).hi} = 1), worst Ppk first. `)
-        + 'Tests without both limits are normalised to their own observed range and drawn muted/dashed.';
+        + 'Tests without both limits follow in test number order, normalised to their own observed range and drawn muted/dashed.';
     if (!allUnspec) method.append(' ', guideCite(card.ownerDocument, GUIDE_SECTIONS.goal), '.');
     Object.assign(method.style, {
       color: CLR.label, fontSize: FONT.body, lineHeight: LEADING.base, marginTop: SPACE.xs, maxWidth: '78ch',

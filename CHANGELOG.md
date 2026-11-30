@@ -24,6 +24,8 @@ under `### Breaking`.
 
 ## [Unreleased]
 
+## [0.41.0] — 2026-11-30
+
 ### Breaking
 
 - **The default colours come from the Classic data colour scheme** (below) when no `binColorScheme`, `valueColorScheme` or `dataColors` is set. Its pass green and first fail colour differ from the previous default bin palette, and its measured ramp is not Viridis; set `BinDef.color` where exact bin colours matter.
@@ -31,6 +33,7 @@ under `### Breaking`.
 
 ### Added
 
+- **Insights' Overview has a Tests section when no test can be judged** (no limits, tester pass/fail flags or functional tests). **Test shifts in each fail bin** shows how far each fail bin's dies read from the passing dies of the same wafer, test by test, in standard deviations; clear differences are shaded and open their dies, and the section's sentence names the largest. **Tests by wafer** is shown beside it.
 - **Examples are in a new order and the sweep pages are split.** The list runs Start here, Reading a wafer and a lot, Your data, Display and interaction, Wafer layouts, Advanced analysis, Scale and real data, Experimental. **Derived tests** and **Sweeps** are separate pages.
 - **Small text is body size where it is read or clicked.** Links, headings, table column headings and descriptions in the Summary panel and Insights are 12 px; 11 px is kept for counts and short sub-labels. The selected item of tabs and segmented controls reads at 4.5:1 or more in every colour scheme. A line of section links under the Insights tabs stays on screen while the charts scroll, marks the section in view and goes to any section of the Overview or Distributions.
 - **The identity strip fits the room the top row has,** in a gallery and in a wafer card's own window, and while Insights is open the row keeps the button words it had in the map view.
@@ -51,7 +54,6 @@ under `### Breaking`.
 - **`onEditBinColor(bin, kind)` (`RenderOptions`, `GalleryOptions`)** lets the reader change one bin's colour where they see it. Right-click, or the ContextMenu key or Shift+F10, on a bin's legend entry on the map or in the gallery strip, or on a bin's chip in a chart key, opens a menu with **Change colour…**, which calls the hook; the host opens its own bin definitions. A left click is unchanged, and the menu item and its tooltip hint appear only when the hook is supplied.
 - **Charts follow the reader's scheme.** A heatmap of a measured value, a scatter coloured by a measurement and bars coloured by value take the scheme's measured ramp and Reverse unless the chart sets its own; yields, counts and differences take the scheme's good-to-bad, counts and signed scales.
 - **Bars coloured by their value (`PlotSpec.colorBars`)**: `'value'` colours each bar on a colour key, as a heatmap cell; `'shortfall'`, for a yield or pass rate, keeps the bars their colour and colours a bar 1, 2, or 4 or more points below the total yield of all the bars in three strengths of the scheme's bad side, with a key naming that yield. Offered in the chart editor as **Colour bars**. The built-in Yield by wafer chart uses `'shortfall'`.
-
 - **Dates draw as dates.** A wafer field whose every value is an ISO date or date-time is a date on a line, scatter, control or box plot: the axis ticks on days, weeks, months or years and labels them as dates, and a bar's categories sit in time order.
 - **Scatter, line, control, histogram and probability charts zoom.** Ctrl+wheel, a trackpad pinch, Shift+drag or the keys (Plus, minus, arrows, 0) zoom and move the chart; a sideways swipe or wheel moves it (a swipe that is mostly up or down still scrolls the page), and a button, a double click or Esc resets it. A vertical bar or box chart with more categories than fit shows a window of them under a scroll bar, with a note of what is in view.
 - **Counts and sums without a unit read in full.** A count, or a sum of a wafer field that has no unit, is written with thousands separators (767,168) on whole-number ticks, never as an exponent.
@@ -65,7 +67,6 @@ under `### Breaking`.
 - **`PatternClassification` (`stats.spatialPattern`) has `pValue` and `resembles`.** `pValue` is how often the same number of fails scattered at random over the same dies is given the pattern; `resembles` names the shape of a wafer that reads `random` because chance gives that shape too often.
 - **`wireMenuA11y` is exported from `/render`.** A host's own popup menu takes the keyboard behaviour of wmap's menus: arrow keys, Home and End, Enter and Space, and Escape or Tab returning focus to the trigger.
 - **`LotStatsSummary.stats.yield`**: the lot's yield, passing dies over tested dies summed over the wafers (each wafer judged by its own pass bins), as `{ passDies, testedDies, yieldPercent }`. `StatsSummary.stats` adds `yieldPassDies` and `yieldTestedDies`, the counts behind `yieldPercent`.
-
 - **The Dies table has the wafer fields that group the wafers.** After **Wafer** come the wafer fields with a few values across the wafers in view (a split, a temperature, a program; the field Group by is set to first), each die showing its own wafer's value, so the dies can be filtered, sorted and plotted by them, and both exports carry them. A field with a value of its own on nearly every wafer stays in the Wafers table.
 - **Fields the same on every wafer are behind a link.** In the Wafers and Dies tables, **N fields are the same on every wafer ▸** opens them as a list, the card the lot details strip uses. The note above a table states the count and the filters; what a cell means, what a click does and what a file holds are under **How to read this**.
 - **A chart's chips stay when its colour repeats the X axis**, so each value can still be shown or hidden.
@@ -77,6 +78,8 @@ under `### Breaking`.
 
 ### Changed
 
+- **Process capability lists tests without both limits in test number order**, after the tests with limits (which stay worst Ppk first). This is also the order of those rows in `stats.capability`.
+- **The Summary report's Process capability table lists the tests with both limits.** A note counts the others, as in a presentation; their values are in Test values.
 - **A drilldown opens on the dies the clicked mark, count or selection counted, and says what was clicked.** A chart bar, box, line point or heatmap cell of whole wafers opens on the dies its value is made from: the tested dies of a yield, the passing dies of Passing dies, the dies with a reading of a test's mean. Its title names the mark ("that pass in Split TT, across 10 wafers"). A bin's legend entry, on a map or in the gallery strip, opens on the dies its count states; each cell of Tests behind each bin and Test fail rate by site opens on the dies behind its figure; the bin pareto and the trend open on the dies of the bar or wafers picked; and a finding opens titled by its place ("in Ring 4 (edge)").
 - **A test site row in the Summary panel shows the dies its yield is out of,** the eligible dies with a bin, as Test fail rate by site counts them.
 - **A cell of the pass-rate card's Grid opens the dies that fail its test,** as a bar of the card does, and its tooltip says so.
@@ -95,15 +98,12 @@ under `### Breaking`.
 - **`StatsFinding.detail`**: a wafer's spatial-pattern finding states its size and shape ("a line 26 dies long and about 1 wide") in an optional `detail`, which the Summary and report read instead of picking it out of `summary`; trends and outlier wafers are recognised from the finding's level, test and variable, not from its `id`.
 - A scratch, cluster or edge pattern of medium or high strength is listed in Worth a look of a wafer's Summary and of a lot's, whatever its cost in dies, with its size ("a line 26 dies long and about 1 wide") as its measure. A wafer's shape is recognised from the kind of finding, and a lot's outlier wafer reads "points below the median of all wafers" when the lot has no ID, as it does for a lot.
 - The chart editor groups Setup under Data, Split and colour, Filter and Layout, with Combine values by, One mark per and What-if limits under a closed Advanced heading that names what is set in it. Colour reads **Split and colour by** and Panels **Split into charts by**; a note says when the colour repeats the X axis or has many values. A control that cannot apply because of another setting (stacked bars over an average, a cumulative line without Largest first, Order with nested levels) stays, greyed, with the reason. Customise is sectioned (Title, Axes, Limits, Colour scale, Chart details), its axes headed Horizontal and Vertical, and reference lines are a list with Add line, Add band, Add median and Add mean. The JSON tab marks unapplied edits with a dot, keeps them while you use the other tabs, and enables Apply only when the text differs from the chart.
-
 - A box or bar chart with Wafer on X and the colour set to follow Group by draws a colour per wafer when Group by is off, as the colour control says.
 - A theme switch made on `<html>` (a `data-theme` attribute, a class or an inline token) repaints the map canvases and the Insights cards where they stand, as an operating-system light/dark flip already does. The Insights tab keeps its tab, view, filters, scroll position and every card, with no flash; a change of data colours repaints the cards the same way.
-
 - **A bar's "Share of each colour's total" says what it shows.** The option (formerly "Share of colour") reads "Share of each colour's total" with a hint, and a chart drawn that way states that each colour adds up to 100% across the bars: it shows where a colour's values sit, not what a bar is made of (100% stacked shows that). The 100% option's hint says so too.
 - **Histograms, bars and boxes opened from Plot columns are one picture of the ticked columns.** They are not coloured by wafer unless a colour column is ticked, so a distribution of wafer means is not a bar and a colour per wafer. A histogram's count axis uses whole numbers.
 - **The difference map draws the scheme's signed scale.** It takes it by what it shows, in any bundle, whatever measured ramp the reader chose.
 - **A card opened in its own window uses the host's typeface.** When `--wmap-font-family` is not set, the window's text takes the typeface the host page resolves for the gallery, so the Summary panel and header read in the same face as the page.
-
 - **A functional test in the Summary panel plots on the map.** A functional test's row in Failing tests, and in the Functional tests table switches the map to that test's Test pass/fail view and rings the dies that fail it, as a measured test's row does; a second click restores the previous view.
 - **Yield and pass-rate colours come from the scheme's good-to-bad scale.** Heatmaps, ring and quadrant diagrams and any figure coloured by a yield use the same colour for the same yield everywhere, on the fixed key from 0% to 100% with 25, 50 and 75% named under it; a scatter coloured by a yield uses the same key. A cell with no data keeps its own fill.
 - **Shortfall tints and Ppk classes come from the scheme's bad side.** A yield a point or more short of its reference is tinted in three strengths, in the tables, the Summary panel and the reports. A Ppk is tinted only when marginal (the middle strength) or poor (the strongest); the capability chart draws capable tests in the quantity colour, marginal and poor in two steps of the bad side.
@@ -138,7 +138,6 @@ under `### Breaking`.
 - **A wafer's details scroll inside its card.** The list of fields that opens from a wafer's label (on a gallery card, a single map, or a wafer opened in its own window) is no taller than the area it covers, and scrolls when the wafer has more fields than fit.
 - **A difference between two rates is in percentage points everywhere.** A finding's sentence reads "3.9 percentage points higher", an item's figure "33.8 points", and the report's difference column "+2.2 points".
 - **The lot report names a wafer field as the panel does** ("Tester", "Probe card"), from the host's `attributes`.
-
 - **A spatial pattern is tested against chance, as a cluster is.** A centre cluster, donut, edge ring, edge-local pattern or scratch is reported only when the measure its rule rests on (the centre's fail rate above the wafer's, the mid-radius band's above the centre and rim, the outer ring's above the wafer's, the length of the line) is rarely as strong when the wafer's fails are scattered at random over the same dies (up to 99 shuffles, at the significance level, 5% by default). Random fails at a moderate rate on a small wafer take a shape often: on 221-die wafers at 15–20% fails, 7–10% of random wafers take one; from 561 dies, 3% or fewer. On the WM-811K benchmark overall exact match is 71.6%. A wafer whose shape is set aside reads random, its finding is gone, and the findings it held under it stand on their own. The finding states `method: 'permutation'` and its p-value. Near-full is a fail rate, not a shape, and is not tested. Wafers of a lot with the same die layout and a fail count within 5% share one set of shuffles.
 - **A heatmap's cells and tooltip carry the unit of their value.** A cell of Re-probed dies or of yield reads "71.4%", and the tooltip names the value ("Mean Re-probed: 71.4%"), as the colour key does.
 - **A yield or pass-rate heatmap's key is linear from 0% to 100% and names 25, 50 and 75%.** The scale is fixed, so a lot yielding 15% is told apart from one yielding 45%, and equal distances on the key are equal differences in yield.
@@ -159,6 +158,10 @@ under `### Breaking`.
 - **The strip of wafers marks a wafer as low only when it is a point or more under the wafers' mean**, by the report's rule, under its bar and in **Below the mean**; a lot with every wafer within a point says so.
 - **A bin chart always keys its bins.** A chart coloured by bin draws each bin in its map colour with a legend, even when the bins are its X axis (the pareto), and the Hard bins example is coloured by bin. Tests behind each bin shows each bin's colour beside its heading.
 - **A lot recorded with soft bins only is charted by its soft bins.** The bin pareto, Bins by wafer, Tests behind each bin, Where the dies go, the Wafers table's bin columns, the test scatter's colours and the bin examples read soft bins when no die has a hard bin, by the rule the map's own mode follows. A table of a chart whose colour is its X field has no repeated column.
+
+### Fixed
+
+- **A cell of an Overview table opens its menu from the keyboard** (Enter or Space), as a click does.
 
 ## [0.40.1] — 2026-11-06
 

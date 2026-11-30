@@ -294,25 +294,21 @@ function functionalSection(
   return { id: 'functional-tests', title: 'Functional tests', anchor: anchorId, blocks: [{ kind: 'table', headers: ['Test', 'N', 'Pass', 'Fail', 'Pass Rate'], slide: { columns: [0, 3, 4], rank: { column: 4, worst: 'low' }, noun: 'functional tests', describe: 4 }, rows }] };
 }
 
-/** Cp/Cpk/Pp/Ppk for every parametric test with recorded values — tests
- *  without both spec limits still get a row (spec/index columns show "—")
- *  since `buildCapabilityData` no longer excludes them. Empty string
- *  (section omitted, matching every other section's convention) only when
- *  there are no parametric tests with data at all. */
-function capabilitySection(items: Array<{ dies?: Die[] }>, testDefs: TestDef[], presentation = false): MaybeSection {
+/** Cp/Cpk/Pp/Ppk for every parametric test with both limits and recorded values.
+ *  A test without both limits has no index to show: it is counted in a note under
+ *  the table (its values are in Test values). Omitted only when there are no
+ *  parametric tests with data at all. */
+function capabilitySection(items: Array<{ dies?: Die[] }>, testDefs: TestDef[]): MaybeSection {
   const all = buildCapabilityData(items, testDefs);
   if (!all.length) return undefined;
-  // On a slide, a test without limits has no index to show: counted under the table, not given a row of dashes.
-  const data = presentation ? all.filter((d) => d.hasSpec) : all;
+  const data = all.filter((d) => d.hasSpec);
   const unlimited = all.length - data.length;
-  const untold: ReportBlock[] = unlimited ? [{ kind: 'text', style: 'note', text: `${unlimited} test${unlimited === 1 ? '' : 's'} with no limits ${unlimited === 1 ? 'is' : 'are'} not shown: capability needs both limits.` }] : [];
+  const untold: ReportBlock[] = unlimited ? [{ kind: 'text', style: 'note', text: `${unlimited} test${unlimited === 1 ? '' : 's'} without both limits ${unlimited === 1 ? 'is' : 'are'} not shown: capability needs both limits.` }] : [];
   if (!data.length) return { id: 'capability', title: 'Process capability', blocks: untold };
   const fmtIndex = (v: number | null) => v === null ? '—' : v.toFixed(2);
   const rows = data.map(d => [
     d.label,
-    d.hasSpec
-      ? (d.limitBasis === 'spec' ? `LSL ${fmt(d.lsl!, d.unit)} – USL ${fmt(d.usl!, d.unit)}` : `Lo limit ${fmt(d.lsl!, d.unit)} – Hi limit ${fmt(d.usl!, d.unit)}`)
-      : '—',
+    d.limitBasis === 'spec' ? `LSL ${fmt(d.lsl!, d.unit)} – USL ${fmt(d.usl!, d.unit)}` : `Lo limit ${fmt(d.lsl!, d.unit)} – Hi limit ${fmt(d.usl!, d.unit)}`,
     fmt(d.mean, d.unit),
     fmtIndex(d.cp), fmtIndex(d.cpk), fmtIndex(d.pp), fmtIndex(d.ppk),
   ]);
@@ -556,7 +552,7 @@ export function buildWaferReport(
     tests,
     ...valueSections,
     functional,
-    capabilitySection([{ dies }], testDefs, !!options.presentation),
+    capabilitySection([{ dies }], testDefs),
     binsAreData ? regionYieldSection('Ring yield', ringRegions, dies, passBins) : undefined,
     binsAreData ? regionYieldSection('Quadrant yield', quadrantRegions, dies, passBins) : undefined,
     binsAreData ? sitesSection(waferDies, testDefs) : undefined,
@@ -1232,7 +1228,7 @@ function renderLotGroupSections(
     tests,
     ...valueSections,
     functional,
-    testDefs.length ? capabilitySection(items, testDefs, !!layout.presentation) : undefined,
+    testDefs.length ? capabilitySection(items, testDefs) : undefined,
     regions ? lotRegionYieldTable('Ring yield — all wafers', buildRingRegions, diesByWafer, allWafers, lotRing, passBinsByWafer) : undefined,
     regions ? lotRegionYieldTable('Quadrant yield — all wafers', buildQuadrantRegions, diesByWafer, allWafers, lotRing, passBinsByWafer) : undefined,
     hasBins ? sitesSection(waferDies, testDefs) : undefined,

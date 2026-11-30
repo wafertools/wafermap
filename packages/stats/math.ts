@@ -280,6 +280,9 @@ export function chiSquareUpperTail(x: number, df: number): number {
   return upperIncompleteGamma(df / 2, x / 2);
 }
 
+/** The interquartile range of a normal distribution in standard deviations: a spread that wild readings do not move. */
+export const IQR_SIGMA = 1.35;
+
 /** Linear-interpolation quantile of a pre-sorted array (`q` in [0, 1]).
  *
  *  `ArrayLike<number>`, not `number[]`, so a caller holding its values in a

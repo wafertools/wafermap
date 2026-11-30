@@ -4,8 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildWaferMap } from '../dist/index.js';
-import { waferPatLimits, waferPatVerdicts, PAT_K, PAT_IQR_SIGMA, PAT_MIN_DIES } from '../dist/packages/stats/pat.js';
-import { fiveNumberSummary } from '../dist/packages/stats/math.js';
+import { waferPatLimits, waferPatVerdicts, PAT_K, PAT_MIN_DIES } from '../dist/packages/stats/pat.js';
+import { fiveNumberSummary, IQR_SIGMA } from '../dist/packages/stats/math.js';
 import { resolvePlot, plotFootnote, fieldCatalogue } from '../dist/packages/stats/plotData.js';
 
 const DEFS = [
@@ -34,7 +34,7 @@ test('PAT limits are median ± 6 robust σ of the passing values inside the limi
   // The values the limits are set from: passing dies, inside 0..10 — so not die 91 (11) and not die 92 (bin 2).
   const used = w.dies.filter((_, k) => k !== 91 && k !== 92).map(d => d.testValues[1]);
   const q = fiveNumberSummary(Float64Array.from(used));
-  const sigma = (q.q3 - q.q1) / PAT_IQR_SIGMA;
+  const sigma = (q.q3 - q.q1) / IQR_SIGMA;
   assert.equal(vth.n, 98);
   assert.ok(Math.abs(vth.median - q.median) < 1e-12);
   assert.ok(Math.abs(vth.lo - (q.median - PAT_K * sigma)) < 1e-12);

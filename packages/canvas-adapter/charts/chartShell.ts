@@ -5,6 +5,7 @@
 // wmap's own `--wmap-*` theme tokens (`CLR`, canvas-adapter/toolbar.ts) so
 // panels match the surrounding chrome for free, in any host's theme.
 
+import type { QuietColors } from './divergingScale.js';
 import { ALPHA, SHADOW, LEADING, wireTooltip, wireControlHover, controlStyle, SPACE, RADIUS, fontPx, FONT, CLR, Z_BASE, menuLayerFor, wireListNavigation, MENU_SEARCH_THRESHOLD, makeMenuSearchBox, markMenuTrigger, markNoPrint, openCommandMenu, type CheckMenuRow, saveImageBlob, openReparentedModal, type OverlayHandle, type SaveImageHandler } from '../toolbar.js';
 import { ICONS } from '../icons.js';
 import type { CardAboutLine } from './cardAbout.js';
@@ -213,6 +214,12 @@ export function resolveChartCanvasColors(el: HTMLElement): ChartCanvasColors {
   }
   out.grid = withAlpha(out.border, GRID_ALPHA);
   return out;
+}
+
+/** The card and text colours the theme draws with, which pick the form of a data colour scale. */
+export function quietOf(el: HTMLElement): QuietColors {
+  const t = resolveChartCanvasColors(el);
+  return { card: t.bg, text: t.text };
 }
 
 // ── Shared layout constants ─────────────────────────────────────────────────

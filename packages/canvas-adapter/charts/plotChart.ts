@@ -25,7 +25,7 @@ import { tableToTsv } from '../../core/tableCsv.js';
 import { plotTable } from '../../stats/plotTable.js';
 import {
   cardShell, chartCanvasOf, appendGuideCites, observeResize, onRepaint, makeTooltip, attachChartTip, chartFillHeight, applyCanvasFlow, prepareCanvas, positionChartTooltip,
-  resolveChartCanvasColors, makeAxisFormat, horizontalTickSpacing, VERTICAL_TICK_SPACING_PX, makeSeriesLegendItem,
+  resolveChartCanvasColors, quietOf, makeAxisFormat, horizontalTickSpacing, VERTICAL_TICK_SPACING_PX, makeSeriesLegendItem,
   renderEmptyState, isExpandedCard, makeLabeledSelect, fillTextOnHalo, limitLines, limitExtent, stackLabelRows, placeClearOf, type LabelBox, strokeLimitLine, drawOffAxisLimits, limitLabelPlacement, shouldIncludeLimitsByDefault,
   WAFER_MENU_HINT, type CardChrome, type CardMenuRow, type LimitLine, type SaveImageHandler, type SeriesLegendItem, type WaferContextMenuHandler,
 } from './chartShell.js';
@@ -35,7 +35,7 @@ import { passFailFillsFor } from '../../renderer/dataColors.js';
 import { mixCssColors } from '../../renderer/colorMap.js';
 import { NO_DATA_FILL } from '../../renderer/colorMap.js';
 import type { BinColors } from '../../renderer/binColors.js';
-import { darkTextOnColor, plotGradient, ratingKeyTicks, scaleT, shortfallBarColor, type QuietColors, type ReaderColors } from './divergingScale.js';
+import { darkTextOnColor, plotGradient, ratingKeyTicks, scaleT, shortfallBarColor, type ReaderColors } from './divergingScale.js';
 import { shortfallStep } from '../../stats/presentation.js';
 import { wirePointInteractions, type DrawnPoint } from './pointInteractions.js';
 import { plotAbout } from './cardAbout.js';
@@ -199,11 +199,6 @@ function cellText(v: number, unit: string | undefined, integer: boolean | undefi
   return fmt(v, unit);
 }
 
-/** The card and text colours the theme draws a chart with, for the pale end of a yield scale. */
-function quietOf(el: HTMLElement): QuietColors {
-  const t = resolveChartCanvasColors(el);
-  return { card: t.bg, text: t.text };
-}
 
 /**
  * The two ends of a colour key, as the card and its saved image print them. A heatmap's ends read as its cells do. A
@@ -2335,7 +2330,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
       legend = doc.createElement('div');
       legend.dataset.wmapPlotShortfallKey = '1';
       Object.assign(legend.style, { display: 'flex', flexWrap: 'wrap', gap: SPACE.md, marginTop: SPACE.md, marginBottom: SPACE.xl, fontSize: FONT.body, color: CLR.text } as Partial<CSSStyleDeclaration>);
-      const quiet = { card: resolveChartCanvasColors(card).bg, text: resolveChartCanvasColors(card).text };
+      const quiet = quietOf(card);
       const all = `${r.shortfallFrom.toFixed(1)}%`;
       for (const [step, words] of [[1, `1 to 2 points below ${all}`], [2, '2 to 4 points below'], [3, '4 or more points below']] as const) {
         const item = doc.createElement('span');
