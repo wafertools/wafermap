@@ -22,6 +22,7 @@ import { dataTableItems, type DataTable } from '../stats/dataTable.js';
 import { createPlotSection, type TableSelection, type TableTarget } from './plotTab.js';
 import { createPlotStore, type PlotStore } from './plotStore.js';
 import { CLR, FONT, SPACE, readDataColors } from './toolbar.js';
+import { markRoot } from './hostReset.js';
 
 export type { TableSelection, TableTarget, DataTable };
 export type { PlotWordsInput } from '../stats/plotWords.js';
@@ -76,6 +77,7 @@ function prepareTable(container: HTMLElement, table: DataTable, attributes: Reco
     box.dataset.wmapTableIssues = '1';
     Object.assign(box.style, { color: CLR.warnText, background: CLR.warnBg, border: `1px solid ${CLR.warnBorder}`, padding: SPACE.md, fontSize: FONT.body } as Partial<CSSStyleDeclaration>);
     box.textContent = `The table cannot be shown: ${read.issues.join('. ')}`;
+    markRoot(box);
     container.appendChild(box);
     return { issues: read.issues };
   }
@@ -128,6 +130,7 @@ export function renderChartsTab(o: ChartsTabOptions): ChartsTabHandle {
       charts: TABLE_CHARTS, starter: starterFor, getBinColors: () => prepared.binColors,
       onSelect: o.onSelect, targets: o.targets, drilldown: o.drilldown,
     });
+    markRoot(section.card);
     o.container.appendChild(section.card);
     return [];
   }
@@ -230,6 +233,7 @@ export function renderCharts(o: ChartsOptions): ChartsHandle {
     };
 
     const wrap = plots.length > 1 ? makeChartGridWrap(doc) : doc.createElement('div');
+    markRoot(wrap);
     o.container.appendChild(wrap);
     for (const plot of plots) {
       const chart = renderPlotChart({

@@ -173,20 +173,21 @@ const stylesInjectedInto = new WeakSet<Document>();
  *  style recalculation and one Object.assign per cell — a real cost when the
  *  table already has no virtualisation. CLR's tokens are `var(--wmap-*, …)`
  *  strings, so they resolve identically in a stylesheet rule as inline.
- *  Injected into `doc` specifically — see `stylesInjectedInto`'s comment. */
+ *  Injected into `doc` specifically — see `stylesInjectedInto`'s comment. The selectors name the table element so that
+ *  they outrank the host reset (hostReset.ts). A row is 24px: `line-height` 15px, 4px above and below, a 1px rule. */
 export function ensureStylesInjected(doc: Document): void {
   if (stylesInjectedInto.has(doc)) return;
   stylesInjectedInto.add(doc);
   const style = doc.createElement('style');
   style.textContent = `
-    .wmap-dielist-table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
-    .wmap-dielist-th {
-      text-align: left; padding: 4px 8px; position: sticky; top: 0;
+    table.wmap-dielist-table.wmap-dielist-table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+    table.wmap-dielist-table .wmap-dielist-th {
+      text-align: left; padding: 4px 8px; line-height: 15px; position: sticky; top: 0;
       background: ${CLR.panelBg}; color: ${CLR.label}; font-weight: 600;
       border-bottom: 1px solid ${CLR.menuBorder}; white-space: nowrap;
     }
-    .wmap-dielist-td {
-      padding: 4px 8px; color: ${CLR.text};
+    table.wmap-dielist-table .wmap-dielist-td {
+      padding: 4px 8px; line-height: 15px; color: ${CLR.text};
       border-bottom: 1px solid ${CLR.menuBorder}; white-space: nowrap;
     }
   `;

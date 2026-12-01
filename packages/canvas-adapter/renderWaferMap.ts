@@ -52,6 +52,7 @@ import { PAT_MODE_FIELD, PAT_MODE_KEY, isPatMode, patModeOffered, withPatField, 
 import { requireRingCount } from '../core/ringCount.js';
 import { asList, toggleHighlight } from '../core/utils.js';
 import { buildCompactMap, compactLayoutOffered, type CompactMap } from '../core/compact.js';
+import { markRoot } from './hostReset.js';
 
 // ── Public types ───────────────────────────────────────────────────────────────
 
@@ -799,6 +800,7 @@ export function renderWaferMapCard(
   // with when a header is present.
   const outerFrame = ownerDocument.createElement('div');
   Object.assign(outerFrame.style, { display: 'flex', flexDirection: 'column', width: '100%', height: '100%' });
+  markRoot(outerFrame);
   container.appendChild(outerFrame);
 
   // mapBox is the actual sizing/positioning box for everything the map owns

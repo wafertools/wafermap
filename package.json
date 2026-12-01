@@ -104,7 +104,8 @@
     "check:styles": "node scripts/check-style-scales.mjs packages/canvas-adapter",
     "check:api": "node scripts/check-api-claims.mjs",
     "ui:surface": "node scripts/ui-surface.mjs",
-    "ui:surface:check": "node scripts/ui-surface.mjs --check"
+    "ui:surface:check": "node scripts/ui-surface.mjs --check",
+    "check:host-css": "node scripts/check-host-css.mjs"
   },
   "keywords": [
     "wafer-map",

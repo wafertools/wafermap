@@ -16,6 +16,7 @@ import { ICONS } from './icons.js';
 import { PAT_MODE_FIELD, PAT_MODE_KEY } from './patMode.js';
 import { WMAP_VERSION, WMAP_BUILD_TIME } from './version.js';
 import type { StatsSeverity } from '../stats/types.js';
+import { markRoot } from './hostReset.js';
 
 // ── Version banner ───────────────────────────────────────────────────────────
 //
@@ -1136,6 +1137,7 @@ export function menuLayerFor(anchor: Element): HTMLElement {
     // every menu already did when appending straight to `overlayRootFor`.
     pointerEvents: 'none',
   } as Partial<CSSStyleDeclaration>);
+  markRoot(layer);
   root.appendChild(layer);
   menuLayers.set(root, layer);
   return layer;
@@ -1202,6 +1204,7 @@ export function getTooltip(doc: Document = document): HTMLDivElement {
     });
     sharedTooltips.set(doc, el);
   }
+  markRoot(el);
   doc.body.appendChild(el);
   return el;
 }
@@ -3199,7 +3202,8 @@ function openOverlay(opts: OverlayOptions): OverlayHandle {
   // it's nested within, or a host's own modally-shown <dialog> — see
   // OverlayOptions.anchor's own doc comment for why that matters.
   const root = opts.anchor ? overlayRootFor(opts.anchor) : doc.body;
-  if (backdrop) { backdrop.appendChild(box); root.appendChild(backdrop); }
+  markRoot(box);
+  if (backdrop) { markRoot(backdrop); backdrop.appendChild(box); root.appendChild(backdrop); }
   else root.appendChild(box);
   const unmarkPrintVisible = markPrintVisible(doc, root);
 

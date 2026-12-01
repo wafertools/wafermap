@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 
-import { cardShell, makeChartGridWrap, makeLabeledSelect } from '../dist/packages/canvas-adapter/charts/chartShell.js';
+import { cardShell, makeChartGridWrap, makeLabeledSelect, makeSegmented } from '../dist/packages/canvas-adapter/charts/chartShell.js';
 
 // Unit coverage for the data-wmap-* hooks — these three factories are what
 // insightsTab.ts's chart cards, section grids, and Group-by/per-panel
@@ -86,5 +86,19 @@ test('makeLabeledSelect: without opts.hook, the trigger carries no data-wmap-sel
     const label = makeLabeledSelect('Group:', [{ value: 'a', label: 'A' }], 'a', () => {});
     const trigger = label.querySelector('button');
     assert.equal(trigger.dataset.wmapSelect, undefined);
+  });
+});
+
+// Choosing a segment focuses its hidden radio, and the browser scrolls a focused element into view. A host's input
+// styles can give the radio a size, so it must be positioned against its own segment, not a dialog further out.
+test('makeSegmented: each hidden radio is held inside its own segment', () => {
+  withDocument(() => {
+    const group = makeSegmented([['a', 'A'], ['b', 'B']], 'a', () => {});
+    const radios = [...group.querySelectorAll('input[type="radio"]')];
+    assert.equal(radios.length, 2);
+    for (const radio of radios) {
+      assert.equal(radio.style.position, 'absolute');
+      assert.equal(radio.parentElement.style.position, 'relative');
+    }
   });
 });

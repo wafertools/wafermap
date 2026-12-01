@@ -137,7 +137,7 @@ export function renderCorrelationPanel(options: CorrelationPanelOptions): Correl
   matrixLimitInput.min = String(MATRIX_LIMIT_MIN);
   matrixLimitInput.max = String(MATRIX_LIMIT_MAX);
   matrixLimitInput.value = String(limit);
-  Object.assign(matrixLimitInput.style, { width: '52px', fontSize: FONT.body, padding: `${SPACE.xxs} ${SPACE.xs}`, background: CLR.menuBg, color: CLR.value, border: `1px solid ${CLR.menuBorder}`, borderRadius: RADIUS.control } as Partial<CSSStyleDeclaration>);
+  Object.assign(matrixLimitInput.style, { width: '52px', boxSizing: 'border-box', fontSize: FONT.body, padding: `${SPACE.xxs} ${SPACE.xs}`, background: CLR.menuBg, color: CLR.value, border: `1px solid ${CLR.menuBorder}`, borderRadius: RADIUS.control } as Partial<CSSStyleDeclaration>);
   matrixLimitInput.addEventListener('change', () => {
     const v = Math.max(MATRIX_LIMIT_MIN, Math.min(MATRIX_LIMIT_MAX, parseInt(matrixLimitInput.value, 10) || MATRIX_LIMIT_DEFAULT));
     matrixLimitInput.value = String(v);

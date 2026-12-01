@@ -6,6 +6,7 @@ import { openHtmlReport } from '../stats/renderFindingsReport.js';
 import { buildWaferMap } from '../renderer/buildWaferMap.js';
 import { analyzeWaferMap } from '../stats/analyzeWaferMap.js';
 import { CLR, FONT, RADIUS, MOTION, wireControlHover, copyWmapThemeTokens, syncWmapPopupTheme, openModal, openFloatingWindow, wireExpandToggle, type OverlayHandle } from './toolbar.js';
+import { markRoot } from './hostReset.js';
 
 // ── User guide window ───────────────────────────────────────────────────────────
 //
@@ -559,6 +560,7 @@ function openGuideInPopup(popupWin: Window, title: string, contentHtml: string, 
   // That is exactly the die-list bug fixed in 0.24.2; the guide's own content
   // happens to wrap and fit today, so this is hardening, not a live fix.
   Object.assign(content.style, { flex: '1', overflow: 'auto', minHeight: '0', minWidth: '0' });
+  markRoot(content);
   doc.body.appendChild(content);
   const destroyDemos = activateGuideScripts(content, popupWin);
   scrollGuideTo(content, section);

@@ -64,6 +64,7 @@ import type { DieListDisplayOptions } from './dieList.js';
 import { getDieKey, hasPosition } from '../core/dies.js';
 import { testValue } from '../core/dieTable.js';
 import { runChunked, type ChunkedRun } from './chunked.js';
+import { markRoot } from './hostReset.js';
 
 // ── Public types ───────────────────────────────────────────────────────────────
 
@@ -891,6 +892,7 @@ export function renderWaferGallery(
       if (galleryDestroyed) return ctl;
       pageFilter = ctl;
       filterBand = ctl.createBand(() => originalSources(), { marginLeft: EDGE_GUTTER, marginRight: EDGE_GUTTER, marginBottom: SPACE.lg });
+      markRoot(filterBand.el);
       container.insertBefore(filterBand.el, bodyEl);
       ctl.subscribe(applyPageFilter);
       if (ctl.get()) applyPageFilter();
@@ -2925,6 +2927,7 @@ export function renderWaferGallery(
       insightsEl = insightsTab.el;
       // Hidden on arrival; setInsightsOpen reveals it once the load resolves.
       insightsEl.style.display = 'none';
+      markRoot(insightsEl);
       container.appendChild(insightsEl);
       return insightsTab;
     });
@@ -3518,6 +3521,8 @@ export function renderWaferGallery(
   });
   stickyHeaderEl.appendChild(chromeRowEl);
   stickyHeaderEl.appendChild(legendEl);
+  markRoot(stickyHeaderEl);
+  markRoot(bodyEl);
   container.appendChild(stickyHeaderEl);
   container.appendChild(bodyEl);
 
@@ -4641,10 +4646,12 @@ export function renderWaferGallery(
       Object.assign(banner.style, {
         display: 'none', padding: `${SPACE.sm} ${SPACE.xl}`, fontSize: FONT.body, fontWeight: '700',
         background: CLR.warnBg, color: CLR.warnText, borderBottom: `1px solid ${CLR.warnBorder}`, flexShrink: '0' });
+      markRoot(banner);
       doc.body.appendChild(banner);
 
       const popupBody = doc.createElement('div');
       Object.assign(popupBody.style, { flex: '1', minHeight: '0', display: 'flex', flexDirection: 'column' });
+      markRoot(popupBody);
       doc.body.appendChild(popupBody);
 
       // Persistent identity header — unlike the (conditional, warning-styled)

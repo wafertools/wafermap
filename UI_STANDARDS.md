@@ -145,6 +145,19 @@ and a radius pressed against the edge looks flattened. Use `EDGE_GUTTER`
   the content several times larger. The contrast carries the grouping — no
   single value can.
 
+**Host page styles** — the library has no shadow root, so a page's element rules reach every property an element
+does not set. `hostReset.ts` puts the layout properties of commonly styled elements back to the browser's values inside
+each root the library creates. What that asks of new code:
+
+- Every element added to a container the host gave, or to a page body or dialog, goes through `markRoot` (the map,
+  gallery and table renderers, `openOverlay`, `menuLayerFor` and `getTooltip` already do).
+- A stylesheet of the library's own must outrank the reset's (0,2,1): name the element and a class, as `dieList.ts` does.
+- A property that sizes or places an element and is not in the reset's list is either set inline or added to the list.
+- An SVG states a pixel size in its attributes, no larger than the reset's `SVG_MAX_PX`.
+
+`npm run check:host-css` (after a build) draws the interface with and without a hostile page stylesheet and fails on any
+box that differs, and on any element outside every root. Run it after adding a widget or a dialog.
+
 **Cross-document DOM/style safety** — any content that might render inside a
 gallery card detached into its own popup window (see `renderWaferGallery.ts`'s
 detach feature) must build its elements with that popup's own `Document`, not
@@ -159,9 +172,9 @@ the bare global `document`. Two established patterns:
   every popup's `<head>` without the rule forever. See `dieList.ts`'s
   `stylesInjectedInto`.
 
-The whole codebase currently has exactly two `<style>`-injection sites
-(`dieList.ts`, `toolbar.ts`'s print stylesheet) — both doc-aware as of this
-writing. Keep it that way: a third one that hardcodes `document.head` silently
+Every `<style>`-injection site (`hostReset.ts`, `dieList.ts`, the print rules in
+`toolbar.ts` and `charts/chartShell.ts`) is doc-aware. Keep it that way: one that
+hardcodes `document.head` silently
 reintroduces the same bug the die-list font-size fix closed. **Build-enforced**
 — `scripts/check-overlay-conventions.mjs` (wired into `npm run check`) fails
 on any bare `document.head.appendChild`, so a regression here is a build

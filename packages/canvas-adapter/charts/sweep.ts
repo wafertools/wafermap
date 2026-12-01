@@ -13,21 +13,22 @@
 // data is better served by plotting a derived scalar on the wafer map, where
 // position is visible.
 
-import { buildSweepData, type SweepData, type SweepSpec, type SweepPoint } from '../../stats/sweep.js';
+import { buildSweepData, drawnUnit, isSeriesDrawn, type SweepData, type SweepSpec, type SweepPoint } from '../../stats/sweep.js';
 import { testsNotInLot } from '../../stats/plotData.js';
 import { sweepToPlot } from '../../stats/plotSpec.js';
-import type { Die } from '../../core/dies.js';
+import { isYieldEligibleDie, type Die } from '../../core/dies.js';
+import { testValue } from '../../core/dieTable.js';
 import type { TestDef } from '../../renderer/buildWaferMap.js';
 import { fmt } from '../../renderer/fmt.js';
 import { SPACE, fontPx, FONT, CLR, ALPHA } from '../toolbar.js';
 import { categorical } from './palette.js';
 import type { ReaderColors } from './divergingScale.js';
 import {
-  cardShell, observeResize, onRepaint, makeTooltip, positionChartTooltip, renderEmptyState,
+  cardShell, observeResize, onRepaint, setCardFill, makeTooltip, positionChartTooltip, renderEmptyState,
   chartFillHeight, populationPhrase, PADDING, prepareCanvas, makeAxisFormat, VERTICAL_TICK_SPACING_PX, type SaveImageHandler,
 } from './chartShell.js';
 import { fitTicks } from '../../renderer/axisTicks.js';
-import { escHtml } from '../../core/utils.js';
+import { escHtml, maxOf } from '../../core/utils.js';
 import { unmarkedLabel, derivedTestNote, DERIVED_MARK, DERIVED_KEY } from '../../renderer/testLabel.js';
 import { plotAbout } from './cardAbout.js';
 
@@ -100,11 +101,11 @@ export interface SweepPanelHandle {
   actions: HTMLElement;
 }
 
-/** Unit of the first test of the first series — what the y axis is in. Read
+/** What the y axis is in: the unit of the first drawn series that states one. Read
  *  from the built data, where ranges are already expanded to test numbers. */
 function yUnit(data: SweepData, testDefs: TestDef[] | undefined): string | undefined {
-  const first = data.series[0]?.points[0]?.testNumber;
-  return first === undefined ? undefined : testDefs?.find(d => d.testNumber === first)?.unit;
+  const defs = new Map((testDefs ?? []).map(d => [d.testNumber, d]));
+  return data.series.map(s => drawnUnit(s, defs)).find(unit => unit !== undefined);
 }
 
 export function renderSweepPanel(options: SweepPanelOptions): SweepPanelHandle {
@@ -144,6 +145,7 @@ export function renderSweepPanel(options: SweepPanelOptions): SweepPanelHandle {
     footer.innerHTML = '';
     resizeHandle?.disconnect();
     resizeHandle = null;
+    setCardFill(card, false);   // until there is a curve to draw, as tall as the reason there is none
 
     if (spec.series.length === 0) {
       hint.textContent = '';
@@ -153,15 +155,17 @@ export function renderSweepPanel(options: SweepPanelOptions): SweepPanelHandle {
 
     data = buildSweepData(dies, testDefs, spec);
     unit = yUnit(data, testDefs);
-    const plotted = data.series.filter(s => s.points.some(p => p.count > 0));
-    if (plotted.length === 0) {
+    if (!data.series.some(isSeriesDrawn)) {
       hint.textContent = '';
-      // Two different situations: tests that exist but hold no values here,
-      // and a sweep naming no test of this lot at all — one kept from another
-      // test program. The second says so (the rule every chart uses), rather
-      // than reading as an empty measurement.
+      // Three different situations: a sweep naming no test of this lot at all —
+      // one kept from another test program, said by the rule every chart uses —
+      // tests whose values are there but not drawn (the footer says why), and
+      // tests that exist but hold no values here.
       const elsewhere = testsNotInLot(sweepToPlot(spec), testDefs ?? []);
-      renderEmptyState(body, elsewhere ? `${elsewhere}.` : 'No values recorded for the tests in this sweep.');
+      const tests = data.series.flatMap(s => s.points.map(p => p.testNumber));
+      const held = () => dies.some(die => isYieldEligibleDie(die) && tests.some(tn => testValue(die, tn) !== undefined));
+      renderEmptyState(body, elsewhere ? `${elsewhere}.`
+        : held() ? 'Nothing is drawn, for the reasons below.' : 'No values recorded for the tests in this sweep.');
       writeFooter();
       return;
     }
@@ -172,6 +176,7 @@ export function renderSweepPanel(options: SweepPanelOptions): SweepPanelHandle {
       + (spec.series.length > 2 ? ' · crossing and separation measured between the first two series' : '')
       + (options.onSelectPoint ? ' · click a level to chart or tabulate the dies measured there' : '');
 
+    setCardFill(card, true);
     const canvas = doc.createElement('canvas');
     canvas.style.display = 'block';
     body.appendChild(canvas);
@@ -323,22 +328,22 @@ export function renderSweepPanel(options: SweepPanelOptions): SweepPanelHandle {
       // and the ticks must be the test labels — numbering them 0, 1, 2 would
       // assert an even spacing the test numbers never claimed.
       //
-      // Ordinal ticks come from the first series only, which is correct because
-      // that is also what defines the positions; physical ticks are the union of
-      // every series' x values, since any of them can sit between another's.
+      // Both come from the drawn series only. An ordinal position is named by the
+      // first of them that reaches it; physical ticks are the union of their x
+      // values, since any of them can sit between another's.
       ctx.fillStyle = theme.text;
       ctx.textBaseline = 'top';
       ctx.textAlign = 'center';
+      const shown = d.series.filter(isSeriesDrawn);
+      const positions = maxOf(shown.map(s => s.points.length));
       const ticks: Array<{ x: number; label: string }> = d.xIsPhysical
-        ? [...new Set(d.series.flatMap(s => s.points.map(p => p.x)))]
+        ? [...new Set(shown.flatMap(s => s.points.map(p => p.x)))]
             .sort((m, n) => m - n)
             // Plain integers for whole swept values: `fmt` renders 3 as
             // "3.000", which reads as precision the level does not have.
             .map(x => ({ x, label: fmtX(x, d.xUnit) }))
-        : (d.series[0]?.points ?? []).map(p => ({
-            x: p.x,
-            label: tickText(p),
-          }));
+        : Array.from({ length: positions }, (_, i) => shown.find(s => s.points[i])!.points[i]!)
+            .map(p => ({ x: p.x, label: tickText(p) }));
       const everyNth = Math.max(1, Math.ceil((ticks.length * 46) / Math.max(1, plotRight - plotLeft)));
       ticks.forEach((t, i) => {
         if (i % everyNth !== 0 && i !== ticks.length - 1) return;
@@ -369,6 +374,8 @@ export function renderSweepPanel(options: SweepPanelOptions): SweepPanelHandle {
       let lx = plotLeft + 4;
       const ly = plotTop + 8;
       d.series.forEach((s, si) => {
+        // A series with nothing drawn has no key to a curve; the footer says why it has none. The others keep their colours.
+        if (!isSeriesDrawn(s)) return;
         ctx.fillStyle = colorOf(si);
         ctx.fillRect(lx, ly - 4, 10, 3);
         lx += 14;
@@ -466,8 +473,12 @@ export function renderSweepPanel(options: SweepPanelOptions): SweepPanelHandle {
     const d = data;
     if (d === null) return;
     const parts: string[] = [];
+    // With no curve at all there is nothing to say about crossings or widths, only why there is none.
+    const anyDrawn = d.series.some(isSeriesDrawn);
 
-    if (d.notMeasured !== undefined) {
+    if (!anyDrawn) {
+      // the reasons follow
+    } else if (d.notMeasured !== undefined) {
       parts.push(`<strong>Crossing and widths:</strong> not measured — ${escHtml(d.notMeasured)}`);
     } else if (d.crossing) {
       parts.push(`<strong>Crossing:</strong> ${escHtml(`${d.xLabel} = ${fmtX(d.crossing.x, d.xUnit)}`)} · ${escHtml(`${d.yLabel} ${fmt(d.crossing.y, unit)}`)}`
@@ -476,7 +487,7 @@ export function renderSweepPanel(options: SweepPanelOptions): SweepPanelHandle {
       parts.push('<strong>Crossing:</strong> the first two series do not cross over the swept range');
     }
 
-    for (const s of d.separations) {
+    for (const s of anyDrawn ? d.separations : []) {
       if (s.distance !== null) {
         // "Width", not "separation": when two monotonic curves cross, this is
         // the width of the V they form at that level, which is how the people

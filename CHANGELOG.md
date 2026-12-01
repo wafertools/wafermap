@@ -24,6 +24,8 @@ under `### Breaking`.
 
 ## [Unreleased]
 
+## [0.41.1] — 2026-12-01
+
 ### Changed
 
 - A bin's row in the Summary panel works as its legend entry does, on a map and in a gallery: a click filters the
@@ -37,6 +39,24 @@ under `### Breaking`.
 
 ### Fixed
 
+- Choosing an option in a row of buttons (chart type, **Bars**, **Order** and the like) leaves the dialog and the page
+  where they are, including on a page whose own styles give radio inputs a size or border.
+- The interface keeps its layout on a page that styles `button`, `input`, `label`, `table`, `canvas`, `svg`, headings
+  and other elements for itself: checkboxes show their state, a click lands on the option or die under the pointer,
+  table headings stay in place, and icons and toolbars keep their size. The library adds one stylesheet that puts the
+  size, spacing, border, font size and layout properties of those elements back to the browser's values inside its own
+  interface, so a page's element rules for them stop at its edge. Colour, typeface, shadow and the focus ring remain
+  the page's to set, and the `--wmap-*` tokens work as before. A page rule marked `!important`, or more specific than
+  two attributes and an element, still applies.
+- Die table rows are 24 px whatever line height the page sets, so a long table scrolls smoothly.
+- A bar chart or goal plot with a log axis is drawn. Its bars stand on the power of ten below the smallest value.
+- In the chart editor, a low window draws the chart shorter so that its axis title shows without scrolling. The chart
+  and its settings use the window's whole height, also when it is maximised, and in a narrow window the settings, under
+  the chart, can be scrolled to. A chart that cannot be drawn shows the reason in its card.
+- A sweep whose tests hold values that it does not draw (a series mixing units, say) reads "Nothing is drawn, for the
+  reasons below". The legend, the value axis's unit and the names along a test-order axis come from the series drawn,
+  and series of different units beyond the first two are named in a note too. The crossing and widths are given only
+  when the first two series are both drawn; with one drawn they read "not measured" and name the other.
 - In a gallery, a legend click releases whichever Summary panel row is showing dies or wafers on the cards, and
   clears that row's selection and outlines.
 - In a gallery, selecting dies on a card while a Summary panel row is showing keeps the new selection.

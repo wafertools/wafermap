@@ -635,3 +635,32 @@ test('a series in one unit is drawn; a test with no unit stated does not split i
   assert.deepEqual(data.series[0].points.map(p => p.median), [1, 2, 3]);
   assert.equal(data.warnings.some(w => w.includes('different units')), false);
 });
+
+const MIXED_DEFS = [{ testNumber: 1, name: 'Vth', unit: 'V' }, { testNumber: 2, name: 'Idsat', unit: 'A' }];
+
+test('a series that is not drawn leaves no crossing or width claimed about it', () => {
+  const data = buildSweepData(dies([{ 1: 1, 2: 2 }, { 1: 3, 2: 4 }]), MIXED_DEFS, {
+    id: 's', title: 'S', separationAt: [2],
+    series: [{ label: 'One', tests: [1, 1], x: [1, 2] }, { label: 'Mixed', tests: [1, 2], x: [1, 2] }],
+  });
+  assert.equal(data.notMeasured, '"Mixed" is not drawn');
+  assert.equal(data.crossing, null);
+  assert.deepEqual(data.separations, []);
+  assert.equal(data.warnings.some(w => /unlike quantities/.test(w)), false, 'nothing is compared');
+});
+
+test('neither series drawn is said of both, and nothing is said where no measurement was asked for', () => {
+  const spec = { id: 's', title: 'S', series: [{ label: 'A', tests: [1, 2], x: [1, 2] }, { label: 'B', tests: [2, 1], x: [1, 2] }] };
+  const population = dies([{ 1: 1, 2: 2 }]);
+  assert.equal(buildSweepData(population, MIXED_DEFS, spec).notMeasured, '"A" and "B" are not drawn');
+  assert.equal(buildSweepData(population, MIXED_DEFS, { ...spec, crossing: false }).notMeasured, undefined);
+});
+
+test('drawn series of different units past the first two are named, with the unit the axis is in', () => {
+  const testDefs = [{ testNumber: 1, name: 'Vth', unit: 'V' }, { testNumber: 2, name: 'Idsat', unit: 'A' }];
+  const data = buildSweepData(dies([{ 1: 1, 2: 2 }]), testDefs, {
+    id: 's', title: 'S', series: [{ label: 'Mixed', tests: [1, 2] }, { label: 'Volts', tests: [1] }, { label: 'Amps', tests: [2] }],
+  });
+  assert.ok(data.warnings.includes('Series measure different units (V, A) — the value axis is in V.'), data.warnings.join(' '));
+  assert.equal(data.warnings.some(w => /unlike quantities/.test(w)), false);
+});

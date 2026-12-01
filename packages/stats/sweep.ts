@@ -412,6 +412,18 @@ function seriesX(r: ResolvedSeries, defs: Map<number, TestDef>, warnings: string
   return { asked: false };
 }
 
+/** Whether a series has a value anywhere: the ones that have are drawn, keyed and read for the axes. */
+export const isSeriesDrawn = (s: SweepSeriesData): boolean => s.points.some(p => p.count > 0);
+
+/** The unit a series is drawn in: the first stated by a test it draws (a test with no unit stated does not count). */
+export function drawnUnit(s: SweepSeriesData, defs: ReadonlyMap<number, TestDef>): string | undefined {
+  for (const p of s.points) {
+    const unit = p.count > 0 ? defs.get(p.testNumber)?.unit?.trim() : undefined;
+    if (unit) return unit;
+  }
+  return undefined;
+}
+
 /** An x value repeated within one series, as a message — a curve that revisits
  *  an x cannot be paired with another series by x, so it is not measured. */
 function repeatedX(label: string, tests: number[], xs: number[]): string | null {
@@ -583,8 +595,12 @@ export function buildSweepData(
   });
 
   const [a, b] = series;
-  const measurable = a !== undefined && b !== undefined && !xBroken && repeat === null && renamed === 0;
+  // The crossing and widths are between the first two series: with either of them not drawn there is no pair, and nothing
+  // is said about where the two cross or how far a level is from being reached.
+  const undrawn = series.slice(0, 2).filter(s => !isSeriesDrawn(s)).map(s => `"${s.label}"`);
+  const measurable = a !== undefined && b !== undefined && undrawn.length === 0 && !xBroken && repeat === null && renamed === 0;
   const wantCrossing = spec.crossing ?? true;
+  const wantMeasure = wantCrossing || (spec.separationAt?.length ?? 0) > 0;
 
   // Measured in the axis's own space: on a log axis the curve between two
   // points is the straight line drawn in log x, so that is what is interpolated.
@@ -594,7 +610,7 @@ export function buildSweepData(
   const aAxis = measurable ? inAxis(a.points) : [];
   const bAxis = measurable ? inAxis(b.points) : [];
 
-  const separations: SweepSeparation[] = (xBroken || repeat !== null || renamed > 0 ? [] : spec.separationAt ?? []).map(y => {
+  const separations: SweepSeparation[] = (xBroken || repeat !== null || renamed > 0 || undrawn.length > 0 ? [] : spec.separationAt ?? []).map(y => {
     if (!measurable) return { y, distance: null };
     const la = xAtY(aAxis, y);
     const lb = xAtY(bAxis, y);
@@ -609,12 +625,14 @@ export function buildSweepData(
   const axisCrossing = measurable && wantCrossing ? findCrossing(aAxis, bAxis) : null;
   const crossing = axisCrossing && { ...axisCrossing, x: fromAxis(axisCrossing.x) };
 
-  const unitOf = (r: ResolvedSeries | undefined): string | undefined =>
-    r === undefined ? undefined : defs.get(r.tests[0] ?? -1)?.unit;
-  const unitA = unitOf(resolved[0]);
-  const unitB = unitOf(resolved[1]);
+  // Said of the series drawn only. The value axis carries one unit, the first drawn series'.
+  const unitA = a && drawnUnit(a, defs);
+  const unitB = b && drawnUnit(b, defs);
+  const units = [...new Set(series.flatMap(s => drawnUnit(s, defs) ?? []))];
   if (unitA !== undefined && unitB !== undefined && unitA !== unitB) {
     warnings.push(`Series measure different units (${unitA} and ${unitB}) — crossing and separation compare unlike quantities.`);
+  } else if (units.length > 1) {
+    warnings.push(`Series measure different units (${units.join(', ')}) — the value axis is in ${units[0]}.`);
   }
 
   return {
@@ -637,6 +655,8 @@ export function buildSweepData(
       ? { notMeasured: 'x values do not match the tests, so the sweep is drawn in test order and the crossing and widths are not measured' }
       : repeat !== null && spec.series.length >= 2
         ? { notMeasured: 'a series revisits an x value, so its points cannot be paired with the other series' }
-        : {}),
+        : undrawn.length > 0 && spec.series.length >= 2 && wantMeasure
+          ? { notMeasured: `${undrawn.join(' and ')} ${undrawn.length > 1 ? 'are' : 'is'} not drawn` }
+          : {}),
   };
 }

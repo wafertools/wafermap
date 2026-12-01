@@ -24,7 +24,7 @@ import { exportCsv } from '../tableExport.js';
 import { tableToTsv } from '../../core/tableCsv.js';
 import { plotTable } from '../../stats/plotTable.js';
 import {
-  cardShell, chartCanvasOf, appendGuideCites, observeResize, onRepaint, makeTooltip, attachChartTip, chartFillHeight, applyCanvasFlow, prepareCanvas, positionChartTooltip,
+  cardShell, chartCanvasOf, appendGuideCites, observeResize, onRepaint, makeTooltip, attachChartTip, chartFillHeight, canvasRoom, setCardFill, applyCanvasFlow, prepareCanvas, positionChartTooltip,
   resolveChartCanvasColors, quietOf, makeAxisFormat, horizontalTickSpacing, VERTICAL_TICK_SPACING_PX, makeSeriesLegendItem,
   renderEmptyState, isExpandedCard, makeLabeledSelect, fillTextOnHalo, limitLines, limitExtent, stackLabelRows, placeClearOf, type LabelBox, strokeLimitLine, drawOffAxisLimits, limitLabelPlacement, shouldIncludeLimitsByDefault,
   WAFER_MENU_HINT, type CardChrome, type CardMenuRow, type LimitLine, type SaveImageHandler, type SeriesLegendItem, type WaferContextMenuHandler,
@@ -158,6 +158,11 @@ export interface PlotChartOptions {
    * the grid above it carries for every panel. Its Save as PNG is the grid's.
    */
   panel?: { title: string };
+  /**
+   * @internal The element whose height the card is to show inside, when it can (the editor's window): the plot is drawn
+   * shorter than its usual height, down to `FIT_MIN_HEIGHT`, so that its axis title shows without scrolling.
+   */
+  fitIn?: HTMLElement;
 }
 
 /** What a click on a box or bar picked, besides its units: the category (and colour) it stands for. */
@@ -260,15 +265,20 @@ interface Scale {
  */
 const spanOf = (values: number[], axis: ResolvedAxis): number[] => (axis.extent ? [...values, ...axis.extent] : values);
 
+/** The foot of a log axis that bars stand on: the power of ten below the smallest value, so every bar has a length. */
+const logFoot = (smallest: number): number => 10 ** (Math.ceil(Math.log10(smallest)) - 1);
+
 function makeScale(values: readonly number[], axis: ResolvedAxis, opts: { floorAtZero?: boolean } = {}): Scale {
   const log = axis.scale === 'log';
-  let lo = values.length ? minOf(values) : 0;
-  let hi = values.length ? maxOf(values) : 1;
-  if (log) { lo = Math.log10(Math.max(lo, Number.MIN_VALUE)); hi = Math.log10(Math.max(hi, Number.MIN_VALUE)); }
+  // A log axis has no place for zero or less, so the zero that bars are measured from is left out of its span.
+  const spanned = log ? values.filter(v => v > 0) : values;
+  let lo = spanned.length ? minOf(spanned) : log ? 1 : 0;
+  let hi = spanned.length ? maxOf(spanned) : log ? 10 : 1;
+  if (log) { lo = Math.log10(opts.floorAtZero ? logFoot(lo) : lo); hi = Math.log10(hi); }
   const pad = (hi - lo) * 0.05 || (log ? 0.5 : 1);
-  // Bars stand on zero: the baseline is the axis, not a point a little way above its bottom edge.
-  const floored = opts.floorAtZero && !log && lo >= 0;
-  lo = floored ? 0 : lo - pad;
+  // Bars stand on the axis itself, not a point a little way above its bottom edge: on zero, or on a log axis on its foot.
+  const floored = opts.floorAtZero && (log || lo >= 0);
+  lo = floored ? (log ? lo : 0) : lo - pad;
   hi += pad;
   const set = (v: number | undefined) => (v === undefined || !Number.isFinite(v) ? undefined : log ? (v > 0 ? Math.log10(v) : undefined) : v);
   const userLo = set(axis.min), userHi = set(axis.max);
@@ -312,6 +322,9 @@ function logTicks(lo: number, hi: number, lengthPx: number, minSpacing: (step: n
   const ticks = decades.length >= 4 ? decades : within([1, 2, 5]);
   return { ticks, step: 0 };
 }
+
+/** The least a plot's usual height is, and the least it is shortened to so that it shows whole. */
+const FIT_MIN_HEIGHT = 220;
 
 export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
   const doc = options.ownerDocument ?? document;
@@ -452,7 +465,11 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
   /** The chart's size: as wide as the card, and the usual height for that width, whatever it holds (more scrolls). */
   function dims(): { w: number; h: number; plotW: number; plotH: number } {
     const w = body.clientWidth;
-    const gridH = (options.panel ? Math.max(170, Math.min(280, w * 0.72)) : Math.max(220, Math.min(420, w * 0.62))) + (bottomMargin - BOTTOM);
+    const extra = bottomMargin - BOTTOM;
+    let gridH = (options.panel ? Math.max(170, Math.min(280, w * 0.72)) : Math.max(FIT_MIN_HEIGHT, Math.min(420, w * 0.62))) + extra;
+    // Expanded, the card is in a box of its own and fills that.
+    const room = options.fitIn && !isExpandedCard(card) ? canvasRoom(options.fitIn, card, body, canvas!) : undefined;
+    if (room !== undefined) gridH = Math.max(FIT_MIN_HEIGHT + extra, Math.min(gridH, room));
     const h = chartFillHeight(card, body, canvas!, gridH);
     return { w, h, plotW: Math.max(10, w - LEFT - RIGHT), plotH: Math.max(10, h - TOP - bottomMargin) };
   }
@@ -1121,7 +1138,12 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     const flatFits = wantLabels && !across && valueWidth <= gwEst + 6;
     const turnedFits = wantLabels && !across && !flatFits && fontPx(-1) <= gwEst + 4;
     const labelRoom = across ? labelW : turnedFits ? valueWidth + 8 : fontPx(-1) + 6;
-    if (wantLabels && !across && spanned.length) { const top = maxOf(spanned); if (top > 0) spanned.push(top * (1 + labelRoom / Math.max(1, plotH - labelRoom))); }
+    if (wantLabels && !across && spanned.length) {
+      const top = maxOf(spanned), share = labelRoom / Math.max(1, plotH - labelRoom);
+      const positive = spanned.filter(v => v > 0);
+      // The room is a share of the axis's length, which on a log axis is a share of its decades.
+      if (top > 0) spanned.push(resolved.y.scale === 'log' ? top * (top / logFoot(minOf(positive))) ** share : top * (1 + share));
+    }
     const s = makeScale(withLimits(spanOf(spanned, resolved.y), lines, resolved.y), resolved.y, { floorAtZero: m.type === 'bar' });
     geometry = { x: s, y: s, plotW, plotH };   // only plotW/plotH are read for these marks
     // Across, rows that do not fit scroll: the category axis is as long as all of them at their own height, and `offset`
@@ -1150,7 +1172,8 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     /** A value's pixel on the value axis, and a point from (along, value pixel). */
     const vp = (v: number) => (across ? LEFT + s.frac(v) * plotW : TOP + (1 - s.frac(v)) * plotH);
     const ap = (a: number) => (across ? TOP + a - offset : LEFT + a - offset);
-    const base = s.log ? (across ? LEFT : TOP + plotH) : vp(0);
+    // Where bars start: zero, or on a log axis (which has none) its foot.
+    const base = vp(s.log ? s.lo : 0);
     const box = (a0: number, a1: number, p0: number, p1: number): [number, number, number, number] => (across
       ? [Math.min(p0, p1), ap(a0), Math.max(1, Math.abs(p1 - p0)), a1 - a0]
       : [ap(a0), Math.min(p0, p1), a1 - a0, Math.max(1, Math.abs(p1 - p0))]);
@@ -1194,7 +1217,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
         for (let g = 0; g < groups; g++) {
           const v = m.values[g][c];
           if (!shownGroup(g) || !Number.isFinite(v) || v <= 0) continue;
-          const pa = vp(sum), pb = vp(sum + v);
+          const pa = sum > 0 ? vp(sum) : base, pb = vp(sum + v);
           ctx.fillStyle = colorOf(g);
           ctx.globalAlpha = 0.9;
           const a0 = c * slotW + left * slotW;
@@ -2214,11 +2237,12 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     delete card.dataset.wmapPlotPanelsOwner; delete card.dataset.wmapPanelsHover;
     setPngCanvas(pictureCanvas);
     const r = resolved;
-    // A plot of panels is as tall as its grid: the card is not a flex item filled by one canvas (with no canvas to size
-    // it, a zero basis collapses it to its heading), and in a grid of cards it takes the whole row, where a column
-    // would squeeze the panels into one and stretch every card beside it to their height.
+    // A plot of panels is as tall as its grid, and one that cannot be drawn as tall as its reason: neither is a flex item
+    // filled by one canvas (with no canvas to size it, a zero basis collapses the card). Panels also take the whole row of
+    // a grid of cards, where a column would squeeze them into one and stretch every card beside it to their height.
     const paneled = !!r?.facets && !options.panel;
-    card.style.flex = paneled ? '0 0 auto' : '1 1 0px';
+    const oneCanvas = !paneled && !!r && !r.issues.length && !!r.marks && r.plotted !== 0;
+    setCardFill(card, oneCanvas);
     card.style.gridColumn = paneled ? '1 / -1' : '';
     if (!r) return;
     heading.textContent = options.panel ? options.panel.title : options.titleNote ? `${plotTitle(r)} · ${options.titleNote}` : plotTitle(r);
@@ -2381,7 +2405,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
       doc.addEventListener('keydown', onPanelKey);
       stopPanelKeys = () => doc.removeEventListener('keydown', onPanelKey);
       for (const f of r.facets) {
-        const p = renderPlotChart({ ...options, panel: { title: f.label } });
+        const p = renderPlotChart({ ...options, panel: { title: f.label }, fitIn: undefined });
         grid.appendChild(p.card);
         p.setPlot(f.plot);
         panels.push(p);
@@ -2706,6 +2730,8 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
   });
 
   const resizeHandle = observeResize(card, () => draw());
+  // A card shortened to fit does not resize by itself when the room grows or shrinks.
+  const fitHandle = options.fitIn ? observeResize(options.fitIn, () => draw()) : undefined;
   // A change of the reader's data colours repaints this card where it stands: same plot, same place on the page.
   let gone = false;
   onRepaint(card, () => {
@@ -2731,6 +2757,6 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
       chips.forEach((c, k) => c.setState({ selected: active.has(k), dimmed: active.size > 0 && !active.has(k) }));
       draw();
     },
-    destroy() { gone = true; stopPanelKeys?.(); resizeHandle.disconnect(); pointer?.destroy(); for (const p of panels) p.destroy(); },
+    destroy() { gone = true; stopPanelKeys?.(); resizeHandle.disconnect(); fitHandle?.disconnect(); pointer?.destroy(); for (const p of panels) p.destroy(); },
   };
 }

@@ -85,6 +85,7 @@ export function openFilterPopup(o: FilterPopupOptions): () => void {
       Object.assign(row.style, { display: 'flex', alignItems: 'center', gap: SPACE.md } as Partial<CSSStyleDeclaration>);
       blank = doc.createElement('input');
       blank.type = 'checkbox';
+      blank.style.margin = '0';
       blank.checked = cur?.blank ?? false;
       const t = doc.createElement('span');
       t.textContent = `Include blank cells${o.extent ? ` (${o.extent.blanks.toLocaleString()})` : ''}`;
@@ -139,6 +140,7 @@ export function openFilterPopup(o: FilterPopupOptions): () => void {
         Object.assign(row.style, { display: 'flex', alignItems: 'center', gap: SPACE.md, padding: '1px 0' } as Partial<CSSStyleDeclaration>);
         const cb = doc.createElement('input');
         cb.type = 'checkbox';
+        cb.style.margin = '0';
         cb.checked = kept.has(v.value);
         cb.addEventListener('change', () => { if (cb.checked) kept.add(v.value); else kept.delete(v.value); });
         const text = doc.createElement('span');

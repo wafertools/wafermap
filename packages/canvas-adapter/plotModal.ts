@@ -58,14 +58,17 @@ export function openPlotEditor(o: PlotEditorWindowOptions): void {
   const layout = doc.createElement('div');
   layout.dataset.wmapPlotWindow = '1';
   Object.assign(layout.style, {
-    display: 'flex', flexWrap: 'wrap', gap: SPACE.xxl, alignItems: 'flex-start', width: '100%', boxSizing: 'border-box', padding: SPACE.xl,
+    display: 'flex', flexWrap: 'wrap', gap: SPACE.xxl, alignItems: 'flex-start', width: '100%', height: '100%', boxSizing: 'border-box', padding: SPACE.xl,
+    // Each column is at most the window's height and scrolls on its own. A narrow window puts the settings under the
+    // chart, and then the two together scroll here.
+    overflowY: 'auto',
   } as Partial<CSSStyleDeclaration>);
 
   const left = doc.createElement('div');
-  // Scrolls on its own, as the settings do (the same allowance below): a plot of panels can be taller than the window.
+  // Scrolls on its own, as the settings do: a plot of panels can be taller than the window.
   Object.assign(left.style, {
     flex: '3 1 420px', minWidth: '0', display: 'flex', flexDirection: 'column', gap: SPACE.md,
-    maxHeight: 'calc(min(92vh, 800px) - 110px)', overflowY: 'auto',
+    maxHeight: '100%', overflowY: 'auto',
   } as Partial<CSSStyleDeclaration>);
   if (o.population) {
     const pop = doc.createElement('div');
@@ -85,7 +88,8 @@ export function openPlotEditor(o: PlotEditorWindowOptions): void {
       });
       return { card: panel.card, setPlot: spec => panel.setSpec(plotToSweep(spec)!), destroy: () => panel.destroy() };
     }
-    const c = renderPlotChart({ ...o.chart, ownerDocument: doc, waferLabel: i => o.items[i]?.label ?? '' });
+    // The chart fits the window's height where it can, so its axis title shows without scrolling.
+    const c = renderPlotChart({ ...o.chart, ownerDocument: doc, waferLabel: i => o.items[i]?.label ?? '', fitIn: layout });
     return { card: c.card, setPlot: spec => c.setPlot(resolve(spec)), destroy: () => c.destroy() };
   };
   let showingSweep = current.chart === 'sweep';
@@ -109,10 +113,10 @@ export function openPlotEditor(o: PlotEditorWindowOptions): void {
 
   const right = doc.createElement('div');
   // The settings can be taller than the window (a sweep with several series), so they scroll on their own: the chart
-  // beside them stays put, and nothing is cut off at the bottom. The allowance is the window's header and padding.
+  // beside them stays put, and nothing is cut off at the bottom.
   Object.assign(right.style, {
     flex: '1 1 300px', minWidth: '260px', maxWidth: '420px', display: 'flex', flexDirection: 'column', gap: SPACE.lg,
-    maxHeight: 'calc(min(92vh, 800px) - 110px)', overflowY: 'auto', paddingRight: SPACE.sm,
+    maxHeight: '100%', overflowY: 'auto', paddingRight: SPACE.sm,
   } as Partial<CSSStyleDeclaration>);
 
   const onEdit = (next: PlotSpec): void => {

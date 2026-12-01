@@ -506,6 +506,32 @@ export function chartFillHeight(card: HTMLElement, body: HTMLElement, canvas: HT
 }
 
 /**
+ * Whether a card shares out its column's height (`fills`: a canvas takes what the card is given and sets the least it
+ * needs, see `chartFillHeight`) or is as tall as what it holds: a message, or a grid of panels.
+ */
+export function setCardFill(card: HTMLElement, fills: boolean): void {
+  card.style.flex = fills ? '1 1 0px' : '0 0 auto';
+}
+
+/**
+ * The height a card's canvas can have for the whole card to show inside `frame`, whose padding is left clear: what the
+ * frame offers, less everything else in the card and in the card's column. Undefined while the frame has no height.
+ */
+export function canvasRoom(frame: HTMLElement, card: HTMLElement, body: HTMLElement, canvas: Element): number | undefined {
+  if (!frame.clientHeight || !card.parentElement) return undefined;
+  const view = frame.ownerDocument.defaultView ?? window;
+  const cs = view.getComputedStyle(frame);
+  const inside = frame.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
+  const above = siblingsHeight(card.parentElement, card);
+  const gap = above > 0 ? parseFloat(view.getComputedStyle(card.parentElement).rowGap) || 0 : 0;
+  // `cardOverhead` counts the card's padding and border only for a border-box card; outside it they take room too.
+  const ccs = view.getComputedStyle(card);
+  const edges = ccs.boxSizing === 'border-box' ? 0
+    : (parseFloat(ccs.paddingTop) || 0) + (parseFloat(ccs.paddingBottom) || 0) + (parseFloat(ccs.borderTopWidth) || 0) + (parseFloat(ccs.borderBottomWidth) || 0);
+  return Math.floor(inside - above - gap - cardOverhead(card, body) - edges - siblingsHeight(body, canvas));
+}
+
+/**
  * Position a chart canvas to fill its card below whatever sits above it.
  *
  * Pass the ELEMENT above, not a number. Callers passed `el.offsetHeight`, which
@@ -1314,6 +1340,10 @@ export function makeSegmented(
     if (hint) wireTooltip(label, hint);
     Object.assign(label.style, {
       display: 'inline-flex', alignItems: 'center',
+      // Holds the hidden radio. Choosing a segment focuses the radio and the browser scrolls it into view, so it has to
+      // sit inside its own segment: a host's input styles can give it a size, and placed against a box further out it
+      // would scroll that box (a whole dialog) instead.
+      position: 'relative',
       fontSize: FONT.body,
       padding:  compact ? '1px 6px' : '3px 10px',
       cursor: 'pointer', userSelect: 'none',
@@ -1329,7 +1359,8 @@ export function makeSegmented(
     radio.value = value;
     radio.checked = value === current;
     radios.push(radio);
-    Object.assign(radio.style, { position: 'absolute', opacity: '0', width: '0', height: '0' } as Partial<CSSStyleDeclaration>);
+    // The label takes the click, whatever size a host rule the reset does not outrank gives the radio.
+    Object.assign(radio.style, { position: 'absolute', opacity: '0', width: '0', height: '0', pointerEvents: 'none' } as Partial<CSSStyleDeclaration>);
 
     const paint = () => {
       label.style.background = radio.checked ? CLR.bgActive : CLR.menuBg;

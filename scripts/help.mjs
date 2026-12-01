@@ -51,6 +51,7 @@ const GROUPS = [
       ['npm run check:drift', 'Compare agent/tooling config against the config repo'],
       ['npm run check:styles', 'Style-scale budgets alone, without the rest of check'],
       ['npm run ui:surface:check', 'Fail if the interactive surface moved without being re-recorded'],
+      ['npm run check:host-css', 'After a build: fail if page styles move anything in the interface (needs Chrome)'],
     ],
   },
 ];
