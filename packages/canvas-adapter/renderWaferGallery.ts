@@ -1,4 +1,5 @@
 import { createViewSwitch, type ViewSwitch } from './viewSwitch.js';
+import { columnKeyChoice, keyBelongsToWindow, trackReader } from './charts/cardColumns.js';
 import { composeChartPng } from './composePng.js';
 import { waferOpenMode } from './openWaferMode.js';
 import type { ReaderColors } from './charts/divergingScale.js';
@@ -3205,26 +3206,14 @@ export function renderWaferGallery(
    * or a window, and not on the Insights tab, where columns do not apply. A key with Ctrl, Cmd, Alt or Shift is someone else's
    * (Ctrl + 0 resets a map's zoom).
    */
-  // `pointerenter` alone is not enough: a pointer already resting over the gallery when it is drawn (the usual case) never crosses
-  // its edge, so no event says it is there. Moving over it also counts, and so does the browser's own `:hover`, asked at the keypress.
-  let pointerOverGallery = false;
-  container.addEventListener('pointerenter', () => { pointerOverGallery = true; });
-  container.addEventListener('pointermove', () => { pointerOverGallery = true; });
-  container.addEventListener('pointerleave', () => { pointerOverGallery = false; });
-  const hoveringGallery = (): boolean => {
-    if (pointerOverGallery) return true;
-    try { return container.matches(':hover'); } catch { return false; }
-  };
+  const galleryReader = trackReader(container);
   const onColumnsKey = (e: KeyboardEvent): void => {
-    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented || insightsOpen) return;
-    if (!hoveringGallery() && !container.contains(e.target as Node | null)) return;
-    if (!/^[0-5]$/.test(e.key) || container.ownerDocument.querySelector('[role="dialog"]')) return;
-    const target = e.target as { closest?: (selector: string) => Element | null } | null;
-    if (typeof target?.closest === 'function' && target.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="dialog"]')) return;
+    const n = insightsOpen ? undefined : columnKeyChoice(e);
+    if (n === undefined || !galleryReader.at(e) || keyBelongsToWindow(e, container.ownerDocument)) return;
     // The control offers no more columns than there are cards, and the keys follow it.
-    if (e.key !== '0' && !columnChoices().includes(Number(e.key))) return;
+    if (n !== 0 && !columnChoices().includes(n)) return;
     e.preventDefault();
-    setColumnsState(e.key === '0' ? undefined : Number(e.key));
+    setColumnsState(n === 0 ? undefined : n);
   };
   container.ownerDocument.addEventListener('keydown', onColumnsKey);
 
@@ -5005,6 +4994,7 @@ export function renderWaferGallery(
       buildGeneration++; // cancel any pending factory resolvers
       printWindow.removeEventListener('beforeprint', drawAllCards);
       container.ownerDocument.removeEventListener('keydown', onColumnsKey);
+      galleryReader.destroy();
       // Same reason as the queued resize frame below: a staged lot-panel render
       // would otherwise keep waking up and appending to a torn-down panel.
       lotPanelRun?.cancel();

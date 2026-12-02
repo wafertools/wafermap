@@ -24,6 +24,14 @@ under `### Breaking`.
 
 ## [Unreleased]
 
+### Added
+
+- Experimental charts: `renderChartsTab` has a **Columns** control and the keys 1 to 5 (0 is Auto), with `columns`, `onColumnsChange` and `setColumns`; `columns: false` leaves the control and keys out. `renderCharts` takes `columns`, `columnKeys` (off by default), `onColumnsChange` and `setColumns`.
+
+### Changed
+
+- The tooltip on a button or other small control keeps to one side of it, below (or above when there is no room), as the pointer moves across it.
+
 ## [0.41.1] — 2026-12-01
 
 ### Changed

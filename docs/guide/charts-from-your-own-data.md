@@ -96,7 +96,8 @@ line charts, box plots, scatter plots, histograms, control charts and heatmaps; 
 By default each chart has its **title and colour legend**, on the page's own background. The border, the ⋯ menu, the expand button and the statement
 under the title are off. Turn any back on with `chrome: { menu: true, expand: true, footnote: true, frame: true }`, or hide the title and legend with
 `chrome: { title: false, legend: false }`. `handle.setTable(...)` redraws the charts over a changed table (other rows, other good bins) and
-`handle.setPlots(...)` draws other plots over the same table.
+`handle.setPlots(...)` draws other plots over the same table. In a grid of several charts, `columns` or `handle.setColumns(...)` sets how many sit
+side by side, and `columnKeys: true` lets readers set it with the keys 1 to 5 (0 is Auto) while the pointer is over the charts.
 
 ## A builder for your readers
 
@@ -121,6 +122,9 @@ const handle = renderChartsTab({
 
 Readers get the same cards, filter, **Edit**, **Duplicate** and **Delete** as the **My charts** tab. **New chart** starts from your data's columns: the type, what goes
 along the bottom, what the bars measure, the colour, and a filter such as one device or wafers below 90% yield. Their charts are the same kind of JSON as the one above.
+
+A **Columns** control beside those buttons sets how many charts sit side by side, as do the keys 1 to 5 (0 is Auto) while the pointer is over the
+tab. `onColumnsChange` tells the page the choice, to give back as `columns`; `columns: false` leaves both out.
 
 **The library keeps nothing.** Your page gives the saved `plots` in and is told of every change by `onPlotsChange`, so you decide where they live: per person, per project
 or shared. The same list works for an export and an import (**Export charts…**, **Import charts…**), and `readPlotsFile` and `writePlotsFile` read and write the file.

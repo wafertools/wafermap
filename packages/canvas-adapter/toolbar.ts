@@ -1293,25 +1293,28 @@ export function positionTooltip(
 
   let x = clientX + 14;
   let y = clientY - 8;
-  if (x + tw + margin > vw) x = clientX - tw - 6;
 
   const r = anchor.getBoundingClientRect();
   // 40% of the viewport: below this an anchor is a discrete control or datum with
   // room beside it; above it (the map canvas, a full-height panel) there is no
   // "beside", and displacing the tooltip that far would be worse than overlapping.
   const canAvoid = !opts.followPointer && r.height > 0 && r.height <= vh * 0.4;
+  // Which side of the anchor the tip takes depends on the anchor alone, never on
+  // where in it the pointer is, so the tip stays level as the pointer crosses it.
+  let beside = false;
   if (canAvoid) {
-    const overlapsAnchor = y < r.bottom && y + th > r.top && x < r.right && x + tw > r.left;
-    if (overlapsAnchor) {
-      const below = r.bottom + margin;
-      const above = r.top - th - margin;
-      // Prefer below (reading order, and the cursor is usually travelling down);
-      // fall back to above; if neither fits, leave the cursor-relative position
-      // and let the viewport clamps below deal with it.
-      if (below + th + margin <= vh)  y = below;
-      else if (above >= margin)       y = above;
-    }
+    const below = r.bottom + margin;
+    const above = r.top - th - margin;
+    // Prefer below (reading order, and the cursor is usually travelling down);
+    // fall back to above; if neither fits, leave the cursor-relative position
+    // and let the viewport clamps below deal with it.
+    if (below + th + margin <= vh)  { y = below; beside = true; }
+    else if (above >= margin)       { y = above; beside = true; }
   }
+
+  // Clear of the anchor vertically, the tip only has to slide to stay inside the
+  // viewport; at the pointer's height it flips to the pointer's other side.
+  if (x + tw + margin > vw) x = beside ? Math.max(margin, vw - tw - margin) : clientX - tw - 6;
 
   if (y + th + margin > vh) y = vh - th - margin;
   if (y < margin) y = margin;

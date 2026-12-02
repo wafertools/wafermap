@@ -56,6 +56,7 @@ import { renderDifferenceMapPanel } from './differenceMapPanel.js';
 import type { RenderableWaferMap } from './renderWaferMap.js';
 import type { SweepSpec } from '../stats/sweep.js';
 import { renderCorrelationPanel } from './charts/correlation.js';
+import { createCardColumns } from './charts/cardColumns.js';
 import { chartSwatchCss, cardFrameStyle, pairCards, setCardReportHook, type CardReportHook, makeChartGridWrap, makeLabeledSelect, makeLinkedGroupSelect, makeLinkedTestSelect, makeWaferSelect, makeTestSelect, isExpandedCard, makeLinkedAxisPrefs, onRepaint, repaintCards, quietOf, makeToggle, limitLines, limitExtent, shouldIncludeLimitsByDefault, hasBothLimitKinds, type AxisPrefs, type WaferContextMenuHandler } from './charts/chartShell.js';
 import { maxOf, minOf } from '../core/utils.js';
 import { buildYieldData, buildYieldDataCombined } from '../stats/yield.js';
@@ -665,58 +666,13 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
   const filterBand = pageFilter.createBand(() => facetItems(), { marginLeft: contentInset, marginRight: contentInset, marginBottom: SPACE.lg });
   const filterBandEl = filterBand.el;
 
-  // Columns of cards: Auto fits as many as the width holds; a count (1 to 5) is the most columns a grid uses, for every tab. A tab
-  // uses the smaller of that and the cards in its fullest grid, so a tab of two cards is two columns, not two cards in four slots,
-  // and the same count means the same card width in each of the tab's sections. Carried as two CSS variables on the tab's own
-  // element, which every chart grid reads (chartShell.makeChartGridWrap), so a change needs no redraw.
-  let columnsPref: number | undefined;
+  // Columns of cards, one choice for every tab (see `createCardColumns`), carried on the tab's own element.
   /** Whether the open tab lays out cards in grids, which Columns sets; the Data tab is tables. */
   const viewHasCards = (): boolean => activeView !== 'data';
-  let columnsSelect: (HTMLElement & { value: string }) | null = null;
-  /** The most cards in any grid on screen in the tab; 0 where nothing can be measured (not drawn yet). */
-  const fullestGrid = (): number => {
-    let fullest = 0;
-    for (const g of Array.from(rootEl.querySelectorAll<HTMLElement>('[data-wmap-chart-grid]'))) {
-      if (g.offsetParent === null) continue;
-      fullest = Math.max(fullest, Array.from(g.children).filter(c => (c as HTMLElement).offsetParent !== null).length);
-    }
-    return fullest;
-  };
-  const applyColumns = (): void => {
-    if (columnsPref === undefined) { rootEl.style.removeProperty('--wmap-insights-cols'); rootEl.style.removeProperty('--wmap-insights-min'); return; }
-    const fullest = fullestGrid();
-    const used = fullest > 0 ? Math.min(columnsPref, fullest) : columnsPref;
-    if (rootEl.style.getPropertyValue('--wmap-insights-cols') !== String(used)) rootEl.style.setProperty('--wmap-insights-cols', String(used));
-    rootEl.style.setProperty('--wmap-insights-min', '0px');
-  };
-  const setColumns = (n: number | undefined): void => {
-    columnsPref = n;
-    applyColumns();
-    if (columnsSelect) columnsSelect.value = n === undefined ? 'auto' : String(n);
-  };
-  // A tab's cards come and go (a tab opened, Group by changed, the Plot tab loading late): the count is worked out again then.
-  const MO = doc.defaultView?.MutationObserver;
-  let columnsFrame = 0;
-  const columnsObserver = MO ? new MO(() => {
-    if (columnsFrame || columnsPref === undefined) return;
-    const win = doc.defaultView;
-    if (!win) { applyColumns(); return; }
-    columnsFrame = win.requestAnimationFrame(() => { columnsFrame = 0; applyColumns(); });
-  }) : undefined;
-  columnsObserver?.observe(bodyEl, { childList: true, subtree: true });
-  const onColumnsKey = (e: KeyboardEvent): void => {
-    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented) return;
-    if (!/^[0-5]$/.test(e.key) || !rootEl.isConnected || rootEl.style.display === 'none') return;
-    // The Data tab has tables, not cards: the keys are not its.
-    if (!viewHasCards()) return;
-    // The pointer is over a plot of panels, or a window is open over the tab: the keys are not the tab's.
-    if (doc.querySelector('[data-wmap-panels-hover], [role="dialog"]')) return;
-    const target = e.target as { closest?: (selector: string) => Element | null } | null;
-    if (typeof target?.closest === 'function' && target.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="dialog"]')) return;
-    e.preventDefault();
-    setColumns(e.key === '0' ? undefined : Number(e.key));
-  };
-  doc.addEventListener('keydown', onColumnsKey);
+  const cardColumns = createCardColumns({
+    doc, root: rootEl,
+    ownsKey: () => rootEl.isConnected && rootEl.style.display !== 'none' && viewHasCards(),
+  });
   // A theme switch repaints the cards in place, as a change of data colours does: the cards, the tab, its sub-view, the
   // filters and the scroll all stay where they are. Canvas cards read the theme when they draw, and the DOM follows the
   // `--wmap-*` tokens by itself.
@@ -2786,17 +2742,9 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       ).el);
     }
 
-    // Columns of cards, beside Group by and Show; the keys 1 to 5 and 0 do the same.
-    const columnsLabel = makeLabeledSelect(
-      'Columns:',
-      [{ value: 'auto', label: 'Auto' }, ...[1, 2, 3, 4, 5].map(n => ({ value: String(n), label: String(n) }))],
-      columnsPref === undefined ? 'auto' : String(columnsPref),
-      v => setColumns(v === 'auto' ? undefined : Number(v)),
-      { hook: 'insights-columns', maxWidth: '90px', ownerDocument: doc, hint: 'The most cards that sit side by side (a tab with fewer cards uses fewer); the keys 1 to 5 set it and 0 returns to Auto' },
-    );
-    // Only on a tab of cards: the Data tab is tables, where it would do nothing.
-    columnsSelect = viewHasCards() ? columnsLabel.querySelector('button') as (HTMLElement & { value: string }) | null : null;
-    if (viewHasCards()) controlsRow.appendChild(columnsLabel);
+    // Columns of cards, beside Group by and Show; the keys 1 to 5 and 0 do the same. Only on a tab of cards: the Data tab is
+    // tables, where it would do nothing.
+    if (viewHasCards()) controlsRow.appendChild(cardColumns.control('insights-columns', 'The most cards that sit side by side (a tab with fewer cards uses fewer); the keys 1 to 5 set it and 0 returns to Auto'));
 
     let helpBtn: HTMLButtonElement | null = null;
     if (deps.onOpenGuide) {
@@ -2920,7 +2868,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     }
 
     bodyEl.appendChild(section.card);
-    applyColumns();
+    cardColumns.apply();
     updateSectionNav();
   }
 
@@ -2928,9 +2876,8 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     el: rootEl,
     render,
     destroy: () => {
-      doc.removeEventListener('keydown', onColumnsKey);
+      cardColumns.destroy();
       stopSectionSpy?.();
-      columnsObserver?.disconnect();
       stopWatchingTheme();
       dropSectionCache();
       plotStore.flush();

@@ -25,7 +25,7 @@ dom.window.HTMLCanvasElement.prototype.getContext = () => new Proxy({}, { get: (
 } });
 Object.defineProperty(dom.window.HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return 600; } });
 
-const { renderChartsTab } = await import('../dist/packages/canvas-adapter/tablePlots.js');
+const { renderChartsTab, renderCharts } = await import('../dist/packages/canvas-adapter/tablePlots.js');
 
 const later = (ms) => new Promise(r => setTimeout(r, ms));
 async function waitFor(fn, what, ms = 2500) {
@@ -276,4 +276,51 @@ test('a table\'s charts say what they show in plain words, and a title in the re
   assert.doesNotMatch(text, /judged|pooled|does not name|which this chart shows/i);
   assert.match(text, /choose what to do with those wafers/);
   handle.destroy();
+});
+
+const press = (el, key) => el.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+const columnsOf = el => el.querySelector('[style*="--wmap-insights-cols"]')?.style.getPropertyValue('--wmap-insights-cols') ?? '';
+
+test('the plots tab has a Columns control and number keys, kept over a change of table', () => {
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  const told = [];
+  const handle = renderChartsTab({ container: host, table: makeTable(), onColumnsChange: n => told.push(n) });
+  assert.ok(host.querySelector('[data-wmap-select="charts-columns"]'));
+  press(document.body, '3');
+  assert.equal(columnsOf(host), '', 'a key away from the tab is not its own');
+  press(host.querySelector('button'), '3');
+  assert.equal(columnsOf(host), '3');
+  handle.setTable(makeTable([1, 2]));
+  assert.equal(columnsOf(host), '3');
+  press(host.querySelector('button'), '0');
+  assert.equal(columnsOf(host), '');
+  assert.deepEqual(told, [3, undefined]);
+  handle.destroy();
+});
+
+test('columns: false leaves out the control and the keys', () => {
+  const host = document.createElement('div');
+  document.body.replaceChildren(host);
+  const handle = renderChartsTab({ container: host, table: makeTable(), columns: false });
+  assert.equal(host.querySelector('[data-wmap-select="charts-columns"]'), null);
+  press(host.querySelector('button'), '3');
+  handle.setColumns(2);
+  assert.equal(columnsOf(host), '');
+  handle.destroy();
+});
+
+test('charts on their own take a column count, and the keys only when asked', () => {
+  const plots = ['a', 'b'].map(id => ({ id, chart: 'bar', fields: { x: { meta: 'lot' }, y: { builtin: 'yield' }, color: { none: true } } }));
+  for (const columnKeys of [false, true]) {
+    const host = document.createElement('div');
+    document.body.replaceChildren(host);
+    const handle = renderCharts({ container: host, table: makeTable(), plots, columns: 2, columnKeys });
+    assert.equal(columnsOf(host), '2');
+    press(host.firstElementChild, '1');
+    assert.equal(columnsOf(host), columnKeys ? '1' : '2');
+    handle.setColumns(undefined);
+    assert.equal(columnsOf(host), '');
+    handle.destroy();
+  }
 });

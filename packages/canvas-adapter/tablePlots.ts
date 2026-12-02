@@ -19,6 +19,7 @@ import type { FieldOption } from '../stats/plotData.js';
 import { defaultPlot } from '../stats/plotData.js';
 import type { PlotSpec } from '../stats/plotSpec.js';
 import { dataTableItems, type DataTable } from '../stats/dataTable.js';
+import { columnCount, createCardColumns, trackReader, type CardColumns } from './charts/cardColumns.js';
 import { createPlotSection, type TableSelection, type TableTarget } from './plotTab.js';
 import { createPlotStore, type PlotStore } from './plotStore.js';
 import { CLR, FONT, SPACE, readDataColors } from './toolbar.js';
@@ -50,6 +51,13 @@ export interface ChartsTabOptions {
   drilldown?: boolean;
   /** What the table's columns are called, and which are offered as fields. By column name. */
   attributes?: Record<string, FacetCuration>;
+  /**
+   * The columns of charts to start with, 1 to 5; absent = as many as the width holds. The tab has a Columns control, and the
+   * keys 1 to 5 (0 is Auto) set it while the pointer or focus is in the tab. `false`: neither, for a page with its own.
+   */
+  columns?: number | false;
+  /** Told when a reader changes the columns: the count, or `undefined` for Auto. */
+  onColumnsChange?: (columns: number | undefined) => void;
 }
 
 /** @experimental May change or be removed without notice. */
@@ -58,6 +66,8 @@ export interface ChartsTabHandle {
   issues: string[];
   /** Show a changed table (other pass bins, another selection), keeping the plots. Returns its issues, as `issues`. */
   setTable(table: DataTable): string[];
+  /** Set the columns of charts, 1 to 5, or `undefined` for Auto. Does nothing with `columns: false`. */
+  setColumns(columns: number | undefined): void;
   destroy(): void;
 }
 
@@ -112,9 +122,21 @@ export function renderChartsTab(o: ChartsTabOptions): ChartsTabHandle {
   const doc = o.container.ownerDocument;
   const store: PlotStore = createPlotStore(o.plots, o.onPlotsChange);
   let section: { card: HTMLElement; destroy: () => void } | undefined;
-  const handle: ChartsTabHandle = { issues: [], setTable, destroy };
+  const handle: ChartsTabHandle = { issues: [], setTable, setColumns, destroy };
+  // The columns outlive a change of table.
+  let columns = columnCount(o.columns);
+  let cardColumns: CardColumns | undefined;
+  const reader = o.columns === false ? undefined : trackReader(o.container);
+
+  function setColumns(n: number | undefined): void {
+    if (o.columns === false) return;
+    columns = columnCount(n);
+    cardColumns?.set(columns);
+  }
 
   function clear(): void {
+    cardColumns?.destroy();
+    cardColumns = undefined;
     section?.destroy();
     section = undefined;
     o.container.replaceChildren();
@@ -125,18 +147,29 @@ export function renderChartsTab(o: ChartsTabOptions): ChartsTabHandle {
     const { prepared, issues } = prepareTable(o.container, table, o.attributes);
     handle.issues = issues;
     if (!prepared) return issues;
+    const root = doc.createElement('div');
+    if (reader) {
+      cardColumns = createCardColumns({
+        doc, root, initial: columns, ownsKey: e => reader.at(e),
+        onChange: n => { columns = n; o.onColumnsChange?.(n); },
+      });
+    }
     section = createPlotSection({
+      barEnd: cardColumns?.control('charts-columns', 'The most charts that sit side by side; with the pointer over these charts, the keys 1 to 5 set it and 0 returns to Auto'),
       doc, store, items: [], testDefs: [], prepared: prepared.items, words: prepared.words, attributes: o.attributes,
       charts: TABLE_CHARTS, starter: starterFor, getBinColors: () => prepared.binColors,
       onSelect: o.onSelect, targets: o.targets, drilldown: o.drilldown,
     });
-    markRoot(section.card);
-    o.container.appendChild(section.card);
+    markRoot(root);
+    root.appendChild(section.card);
+    o.container.appendChild(root);
+    cardColumns?.apply();
     return [];
   }
 
   function destroy(): void {
     clear();
+    reader?.destroy();
     store.flush();
   }
 
@@ -179,6 +212,12 @@ export interface ChartsOptions {
   attributes?: Record<string, FacetCuration>;
   /** The height of each chart, as CSS. Default "360px". */
   height?: string;
+  /** The columns of a grid of several charts, 1 to 5; absent = as many as the width holds. */
+  columns?: number;
+  /** `true`: the keys 1 to 5 (0 is Auto) set the columns while the pointer or focus is in the charts. Default false. */
+  columnKeys?: boolean;
+  /** Told when a key changes the columns: the count, or `undefined` for Auto. */
+  onColumnsChange?: (columns: number | undefined) => void;
 }
 
 /** @experimental May change or be removed without notice. */
@@ -189,6 +228,8 @@ export interface ChartsHandle {
   setTable(table: DataTable): string[];
   /** Draw other plots over the same table. */
   setPlots(plots: PlotSpec[]): void;
+  /** Set the columns of a grid of charts, 1 to 5, or `undefined` for Auto (a page's own Columns control). */
+  setColumns(columns: number | undefined): void;
   destroy(): void;
 }
 
@@ -204,9 +245,20 @@ export function renderCharts(o: ChartsOptions): ChartsHandle {
   let drawn: Array<{ destroy: () => void }> = [];
   // The table read for drawing, kept so that other plots over the same table do not read it again.
   let prepared: PreparedTable | undefined;
-  const handle: ChartsHandle = { issues: [], setTable, setPlots, destroy };
+  const handle: ChartsHandle = { issues: [], setTable, setPlots, setColumns, destroy };
+  // The columns outlive a redraw.
+  let columns = columnCount(o.columns);
+  let cardColumns: CardColumns | undefined;
+  const reader = o.columnKeys ? trackReader(o.container) : undefined;
+
+  function setColumns(n: number | undefined): void {
+    columns = columnCount(n);
+    cardColumns?.set(columns);
+  }
 
   function clear(): void {
+    cardColumns?.destroy();
+    cardColumns = undefined;
     for (const c of drawn) c.destroy();
     drawn = [];
     o.container.replaceChildren();
@@ -249,6 +301,12 @@ export function renderCharts(o: ChartsOptions): ChartsHandle {
       wrap.appendChild(chart.card);
       drawn.push(chart);
     }
+    if (plots.length > 1) {
+      cardColumns = createCardColumns({
+        doc, root: wrap, initial: columns, ...(reader ? { ownsKey: (e: KeyboardEvent) => reader.at(e) } : {}),
+        onChange: n => { columns = n; o.onColumnsChange?.(n); },
+      });
+    }
   }
 
   function setTable(next: DataTable): string[] {
@@ -264,6 +322,7 @@ export function renderCharts(o: ChartsOptions): ChartsHandle {
 
   function destroy(): void {
     clear();
+    reader?.destroy();
   }
 
   draw(true);

@@ -9,6 +9,7 @@
 // Every plot states its population under the title (`plotFootnote`), and says why it is empty rather than
 // drawing nothing.
 
+import { COLUMN_OPTIONS, columnKeyChoice } from './cardColumns.js';
 import { escHtml, maxOf, minOf } from '../../core/utils.js';
 import { fiveNumberSummary, normalQuantile, sampleVariance } from '../../stats/math.js';
 import { CONTROL_RULE_TEXT } from '../../stats/control.js';
@@ -2381,7 +2382,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
       // The columns control, and the keys 1 to 5 (0 is Auto) while the pointer is over this plot.
       const columnsLabel = makeLabeledSelect(
         'Columns:',
-        [{ value: 'auto', label: 'Auto' }, ...[1, 2, 3, 4, 5].map(n => ({ value: String(n), label: String(n) }))],
+        COLUMN_OPTIONS,
         panelColumns ? String(panelColumns) : 'auto',
         v => { panelColumns = v === 'auto' ? undefined : Number(v); fitColumns(); },
         { hook: 'panel-columns', maxWidth: '90px', ownerDocument: doc, hint: 'The most panels that sit side by side; while the pointer is over this chart, the keys 1 to 5 set it and 0 returns to Auto' },
@@ -2394,11 +2395,10 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
       card.dataset.wmapPlotPanelsOwner = '1';
       if (pointerOver) card.dataset.wmapPanelsHover = '1';
       const onPanelKey = (e: KeyboardEvent): void => {
-        if (!pointerOver || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented || !/^[0-5]$/.test(e.key)) return;
-        const target = e.target as { closest?: (selector: string) => Element | null } | null;
-        if (typeof target?.closest === 'function' && target.closest('input, textarea, select, [contenteditable="true"], [role="menu"]')) return;
+        const n = pointerOver ? columnKeyChoice(e) : undefined;
+        if (n === undefined) return;
         e.preventDefault();
-        panelColumns = e.key === '0' ? undefined : Number(e.key);
+        panelColumns = n === 0 ? undefined : n;
         fitColumns();
         if (columnsTrigger) columnsTrigger.value = panelColumns ? String(panelColumns) : 'auto';
       };

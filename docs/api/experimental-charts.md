@@ -90,11 +90,15 @@ interface ChartsOptions {
   targets?: readonly TableTarget[];
   attributes?: Record<string, { label: string; facet?: boolean; date?: boolean }>;
   height?: string;                       // CSS, for each chart. Default "360px".
+  columns?: number;                      // columns of a grid of charts, 1 to 5. Default: as many as fit
+  columnKeys?: boolean;                  // default false
+  onColumnsChange?: (columns: number | undefined) => void;
 }
 interface ChartsHandle {
   issues: string[];                      // why the table could not be read; empty when the charts are drawn
   setTable(table: DataTable): string[];  // redraw over a changed table, keeping the plots; returns its issues
   setPlots(plots: PlotSpec[]): void;     // draw other plots over the same table
+  setColumns(columns: number | undefined): void;  // 1 to 5, or undefined for as many as fit
   destroy(): void;
 }
 ```
@@ -109,6 +113,9 @@ interface ChartsHandle {
 | `targets` | Where else a selection can go ([`TableTarget`](#tabletarget)). With any, a click opens a menu of them; without, a click only calls `onSelect`. |
 | `attributes` | By column name: a `label` shown in place of the column name, `facet: false` to keep a column out of the field lists by default, and `date: true` to group a column of ISO date-times by day. |
 | `height` | The height of each chart. |
+| `columns` | The columns of a grid of several charts, 1 to 5; a grid with fewer charts uses fewer. A page with its own **Columns** control calls `handle.setColumns`. |
+| `columnKeys` | `true`: the keys 1 to 5 set the columns, and 0 returns to as many as fit, while the pointer or focus is in the charts. |
+| `onColumnsChange` | Told when a key changes the columns. |
 
 **Chrome.** A chart of your own is drawn with its title and colour legend, on the page's own background, and nothing else. Turn any part
 back on, or the title and legend off:
@@ -156,16 +163,20 @@ interface ChartsTabOptions {
   targets?: readonly TableTarget[];
   drilldown?: boolean;                   // default true
   attributes?: Record<string, { label: string; facet?: boolean; date?: boolean }>;
+  columns?: number | false;              // columns to start with, 1 to 5; false: no Columns control or keys
+  onColumnsChange?: (columns: number | undefined) => void;
 }
 interface ChartsTabHandle {
   issues: string[];
   setTable(table: DataTable): string[];
+  setColumns(columns: number | undefined): void;
   destroy(): void;
 }
 ```
 
 | Option | Notes |
 |---|---|
+| `columns`, `onColumnsChange` | The tab has a **Columns** control, and the keys 1 to 5 (0 is Auto) set it while the pointer or focus is in the tab. `columns` is the count to start with; keep what `onColumnsChange` gives to restore a reader's choice. `false` removes the control and keys, for a page with its own. |
 | `plots` | The saved charts, as `onPlotsChange` last gave them: your starting charts, plus each reader's own. |
 | `onPlotsChange` | Told of every change to the list, a moment after the reader stops typing. Keep the whole list wherever you keep settings (a database, `localStorage`) and give it back as `plots` next time. |
 | `onSelect`, `targets`, `attributes` | As for [`renderCharts`](#131-rendercharts). |

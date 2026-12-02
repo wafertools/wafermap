@@ -56,6 +56,29 @@ test('a small anchor is not covered — the tooltip flips below it', () => {
   assert.ok(top >= 320, `tooltip must start below the anchor's bottom (320), got ${top}`);
 });
 
+test('the tooltip stays level as the pointer crosses a small anchor', () => {
+  const tooltip = makeTooltip(200, 60);
+  const anchor = makeAnchor({ left: 100, top: 300, width: 80, height: 20 });
+  // Left padding, the text, and the right padding, where the cursor-relative box
+  // no longer reaches back over the button.
+  const tops = [102, 140, 170, 178].map((x) => {
+    positionTooltip(tooltip, anchor, x, 310);
+    assert.equal(px(tooltip.style.left), x + 14, 'still follows the pointer sideways');
+    return px(tooltip.style.top);
+  });
+  assert.deepEqual(tops, [328, 328, 328, 328]);
+});
+
+test('below an anchor at the right edge, the tooltip slides rather than jumping across', () => {
+  const tooltip = makeTooltip(200, 60);
+  const anchor = makeAnchor({ left: 740, top: 300, width: 80, height: 20 });
+  const lefts = [770, 780, 790, 800].map((x) => {
+    positionTooltip(tooltip, anchor, x, 310);
+    return px(tooltip.style.left);
+  });
+  assert.deepEqual(lefts, [784, 792, 792, 792]);
+});
+
 test('flips above when there is no room below', () => {
   const tooltip = makeTooltip(200, 60);
   // Row near the bottom of the viewport: below would overflow.

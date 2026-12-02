@@ -67,6 +67,8 @@ export interface PlotSectionDeps {
    * empty. The tab is then worded for a reader who builds charts from a table, with no examples drawn from tests.
    */
   prepared?: PlotItem[];
+  /** @internal A control for the end of the button row, for a section drawn on a page of its own. */
+  barEnd?: HTMLElement;
   /** @internal The chart types the editor offers; absent = all. */
   charts?: readonly string[];
   /** @internal The words the table says its data in. Default: wafers, dies, bins and yield. */
@@ -162,6 +164,7 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
     button('Export charts…', 'wmapPlotExport', 'Save all your charts to a file, to share or to keep a copy', () => exportPlots()),
     deleteAllBtn,
   );
+  if (d.barEnd) { d.barEnd.style.marginLeft = 'auto'; bar.appendChild(d.barEnd); }
   markNoPrint(bar);   // New, Import, Export and Delete all mean nothing on paper
   root.appendChild(bar);
 
