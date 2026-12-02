@@ -51,7 +51,7 @@ export function createViewSwitch(
     b.addEventListener('click', () => { if (b.getAttribute('aria-selected') !== 'true') onChange(view === 'insights'); });
     return b;
   };
-  const maps = make(mapsLabel, 'maps', scope === 'lot' ? 'The wafer maps' : 'The wafer map');
+  const maps = make(mapsLabel, 'maps', scope === 'lot' ? 'Show the wafer maps' : 'Show the wafer map');
   const insights = make('Insights', 'insights', `Charts and statistics for this ${scope}`);
   maps.style.borderRadius = `${RADIUS.control} 0 0 ${RADIUS.control}`;
   insights.style.borderRadius = `0 ${RADIUS.control} ${RADIUS.control} 0`;

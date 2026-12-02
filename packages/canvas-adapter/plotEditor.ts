@@ -1224,7 +1224,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
       if (plot.chart === 'scatter') {
         add('layout', row('Fit line', makeSegmented([[AUTO, 'None'], ['linear', 'Least squares', 'Y on X: the usual regression line'], ['orthogonal', 'Orthogonal', 'Closest to the points at right angles: for two measurements of one quantity (two testers, two insertions)']],
           plot.fit ?? AUTO, v => edit(d => { if (v === AUTO) delete d.fit; else d.fit = v as 'linear' | 'orthogonal'; }), doc), 'One line per colour, with its equation, R² and n above the chart.'));
-        add('layout', makeToggle('y = x line', !!plot.identity, v => edit(d => { if (v) d.identity = true; else delete d.identity; }), doc));
+        add('layout', makeToggle('y = x line', !!plot.identity, v => edit(d => { if (v) d.identity = true; else delete d.identity; }), doc, 'Draw the line where Y equals X'));
       }
       if (plot.chart === 'histogram') {
         add('layout', row('Bars as', makeSegmented([[AUTO, 'Counts'], ['percent', 'Shares', 'Each colour’s bars as a share of its own values, so groups of different size compare']],

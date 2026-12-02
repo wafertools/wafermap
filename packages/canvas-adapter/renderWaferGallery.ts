@@ -18,7 +18,7 @@ import { isDarkCanvas, resolveCanvasTheme, sharedCanvasTheme } from './canvasThe
 import { watchTheme } from './themeWatch.js';
 import { ICONS } from './icons.js';
 import { chromeButtonFrom, chromeSeparator, fitChromeRow, fitViewSwitch, labelChromeButton, styleChromeSurface, syncChromeSeparators, type ChromeFit } from './chromeRow.js';
-import { SHADOW, MOTION, LEADING, TRACKING, wireControlHover, SPACE, EDGE_GUTTER, MAP_CHROME_INSET, RADIUS, FONT, CLR, sevColor, MODE_LABELS, BIN_LEGEND_MODES, STACKED_MODES, applyOverlayZ, getTooltip, hideTooltip, createToolbarHelpers, buildModeMenuEl, openDetachWindow, openFloatingWindow, openModal, copyWmapThemeTokens, syncWmapPopupTheme, makePaletteBtn, setDataColorVars, makeLogScaleBtn, legendStyleRows, makeViewBtn, makeExportBtn, isReoriented, orientationRows, menuLayerFor, saveImageBlob, markMenuTrigger, wireMenuA11y, wireTooltip, requestedPassFailDisplay, overlayMenuRows, anyOverlayActive, openCompactDiagnostics, roomForPanel, logWmapVersionOnce, type ModeEntry, type SaveImageHandler, type SaveTextHandler, type CheckMenuRow, type OverlayHandle , buildDataModeEntries, metadataKeyHasData, metadataModeEntry, plotModeName, wireModeButtonName, type ModeButtonName, type ExportAction } from './toolbar.js';
+import { setHint, SHADOW, MOTION, LEADING, TRACKING, wireControlHover, SPACE, EDGE_GUTTER, MAP_CHROME_INSET, RADIUS, FONT, CLR, sevColor, MODE_LABELS, BIN_LEGEND_MODES, STACKED_MODES, applyOverlayZ, getTooltip, hideTooltip, createToolbarHelpers, buildModeMenuEl, openDetachWindow, openFloatingWindow, openModal, copyWmapThemeTokens, syncWmapPopupTheme, makePaletteBtn, setDataColorVars, makeLogScaleBtn, legendStyleRows, makeViewBtn, makeExportBtn, isReoriented, orientationRows, menuLayerFor, saveImageBlob, markMenuTrigger, wireMenuA11y, wireTooltip, requestedPassFailDisplay, overlayMenuRows, anyOverlayActive, openCompactDiagnostics, roomForPanel, logWmapVersionOnce, type ModeEntry, type SaveImageHandler, type SaveTextHandler, type CheckMenuRow, type OverlayHandle , buildDataModeEntries, metadataKeyHasData, metadataModeEntry, plotModeName, wireModeButtonName, type ModeButtonName, type ExportAction } from './toolbar.js';
 import { openReportModal, openUserGuideWindow, registerGuideOpener, type UserGuideExtension } from './guideWindow.js';
 import { waferDisplayLabel, waferIdentityLabel } from '../core/waferLabel.js';
 import type { FilterSource, PageFilterController } from './pageFilter.js';
@@ -2466,6 +2466,7 @@ export function renderWaferGallery(
     () => sharedOpts.aggregationMethod ?? 'mean',
     v => updateShared({ aggregationMethod: v }),
   );
+  setHint(btnAggrMethod, 'Choose how stacked wafer values are combined');
   function syncAggrMethodBtn(): void {
     const isStackedValues = sharedOpts.plotMode === 'stackedValues';
     btnAggrMethod.style.display = isStackedValues ? '' : 'none';
@@ -2512,6 +2513,7 @@ export function renderWaferGallery(
     padding: `${SPACE.xs} ${SPACE.md}`, fontSize: FONT.body, cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: '0',
   } as Partial<CSSStyleDeclaration>);
   wireControlHover(btnSelectAcross, 'bare');
+  wireTooltip(btnSelectAcross, () => (acrossKeys.size > 0 ? 'Clear the selected dies' : 'Stop selecting the same dies on every wafer'));
   btnSelectAcross.addEventListener('click', () => {
     // With a selection showing, a click clears it (and stays on); another click turns the mode off.
     if (selectAcrossWafers && acrossKeys.size > 0) clearAllCardSelections();
@@ -2539,6 +2541,7 @@ export function renderWaferGallery(
     padding: `${SPACE.xs} ${SPACE.md}`, fontSize: FONT.body, cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: '0',
   } as Partial<CSSStyleDeclaration>);
   wireControlHover(btnPicked, 'bare');
+  wireTooltip(btnPicked, 'Clear the picked wafers');
   btnPicked.addEventListener('click', clearPickedCards);
 
   /** How many columns the Columns control offers: 1 up to the cards on show (at most 5), and the current count if it is more. */
@@ -2569,7 +2572,7 @@ export function renderWaferGallery(
       label: 'Select the same dies on every wafer', active: selectAcrossWafers,
       onClick: () => setSelectAcrossWafers(!selectAcrossWafers),
     }] },
-  ], galleryViewChanged);
+  ], galleryViewChanged, 'Change overlays, legends, columns and selection');
   labelChromeButton(btnView, 'View', { menu: true });
   btnView.style.order = '8';
   const syncLegendStyleBtn = (): void => setActive(btnView, galleryViewChanged());
@@ -3470,7 +3473,7 @@ export function renderWaferGallery(
   lotSummaryToggle.el.style.order = '10';
   chromeRowEl.appendChild(lotSummaryToggle.el);
   // Export ▾: the lot's Summary report and Data tables, and an image of every wafer.
-  const exportBtn = makeExportBtn(tbHelpers, galleryExportActions);
+  const exportBtn = makeExportBtn(tbHelpers, galleryExportActions, 'Summary report, data tables or an image of the gallery');
   syncExportBtn = exportBtn.sync;
   labelChromeButton(exportBtn.btn, 'Reports', { menu: true });
   exportBtn.btn.style.order = '15';
@@ -4136,6 +4139,7 @@ export function renderWaferGallery(
     const expandBtn = container.ownerDocument.createElement('button');
     expandBtn.dataset.wmapExpandBtn = '1';
     expandBtn.setAttribute('aria-label', 'Open full view');
+    setHint(expandBtn, 'Open this wafer in a larger window');
     // Tooltip reads `aria-label` live, so updateExpandBtn's expand ⇄ reattach
     // relabel below is picked up without re-wiring.
     wireTooltip(expandBtn);
@@ -4273,10 +4277,12 @@ export function renderWaferGallery(
     if (win) {
       btn.innerHTML = ICONS.minimize;
       btn.setAttribute('aria-label', 'Reattach to gallery');
+      setHint(btn, 'Put this wafer back in the gallery');
       btn.onclick = () => reattachOrDiscard(win.id);
     } else {
       btn.innerHTML = ICONS.expand;
       btn.setAttribute('aria-label', 'Open full view');
+      setHint(btn, 'Open this wafer in a larger window');
       btn.onclick = () => openWindowForCard(cardIndex, currentItems[cardIndex]);
     }
   }

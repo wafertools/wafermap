@@ -7,7 +7,7 @@
 
 import { composeChartPng, type PngDecor, type PngHeader } from '../composePng.js';
 import type { QuietColors } from './divergingScale.js';
-import { ALPHA, SHADOW, LEADING, wireTooltip, wireControlHover, controlStyle, SPACE, RADIUS, fontPx, FONT, CLR, Z_BASE, menuLayerFor, wireListNavigation, MENU_SEARCH_THRESHOLD, makeMenuSearchBox, markMenuTrigger, markNoPrint, openCommandMenu, type CheckMenuRow, saveImageBlob, openReparentedModal, type OverlayHandle, type SaveImageHandler } from '../toolbar.js';
+import { ALPHA, SHADOW, LEADING, wireTooltip, setHint, wireControlHover, controlStyle, SPACE, RADIUS, fontPx, FONT, CLR, Z_BASE, menuLayerFor, wireListNavigation, MENU_SEARCH_THRESHOLD, makeMenuSearchBox, markMenuTrigger, markNoPrint, openCommandMenu, type CheckMenuRow, saveImageBlob, openReparentedModal, type OverlayHandle, type SaveImageHandler } from '../toolbar.js';
 import { ICONS } from '../icons.js';
 import type { CardAboutLine } from './cardAbout.js';
 import { openGuideAt } from '../guideWindow.js';
@@ -1069,7 +1069,7 @@ function styleHeaderBtn(btn: HTMLButtonElement): void {
  * View choice in each card's header shows one and hides the other. Each stays a whole card, so its menu, About line and
  * Expand are its own; the first is shown to begin with.
  */
-export function pairCards(views: Array<{ label: string; card: HTMLElement }>, ownerDocument: Document = document): HTMLElement {
+export function pairCards(views: Array<{ label: string; card: HTMLElement; hint?: string }>, ownerDocument: Document = document): HTMLElement {
   const host = ownerDocument.createElement('div');
   host.dataset.wmapCardPair = '1';
   Object.assign(host.style, { display: 'flex', flexDirection: 'column', minWidth: '0', minHeight: '0', flex: '1 1 0' } as Partial<CSSStyleDeclaration>);
@@ -1083,7 +1083,7 @@ export function pairCards(views: Array<{ label: string; card: HTMLElement }>, ow
   };
   views.forEach((v, i) => {
     const row = [...v.card.children].find(c => c.querySelector('[data-wmap-card-expand]')) as HTMLElement | undefined;
-    const seg = makeSegmented(views.map((w, k) => [String(k), w.label] as [string, string]), String(i), value => { show(Number(value)); }, ownerDocument);
+    const seg = makeSegmented(views.map((w, k) => [String(k), w.label, w.hint] as [string, string, string?]), String(i), value => { show(Number(value)); }, ownerDocument);
     segs.push(seg);
     seg.dataset.wmapCardView = '1';
     // After the heading, before the header's buttons.
@@ -1116,12 +1116,6 @@ export function cardShell(title: string, onSaveImage?: SaveImageHandler, ownerDo
   Object.assign(heading.style, { color: CLR.value, fontSize: FONT.heading, fontWeight: '600', flex: '1' } as Partial<CSSStyleDeclaration>);
   headingRow.appendChild(heading);
 
-  // One themed tooltip for this card's own header controls, replacing the
-  // native `title` they used to carry — see attachChartTip and the policy note
-  // in toolbar.ts. Panels still make their own tooltip for hover DATA; this one
-  // only serves the header, so the two never fight over the same element.
-  const headerTip = makeTooltip(card);
-
   // Expand is a button of its own, as it is used all the time: in a menu it was two clicks for the commonest action.
   // Hidden while the card is in its window (`openChartExpandModal`).
   const expandBtn = card.ownerDocument.createElement('button');
@@ -1130,7 +1124,8 @@ export function cardShell(title: string, onSaveImage?: SaveImageHandler, ownerDo
   expandBtn.innerHTML = ICONS.expand;
   expandBtn.dataset.wmapCardExpand = '1';
   styleHeaderBtn(expandBtn);
-  attachChartTip(expandBtn, card, headerTip, 'Expand');
+  setHint(expandBtn, 'Open this chart in a larger window');
+  wireTooltip(expandBtn);
   markNoPrint(expandBtn);
   expandBtn.addEventListener('click', () => { if (!isExpandedCard(card)) openChartExpandModal(card, heading.textContent ?? title); });
   headingRow.appendChild(expandBtn);
@@ -1143,7 +1138,8 @@ export function cardShell(title: string, onSaveImage?: SaveImageHandler, ownerDo
   menuBtn.innerHTML = ICONS.more;
   menuBtn.dataset.wmapCardMenu = '1';
   styleHeaderBtn(menuBtn);
-  attachChartTip(menuBtn, card, headerTip, 'Chart actions');
+  setHint(menuBtn, 'Save, copy and other options for this chart');
+  wireTooltip(menuBtn);
   markMenuTrigger(menuBtn, false);
   markNoPrint(menuBtn);
   headingRow.appendChild(menuBtn);
@@ -1286,6 +1282,7 @@ function guideLink(doc: Document, section: GuideSection): HTMLButtonElement {
     textDecoration: 'underline', cursor: 'pointer',
   } as Partial<CSSStyleDeclaration>);
   wireControlHover(link);
+  wireTooltip(link, 'Open this section of the user guide');
   link.addEventListener('click', () => openGuideAt(section.id, link));
   return link;
 }
@@ -1797,12 +1794,14 @@ export function makeTestSelect(
       : all.map(o => toOption(o));
   };
 
-  return makeListSelect(
+  const select = makeListSelect(
     buildOptions,
     selected !== null ? String(selected) : '',
     v => onChange(Number(v)),
     { maxWidth, ownerDocument, ariaLabel: 'Test', emptyText, searchPlaceholder: 'Filter tests…' },
   );
+  wireTooltip(select, 'Choose the test to show');
+  return select;
 }
 
 /** The two axis toggles plus the state behind them. */
@@ -2032,12 +2031,14 @@ export function makeWaferSelect(
 ): HTMLElement & { value: string } {
   const { maxWidth = '160px', allLabel = 'All wafers', ownerDocument = document } = opts;
   const ALL = '\0all';
-  return makeListSelect(
+  const select = makeListSelect(
     [{ value: ALL, label: allLabel }, ...items.map((it, i) => ({ value: String(i), label: it.label ?? `#${i}` }))],
     selectedIndex === null ? ALL : String(selectedIndex),
     v => onChange(v === ALL ? null : Number(v)),
     { maxWidth, ownerDocument, ariaLabel: 'Wafer', searchPlaceholder: 'Filter wafers…' },
   );
+  wireTooltip(select, 'Show all wafers or just one');
+  return select;
 }
 
 // ── Toggle checkbox ──────────────────────────────────────────────────────────
@@ -2132,44 +2133,16 @@ export function makeTooltip(card: HTMLElement): HTMLElement {
 }
 
 /**
- * Give a chart-card control the library's themed hover tooltip instead of a
- * native `title`.
+ * Give a chart-card control the library's themed hover tooltip instead of a native `title`: the same one, behaving the same
+ * way, as the map toolbar's (`wireTooltip`).
  *
- * toolbar.ts states the policy for the map toolbar — `ariaLabel` plus the
- * custom tooltip, deliberately no `title`, because a native tooltip is slow,
- * unthemeable, invisible on touch and unreachable by keyboard. The chart layer
- * never adopted it and kept setting `title` directly, so hints that make an
- * interaction discoverable ("click to filter") were reachable only by hovering
- * with a mouse and knowing to hover in the first place.
- *
- * `ariaLabel` is set only when the element has no text of its own — on a
- * labelled element it would override the visible name for screen readers,
- * which is worse than the tooltip it replaces.
+ * `ariaLabel` is set only when the element has no text of its own — on a labelled element it would override the visible
+ * name for screen readers, which is worse than the tooltip it replaces.
  */
-export function attachChartTip(el: HTMLElement, card: HTMLElement, tooltip: HTMLElement, text: string): void {
+export function attachChartTip(el: HTMLElement, text: string): void {
   el.removeAttribute('title');
   if (!el.textContent?.trim()) el.ariaLabel = text;
-  el.addEventListener('mouseenter', (e) => {
-    tooltip.textContent   = text;
-    tooltip.style.display = 'block';
-    positionChartTooltip(tooltip, card, (e as MouseEvent).clientX, (e as MouseEvent).clientY);
-  });
-  el.addEventListener('mousemove', (e) => {
-    if (tooltip.style.display === 'block') positionChartTooltip(tooltip, card, (e as MouseEvent).clientX, (e as MouseEvent).clientY);
-  });
-  el.addEventListener('mouseleave', () => { tooltip.style.display = 'none'; });
-  // A control that hides itself (the expand button, which is display:none'd
-  // while its card is in the modal) never fires mouseleave, so without this the
-  // tip stays on screen with nothing under it.
-  el.addEventListener('click', () => { tooltip.style.display = 'none'; });
-  // Keyboard users get the same hint — the native `title` never gave them one.
-  el.addEventListener('focus', () => {
-    tooltip.textContent = text;
-    tooltip.style.display = 'block';
-    const r = el.getBoundingClientRect();
-    positionChartTooltip(tooltip, card, r.left + r.width / 2, r.bottom);
-  });
-  el.addEventListener('blur', () => { tooltip.style.display = 'none'; });
+  wireTooltip(el, text);
 }
 
 /**
@@ -2382,7 +2355,7 @@ export function makeLimitsSelect(
   current: LimitsShown, onChange: (v: LimitsShown) => void, ownerDocument: Document = document,
 ): HTMLLabelElement {
   return makeLabeledSelect('Limits:', LIMITS_SHOWN_OPTIONS, current, v => onChange(v as LimitsShown),
-    { maxWidth: '170px', hook: 'limits-shown', ownerDocument });
+    { maxWidth: '170px', hook: 'limits-shown', ownerDocument, hint: 'Choose which limit lines to show: test, spec or both' });
 }
 
 // ── Value-axis range ────────────────────────────────────────────────────────

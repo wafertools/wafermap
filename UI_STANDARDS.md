@@ -258,6 +258,14 @@ wmap had two: the toolbar's dark tip and a light one on chart-card controls, so
 the same gesture produced a different-looking tip depending on which control the
 pointer was over. tsmap's `tooltip.ts` already mirrored the dark one.
 
+**What a tip says.** It adds something the control's name does not, in a few words: start with a verb for an action, sentence
+case, no full stop, a shortcut in brackets. Where the name already says it ("User guide"), leave the tip as the name. To say
+more than the name, use `setHint`, which leaves the accessible name alone; nothing essential lives only in a tip.
+
+**How a tip behaves** (WCAG 1.4.13), all in `wireTooltip` and `positionTooltip`: shown on hover and keyboard focus; hidden
+on leave, click and Escape; one placed beside its control can be moved onto. A tip over a map or among menu rows ignores
+the pointer.
+
 **A tip must be dismissed by anything that removes its trigger**, not only by
 `mouseleave`. A control that hides itself — the chart expand button, hidden
 while its card sits in the modal — never fires `mouseleave`, so its tip stays on

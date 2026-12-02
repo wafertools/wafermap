@@ -10,7 +10,7 @@
 import type { WaferMetadata } from '../core/metadata.js';
 import { metadataEntries, buildCompactMetadataRows } from './summaryPanel.js';
 import { attributeLabel, type FacetCuration } from '../stats/facets.js';
-import { SHADOW, LEADING, SPACE, FONT, CLR, RADIUS, Z_ABOVE, wireExpandToggle, wireControlHover, type ExpandToggleHandle } from './toolbar.js';
+import { wireTooltip, SHADOW, LEADING, SPACE, FONT, CLR, RADIUS, Z_ABOVE, wireExpandToggle, wireControlHover, type ExpandToggleHandle } from './toolbar.js';
 import { fmtAggregationMethod, fmtStackedLabel } from '../renderer/fmt.js';
 
 export interface IdentityHeaderLotStack {
@@ -116,6 +116,7 @@ export function attachExpandableMetadata(
   Object.assign(toggleEl.style, { cursor: 'pointer', borderRadius: RADIUS.control });
   // A clickable header that never reacts reads as a static caption.
   wireControlHover(toggleEl, 'bare');
+  wireTooltip(toggleEl, () => (toggleEl.getAttribute('aria-expanded') === 'true' ? 'Hide this wafer’s details' : 'Show this wafer’s details'));
 
   const panel = createMetaPanelEl(doc);
   panel.dataset.wmapCardMetaPanel = '1';
@@ -210,6 +211,8 @@ export function createIdentityHeader(
 
   const metaPanel = createMetaPanelEl(doc);
   metaPanel.dataset.wmapMetaPanel = '1';
+  // Only while the row opens something: one showing all it has is not a control, and has no tip.
+  wireTooltip(wrap, () => (wrap.hasAttribute('aria-expanded') ? (expanded ? 'Hide this wafer’s details' : 'Show this wafer’s details') : ''));
 
   function hasExpandableContent(): boolean {
     return metadataEntries(meta).length > 0 || !!lotStack;
@@ -295,12 +298,17 @@ export function createIdentityHeader(
     chevron.textContent = expanded ? '▴' : '▾';
     metaPanel.style.display = expanded ? 'block' : 'none';
 
+    // A row with nothing to open is a caption: no button role and no tab stop.
     if (expandable) {
+      wrap.setAttribute('role', 'button');
+      wrap.tabIndex = 0;
       wrap.setAttribute('aria-expanded', String(expanded));
       wrap.setAttribute('aria-label', `Wafer info: ${currentLabel || 'this wafer'}. ${expanded ? 'Click to collapse.' : 'Click to expand.'}`);
     } else {
       wrap.removeAttribute('aria-expanded');
       wrap.removeAttribute('aria-label');
+      wrap.removeAttribute('role');
+      wrap.removeAttribute('tabindex');
     }
 
     metaPanel.innerHTML = '';

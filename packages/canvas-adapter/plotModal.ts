@@ -16,7 +16,7 @@ import { renderPlotChart, type PlotChartOptions } from './charts/plotChart.js';
 import { renderSweepPanel, type SweepPanelOptions } from './charts/sweep.js';
 import { createPlotEditor } from './plotEditor.js';
 import type { PlotStore } from './plotStore.js';
-import { CLR, FONT, SPACE, controlStyle, openReparentedModal, wireControlHover } from './toolbar.js';
+import { wireTooltip, CLR, FONT, SPACE, controlStyle, openReparentedModal, wireControlHover } from './toolbar.js';
 
 export interface PlotEditorWindowOptions {
   doc: Document;
@@ -176,6 +176,7 @@ export function openPlotEditor(o: PlotEditorWindowOptions): void {
     return b;
   };
   const resetBtn = actionButton('Reset', 'wmapPlotReset', () => revert());
+  wireTooltip(resetBtn, 'Put the chart back as it was when this window opened');
   const cancelBtn = actionButton('Cancel', 'wmapPlotCancel', () => { revert(); handle?.close(); });
   const buttons = doc.createElement('div');
   Object.assign(buttons.style, { display: 'flex', gap: SPACE.md, flexWrap: 'wrap' } as Partial<CSSStyleDeclaration>);

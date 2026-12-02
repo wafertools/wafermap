@@ -13,7 +13,7 @@ import { buildWaferMap, computeCoverage, computeYield, defaultBinMode, getTestPa
 import type { TestDef, BinDef, MetadataFieldDef, ReticleConfig, WaferMapResult } from '../renderer/buildWaferMap.js';
 import type { StatsFinding, StatsSummary } from '../stats/types.js';
 import { analyzeWaferMap } from '../stats/analyzeWaferMap.js';
-import { SHADOW, LEADING, wireControlHover, SPACE, EDGE_GUTTER, RADIUS, FONT, CLR, applyOverlayZ, getTooltip, hideTooltip, positionTooltip, createToolbarHelpers, buildModeMenuEl, openReparentedModal, makePaletteBtn, setDataColorVars, makeLogScaleBtn, legendStyleRows, orientationRows, makeViewBtn, makeExportBtn, isReoriented, menuLayerFor, saveImageBlob, markMenuTrigger, wireMenuA11y, wireExpandToggle, nextFrame, requestedPassFailDisplay, overlayMenuRows, anyOverlayActive, openCompactDiagnostics, roomForPanel, logWmapVersionOnce, type ModeEntry, type SaveImageHandler, type SaveTextHandler, type CheckMenuRow, type OverlayHandle , buildDataModeEntries, metadataKeyHasData, metadataModeEntry, plotModeName, wireModeButtonName, type ModeButtonName, type ExportAction } from './toolbar.js';
+import { setHint, SHADOW, LEADING, wireControlHover, SPACE, EDGE_GUTTER, RADIUS, FONT, CLR, applyOverlayZ, getTooltip, hideTooltip, positionTooltip, createToolbarHelpers, buildModeMenuEl, openReparentedModal, makePaletteBtn, setDataColorVars, makeLogScaleBtn, legendStyleRows, orientationRows, makeViewBtn, makeExportBtn, isReoriented, menuLayerFor, saveImageBlob, markMenuTrigger, wireMenuA11y, wireExpandToggle, nextFrame, requestedPassFailDisplay, overlayMenuRows, anyOverlayActive, openCompactDiagnostics, roomForPanel, logWmapVersionOnce, type ModeEntry, type SaveImageHandler, type SaveTextHandler, type CheckMenuRow, type OverlayHandle , buildDataModeEntries, metadataKeyHasData, metadataModeEntry, plotModeName, wireModeButtonName, type ModeButtonName, type ExportAction } from './toolbar.js';
 import { chromeButtonFrom, chromeSeparator, fitChromeRow, fitViewSwitch, labelChromeButton, styleChromeSurface, type ChromeFit } from './chromeRow.js';
 import { openUserGuideWindow, registerGuideOpener, type UserGuideExtension } from './guideWindow.js';
 import { waferIdentityLabel } from '../core/waferLabel.js';
@@ -2468,6 +2468,7 @@ export function renderWaferMapCard(
 
       // Camera first — leftmost
       const btnDownload = makeBtn('download', 'Download PNG', downloadPng);
+      setHint(btnDownload, 'Save this map as a PNG image');
       mapToolsEl.appendChild(btnDownload);
       mapToolsEl.appendChild(makeSep());
 
@@ -2629,7 +2630,7 @@ export function renderWaferMapCard(
           { title: 'Overlays', rows: overlayRows },
           { title: 'Legend', rows: () => legendStyleRows(() => viewOpts, v => applyOpts({ legendPosition: v })) },
           { title: 'Orientation', rows: () => orientationRows(() => viewOpts, patch => applyOpts(patch)) },
-        ], viewChanged);
+        ], viewChanged, 'Change overlays, legend position and orientation');
         labelChromeButton(btnView, 'View', { menu: true });
         btnView.style.order = '8';
         if (isMapless) btnView.style.display = 'none';
@@ -2707,7 +2708,7 @@ export function renderWaferMapCard(
         chromeRowEl.appendChild(summaryToggle.el);
 
         // Export ▾: the Summary report and the Data tables, what a reader takes away from the whole wafer.
-        const exportBtn = makeExportBtn(tbHelpers, exportActions);
+        const exportBtn = makeExportBtn(tbHelpers, exportActions, 'Open the summary report or data tables');
         btnExport = exportBtn.btn;
         syncExportBtn = exportBtn.sync;
         labelChromeButton(btnExport, 'Reports', { menu: true });
@@ -2762,6 +2763,7 @@ export function renderWaferMapCard(
           order: '17', flexShrink: '0', display: 'flex', alignItems: 'center', borderRadius: RADIUS.control, pointerEvents: 'auto' } as Partial<CSSStyleDeclaration>);
         if (showExpandButton) {
           btnExpand = makeBtn('expand', 'Expand (E)', onExpand ?? openExpandModal);
+          setHint(btnExpand, 'Open the map in a larger window (E)');
           windowGroupEl.appendChild(btnExpand);
         }
 

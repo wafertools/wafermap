@@ -164,9 +164,12 @@ const dist = resolve(root, 'dist');
 //   values turned upward. All in the initial chunk because the top row is.
 //   2026-11-30: render (initial) raised 532,000 -> 540,000 (measured 535,300; 181.8 KB gzipped): the gallery image's lot
 //   legend (composePng.ts, shared with the chart cards' pictures) and the legend a card's saved picture draws for itself.
+//   2026-12-02: render (initial) raised 540,000 -> 546,000 (measured about 540,700): the shared Columns choice
+//   (cardColumns.ts), and tooltips that say what a control does, show on keyboard focus, can be hovered and close
+//   with Escape. No new heavy module reaches the initial chunk.
 const THRESHOLDS = {
   'wafermap (root)':            312_000,  // minified bytes — measured 308,514 (106.8 KB gzipped)
-  'wafermap/render (initial)':  540_000,  // minified bytes — measured 535,300 (181.8 KB gzipped); plot store, the cards' caption, print support and the chrome row (chromeRow.ts, View ▾, Export ▾) included; guide, Insights, drilldown, data tab and report builders excluded
+  'wafermap/render (initial)':  546_000,  // minified bytes — measured 540,700 (184 KB gzipped); plot store, the cards' caption, print support and the chrome row (chromeRow.ts, View ▾, Export ▾) included; guide, Insights, drilldown, data tab and report builders excluded
 };
 
 async function bundleSize(entryPoint, plugins = []) {

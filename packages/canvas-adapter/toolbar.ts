@@ -753,6 +753,7 @@ export function wireModeButtonName(btn: HTMLButtonElement, onChange: () => void)
       nameEl.dataset.wmapChromeEmpty = empty;
       caret.dataset.wmapChromeEmpty = empty;
       btn.ariaLabel = `Plot mode: ${name}`;
+      setHint(btn, `Plot mode: ${name}. Choose what the map shows`, 'Choose what the map shows');
       onChange();
       // A mode change also shows or hides its own controls (log scale, colour-bar range) after this call: judge the
       // room again once they are in place.
@@ -1169,6 +1170,27 @@ export function menuLayerFor(anchor: Element): HTMLElement {
 // within each document independently.
 const sharedTooltips = new WeakMap<Document, HTMLDivElement>();
 
+/** A tip beside a control waits this long after the pointer leaves, so the pointer can cross the gap onto it. */
+const TIP_LEAVE_MS = 200;
+const tipTimers = new WeakMap<Document, ReturnType<typeof setTimeout>>();
+/** What each document's tip was last placed against, and the controls whose tip Escape has put away. */
+const tipAnchors = new WeakMap<Document, Element>();
+const dismissedTips = new WeakSet<Element>();
+
+function keepTooltip(doc: Document): void {
+  const timer = tipTimers.get(doc);
+  if (timer !== undefined) clearTimeout(timer);
+  tipTimers.delete(doc);
+}
+
+/** The pointer has left what the tip describes: put the tip away, after a moment if the pointer could be on its way to it. */
+function leaveTooltip(doc: Document): void {
+  const el = sharedTooltips.get(doc);
+  if (!el || el.style.pointerEvents !== 'auto') { hideTooltip(doc); return; }
+  keepTooltip(doc);
+  tipTimers.set(doc, setTimeout(() => hideTooltip(doc), TIP_LEAVE_MS));
+}
+
 /** The shared tooltip element for `doc` (default: the host page's own
  * document), lazily created and appended to `doc.body`. */
 export function getTooltip(doc: Document = document): HTMLDivElement {
@@ -1203,6 +1225,15 @@ export function getTooltip(doc: Document = document): HTMLDivElement {
       boxShadow:    SHADOW.menu,
     });
     sharedTooltips.set(doc, el);
+    // Content shown on hover can itself be hovered, and put away with Escape without moving (WCAG 1.4.13).
+    el.addEventListener('mouseenter', () => keepTooltip(doc));
+    el.addEventListener('mouseleave', () => hideTooltip(doc));
+    doc.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || el.style.display === 'none') return;
+      const anchor = tipAnchors.get(doc);
+      if (anchor) dismissedTips.add(anchor);
+      hideTooltip(doc);
+    }, true);
   }
   markRoot(el);
   doc.body.appendChild(el);
@@ -1221,6 +1252,7 @@ export function getTooltip(doc: Document = document): HTMLDivElement {
  * `close()`) are responsible for reparenting the tooltip back to `<body>`
  * themselves once the box that owned it is really going away. */
 export function hideTooltip(doc: Document = document): void {
+  keepTooltip(doc);
   const el = sharedTooltips.get(doc);
   if (!el) return;
   el.style.display = 'none';
@@ -1318,6 +1350,11 @@ export function positionTooltip(
 
   if (y + th + margin > vh) y = vh - th - margin;
   if (y < margin) y = margin;
+  // Only a tip clear of its control takes the pointer: one over the content it describes, or among a menu's rows, would
+  // be in the way of what is under it.
+  tooltip.style.pointerEvents = beside && !anchor.closest('[role="menu"]') ? 'auto' : 'none';
+  keepTooltip(tooltip.ownerDocument);
+  tipAnchors.set(tooltip.ownerDocument, anchor);
   tooltip.style.left = `${x}px`;
   tooltip.style.top  = `${y}px`;
 }
@@ -1331,6 +1368,8 @@ export function positionTooltip(
  * while every hover surface built through `createToolbarHelpers` uses this instant
  * dark one. `summaryPanel.ts` and the hand-built expand buttons in
  * `renderWaferMap`/`renderWaferGallery` were still on `title`.
+ *
+ * The tip is shown on hover and on keyboard focus, and put away on leaving, on a click and on Escape.
  *
  * `text` may be a string, a getter (for a hint that changes with the control's own
  * state, e.g. the findings severity chips' show/hide), or omitted to live-read the
@@ -1351,7 +1390,7 @@ export function wireTooltip(
   opts: { asDataPoint?: boolean } = {},
 ): void {
   const resolve = () =>
-    (typeof text === 'function' ? text() : text) ?? target.getAttribute('aria-label') ?? '';
+    (typeof text === 'function' ? text() : text) ?? target.dataset.wmapTip ?? target.getAttribute('aria-label') ?? '';
   // Written down so the hint is part of the DOM: a reader of the interactive surface, or a test, can
   // see which controls have one. A hint computed on hover is not recorded, as it has no fixed text.
   if (typeof text === 'string') target.dataset.wmapTip = text;
@@ -1361,6 +1400,7 @@ export function wireTooltip(
     if (typeof text === 'string') target.setAttribute('aria-label', text);
   }
   const show = (e?: MouseEvent) => {
+    if (dismissedTips.has(target)) return;
     const body = resolve();
     if (!body) return;
     const tooltip = getTooltip(target.ownerDocument);
@@ -1375,11 +1415,30 @@ export function wireTooltip(
       positionTooltip(tooltip, target, r.left + r.width / 2, r.top);
     }
   };
-  const hide = () => hideTooltip(target.ownerDocument);
+  // A press focuses the control too, and a menu or window it opens hands focus back on closing: neither is a reason to
+  // show its tip. That lasts until focus goes somewhere else.
+  let pressed = false;
+  target.addEventListener('mouseenter', show);
   target.addEventListener('mousemove', show);
-  target.addEventListener('mouseleave', hide);
-  target.addEventListener('focus', () => show());
-  target.addEventListener('blur', hide);
+  target.addEventListener('mouseleave', () => { dismissedTips.delete(target); leaveTooltip(target.ownerDocument); });
+  target.addEventListener('pointerdown', () => { pressed = true; });
+  target.addEventListener('click', () => { pressed = true; hideTooltip(target.ownerDocument); });
+  target.addEventListener('focus', () => { if (!pressed) show(); });
+  target.addEventListener('blur', e => {
+    const to = e.relatedTarget as Element | null;
+    if (!to?.closest?.('[role="menu"], [role="dialog"]') || target.closest('[role="menu"], [role="dialog"]')) pressed = false;
+    dismissedTips.delete(target);
+    hideTooltip(target.ownerDocument);
+  });
+}
+
+/**
+ * Give a control a tip that says more than its name does. Its accessible name is left as it is, so it is still found and
+ * announced by that name, and the tip is announced as its description.
+ */
+export function setHint(el: HTMLElement, tip: string, description: string = tip): void {
+  el.dataset.wmapTip = tip;
+  el.setAttribute('aria-description', description);
 }
 
 // ── Toolbar factory ────────────────────────────────────────────────────────────
@@ -2217,34 +2276,22 @@ export function createToolbarHelpers(tooltip: HTMLDivElement): ToolbarHelpers {
       transition:     `background ${MOTION.fast}, color ${MOTION.fast}`,
       flexShrink:     '0',
     });
-    btn.addEventListener('mouseenter', (e) => {
+    btn.addEventListener('mouseenter', () => {
       if (!btn.dataset.active) {
         btn.style.background = CLR.bgHover;
         btn.style.color      = CLR.iconHover;
       }
-      // Read the button's current ariaLabel, not the `label` this closure was
-      // created with — some callers (e.g. the colorbar-range and Insights
-      // toggle buttons) update ariaLabel after creation to reflect a changed
-      // state, and the tooltip must track that rather than showing stale text.
-      // Text, not HTML: some labels carry data (a wafer's label, a field name).
-      tooltip.textContent   = btn.ariaLabel ?? label;
-      tooltip.style.display = 'block';
-      positionTooltip(tooltip, btn, e.clientX, e.clientY);
-    });
-    btn.addEventListener('mousemove', (e) => {
-      if (tooltip.style.display === 'block') positionTooltip(tooltip, btn, e.clientX, e.clientY);
     });
     btn.addEventListener('mouseleave', () => {
       if (!btn.dataset.active) {
         btn.style.background = 'transparent';
         btn.style.color      = restColour(btn);
       }
-      tooltip.style.display = 'none';
     });
-    btn.addEventListener('click', () => {
-      tooltip.style.display = 'none';
-      onClick();
-    });
+    // The tip reads the button as it is when shown, not as it was made: some callers change the name or the hint with
+    // the button's state. Text, not HTML: some labels carry data (a wafer's label, a field name).
+    wireTooltip(btn, () => btn.dataset.wmapTip ?? btn.ariaLabel ?? label);
+    btn.addEventListener('click', () => onClick());
     return btn;
   }
 
@@ -3131,6 +3178,7 @@ function openOverlay(opts: OverlayOptions): OverlayHandle {
   resizeGrip.tabIndex = 0;
   resizeGrip.setAttribute('role', 'separator');
   resizeGrip.setAttribute('aria-label', 'Resize window (arrow keys, or drag)');
+  wireTooltip(resizeGrip);
   Object.assign(resizeGrip.style, {
     position: 'absolute',
     right:    '0',
@@ -3482,6 +3530,7 @@ export function makePaletteBtn(
   // A page-level control, not a tool of the drawing: the chrome row gives it its word ("Colours", `labelChromeButton`)
   // beside the plot-mode button, and drops the word to its icon when the row runs short.
   btn.dataset.wmapColoursButton = '1';
+  setHint(btn, 'Choose the colours used for data');
   function sync(): void { /* shown in every mode and view */ }
   return { btn, sync };
 }
@@ -3695,6 +3744,7 @@ export function makeLogScaleBtn(
   const btn = helpers.makeBtn('logScale', 'Toggle log scale', () => {
     setOpts({ logScale: !getOpts().logScale });
   });
+  setHint(btn, 'Use a log scale for test value colours');
   function sync(): void {
     const opts = getOpts();
     const m = opts.plotMode;
@@ -3841,6 +3891,7 @@ export function makeViewBtn(
   helpers: ToolbarHelpers,
   sections: ViewMenuSection[],
   isChanged: () => boolean,
+  hint: string,
 ): HTMLButtonElement {
   const btn = helpers.makeCheckMenuBtn(
     'overlays', 'View',
@@ -3851,6 +3902,7 @@ export function makeViewBtn(
     b => helpers.setActive(b, isChanged()),
   );
   btn.dataset.wmapViewButton = '1';
+  setHint(btn, hint);
   return btn;
 }
 
@@ -3868,6 +3920,7 @@ export interface ExportAction {
 export function makeExportBtn(
   helpers: ToolbarHelpers,
   getActions: () => ExportAction[],
+  hint: string,
 ): { btn: HTMLButtonElement; sync: () => void } {
   const btn = helpers.makeCheckMenuBtn(
     'export', 'Reports',
@@ -3875,6 +3928,7 @@ export function makeExportBtn(
     () => { /* an action menu: nothing to show pressed */ },
   );
   btn.dataset.wmapExportButton = '1';
+  setHint(btn, hint);
   const sync = (): void => { btn.style.display = getActions().length ? 'flex' : 'none'; };
   return { btn, sync };
 }

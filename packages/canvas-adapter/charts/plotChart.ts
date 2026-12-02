@@ -2316,7 +2316,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
         const chip = makeSeriesLegendItem(g || '(none)', colorOf(i), doc);
         const fitNote = chipFitNotes.get(i);
         const editHint = options.readerColors?.onEditBinColor && resolved?.colorBins ? ' · right-click to change its colour' : '';
-        attachChartTip(chip.el, card, tooltip, (fitNote ? `${fitNote} — click to filter` : `${g || '(none)'} — click to filter`) + editHint);
+        attachChartTip(chip.el, (fitNote ? `${fitNote} — click to filter` : `${g || '(none)'} — click to filter`) + editHint);
         if (fitNote) chip.el.setAttribute('aria-description', fitNote);
         chip.el.addEventListener('click', () => {
           if (active.has(i)) active.delete(i); else active.add(i);
@@ -2365,7 +2365,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
         item.append(sw, doc.createTextNode(words));
         legend.appendChild(item);
       }
-      attachChartTip(legend, card, tooltip, `${all} is the yield of all the bars together: passing dies over judged dies.`);
+      attachChartTip(legend, `${all} is the yield of all the bars together: passing dies over judged dies.`);
       if (options.chrome?.legend !== false) above.appendChild(legend);
     }
 

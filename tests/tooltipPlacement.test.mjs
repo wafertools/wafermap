@@ -113,7 +113,7 @@ test('still flips horizontally at the right edge, and never leaves the viewport'
 
 // ── wireTooltip ──────────────────────────────────────────────────────────────
 
-test('wireTooltip shows the themed tooltip on hover and hides it on leave', () => {
+test('wireTooltip shows the themed tooltip on hover and hides it on leave', async () => {
   const el = document.createElement('button');
   el.getBoundingClientRect = () => ({ left: 10, top: 10, right: 60, bottom: 30, width: 50, height: 20, x: 10, y: 10 });
   document.body.appendChild(el);
@@ -125,6 +125,7 @@ test('wireTooltip shows the themed tooltip on hover and hides it on leave', () =
   assert.equal(tip.style.display, 'block');
 
   el.dispatchEvent(new dom.window.Event('mouseleave'));
+  await new Promise(r => setTimeout(r, 260));
   assert.equal(tip.style.display, 'none');
 });
 
@@ -251,4 +252,60 @@ test('no chart assigns a CLR.* CSS variable to a canvas fill or stroke', async (
   }
   assert.deepEqual(offenders, [],
     `canvas cannot resolve a CSS custom property — use palette.ts or resolveChartCanvasColors:\n${offenders.join('\n')}`);
+});
+
+const fire = (el, type) => el.dispatchEvent(new dom.window.MouseEvent(type, { bubbles: type === 'mousemove', clientX: 110, clientY: 305 }));
+const later = (ms) => new Promise(r => setTimeout(r, ms));
+
+test('a tip beside a control can be reached with the pointer, and Escape puts it away', async () => {
+  const el = makeAnchor({ left: 100, top: 300, width: 80, height: 20 });
+  wireTooltip(el, 'What it does');
+  const tip = getTooltip(document);
+  fire(el, 'mousemove');
+  assert.equal(tip.style.pointerEvents, 'auto');
+  fire(el, 'mouseleave');
+  assert.equal(tip.style.display, 'block', 'stays while the pointer crosses to it');
+  fire(tip, 'mouseenter');
+  await later(260);
+  assert.equal(tip.style.display, 'block');
+  fire(tip, 'mouseleave');
+  assert.equal(tip.style.display, 'none');
+  fire(el, 'mousemove');
+  document.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(tip.style.display, 'none');
+  fire(el, 'mousemove');
+  assert.equal(tip.style.display, 'none', 'stays away until the pointer leaves');
+  fire(el, 'mouseleave');
+  fire(el, 'mousemove');
+  assert.equal(tip.style.display, 'block');
+});
+
+test('a toolbar button shows its hint on keyboard focus, keeping its name', async () => {
+  const { createToolbarHelpers, setHint } = await import('../dist/packages/canvas-adapter/toolbar.js');
+  const btn = createToolbarHelpers(getTooltip(document)).makeBtn('help', 'View', () => {});
+  document.body.appendChild(btn);
+  setHint(btn, 'Change overlays');
+  btn.dispatchEvent(new dom.window.Event('focus'));
+  assert.equal(getTooltip(document).textContent, 'Change overlays');
+  assert.equal(getTooltip(document).style.display, 'block');
+  assert.equal(btn.ariaLabel, 'View');
+  assert.equal(btn.getAttribute('aria-description'), 'Change overlays');
+});
+
+test('focus handed back by a menu the control opened does not bring its tip back', () => {
+  const el = document.createElement('button');
+  const menu = document.createElement('div');
+  menu.setAttribute('role', 'menu');
+  const row = menu.appendChild(document.createElement('button'));
+  document.body.append(el, menu);
+  wireTooltip(el, 'Change overlays');
+  const tip = getTooltip(document);
+  tip.style.display = 'none';
+  el.dispatchEvent(new dom.window.MouseEvent('click'));
+  el.dispatchEvent(new dom.window.FocusEvent('blur', { relatedTarget: row }));
+  el.dispatchEvent(new dom.window.Event('focus'));
+  assert.equal(tip.style.display, 'none');
+  el.dispatchEvent(new dom.window.FocusEvent('blur'));
+  el.dispatchEvent(new dom.window.Event('focus'));
+  assert.equal(tip.style.display, 'block');
 });

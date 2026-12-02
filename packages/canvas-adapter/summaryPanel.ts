@@ -1997,7 +1997,7 @@ function showOnMapMark(): HTMLSpanElement {
 }
 
 /** A small text link (Chart, Full table): never inside a row button, since a button in a button is invalid. */
-function textLink(label: string, onClick: () => void, aria?: string): HTMLButtonElement {
+function textLink(label: string, onClick: () => void, aria?: string, tip?: string): HTMLButtonElement {
   const b = el('button', {
     border: 'none', background: 'none', padding: `0 ${SPACE.xs}`, fontSize: FONT.body, color: CLR.icon, cursor: 'pointer',
     textDecoration: 'underline', textUnderlineOffset: '2px', flexShrink: '0', alignSelf: 'center', font: 'inherit',
@@ -2006,6 +2006,7 @@ function textLink(label: string, onClick: () => void, aria?: string): HTMLButton
   b.type = 'button';
   if (aria) b.setAttribute('aria-label', aria);
   wireControlHover(b, 'bare');
+  if (tip) wireTooltip(b, tip);
   b.addEventListener('click', e => { e.stopPropagation(); onClick(); });
   return b;
 }
@@ -3233,7 +3234,7 @@ function glanceSections(o: GlanceInput, openView: (id: string) => void, synthesi
 
   const head = (title: string, right?: string, view?: string): HTMLElement => {
     const h = el('div', { display: 'flex', alignItems: 'baseline', gap: SPACE.sm, margin: `${SPACE.md} 0 ${SPACE.xs}` });
-    const t = view ? textLink(`${title} ▸`, () => openView(view), `${title}: the full table`) : el('span', {}, title);
+    const t = view ? textLink(`${title} ▸`, () => openView(view), `${title}: the full table`, 'Open the full table') : el('span', {}, title);
     if (view) t.dataset.wmapReference = view;
     Object.assign(t.style, { fontSize: FONT.body, fontWeight: '600', color: LABEL_COLOR, padding: '0', textDecoration: 'none' } as Partial<CSSStyleDeclaration>);
     t.setAttribute('role', 'heading');
@@ -3318,12 +3319,12 @@ function glanceSections(o: GlanceInput, openView: (id: string) => void, synthesi
     const names = el('div', { fontSize: FONT.body, color: LABEL_COLOR, lineHeight: LEADING.base, display: 'flex', flexWrap: 'wrap', gap: `0 ${SPACE.xs}`, alignItems: 'baseline' });
     names.appendChild(el('span', {}, lowest.length ? 'Below the mean:' : 'Every wafer within a point of the mean'));
     lowest.forEach((w, i) => {
-      const link = textLink(`${w.label} ${pct(w.yieldPercent!)}${i < lowest.length - 1 ? ',' : ''}`, () => onShowDies?.({ key: `wafer:${w.index}`, label: w.label, waferIndices: [w.index] }), `Outline ${w.label} on the map`);
+      const link = textLink(`${w.label} ${pct(w.yieldPercent!)}${i < lowest.length - 1 ? ',' : ''}`, () => onShowDies?.({ key: `wafer:${w.index}`, label: w.label, waferIndices: [w.index] }), `Outline ${w.label} on the map`, 'Outline this wafer on the map');
       Object.assign(link.style, { padding: '0', color: i === 0 ? CLR.warnText : CLR.text, fontWeight: i === 0 ? '600' : '400', textDecoration: 'none' } as Partial<CSSStyleDeclaration>);
       if (!onShowDies) link.disabled = true;
       names.appendChild(link);
     });
-    const all = textLink('All wafers ▸', () => openView('ref:wafers'));
+    const all = textLink('All wafers ▸', () => openView('ref:wafers'), undefined, 'Open the table of all wafers');
     all.dataset.wmapReference = 'ref:wafers';
     all.style.padding = '0';
     all.style.marginLeft = 'auto';

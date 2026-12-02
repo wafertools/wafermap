@@ -26,10 +26,15 @@ under `### Breaking`.
 
 ### Added
 
+- Tooltips for controls whose effect their text does not say: wafer headers that open details, the window resize corner, Insights section buttons, user guide links, the Summary panel's table links and wafer names, **Reset** in the chart editor, and the picked-wafer and same-dies buttons.
+- Tooltips on controls show on keyboard focus as well as hover, can be moved onto when they sit beside their control, and close with Escape.
+
 - Experimental charts: `renderChartsTab` has a **Columns** control and the keys 1 to 5 (0 is Auto), with `columns`, `onColumnsChange` and `setColumns`; `columns: false` leaves the control and keys out. `renderCharts` takes `columns`, `columnKeys` (off by default), `onColumnsChange` and `setColumns`.
 
 ### Changed
 
+- Toolbar, window and chart buttons have tooltips that say what they do, such as **View**: "Change overlays, legend position and orientation". Their accessible names are the same, and the longer text is also the control's description.
+- A wafer header that already shows all its details is plain text to the keyboard and screen readers, not a button.
 - The tooltip on a button or other small control keeps to one side of it, below (or above when there is no room), as the pointer moves across it.
 
 ## [0.41.1] — 2026-12-01

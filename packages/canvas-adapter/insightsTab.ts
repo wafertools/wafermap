@@ -376,7 +376,7 @@ const TAB_TIPS: Partial<Record<InsightsView, string>> = {
   overview: 'Yield, bins and what stands out',
   distributions: 'How each test’s values spread',
   correlation: 'How tests move together',
-  data: 'The same scope as tables, with CSV exports',
+  data: 'These wafers as tables, with CSV export',
   plot: 'Charts you have built and saved',
 };
 
@@ -560,6 +560,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       b.dataset.wmapSectionLink = target.dataset.wmapNavSection ?? '';
       Object.assign(b.style, { ...controlStyle('outlined'), color: CLR.iconActive, flex: '0 0 auto' } as Partial<CSSStyleDeclaration>);
       wireControlHover(b, 'outlined');
+      wireTooltip(b, 'Jump to this section');
       b.addEventListener('click', () => {
         // Land below the band, not under it.
         const offset = target.getBoundingClientRect().top - stickyBottom() - SECTION_GAP_PX;
@@ -1025,7 +1026,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       yieldPanel = renderCardWithSave({
         doc, editAsPlot, items: plotItems, ctx: plotCtx,
         spec: {
-          choices: [{ current: 'natural', options: drilledIn => [['value', 'Sort: yield'], ['natural', groups && !drilledIn ? `Sort: ${label}` : 'Sort: wafer'], ...(groups && !drilledIn ? [['nested', `${label}, then wafer`, `Each ${label} with its wafers inside it`] as [string, string, string]] : [])] }],
+          choices: [{ current: 'natural', options: drilledIn => [['value', 'Sort: yield', 'Order the bars by yield'], ['natural', groups && !drilledIn ? `Sort: ${label}` : 'Sort: wafer', `Order the bars by ${groups && !drilledIn ? label : 'wafer'}`], ...(groups && !drilledIn ? [['nested', `${label}, then wafer`, `Each ${label} with its wafers inside it`] as [string, string, string]] : [])] }],
           build: ([sort]) => { yieldNested = sort === 'nested'; return yieldSpec(sort === 'value', barCount, yieldNested); },
         },
         drill: groups && groupBy ? points => {
@@ -1322,7 +1323,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
         chart: { onSaveImage, onSelectPoints: marksMenu(plotItems, items, (info, one) => cellName(info, one, `in a ${noun.toLowerCase()}`)) },
       });
       card.card.style.minHeight = '300px';
-      const el = diagram ? pairCards([{ label: 'Heatmap', card: card.card }, { label: 'Diagram', card: diagram.card }], doc) : card.card;
+      const el = diagram ? pairCards([{ label: 'Heatmap', card: card.card, hint: 'Show the yields as a grid of colours' }, { label: 'Diagram', card: diagram.card, hint: 'Show the yields on a drawing of the wafer' }], doc) : card.card;
       elements.push(el);
       named[region] = el;
       destroyFns.push(card.destroy);
@@ -2289,7 +2290,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       choices: [{
         current: grouped && !narrowed ? 'groups' : 'wafers',
         options: [
-          ...(grouped && !narrowed ? [['groups', `By ${groupLabelText ?? 'group'}`], ['nested', `${groupLabelText ?? 'Group'}, then wafer`, 'Each group with its wafers inside it']] as Array<[string, string, string?]> : [['wafers', 'By wafer'] as [string, string]]),
+          ...(grouped && !narrowed ? [['groups', `By ${groupLabelText ?? 'group'}`], ['nested', `${groupLabelText ?? 'Group'}, then wafer`, 'Each group with its wafers inside it']] as Array<[string, string, string?]> : [['wafers', 'By wafer', 'A box for each wafer'] as [string, string, string]]),
           ['radius', 'By radius', 'A box for each ring, from the centre to the edge: whether the test changes across the wafer'],
         ],
       }],

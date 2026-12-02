@@ -11,8 +11,8 @@ entries visible — they are invisible while each menu is only ever seen alone.
 ## Single wafer map
 
 Controls:
-  · LOT-DEMO · W01▾Product: DEMO-DEVICE
   · Download PNG
+      hint: Save this map as a PNG image
   · Zoom (drag to zoom region)
   · Zoom in
   · Zoom out
@@ -21,16 +21,21 @@ Controls:
   · Select (drag to select dies)
   · Charts and tables for this wafer (or right-click)  [opens menu]
   · Plot mode  [opens menu]
+      hint: Plot mode: Hard bin. Choose what the map shows
   · Colours▾  [aria="Data colours", opens menu]
+      hint: Choose the colours used for data
   · View▾  [aria="View", opens menu]
+      hint: Change overlays, legend position and orientation
   · Map
-      hint: The wafer map
+      hint: Show the wafer map
   · Insights
       hint: Charts and statistics for this wafer
   · Filter…
       hint: Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab
   · Reports▾  [aria="Reports", opens menu]
+      hint: Open the summary report or data tables
   · Expand (E)
+      hint: Open the map in a larger window (E)
   · User guide
 
 Menu — Charts and tables for this wafer (or right-click):
@@ -100,16 +105,20 @@ Controls:
   · Open
   · Closed
   · Plot mode  [opens menu]
+      hint: Plot mode: Hard bin. Choose what the map shows
   · Colours▾  [aria="Data colours", opens menu]
+      hint: Choose the colours used for data
   · View▾  [aria="View", opens menu]
+      hint: Change overlays, legends, columns and selection
   · Summary
   · Maps
-      hint: The wafer maps
+      hint: Show the wafer maps
   · Insights
       hint: Charts and statistics for this lot
   · Filter…
       hint: Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab
   · Reports▾  [aria="Reports", opens menu]
+      hint: Summary report, data tables or an image of the gallery
   · User guide
   · 1 · Pass3,39485.6%
       hint: Right-click: charts and tables for these dies
@@ -120,8 +129,10 @@ Controls:
   · 4 · Leakage1543.9%
       hint: Right-click: charts and tables for these dies
   · W01 · 85.0%▾  [aria="Wafer info for W01 · 85.0%. Click to expand."]
-  · Open full view   (×6)
-  · Download PNG   (×6)
+  · Open full view
+      hint: Open this wafer in a larger window   (×6)
+  · Download PNG
+      hint: Save this map as a PNG image   (×6)
   · Zoom (drag to zoom region)   (×6)
   · Zoom in   (×6)
   · Zoom out   (×6)
@@ -223,13 +234,15 @@ Menu — Charts and tables for this wafer (or right-click):
 Controls:
   · 1 more field
   · Colours▾  [aria="Data colours", opens menu]
+      hint: Choose the colours used for data
   · Maps
-      hint: The wafer maps
+      hint: Show the wafer maps
   · Insights
       hint: Charts and statistics for this lot
   · Filter…
       hint: Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab
   · Reports▾  [aria="Reports", opens menu]
+      hint: Summary report, data tables or an image of the gallery
   · User guide
   · Overview
       hint: Yield, bins and what stands out
@@ -238,24 +251,35 @@ Controls:
   · Correlation
       hint: How tests move together
   · Data
-      hint: The same scope as tables, with CSV exports
+      hint: These wafers as tables, with CSV export
   · My charts
       hint: Charts you have built and saved
   · None▾  [aria="Group by", opens menu]
   · Auto▾  [aria="Columns", opens menu]
   · Yield
+      hint: Jump to this section
   · Bins
+      hint: Jump to this section
   · Tests
+      hint: Jump to this section
   · Where
+      hint: Jump to this section
   · Why
-  · Expand   (×6)
-  · Chart actions  [opens menu]   (×6)
+      hint: Jump to this section
+  · Expand
+      hint: Open this chart in a larger window   (×6)
+  · Chart actions  [opens menu]
+      hint: Save, copy and other options for this chart   (×6)
   · Sort: yield  [radio, unchecked]
   · Sort: wafer  [radio, checked]
-  · Bin 1   (×2)
-  · Bin 2   (×2)
-  · Bin 3   (×2)
-  · Bin 4   (×2)
+  · Bin 1
+      hint: Bin 1 — click to filter   (×2)
+  · Bin 2
+      hint: Bin 2 — click to filter   (×2)
+  · Bin 3
+      hint: Bin 3 — click to filter   (×2)
+  · Bin 4
+      hint: Bin 4 — click to filter   (×2)
   · Hard bins  [radio, checked]
   · Soft bins  [radio, unchecked]
   · Test limits  [radio, checked]
@@ -264,8 +288,10 @@ Controls:
   · Heatmap  [radio, checked]
   · Diagram  [radio, unchecked]
   · Heatmaps and the difference map
+      hint: Open this section of the user guide
   · ▸ More charts (2)
   · What divides yield
+      hint: Open this section of the user guide
   · +1 other measure differs
   · Group by
       hint: Group Insights by Probe Card, so every chart compares its groups
@@ -315,13 +341,15 @@ Menu — Chart actions:
 Controls:
   · 1 more field
   · Colours▾  [aria="Data colours", opens menu]
+      hint: Choose the colours used for data
   · Maps
-      hint: The wafer maps
+      hint: Show the wafer maps
   · Insights
       hint: Charts and statistics for this lot
   · Filter…
       hint: Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab
   · Reports▾  [aria="Reports", opens menu]
+      hint: Summary report, data tables or an image of the gallery
   · User guide
   · Overview
       hint: Yield, bins and what stands out
@@ -330,30 +358,41 @@ Controls:
   · Correlation
       hint: How tests move together
   · Data
-      hint: The same scope as tables, with CSV exports
+      hint: These wafers as tables, with CSV export
   · My charts
       hint: Charts you have built and saved
   · None▾  [aria="Group by", opens menu]
   · Auto▾  [aria="Columns", opens menu]
   · Test by test
+      hint: Jump to this section
   · All tests
+      hint: Jump to this section
   · Ioff▾  [aria="Test", opens menu]
-  · Expand   (×6)
-  · Chart actions  [opens menu]   (×6)
+      hint: Choose the test to show
+  · Expand
+      hint: Open this chart in a larger window   (×6)
+  · Chart actions  [opens menu]
+      hint: Save, copy and other options for this chart   (×6)
   · Axis includes limits  [checkbox, checked]   (×3)
   · Clip outliers  [checkbox, unchecked]   (×4)
   · Log scale  [checkbox, unchecked]   (×4)
   · All wafers▾  [aria="Wafer", opens menu]
+      hint: Show all wafers or just one
   · By wafer  [radio, checked]
   · By radius  [radio, unchecked]
   · The cumulative probability plot
+      hint: Open this section of the user guide
   · Axis includes limits  [checkbox, unchecked]
   · Trend  [radio, checked]
   · Control chart  [radio, unchecked]
   · Bands on a line
+      hint: Open this section of the user guide
   · Capability, Ppk and the goal plot
+      hint: Open this section of the user guide
   · Heatmaps and the difference map
+      hint: Open this section of the user guide
   · Rescaling values
+      hint: Open this section of the user guide
 
 Menu — Test:
     · Idsat
@@ -382,13 +421,15 @@ Menu — Wafer:
 Controls:
   · 1 more field
   · Colours▾  [aria="Data colours", opens menu]
+      hint: Choose the colours used for data
   · Maps
-      hint: The wafer maps
+      hint: Show the wafer maps
   · Insights
       hint: Charts and statistics for this lot
   · Filter…
       hint: Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab
   · Reports▾  [aria="Reports", opens menu]
+      hint: Summary report, data tables or an image of the gallery
   · User guide
   · Overview
       hint: Yield, bins and what stands out
@@ -397,15 +438,18 @@ Controls:
   · Correlation
       hint: How tests move together
   · Data
-      hint: The same scope as tables, with CSV exports
+      hint: These wafers as tables, with CSV export
   · My charts
       hint: Charts you have built and saved
   · None▾  [aria="Group by", opens menu]
   · Auto▾  [aria="Columns", opens menu]
-  · Expand   (×2)
-  · Chart actions  [opens menu]   (×2)
+  · Expand
+      hint: Open this chart in a larger window   (×2)
+  · Chart actions  [opens menu]
+      hint: Save, copy and other options for this chart   (×2)
   · Max tests:  [number]
-  · All wafers▾  [aria="Wafer", opens menu]   (×2)
+  · All wafers▾  [aria="Wafer", opens menu]
+      hint: Show all wafers or just one   (×2)
   · Values  [radio, checked]
   · Fails together  [radio, unchecked]
   · Within wafers  [radio, checked]
@@ -414,15 +458,21 @@ Controls:
   · Correlation CSV
       hint: Save the correlation coefficients as a CSV file, one row per pair of tests
   · Idsat▾  [aria="Test", opens menu]
+      hint: Choose the test to show
   · Ioff▾  [aria="Test", opens menu]
+      hint: Choose the test to show
   · Axis includes limits  [checkbox, checked]
   · Clip outliers  [checkbox, unchecked]
   · Log X  [checkbox, unchecked]
   · Log Y  [checkbox, unchecked]
   · Bin 1
+      hint: Bin 1 — click to filter
   · Bin 2
+      hint: Bin 2 — click to filter
   · Bin 3
+      hint: Bin 3 — click to filter
   · Bin 4
+      hint: Bin 4 — click to filter
 
 Menu — Chart actions:
     · Save as PNG
@@ -433,13 +483,15 @@ Menu — Chart actions:
 Controls:
   · 1 more field
   · Colours▾  [aria="Data colours", opens menu]
+      hint: Choose the colours used for data
   · Maps
-      hint: The wafer maps
+      hint: Show the wafer maps
   · Insights
       hint: Charts and statistics for this lot
   · Filter…
       hint: Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab
   · Reports▾  [aria="Reports", opens menu]
+      hint: Summary report, data tables or an image of the gallery
   · User guide
   · Overview
       hint: Yield, bins and what stands out
@@ -448,7 +500,7 @@ Controls:
   · Correlation
       hint: How tests move together
   · Data
-      hint: The same scope as tables, with CSV exports
+      hint: These wafers as tables, with CSV export
   · My charts
       hint: Charts you have built and saved
   · None▾  [aria="Group by", opens menu]
@@ -485,13 +537,15 @@ Menu — By:
 
 Controls:
   · Colours▾  [aria="Data colours", opens menu]
+      hint: Choose the colours used for data
   · Maps
-      hint: The wafer maps
+      hint: Show the wafer maps
   · Insights
       hint: Charts and statistics for this lot
   · Filter…
       hint: Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab
   · Reports▾  [aria="Reports", opens menu]
+      hint: Summary report, data tables or an image of the gallery
   · User guide
   · Overview
       hint: Yield, bins and what stands out
@@ -500,7 +554,7 @@ Controls:
   · Correlation
       hint: How tests move together
   · Data
-      hint: The same scope as tables, with CSV exports
+      hint: These wafers as tables, with CSV export
   · My charts
       hint: Charts you have built and saved
   · None▾  [aria="Group by", opens menu]
@@ -515,8 +569,10 @@ Controls:
       hint: Save all your charts to a file, to share or to keep a copy
   · Delete all charts…
       hint: Remove every saved chart, sweeps included. You are asked first, and Undo brings them back for ten seconds
-  · Expand   (×6)
-  · Chart actions  [opens menu]   (×6)
+  · Expand
+      hint: Open this chart in a larger window   (×6)
+  · Chart actions  [opens menu]
+      hint: Save, copy and other options for this chart   (×6)
   · Edit
       hint: Change this chart’s type, fields, titles, limits and axes   (×6)
   · Duplicate
@@ -528,22 +584,29 @@ Controls:
 
 Controls:
   · Plot mode  [opens menu]
+      hint: Plot mode: † Switching Window. Choose what the map shows
   · Toggle log scale
+      hint: Use a log scale for test value colours
   · Colour bar range: test limits (click for data range)
   · Colours▾  [aria="Data colours", opens menu]
+      hint: Choose the colours used for data
   · View▾  [aria="View", opens menu]
+      hint: Change overlays, legends, columns and selection
   · Summary
   · Maps
-      hint: The wafer maps
+      hint: Show the wafer maps
   · Insights
       hint: Charts and statistics for this lot
   · Filter…
       hint: Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab
   · Reports▾  [aria="Reports", opens menu]
+      hint: Summary report, data tables or an image of the gallery
   · User guide
   · W01▾  [aria="Wafer info for W01. Click to expand."]
-  · Open full view   (×4)
-  · Download PNG   (×4)
+  · Open full view
+      hint: Open this wafer in a larger window   (×4)
+  · Download PNG
+      hint: Save this map as a PNG image   (×4)
   · Zoom (drag to zoom region)   (×4)
   · Zoom in   (×4)
   · Zoom out   (×4)
@@ -555,8 +618,11 @@ Controls:
   · W03▾  [aria="Wafer info for W03. Click to expand."]
   · W04▾  [aria="Wafer info for W04. Click to expand."]
   · W02 79.7%  [aria="Outline W02 on the map"]
+      hint: Outline this wafer on the map
   · All wafers ▸
+      hint: Open the table of all wafers
   · Where the dies go ▸  [aria="Where the dies go: the full table"]
+      hint: Open the full table
   · Bin 2 Contact Open2037.7%
       hint: Bin 2 · Contact Open Click to show it on the map
   · Bin 3 Vth - Hi1525.7%
@@ -564,6 +630,7 @@ Controls:
   · Bin 4 Leakage1335.0%
       hint: Bin 4 · Leakage Click to show it on the map
   · Failing tests ▸  [aria="Failing tests: the full table"]
+      hint: Open the full table
   · Vth54120.5%
       hint: Click to show this test on the map, with the dies it fails
   · Ioff2278.6%
@@ -625,6 +692,7 @@ Controls:
   · Wafer
   · Compact
   · Download PNG
+      hint: Save this map as a PNG image
   · Zoom (drag to zoom region)
   · Zoom in
   · Zoom out
@@ -633,16 +701,21 @@ Controls:
   · Select (drag to select dies)
   · Charts and tables for this wafer (or right-click)  [opens menu]
   · Plot mode  [opens menu]
+      hint: Plot mode: Hard bin. Choose what the map shows
   · Colours▾  [aria="Data colours", opens menu]
+      hint: Choose the colours used for data
   · View▾  [aria="View", opens menu]
+      hint: Change overlays, legend position and orientation
   · Map
-      hint: The wafer map
+      hint: Show the wafer map
   · Insights
       hint: Charts and statistics for this wafer
   · Filter…
       hint: Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab
   · Reports▾  [aria="Reports", opens menu]
+      hint: Open the summary report or data tables
   · Expand (E)
+      hint: Open the map in a larger window (E)
   · User guide
 
 ## Reticle overlays
@@ -651,21 +724,26 @@ Controls:
   · On
   · Off
   · Mode Hard bin Value — Idsat  [select]
-  · LOT-DEMO · W01▾Product: DEMO-DEVICE
   · Plot mode  [opens menu]
+      hint: Plot mode: Hard bin. Choose what the map shows
   · Colours▾  [aria="Data colours", opens menu]
+      hint: Choose the colours used for data
   · View▾  [aria="View", opens menu]
+      hint: Change overlays, legend position and orientation
   · Summary
   · Map
-      hint: The wafer map
+      hint: Show the wafer map
   · Insights
       hint: Charts and statistics for this wafer
   · Filter…
       hint: Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab
   · Reports▾  [aria="Reports", opens menu]
+      hint: Open the summary report or data tables
   · Expand (E)
+      hint: Open the map in a larger window (E)
   · User guide
   · Download PNG
+      hint: Save this map as a PNG image
   · Zoom (drag to zoom region)
   · Zoom in
   · Zoom out
@@ -674,6 +752,7 @@ Controls:
   · Select (drag to select dies)
   · Charts and tables for this wafer (or right-click)  [opens menu]
   · Where the dies go ▸  [aria="Where the dies go: the full table"]
+      hint: Open the full table
   · Bin 2 Contact Open365.4%
       hint: Bin 2 · Contact Open Click to show it on the map
   · Bin 4 Leakage284.2%
@@ -681,6 +760,7 @@ Controls:
   · Bin 3 Vth - Hi243.6%
       hint: Bin 3 · Vth - Hi Click to show it on the map
   · Failing tests ▸  [aria="Failing tests: the full table"]
+      hint: Open the full table
   · Ioff578.6%
       hint: Click to show this test on the map, with the dies it fails
   · Vth172.6%
@@ -688,6 +768,7 @@ Controls:
   · Idsat111.7%
       hint: Click to show this test on the map, with the dies it fails
   · On the wafer ▸  [aria="On the wafer: the full table"]
+      hint: Open the full table
   · Ring 1 (core)91.5%
       hint: Click to show it on the map
   · Ring 288.6%
@@ -710,6 +791,7 @@ Controls:
 
 Controls:
   · Download PNG
+      hint: Save this map as a PNG image
   · Zoom (drag to zoom region)
   · Zoom in
   · Zoom out
@@ -718,22 +800,29 @@ Controls:
   · Select (drag to select dies)
   · Charts and tables for this wafer (or right-click)  [opens menu]
   · Plot mode  [opens menu]
+      hint: Plot mode: Project. Choose what the map shows
   · Colours▾  [aria="Data colours", opens menu]
+      hint: Choose the colours used for data
   · View▾  [aria="View", opens menu]
+      hint: Change overlays, legend position and orientation
   · Summary
   · Map
-      hint: The wafer map
+      hint: Show the wafer map
   · Insights
       hint: Charts and statistics for this wafer
   · Filter…
       hint: Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab
   · Reports▾  [aria="Reports", opens menu]
+      hint: Open the summary report or data tables
   · Expand (E)
+      hint: Open the map in a larger window (E)
   · User guide
   · Where the dies go ▸  [aria="Where the dies go: the full table"]
+      hint: Open the full table
   · Bin 21666.7%
       hint: Bin 2 Click to show it on the map
   · On the wafer ▸  [aria="On the wafer: the full table"]
+      hint: Open the full table
   · Ring 1 (core)0.0%
       hint: Click to show it on the map
   · Ring 242.9%
@@ -761,21 +850,26 @@ Controls:
   · Test Site
   · Site 3 fail
   · None
-  · LOT-DEMO · W01▾Product: DEMO-DEVICE
   · Plot mode  [opens menu]
+      hint: Plot mode: Hard bin. Choose what the map shows
   · Colours▾  [aria="Data colours", opens menu]
+      hint: Choose the colours used for data
   · View▾  [aria="View", opens menu]
+      hint: Change overlays, legend position and orientation
   · Summary
   · Map
-      hint: The wafer map
+      hint: Show the wafer map
   · Insights
       hint: Charts and statistics for this wafer
   · Filter…
       hint: Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab
   · Reports▾  [aria="Reports", opens menu]
+      hint: Open the summary report or data tables
   · Expand (E)
+      hint: Open the map in a larger window (E)
   · User guide
   · Download PNG
+      hint: Save this map as a PNG image
   · Zoom (drag to zoom region)
   · Zoom in
   · Zoom out
@@ -784,6 +878,7 @@ Controls:
   · Select (drag to select dies)
   · Charts and tables for this wafer (or right-click)  [opens menu]
   · Where the dies go ▸  [aria="Where the dies go: the full table"]
+      hint: Open the full table
   · Bin 2 Contact Open416.2%
       hint: Bin 2 · Contact Open Click to show it on the map
   · Bin 3 Vth - Hi213.2%
@@ -791,6 +886,7 @@ Controls:
   · Bin 4 Leakage213.2%
       hint: Bin 4 · Leakage Click to show it on the map
   · Failing tests ▸  [aria="Failing tests: the full table"]
+      hint: Open the full table
   · Ioff365.4%
       hint: Click to show this test on the map, with the dies it fails
   · Vth172.6%
@@ -798,6 +894,7 @@ Controls:
   · Idsat142.1%
       hint: Click to show this test on the map, with the dies it fails
   · On the wafer ▸  [aria="On the wafer: the full table"]
+      hint: Open the full table
   · Ring 1 (core)93.6%
       hint: Click to show it on the map
   · Ring 288.6%
@@ -838,6 +935,7 @@ Controls:
       hint: Mark each retest that replaces its earlier record as supersedes: 'position'. Such a record always wins, whatever the policy says.
   · LOT-DEMO · W01▾Product: DEMO-DEVICE  [aria="Wafer info: LOT-DEMO · W01. Click to expand."]
   · Download PNG
+      hint: Save this map as a PNG image
   · Zoom (drag to zoom region)
   · Zoom in
   · Zoom out
@@ -846,14 +944,19 @@ Controls:
   · Select (drag to select dies)
   · Charts and tables for this wafer (or right-click)  [opens menu]
   · Plot mode  [opens menu]
+      hint: Plot mode: Hard bin. Choose what the map shows
   · Colours▾  [aria="Data colours", opens menu]
+      hint: Choose the colours used for data
   · View▾  [aria="View", opens menu]
+      hint: Change overlays, legend position and orientation
   · Map
-      hint: The wafer map
+      hint: Show the wafer map
   · Insights
       hint: Charts and statistics for this wafer
   · Filter…
       hint: Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab
   · Reports▾  [aria="Reports", opens menu]
+      hint: Open the summary report or data tables
   · Expand (E)
+      hint: Open the map in a larger window (E)
   · User guide

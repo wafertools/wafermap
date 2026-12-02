@@ -245,7 +245,7 @@ export function renderCorrelationPanel(options: CorrelationPanelOptions): Correl
   card.insertBefore(hintRow, body);
 
   const tooltip = makeTooltip(card);
-  attachChartTip(matrixLimitLabel, card, tooltip, 'Cap on how many tests the matrix includes (strongest correlations kept first)');
+  attachChartTip(matrixLimitLabel, 'Cap on how many tests the matrix includes (strongest correlations kept first)');
 
   let draw: () => void = () => {};
 
