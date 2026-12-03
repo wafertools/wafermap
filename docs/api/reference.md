@@ -169,6 +169,21 @@ wireMenuA11y(menu: HTMLElement, trigger: HTMLElement | null, close: () => void):
 
 Gives a host's own popup menu the keyboard behaviour of wmap's menus: focus moves to the first item when it opens, the up and down arrow keys move between items (wrapping at the ends), Home and End jump to the first and last, Enter and Space activate the focused item, and Escape or Tab calls `close` and returns focus to `trigger`. The items are the menu's elements with `role="menuitem"`, `"menuitemradio"` or `"menuitemcheckbox"`; give the menu `role="menu"` and the trigger `aria-haspopup="menu"` and `aria-expanded`. Call it once the menu is in the document.
 
+### 9.5 `wireTooltip`, `setHint`
+
+```ts
+import { wireTooltip, setHint } from '@wafertools/wafermap/render';
+
+wireTooltip(target: HTMLElement, text?: string | (() => string), opts?: { asDataPoint?: boolean }): void
+setHint(target: HTMLElement, tip: string, description?: string): void
+```
+
+`wireTooltip` gives a host's own control the tooltip wmap's controls have: shown on hover and keyboard focus, hidden on leave, click, Escape and when the control is removed, and, beside a small control, able to be moved onto. The text is shown as plain text. A getter is read each time the tip is shown; with no text, the tip is the control's `data-wmap-tip` or else its `aria-label`. `asDataPoint` makes an element that is not a control focusable and named by its text.
+
+`setHint` gives a control a tip that says more than its name: the accessible name is left as it is, and the tip is set as its description. Then call `wireTooltip(target)`.
+
+A host's own dialog or menu that is stacked above wmap's overlays takes the attribute `data-wmap-overlay-root`, so that tips for the controls in it are drawn inside it.
+
 Available subpath exports: `@wafertools/wafermap`, `/core`, `/render`, `/stats`, `/worker`, `/worker-script`
 
 > **The Insights tab's canvas chart panels are not a public subpath.** `insights.enabled` (§5.9, §6.10) is the supported way to get charts — the DOM/canvas rendering code behind it is internal to `/render` and not independently importable, so you cannot assemble your own page from wmap's chart panels the way you can compose `/render`'s other pieces. The figures behind them come back from `analyzeWaferMap` and `analyzeWaferLot` (§7.4), if you want to drive your own chart library from the same computations.

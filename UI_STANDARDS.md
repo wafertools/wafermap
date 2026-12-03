@@ -256,7 +256,8 @@ both repos.
 
 wmap had two: the toolbar's dark tip and a light one on chart-card controls, so
 the same gesture produced a different-looking tip depending on which control the
-pointer was over. tsmap's `tooltip.ts` already mirrored the dark one.
+pointer was over. tsmap's own controls use the same one (`wireTooltip`, through its `tooltip.ts`); a host dialog or menu
+stacked above the map's overlays carries `data-wmap-overlay-root` so its tips are drawn inside it.
 
 **What a tip says.** It adds something the control's name does not, in a few words: start with a verb for an action, sentence
 case, no full stop, a shortcut in brackets. Where the name already says it ("User guide"), leave the tip as the name. To say
@@ -498,8 +499,7 @@ width off the map.
 while wmap's panels sat at 12px — a difference invisible in either app alone and
 obvious once they share a window. Settled at 12px (already tsmap's own majority:
 46 sites to 22). The lone documented exception is the hover tooltip, 13px in both
-because wmap's `getTooltip` sets it and tsmap's `tooltip.ts` deliberately
-mirrors that element.
+because wmap's `getTooltip` sets it, and tsmap's controls use that element.
 
 **Every control in one view is the same size.** This is the rule that gets
 broken, because controls are built in different places: a segmented toggle had a

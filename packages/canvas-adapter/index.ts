@@ -62,6 +62,9 @@ export { setDetachWindowOpener } from './toolbar.js';
 // wireMenuA11y: a host's own toolbar menus (tsmap's Setup, Open files, Help and Preferences) take the same keyboard
 // behaviour as wmap's menus, the one UI_STANDARDS.md asks every menu for, rather than a second implementation of it.
 export { wireMenuA11y } from './toolbar.js';
+// wireTooltip, setHint: a host's own controls get the same tooltip as wmap's, with the same keyboard, Escape and hover
+// behaviour (tsmap's toolbar, dialogs and tables).
+export { wireTooltip, setHint } from './toolbar.js';
 export type { DetachWindowOpener } from './toolbar.js';
 
 // UserGuideExtension is the type for RenderOptions/GalleryOptions'

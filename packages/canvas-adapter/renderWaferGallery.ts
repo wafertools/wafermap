@@ -16,6 +16,7 @@ import { effectiveDataColors } from '../renderer/dataColors.js';
 import { metadataValueColor } from '../renderer/colorMap.js';
 import { isDarkCanvas, resolveCanvasTheme, sharedCanvasTheme } from './canvasTheme.js';
 import { watchTheme } from './themeWatch.js';
+import { followBackdrop } from './backdrop.js';
 import { ICONS } from './icons.js';
 import { chromeButtonFrom, chromeSeparator, fitChromeRow, fitViewSwitch, labelChromeButton, styleChromeSurface, syncChromeSeparators, type ChromeFit } from './chromeRow.js';
 import { setHint, SHADOW, MOTION, LEADING, TRACKING, wireControlHover, SPACE, EDGE_GUTTER, MAP_CHROME_INSET, RADIUS, FONT, CLR, sevColor, MODE_LABELS, BIN_LEGEND_MODES, STACKED_MODES, applyOverlayZ, getTooltip, hideTooltip, createToolbarHelpers, buildModeMenuEl, openDetachWindow, openFloatingWindow, openModal, copyWmapThemeTokens, syncWmapPopupTheme, makePaletteBtn, setDataColorVars, makeLogScaleBtn, legendStyleRows, makeViewBtn, makeExportBtn, isReoriented, orientationRows, menuLayerFor, saveImageBlob, markMenuTrigger, wireMenuA11y, wireTooltip, requestedPassFailDisplay, overlayMenuRows, anyOverlayActive, openCompactDiagnostics, roomForPanel, logWmapVersionOnce, type ModeEntry, type SaveImageHandler, type SaveTextHandler, type CheckMenuRow, type OverlayHandle , buildDataModeEntries, metadataKeyHasData, metadataModeEntry, plotModeName, wireModeButtonName, type ModeButtonName, type ExportAction } from './toolbar.js';
@@ -3395,8 +3396,8 @@ export function renderWaferGallery(
     // below) and both were flush against the window while the cards under them
     // were inset by EDGE_GUTTER — the mismatch was plainly visible as soon as
     // the cards moved in. Padding the wrapper insets both in one place AND
-    // keeps its own background full-bleed, which is what actually hides
-    // content scrolling underneath a sticky bar.
+    // keeps its own background (see `followBackdrop`) full-bleed, which is
+    // what actually hides content scrolling underneath a sticky bar.
     paddingLeft:  EDGE_GUTTER,
     paddingRight: EDGE_GUTTER,
     // Top gutter too: this bar is the first thing in the view, so in a host
@@ -3422,8 +3423,7 @@ export function renderWaferGallery(
     // header by instead putting the header ABOVE its own popped-out menus,
     // obscuring them. That was the wrong fix for the right symptom: it raised
     // this element's tier instead of containing the one that was leaking.
-    zIndex:     '1',
-    background: CLR.menuBg } as Partial<CSSStyleDeclaration>);
+    zIndex:     '1' } as Partial<CSSStyleDeclaration>);
   // The chrome row (chromeRow.ts): the lot and Maps | Insights; the lot's tools, Hard bin ▾, Colours ▾, View ▾ and
   // Filter…; warnings, Summary and Export ▾; Help. One surface, the same zones and order as a single map.
   styleChromeSurface(chromeRowEl);
@@ -3517,6 +3517,7 @@ export function renderWaferGallery(
   markRoot(bodyEl);
   container.appendChild(stickyHeaderEl);
   container.appendChild(bodyEl);
+  const stopFollowingBackdrop = followBackdrop(stickyHeaderEl, CLR.canvasBg);
 
   // ── Bin legend ─────────────────────────────────────────────────────────────
 
@@ -5024,6 +5025,7 @@ export function renderWaferGallery(
       getOpenMenu()?.remove();
       gridResizeObserver.disconnect();
       stickyHeaderObserver.disconnect();
+      stopFollowingBackdrop();
       // Cancel any frame still queued by that observer, or it fires against a
       // torn-down gallery after destroy().
       if (gridResizeQueued) {

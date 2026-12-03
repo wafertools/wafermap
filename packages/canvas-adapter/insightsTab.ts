@@ -75,6 +75,7 @@ import { orderFieldValues, axisValues, sentenceTitle, type PlotContext, type Plo
 import type { CardSpec } from '../stats/cardSpec.js';
 import { buildSynthesis, synthesisKey, type SynthesisItem, type SynthesisTarget } from '../stats/synthesis.js';
 import { watchTheme } from './themeWatch.js';
+import { followBackdrop } from './backdrop.js';
 import { pointedTests, worthItems } from '../stats/worthItems.js';
 import { commonPassBins } from '../core/passBins.js';
 import { renderRegionYieldDiagram } from './charts/regionYieldDiagram.js';
@@ -518,7 +519,6 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
   const tabStickyEl = doc.createElement('div');
   Object.assign(tabStickyEl.style, {
     position: 'sticky', top: 'var(--wmap-sticky-top, 0px)', zIndex: '1',
-    background: CLR.menuBg,
     paddingLeft: contentInset, paddingRight: contentInset, paddingBottom: SPACE.lg } as Partial<CSSStyleDeclaration>);
   tabStickyEl.appendChild(tabBar);
 
@@ -686,6 +686,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
   rootEl.appendChild(tabStickyEl);
   rootEl.appendChild(filterBandEl);
   rootEl.appendChild(bodyEl);
+  const stopFollowingBackdrop = followBackdrop(tabStickyEl, CLR.canvasBg);
 
   const views = [...VIEWS, DATA_VIEW, PLOT_VIEW];
   const plotStore = deps.plotStore ?? plotStoreFor(deps);
@@ -2878,6 +2879,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     render,
     destroy: () => {
       cardColumns.destroy();
+      stopFollowingBackdrop();
       stopSectionSpy?.();
       stopWatchingTheme();
       dropSectionCache();

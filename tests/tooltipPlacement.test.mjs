@@ -309,3 +309,20 @@ test('focus handed back by a menu the control opened does not bring its tip back
   el.dispatchEvent(new dom.window.Event('focus'));
   assert.equal(tip.style.display, 'block');
 });
+
+test('a tip goes with its control, and is drawn inside a host overlay root', async () => {
+  const { setHint } = await import('../dist/packages/canvas-adapter/index.js');
+  assert.equal(typeof setHint, 'function');
+  const box = document.body.appendChild(document.createElement('div'));
+  box.setAttribute('data-wmap-overlay-root', '');
+  const el = box.appendChild(document.createElement('button'));
+  wireTooltip(el, 'Move it');
+  el.dispatchEvent(new dom.window.Event('focus'));
+  const tip = getTooltip(document);
+  tip.style.display = 'block';
+  el.dispatchEvent(new dom.window.MouseEvent('mousemove', { clientX: 1, clientY: 1 }));
+  assert.ok(box.contains(tip));
+  el.remove();
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(tip.style.display, 'none');
+});

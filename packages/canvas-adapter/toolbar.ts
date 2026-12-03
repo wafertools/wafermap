@@ -1071,7 +1071,8 @@ function wireMenuKeyboard(menu: HTMLElement, trigger: HTMLElement | null, close:
 export function overlayRootFor(anchor: Element): Element {
   let el: Element | null = anchor;
   while (el) {
-    if (el.classList.contains('wmap-overlay-box')) return el;
+    // `data-wmap-overlay-root`: a host's own dialog or menu, stacked above wmap's overlays, that tips and menus must nest in.
+    if (el.classList.contains('wmap-overlay-box') || el.hasAttribute('data-wmap-overlay-root')) return el;
     if (el.tagName === 'DIALOG' && (el as HTMLDialogElement).matches(':modal')) return el;
     el = el.parentElement;
   }
@@ -1176,6 +1177,18 @@ const tipTimers = new WeakMap<Document, ReturnType<typeof setTimeout>>();
 /** What each document's tip was last placed against, and the controls whose tip Escape has put away. */
 const tipAnchors = new WeakMap<Document, Element>();
 const dismissedTips = new WeakSet<Element>();
+const tipWatchers = new WeakMap<Document, MutationObserver>();
+
+/** A control taken out of the page never says the pointer left it: put its tip away when it goes. */
+function watchAnchor(anchor: Element): void {
+  const doc = anchor.ownerDocument;
+  tipWatchers.get(doc)?.disconnect();
+  const Observer = doc.defaultView?.MutationObserver;
+  if (!Observer || !anchor.isConnected) return;
+  const watcher = new Observer(() => { if (!anchor.isConnected) hideTooltip(doc); });
+  watcher.observe(doc.documentElement, { childList: true, subtree: true });
+  tipWatchers.set(doc, watcher);
+}
 
 function keepTooltip(doc: Document): void {
   const timer = tipTimers.get(doc);
@@ -1253,6 +1266,7 @@ export function getTooltip(doc: Document = document): HTMLDivElement {
  * themselves once the box that owned it is really going away. */
 export function hideTooltip(doc: Document = document): void {
   keepTooltip(doc);
+  tipWatchers.get(doc)?.disconnect();
   const el = sharedTooltips.get(doc);
   if (!el) return;
   el.style.display = 'none';
@@ -1355,6 +1369,7 @@ export function positionTooltip(
   tooltip.style.pointerEvents = beside && !anchor.closest('[role="menu"]') ? 'auto' : 'none';
   keepTooltip(tooltip.ownerDocument);
   tipAnchors.set(tooltip.ownerDocument, anchor);
+  watchAnchor(anchor);
   tooltip.style.left = `${x}px`;
   tooltip.style.top  = `${y}px`;
 }

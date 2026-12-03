@@ -71,6 +71,8 @@ const SNAPSHOTS = {
     'chartSection',
     // A host's own menus take wmap's menu keyboard behaviour (arrow keys, Home/End, Enter/Space, Escape/Tab).
     'wireMenuA11y',
+    // A host's own controls use wmap's tooltip (tsmap).
+    'setHint', 'wireTooltip',
     // Which build is actually running, for a host to show in its own About
     // dialog — the numbers previously only reached a console line, which is not
     // an answer you can give a fab engineer asking why a map looks wrong.
