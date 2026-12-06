@@ -178,3 +178,29 @@ test('faded dies are drawn in the theme\'s text colour, faintly, over the wafer'
     cleanup();
   }
 });
+
+test('a map: the view put back is the one the reader had when the filter last began', async () => {
+  const { window, root, cleanup } = setupDom();
+  try {
+    const map = buildMap('W1');
+    const div = mount(window, root);
+    const ctrl = renderWaferMap(div, map, {
+      statsSummary: analyzeWaferMap(map), summaryPanel: { placement: 'right' }, viewOptions: { plotMode: 'value' },
+    });
+    await tick();
+    click(window, glance(div, 'bin:hard:2'));
+    await tick();
+    // The reader drops the filter and changes the view themselves; a later filter starts from that view.
+    ctrl.setOptions({ plotMode: 'stackedBins', highlightBin: undefined });
+    await tick();
+    click(window, glance(div, 'bin:hard:2'));
+    await tick();
+    click(window, glance(div, 'bin:hard:2'));
+    await tick();
+    assert.equal(ctrl.getOptions().plotMode, 'stackedBins');
+    assert.equal(ctrl.getOptions().highlightBin, undefined);
+    ctrl.destroy();
+  } finally {
+    cleanup();
+  }
+});

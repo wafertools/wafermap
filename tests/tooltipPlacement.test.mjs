@@ -326,3 +326,19 @@ test('a tip goes with its control, and is drawn inside a host overlay root', asy
   await new Promise(r => setTimeout(r, 20));
   assert.equal(tip.style.display, 'none');
 });
+
+test('moving within one control sets up one watcher, not one per move', () => {
+  let made = 0;
+  const Real = dom.window.MutationObserver;
+  dom.window.MutationObserver = class extends Real { constructor(cb) { super(cb); made++; } };
+  const t = makeTooltip();
+  const a = makeAnchor({ left: 100, top: 100, right: 160, bottom: 120, width: 60, height: 20 });
+  positionTooltip(t, a, 110, 110);
+  positionTooltip(t, a, 112, 111);
+  positionTooltip(t, a, 114, 112);
+  assert.equal(made, 1);
+  const b = makeAnchor({ left: 300, top: 100, right: 360, bottom: 120, width: 60, height: 20 });
+  positionTooltip(t, b, 310, 110);
+  assert.equal(made, 2);
+  dom.window.MutationObserver = Real;
+});

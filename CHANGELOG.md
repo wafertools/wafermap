@@ -24,6 +24,11 @@ under `### Breaking`.
 
 ## [Unreleased]
 
+### Changed
+
+- A tooltip's watch for its control being removed from the page is set up once per control, not on every pointer move.
+- After a bin row's filter, the view put back is the one the reader had when the filter began, including after they chose another plot mode themselves.
+
 ## [0.41.2] — 2026-12-03
 
 ### Added

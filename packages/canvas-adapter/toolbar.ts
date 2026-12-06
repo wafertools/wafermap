@@ -1178,16 +1178,22 @@ const tipTimers = new WeakMap<Document, ReturnType<typeof setTimeout>>();
 const tipAnchors = new WeakMap<Document, Element>();
 const dismissedTips = new WeakSet<Element>();
 const tipWatchers = new WeakMap<Document, MutationObserver>();
+/** The control each document's watcher is on, so the pointer moving within one control does not set a new one up. */
+const watchedAnchors = new WeakMap<Document, Element>();
 
 /** A control taken out of the page never says the pointer left it: put its tip away when it goes. */
 function watchAnchor(anchor: Element): void {
   const doc = anchor.ownerDocument;
+  if (watchedAnchors.get(doc) === anchor && tipWatchers.has(doc)) return;
   tipWatchers.get(doc)?.disconnect();
+  tipWatchers.delete(doc);
+  watchedAnchors.delete(doc);
   const Observer = doc.defaultView?.MutationObserver;
   if (!Observer || !anchor.isConnected) return;
   const watcher = new Observer(() => { if (!anchor.isConnected) hideTooltip(doc); });
   watcher.observe(doc.documentElement, { childList: true, subtree: true });
   tipWatchers.set(doc, watcher);
+  watchedAnchors.set(doc, anchor);
 }
 
 function keepTooltip(doc: Document): void {
@@ -1267,6 +1273,8 @@ export function getTooltip(doc: Document = document): HTMLDivElement {
 export function hideTooltip(doc: Document = document): void {
   keepTooltip(doc);
   tipWatchers.get(doc)?.disconnect();
+  tipWatchers.delete(doc);
+  watchedAnchors.delete(doc);
   const el = sharedTooltips.get(doc);
   if (!el) return;
   el.style.display = 'none';

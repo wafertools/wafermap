@@ -1897,7 +1897,8 @@ export function renderWaferMapCard(
   // clicked again. Dropped when the user changes the view themselves (`releaseActiveFinding`).
   let viewBeforeFinding: Pick<CardViewOptions, 'plotMode' | 'activeTest'> | null = null;
   function rememberViewBeforeFinding(): void {
-    viewBeforeFinding ??= { plotMode: viewOpts.plotMode, activeTest: viewOpts.activeTest };
+    // Kept while a row or a bin filter holds the view that was changed; otherwise it is the view as it is now.
+    if (viewBeforeFinding === null || (!summaryRowActive() && viewOpts.highlightBin === undefined)) viewBeforeFinding = { plotMode: viewOpts.plotMode, activeTest: viewOpts.activeTest };
   }
   /** Whether a finding, a test or a die row of the panel is the one the map shows. */
   const summaryRowActive = (): boolean =>
@@ -2534,6 +2535,8 @@ export function renderWaferMapCard(
         }
 
         function pickEntry(entry: ModeEntry, menu: HTMLElement): void {
+          // The reader's own choice of view: a bin filter's saved view is not put back over it.
+          if (!summaryRowActive()) viewBeforeFinding = null;
           if (entry.activeTest !== undefined) {
             // Apply test's logScale default when switching tests.
             applyOpts({ plotMode: entry.plotMode, activeTest: entry.activeTest, activeMetadataKey: undefined, logScale: entry.logScale });

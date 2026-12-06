@@ -1056,7 +1056,8 @@ export function renderWaferGallery(
   // clicked again. Dropped when the user changes the view themselves.
   let viewBeforeFinding: { plotMode: PlotMode | undefined; activeTest: number | undefined } | null = null;
   function rememberViewBeforeFinding(): void {
-    viewBeforeFinding ??= { plotMode: sharedOpts.plotMode, activeTest: sharedOpts.activeTest };
+    // Kept while a row or a bin filter holds the view that was changed; otherwise it is the view as it is now.
+    if (viewBeforeFinding === null || (!lotRowActive() && sharedOpts.highlightBin === undefined)) viewBeforeFinding = { plotMode: sharedOpts.plotMode, activeTest: sharedOpts.activeTest };
   }
   /** Whether a finding, a test or a die or wafer row of the lot panel is the one the cards show. */
   const lotRowActive = (): boolean => activeLotFindingId !== null || activeLotTest !== null || activeLotSelection !== null;
@@ -2111,6 +2112,8 @@ export function renderWaferGallery(
     }
 
     function pickEntry(entry: ModeEntry, menu: HTMLElement): void {
+      // The reader's own choice of view: a bin filter's saved view is not put back over it.
+      if (!lotRowActive()) viewBeforeFinding = null;
       if (entry.activeTest !== undefined) {
         updateShared({ plotMode: 'value', activeTest: entry.activeTest, activeMetadataKey: undefined, logScale: entry.logScale });
       } else if (entry.activeMetadataKey !== undefined) {
