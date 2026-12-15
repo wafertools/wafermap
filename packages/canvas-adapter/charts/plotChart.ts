@@ -1136,7 +1136,8 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     const alongEst = n * slotPx > viewEst + 0.5 && (across || laidOut) ? n * slotPx : viewEst;
     const gwEst = layout.width * (alongEst / n);
     const valueWidth = wantLabels && !across ? labelW - 8 : 0;
-    const flatFits = wantLabels && !across && valueWidth <= gwEst + 6;
+    // A flat value keeps a gap of 6 px from its neighbour's, so two figures never read as one.
+    const flatFits = wantLabels && !across && valueWidth + 6 <= gwEst;
     const turnedFits = wantLabels && !across && !flatFits && fontPx(-1) <= gwEst + 4;
     const labelRoom = across ? labelW : turnedFits ? valueWidth + 8 : fontPx(-1) + 6;
     if (wantLabels && !across && spanned.length) {
@@ -1189,7 +1190,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     // Each bar's value at its end, when the plot asks for it and every one fits: all of them or none, so a crowded chart
     // never labels some bars and not others. Their places are taken before the reference labels are placed, which then
     // move clear of them, and those labels are drawn last, over the bars.
-    const fits = (v: number) => (across ? fontPx(-1) <= gw + 4 : ctx.measureText(valueText(v)).width <= gw + 6);
+    const fits = (v: number) => (across ? fontPx(-1) <= gw + 4 : ctx.measureText(valueText(v)).width + 6 <= gw);
     const labelBars = wantLabels && (across ? m.values.every(row => row.every(v => !Number.isFinite(v) || fits(v))) : flatFits || turnedFits);
     if (labelBars) {
       for (let g = 0; g < groups; g++) {
