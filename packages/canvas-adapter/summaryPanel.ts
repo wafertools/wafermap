@@ -1941,6 +1941,20 @@ export function binRowFilter(
   return { plotMode: shown ? now.plotMode! : kind, highlightBin: toggleHighlight(shown ? now.highlightBin : undefined, bin, additive) };
 }
 
+/**
+ * The view a panel row or a bin filter replaced, put back when it ends; the single map and the gallery share this rule.
+ * `held`: a row or a bin filter still shows, so what is kept stays; otherwise the view as it is now replaces it.
+ * `forget` whenever the reader chooses a view themselves.
+ */
+export function savedView<V>(now: () => V, held: () => boolean) {
+  let saved: V | null = null;
+  return {
+    remember(): void { if (saved === null || !held()) saved = now(); },
+    forget(): void { saved = null; },
+    take(): V | null { const view = saved; saved = null; return view; },
+  };
+}
+
 /** The bin kind a plot mode shows, its stack included. */
 const binKindShown = (mode: PlotMode | undefined): 'hardBin' | 'softBin' | undefined =>
   mode === 'hardBin' || mode === 'stackedBins' ? 'hardBin' : mode === 'softBin' || mode === 'stackedSoftBins' ? 'softBin' : undefined;

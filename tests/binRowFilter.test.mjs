@@ -179,6 +179,38 @@ test('faded dies are drawn in the theme\'s text colour, faintly, over the wafer'
   }
 });
 
+for (const [name, render] of [['map', (div, map) => renderWaferMap(div, map, { statsSummary: analyzeWaferMap(map), summaryPanel: { placement: 'right' }, viewOptions: { plotMode: 'softBin' } })],
+  ['gallery', (div, map) => {
+    const lot = analyzeWaferLot([map, map]);
+    return renderWaferGallery(div, lot.perWafer.map(w => ({ ...map, statsSummary: w.summary })),
+      { lotStatsSummary: lot, summaryPanel: { placement: 'right' }, viewOptions: { plotMode: 'softBin' } });
+  }]]) {
+  test(`a ${name}: a plot mode chosen while a panel row shows is kept when the row is cleared`, async () => {
+    const { window, root, cleanup } = setupDom();
+    try {
+      const map = buildWaferMap({
+        results: buildMap('W1').dies.map(d => ({ x: d.x, y: d.y, hbin: d.hbin, sbin: d.hbin })),
+        passBins: [1], dieConfig: { width: 8, height: 8 }, waferConfig: { diameter: 240 },
+      });
+      const div = mount(window, root);
+      const ctrl = render(div, map);
+      const row = () => div.querySelector('button[data-wmap-finding]');
+      for (let i = 0; i < 100 && !row(); i++) await tick();
+      click(window, row());
+      await tick();
+      click(window, [...div.querySelectorAll('button')].find(b => b.ariaLabel?.startsWith('Plot mode')));
+      click(window, [...window.document.querySelectorAll('[role="menuitemradio"]')].find(r => r.textContent === 'Hard bin'));
+      await tick();
+      click(window, row());
+      await tick();
+      assert.equal(ctrl.getOptions().plotMode, 'hardBin');
+      ctrl.destroy();
+    } finally {
+      cleanup();
+    }
+  });
+}
+
 test('a map: the view put back is the one the reader had when the filter last began', async () => {
   const { window, root, cleanup } = setupDom();
   try {

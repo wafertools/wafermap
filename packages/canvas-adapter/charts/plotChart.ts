@@ -1190,8 +1190,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     // Each bar's value at its end, when the plot asks for it and every one fits: all of them or none, so a crowded chart
     // never labels some bars and not others. Their places are taken before the reference labels are placed, which then
     // move clear of them, and those labels are drawn last, over the bars.
-    const fits = (v: number) => (across ? fontPx(-1) <= gw + 4 : ctx.measureText(valueText(v)).width + 6 <= gw);
-    const labelBars = wantLabels && (across ? m.values.every(row => row.every(v => !Number.isFinite(v) || fits(v))) : flatFits || turnedFits);
+    const labelBars = wantLabels && (across ? fontPx(-1) <= gw + 4 : flatFits || turnedFits);
     if (labelBars) {
       for (let g = 0; g < groups; g++) {
         if (!shownGroup(g)) continue;

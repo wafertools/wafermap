@@ -23,7 +23,7 @@ import type { SummaryPanelOptions, FindingsNotice, DieSelection } from './summar
 import { testValueNotice } from './testValueOffer.js';
 import { axisPrefsFromOptions, optionsFromAxisPrefs, CHART_PREF_KEYS } from './chartPrefs.js';
 import {
-  createSummaryPanelEl, wrapWithSummaryPanel, renderWaferSummaryContentSteps, waferExportActions, exportActionList, binRowFilter } from './summaryPanel.js';
+  createSummaryPanelEl, wrapWithSummaryPanel, renderWaferSummaryContentSteps, waferExportActions, exportActionList, binRowFilter, savedView } from './summaryPanel.js';
 import { runChunked, type ChunkedRun } from './chunked.js';
 import { collectWarnings, buildWarningsMenuEl, severityOf, type WarningsOptions, type WaferWarning } from './warnings.js';
 // TYPE-ONLY. A value import here would pull the whole Insights chart suite
@@ -1487,6 +1487,7 @@ export function renderWaferMapCard(
       // open so the row is seen beside it.
       showPatMap: () => {
         setInsightsOpen(false);
+        panelView.forget();
         applyOpts({ plotMode: 'metadata', activeTest: undefined, activeMetadataKey: PAT_MODE_KEY, passFailDisplay: 'off' });
       },
       showOnMap: (target) => {
@@ -1894,12 +1895,10 @@ export function renderWaferMapCard(
   // of its own: it is marked while the legend filter holds its bin.
   let summaryActiveSelection: string | null = null;
   // The plot mode and test in use before a panel row first changed them, put back when that row is
-  // clicked again. Dropped when the user changes the view themselves (`releaseActiveFinding`).
-  let viewBeforeFinding: Pick<CardViewOptions, 'plotMode' | 'activeTest'> | null = null;
-  function rememberViewBeforeFinding(): void {
-    // Kept while a row or a bin filter holds the view that was changed; otherwise it is the view as it is now.
-    if (viewBeforeFinding === null || (!summaryRowActive() && viewOpts.highlightBin === undefined)) viewBeforeFinding = { plotMode: viewOpts.plotMode, activeTest: viewOpts.activeTest };
-  }
+  // clicked again. Dropped when the user changes the view themselves.
+  const panelView = savedView<Pick<CardViewOptions, 'plotMode' | 'activeTest'>>(
+    () => ({ plotMode: viewOpts.plotMode, activeTest: viewOpts.activeTest }),
+    () => summaryRowActive() || viewOpts.highlightBin !== undefined);
   /** Whether a finding, a test or a die row of the panel is the one the map shows. */
   const summaryRowActive = (): boolean =>
     summaryActiveFindingId !== null || summaryActiveTest !== null || summaryActiveSelection !== null;
@@ -1909,8 +1908,7 @@ export function renderWaferMapCard(
     summaryActiveSelection = null;
   }
   function restoreViewBeforeFinding(): void {
-    applyOpts({ ...(viewBeforeFinding ?? {}), highlightBin: undefined });
-    viewBeforeFinding = null;
+    applyOpts({ ...(panelView.take() ?? {}), highlightBin: undefined });
   }
   // Host-supplied row at the top of the Findings section. Set at render time
   // via `options.findingsNotice` and replaceable through the controller, since
@@ -2094,7 +2092,7 @@ export function renderWaferMapCard(
           selectionFromKeys([]);
           restoreViewBeforeFinding();
         } else {
-          rememberViewBeforeFinding();
+          panelView.remember();
           summaryActiveFindingId = null;
           summaryActiveTest = null;
           summaryActiveSelection = sel.key;
@@ -2119,7 +2117,7 @@ export function renderWaferMapCard(
 
   /** Shows a test on the map with the dies it fails, as a "What stands out" row or a Worth a look card asks. */
   function showTestOnMap(testNumber: number): void {
-    rememberViewBeforeFinding();
+    panelView.remember();
     summaryActiveFindingId = null;
     summaryActiveSelection = null;
     summaryActiveTest = testNumber;
@@ -2132,7 +2130,7 @@ export function renderWaferMapCard(
    *  the view the panel changed from. */
   function filterToBinRow(bin: NonNullable<DieSelection['bin']>, additive: boolean): void {
     const next = binRowFilter(bin, additive, { plotMode: viewOpts.plotMode ?? 'hardBin', highlightBin: viewOpts.highlightBin });
-    if (next.highlightBin !== undefined) rememberViewBeforeFinding();
+    if (next.highlightBin !== undefined) panelView.remember();
     if (summaryRowActive()) {
       forgetSummaryRow();
       selectionFromKeys([]);
@@ -2143,7 +2141,7 @@ export function renderWaferMapCard(
 
   /** Shows a finding's dies on the map, as its row in the panel does. */
   function showFindingOnMap(finding: StatsFinding): void {
-    rememberViewBeforeFinding();
+    panelView.remember();
     summaryActiveTest = null;
     summaryActiveSelection = null;
     summaryActiveFindingId = finding.id;
@@ -2320,10 +2318,10 @@ export function renderWaferMapCard(
    *  and the half of its view the user did not just replace. */
   function releaseActiveFinding(changed: 'selection' | 'legend' = 'selection'): void {
     // A legend click is the user's own view: nothing is put back over it later.
-    if (changed === 'legend') viewBeforeFinding = null;
+    if (changed === 'legend') panelView.forget();
     if (!summaryRowActive()) return;
     forgetSummaryRow();
-    viewBeforeFinding = null;
+    panelView.forget();
     if (changed === 'selection') applyOpts({ highlightBin: undefined });
     else { selectedKeys = new Set(); onSelect?.([]); }
     renderSummaryPanel();
@@ -2535,8 +2533,8 @@ export function renderWaferMapCard(
         }
 
         function pickEntry(entry: ModeEntry, menu: HTMLElement): void {
-          // The reader's own choice of view: a bin filter's saved view is not put back over it.
-          if (!summaryRowActive()) viewBeforeFinding = null;
+          // The reader's own choice of view: nothing saved is put back over it.
+          panelView.forget();
           if (entry.activeTest !== undefined) {
             // Apply test's logScale default when switching tests.
             applyOpts({ plotMode: entry.plotMode, activeTest: entry.activeTest, activeMetadataKey: undefined, logScale: entry.logScale });

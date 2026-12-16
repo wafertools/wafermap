@@ -28,7 +28,7 @@ under `### Breaking`.
 
 - A tooltip's watch for its control being removed from the page is set up once per control, not on every pointer move.
 - After a bin row's filter, the view put back is the one the reader had when the filter began, including after they chose another plot mode themselves.
-- Values written on bars keep a gap of at least 6 px between neighbours; when the flat figures would be closer, they turn to read upward, as on a still more crowded chart.
+- Values written flat on bars keep a gap of at least 6 px between neighbours; when they would be closer, they turn to read upward, as on a still more crowded chart.
 
 ## [0.41.2] — 2026-12-03
 

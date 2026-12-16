@@ -238,18 +238,26 @@ test('a swept-value axis has no tick at a value only an undrawn series has', () 
 });
 
 test('bar values keep a gap between neighbours, or turn, so two figures never read as one', () => {
-  const many = Array.from({ length: 22 }, (_, i) => {
+  const lot = n => Array.from({ length: n }, (_, i) => {
     const r = buildWaferMap({
       results: Array.from({ length: 40 }, (_, k) => ({ x: k % 8, y: Math.floor(k / 8), hbin: k < 14 + (i % 3) ? 2 : 1 })),
       waferConfig: { diameter: 80, metadata: { waferId: `W${i + 1}` } }, dieConfig: { width: 10, height: 10 }, passBins: [1],
     });
     return { label: `W${i + 1}`, dies: r.dies, wafer: r.wafer, waferIndex: i, metadata: r.metadata, passBins: [1], ringCount: 4 };
   });
-  draw(yieldBars('linear'), many, []);
-  const values = placed.filter(p => /^\d+(\.\d+)?$/.test(p.t) && p.x !== 0);
-  const flat = values.filter(p => p.align === 'center').sort((a, b) => a.x - b.x);
-  for (let i = 1; i < flat.length; i++) {
-    const gap = flat[i].x - flat[i - 1].x - (flat[i].t.length + flat[i - 1].t.length) * 3;
-    assert.ok(gap >= 6, `${flat[i - 1].t} and ${flat[i].t} are ${gap.toFixed(1)} px apart`);
+  let flatCharts = 0, turnedCharts = 0;
+  // Every count from a roomy chart to a crowded one, so the point where the figures turn is covered.
+  for (let n = 4; n <= 40; n++) {
+    draw(yieldBars('linear'), lot(n), []);
+    const values = placed.filter(p => /^\d+(\.\d+)?$/.test(p.t));
+    // A turned figure is drawn at its rotated origin; a flat one is centred over its bar.
+    const flat = values.filter(p => p.align === 'center' && p.x !== 0).sort((a, b) => a.x - b.x);
+    if (flat.length === n) flatCharts++;
+    else if (values.filter(p => p.x === 0).length >= n) turnedCharts++;
+    for (let i = 1; i < flat.length; i++) {
+      const gap = flat[i].x - flat[i - 1].x - (flat[i].t.length + flat[i - 1].t.length) * 3;
+      assert.ok(gap >= 6, `${n} bars: ${flat[i - 1].t} and ${flat[i].t} are ${gap.toFixed(1)} px apart`);
+    }
   }
+  assert.ok(flatCharts > 0 && turnedCharts > 0, `flat on ${flatCharts} charts, turned on ${turnedCharts}`);
 });

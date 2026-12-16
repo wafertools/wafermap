@@ -53,7 +53,7 @@ import { asList, compareNatural, arrayEqual, toggleHighlight } from '../core/uti
 import { buildCompactMap, compactLayoutOffered, type CompactMap } from '../core/compact.js';
 import type { SummaryPanelOptions, FindingsNotice, DieSelection } from './summaryPanel.js';
 import { attachExpandableMetadata } from './identityHeader.js';
-import { createSummaryPanelEl, buildMetadataStripRow, fitMetadataStrip, metadataEntries, renderLotSummaryContentSteps, reportMapsFromItems, lotExportActions, exportActionList, binRowFilter } from './summaryPanel.js';
+import { createSummaryPanelEl, buildMetadataStripRow, fitMetadataStrip, metadataEntries, renderLotSummaryContentSteps, reportMapsFromItems, lotExportActions, exportActionList, binRowFilter, savedView } from './summaryPanel.js';
 import { commonMetadata, prettyKey, type WaferAttributeDef } from '../stats/facets.js';
 import type { TestDef } from '../renderer/buildWaferMap.js';
 import { testLabel, markedTestLabel } from '../renderer/testLabel.js';
@@ -1054,16 +1054,14 @@ export function renderWaferGallery(
   let activeLotSelection: string | null = null;
   // The shared plot mode and test before a panel row first changed them, put back when that row is
   // clicked again. Dropped when the user changes the view themselves.
-  let viewBeforeFinding: { plotMode: PlotMode | undefined; activeTest: number | undefined } | null = null;
-  function rememberViewBeforeFinding(): void {
-    // Kept while a row or a bin filter holds the view that was changed; otherwise it is the view as it is now.
-    if (viewBeforeFinding === null || (!lotRowActive() && sharedOpts.highlightBin === undefined)) viewBeforeFinding = { plotMode: sharedOpts.plotMode, activeTest: sharedOpts.activeTest };
-  }
+  const panelView = savedView(
+    () => ({ plotMode: sharedOpts.plotMode, activeTest: sharedOpts.activeTest }),
+    () => lotRowActive() || sharedOpts.highlightBin !== undefined);
   /** Whether a finding, a test or a die or wafer row of the lot panel is the one the cards show. */
   const lotRowActive = (): boolean => activeLotFindingId !== null || activeLotTest !== null || activeLotSelection !== null;
   function restoreViewBeforeFinding(): void {
-    if (viewBeforeFinding) updateShared({ ...viewBeforeFinding }, { fireCallback: false });
-    viewBeforeFinding = null;
+    const view = panelView.take();
+    if (view) updateShared({ ...view }, { fireCallback: false });
   }
   // Finding-highlight state: indices of cards implicated by the summary-panel
   // finding the user is currently inspecting (outlined until they clear it).
@@ -1213,7 +1211,7 @@ export function renderWaferGallery(
   function cardOnSelect(item: WaferMapDisplayItem, ownCard = true): (dies: Die[]) => void {
     return (dies) => {
       if (!settingFindingSelection && lotRowActive()) {
-        viewBeforeFinding = null;
+        panelView.forget();
         clearLotFindingHighlight(ownCard ? cardControllers[currentItems.indexOf(item)] : undefined);
         renderGallerySummaryPanel();
       }
@@ -1735,7 +1733,7 @@ export function renderWaferGallery(
             clearLotFindingHighlight();
             restoreViewBeforeFinding();
           } else {
-            rememberViewBeforeFinding();
+            panelView.remember();
             applyLotFindingHighlight(finding, row);
           }
           renderGallerySummaryPanel();
@@ -1743,7 +1741,7 @@ export function renderWaferGallery(
         activeTest: activeLotTest,
         onTestClick: (testNumber) => {
           const again = activeLotTest === testNumber;
-          if (!again) rememberViewBeforeFinding();
+          if (!again) panelView.remember();
           clearLotFindingHighlight();
           if (again) restoreViewBeforeFinding(); else applyLotTestHighlight(testNumber);
           renderGallerySummaryPanel();
@@ -1764,7 +1762,7 @@ export function renderWaferGallery(
             return;
           }
           const again = activeLotSelection === sel.key;
-          if (!again) rememberViewBeforeFinding();
+          if (!again) panelView.remember();
           clearLotFindingHighlight();
           if (again) restoreViewBeforeFinding(); else applyLotSelection(sel);
           renderGallerySummaryPanel();
@@ -1820,7 +1818,7 @@ export function renderWaferGallery(
    *  the map shows, so the row no longer describes it. */
   function releaseLotFindingForLegend(): void {
     // A legend click is the user's own view: nothing is put back over it later.
-    viewBeforeFinding = null;
+    panelView.forget();
     if (!lotRowActive()) return;
     clearLotFindingHighlight();
     renderGallerySummaryPanel();
@@ -1908,7 +1906,7 @@ export function renderWaferGallery(
    *  back the view the panel changed from. */
   function filterToLotBinRow(bin: NonNullable<DieSelection['bin']>, additive: boolean): void {
     const next = binRowFilter(bin, additive, { plotMode: sharedOpts.plotMode ?? 'hardBin', highlightBin: sharedOpts.highlightBin });
-    if (next.highlightBin !== undefined) rememberViewBeforeFinding();
+    if (next.highlightBin !== undefined) panelView.remember();
     if (lotRowActive()) {
       releaseLotRow();
       renderGallerySummaryPanel();
@@ -2112,8 +2110,8 @@ export function renderWaferGallery(
     }
 
     function pickEntry(entry: ModeEntry, menu: HTMLElement): void {
-      // The reader's own choice of view: a bin filter's saved view is not put back over it.
-      if (!lotRowActive()) viewBeforeFinding = null;
+      // The reader's own choice of view: nothing saved is put back over it.
+      panelView.forget();
       if (entry.activeTest !== undefined) {
         updateShared({ plotMode: 'value', activeTest: entry.activeTest, activeMetadataKey: undefined, logScale: entry.logScale });
       } else if (entry.activeMetadataKey !== undefined) {
@@ -2865,6 +2863,7 @@ export function renderWaferGallery(
       plotStore, onPickPlotsFile: options.insights?.onPickPlotsFile, report: options.insights?.report,
       showPatMap: () => {
         setInsightsOpen(false);
+        panelView.forget();
         updateShared({ plotMode: 'metadata', activeTest: undefined, activeMetadataKey: PAT_MODE_KEY, passFailDisplay: 'off' });
       },
       // A Worth a look card's Show on map: back to the cards, showing the item as its row in the Summary panel does, with
@@ -2874,22 +2873,22 @@ export function renderWaferGallery(
         const lead = item?.chips[0];
         if (target.kind === 'test' && lead?.target.kind === 'test' && lead.waferIndices?.length) {
           // A test that differs between groups: its values, with the group's wafers outlined, as its panel row shows it.
-          rememberViewBeforeFinding();
+          panelView.remember();
           clearLotFindingHighlight();
           applyLotSelection({ key: `testgroup:${lead.target.testNumber}:${lead.waferIndices.join(',')}`, label: lead.label, test: lead.target.testNumber, waferIndices: lead.waferIndices });
         } else if (target.kind === 'test') {
-          rememberViewBeforeFinding();
+          panelView.remember();
           clearLotFindingHighlight();
           applyLotTestHighlight(target.testNumber);
         } else if (target.kind === 'finding') {
           const lotNow = lotStats();
           const finding = lotNow ? synthesisSource(lotNow).findings.find(f => f.id === target.id) : undefined;
           if (finding) {
-            if (activeLotFindingId !== finding.id) { rememberViewBeforeFinding(); applyLotFindingHighlight(finding); }
+            if (activeLotFindingId !== finding.id) { panelView.remember(); applyLotFindingHighlight(finding); }
           }
         } else if (target.kind === 'group' && target.waferIndices?.length) {
           // A group's wafers, outlined, as its row in the panel does.
-          rememberViewBeforeFinding();
+          panelView.remember();
           clearLotFindingHighlight();
           // The key its panel row has (one per item: a group's yield and its ring pass rate outline the same wafers).
           applyLotSelection({ key: `${item ? synthesisKey(item) : `group:${target.field}`}:${target.waferIndices.join(',')}`, label: target.field, waferIndices: target.waferIndices });
