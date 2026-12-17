@@ -13,7 +13,7 @@ import { buildWaferMap, computeCoverage, computeYield, defaultBinMode, getTestPa
 import type { TestDef, BinDef, MetadataFieldDef, ReticleConfig, WaferMapResult } from '../renderer/buildWaferMap.js';
 import type { StatsFinding, StatsSummary } from '../stats/types.js';
 import { analyzeWaferMap } from '../stats/analyzeWaferMap.js';
-import { setHint, SHADOW, LEADING, wireControlHover, SPACE, EDGE_GUTTER, RADIUS, FONT, CLR, applyOverlayZ, getTooltip, hideTooltip, positionTooltip, createToolbarHelpers, buildModeMenuEl, openReparentedModal, makePaletteBtn, setDataColorVars, makeLogScaleBtn, legendStyleRows, orientationRows, makeViewBtn, makeExportBtn, isReoriented, menuLayerFor, saveImageBlob, markMenuTrigger, wireMenuA11y, wireExpandToggle, nextFrame, requestedPassFailDisplay, overlayMenuRows, anyOverlayActive, openCompactDiagnostics, roomForPanel, logWmapVersionOnce, type ModeEntry, type SaveImageHandler, type SaveTextHandler, type CheckMenuRow, type OverlayHandle , buildDataModeEntries, metadataKeyHasData, metadataModeEntry, plotModeName, wireModeButtonName, type ModeButtonName, type ExportAction } from './toolbar.js';
+import { setHint, SHADOW, LEADING, wireControlHover, SPACE, EDGE_GUTTER, RADIUS, FONT, CLR, applyOverlayZ, getTooltip, hideTooltip, positionTooltip, createToolbarHelpers, buildModeMenuEl, openReparentedModal, makePaletteBtn, setDataColorVars, makeLogScaleBtn, legendStyleRows, orientationRows, makeViewBtn, makeExportBtn, isReoriented, menuLayerFor, closeWithAnchor, saveImageBlob, markMenuTrigger, wireMenuA11y, wireExpandToggle, nextFrame, requestedPassFailDisplay, overlayMenuRows, anyOverlayActive, openCompactDiagnostics, roomForPanel, logWmapVersionOnce, type ModeEntry, type SaveImageHandler, type SaveTextHandler, type CheckMenuRow, type OverlayHandle , buildDataModeEntries, metadataKeyHasData, metadataModeEntry, plotModeName, wireModeButtonName, type ModeButtonName, type ExportAction } from './toolbar.js';
 import { chromeButtonFrom, chromeSeparator, fitChromeRow, fitViewSwitch, labelChromeButton, styleChromeSurface, type ChromeFit } from './chromeRow.js';
 import { openUserGuideWindow, registerGuideOpener, type UserGuideExtension } from './guideWindow.js';
 import { waferIdentityLabel } from '../core/waferLabel.js';
@@ -2594,6 +2594,7 @@ export function renderWaferMapCard(
           setOpenMenu(menu);
           markMenuTrigger(btnMode, true);
           wireMenuA11y(menu, btnMode, closeModeMenu);
+          closeWithAnchor(btnMode, () => menu.isConnected, closeModeMenu);
         });
         markMenuTrigger(btnMode, false);
         const { btn: btnPalette, sync: syncPalette } = makePaletteBtn(
@@ -2738,6 +2739,7 @@ export function renderWaferMapCard(
             menuLayerFor(mapBox).appendChild(menu);
             setOpenMenu(menu);
             wireMenuA11y(menu, btnWarnings!, () => closeOpenMenu(new MouseEvent('click')));
+            closeWithAnchor(btnWarnings!, () => menu.isConnected, () => closeOpenMenu(new MouseEvent('click')));
           });
           markMenuTrigger(btnWarnings, false);
           // Before Summary: a fact about the whole wafer, as the panel is. Its own divider is not drawn: the row's

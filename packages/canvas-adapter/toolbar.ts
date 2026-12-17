@@ -1145,6 +1145,23 @@ export function menuLayerFor(anchor: Element): HTMLElement {
   return layer;
 }
 
+/**
+ * Close a popup when the control that opened it leaves the page. A popup lives in the menu layer, not beside its
+ * control, so a view rebuilt under it (new data loaded, a tab destroyed) would otherwise leave it on screen with
+ * nothing to close it. Call once the popup is mounted; `isOpen` lets the watch end with the popup.
+ */
+export function closeWithAnchor(anchor: Element, isOpen: () => boolean, close: () => void): void {
+  const doc = anchor.ownerDocument;
+  const Observer = doc.defaultView?.MutationObserver;
+  if (!Observer || !anchor.isConnected) return;
+  const watcher = new Observer(() => {
+    if (isOpen() && anchor.isConnected) return;
+    watcher.disconnect();
+    if (isOpen()) close();
+  });
+  watcher.observe(doc.documentElement, { childList: true, subtree: true });
+}
+
 // ── Tooltip ────────────────────────────────────────────────────────────────────
 //
 // There is exactly ONE tooltip element for the whole document, shared by every
@@ -1830,6 +1847,8 @@ export function buildModeMenuEl(
         // is visible when the menu is inside a maximized modal box (no real
         // fullscreen element exists — see openModal's CSS maximize).
         (menu.parentElement ?? ownerWindow.document.body).appendChild(subMenu);
+        const mounted = subMenu;
+        closeWithAnchor(menu, () => subMenu === mounted, closeSub);
         // Must listen on the submenu's own document, not the bare global —
         // a gallery card detached into a real popup window (see
         // renderWaferGallery.ts's openWindowForCard) has an entirely separate
@@ -1959,6 +1978,7 @@ export function openCommandMenu(
   doc.addEventListener('pointerdown', onOutside, true);
   win.addEventListener('blur', close);
   wireMenuA11y(menu, opts.trigger ?? anchor, close);
+  closeWithAnchor(anchor, () => !closed, close);
   if (opts.trigger) markMenuTrigger(opts.trigger, true);
   openCommandMenus.set(doc, close);
   return close;
@@ -2508,6 +2528,7 @@ export function createToolbarHelpers(tooltip: HTMLDivElement): ToolbarHelpers {
       openMenu = menu;
       btn.setAttribute('aria-expanded', 'true');
       wireMenuKeyboard(menu, btn, closeMenu);
+      closeWithAnchor(btn, () => openMenu === menu, closeMenu);
     });
     btn.setAttribute('aria-haspopup', 'menu');
     btn.setAttribute('aria-expanded', 'false');
@@ -2566,6 +2587,7 @@ export function createToolbarHelpers(tooltip: HTMLDivElement): ToolbarHelpers {
       openMenu = menu;
       btn.setAttribute('aria-expanded', 'true');
       wireMenuKeyboard(menu, btn, closeMenu);
+      closeWithAnchor(btn, () => btn.getAttribute('aria-expanded') === 'true', closeMenu);
     });
     btn.setAttribute('aria-haspopup', 'menu');
     btn.setAttribute('aria-expanded', 'false');

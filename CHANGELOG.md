@@ -24,6 +24,13 @@ under `### Breaking`.
 
 ## [Unreleased]
 
+## [0.41.3] — 2026-12-17
+
+### Fixed
+
+- An open menu, list or pop-up card closes when the control that opened it leaves the page, such as when a host loads new data.
+- The searchable lists (test, wafer and field pickers) close on a click outside them and when the window loses focus.
+
 ### Changed
 
 - A tooltip's watch for its control being removed from the page is set up once per control, not on every pointer move.

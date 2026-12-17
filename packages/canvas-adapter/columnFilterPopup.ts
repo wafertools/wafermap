@@ -4,7 +4,7 @@
 // Escape or a press outside closes it with nothing changed and returns focus to the button that opened it.
 // Laid on the shared menu layer (`menuLayerFor`) so a scrolling table cannot clip it and nothing outranks it.
 
-import { CLR, FONT, RADIUS, SPACE, controlStyle, menuLayerFor, wireControlHover } from './toolbar.js';
+import { CLR, FONT, RADIUS, SPACE, controlStyle, menuLayerFor, closeWithAnchor, wireControlHover } from './toolbar.js';
 import { inputStyle } from './charts/chartShell.js';
 import { FILTER_LIST_MAX, filterNumber, isOpenFilter, type ColumnFilter } from './tableFilter.js';
 
@@ -192,6 +192,7 @@ export function openFilterPopup(o: FilterPopupOptions): () => void {
 
   menuLayerFor(o.anchor).appendChild(pop);
   o.anchor.setAttribute('aria-expanded', 'true');
+  closeWithAnchor(o.anchor, () => !closed, () => close(false));
   const r = o.anchor.getBoundingClientRect();
   const w = pop.getBoundingClientRect().width || 248;
   pop.style.left = `${Math.max(4, Math.min(r.left, win.innerWidth - w - 4))}px`;

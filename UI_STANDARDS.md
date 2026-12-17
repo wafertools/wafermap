@@ -84,6 +84,9 @@ reimplement:
   `mouseleave`, because the flyout is rendered with a gap the pointer has to
   cross. Closing immediately on leaving the trigger reads a normal diagonal
   approach to the submenu as "user left" and withdraws it mid-move.
+- *Leaving with the trigger*: a popup in the menu layer is not inside its
+  control, so call `closeWithAnchor` (`toolbar.ts`) after mounting it. A view
+  rebuilt under an open popup then takes the popup with it.
 - *Keyboard nav*: `wireMenuKeyboard` / public `wireMenuA11y` — arrow
   up/down, Home/End, Enter/Space activates, Escape/Tab closes and returns
   focus to the trigger. Any new menu-shaped widget should call this rather

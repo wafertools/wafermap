@@ -7,7 +7,7 @@
 
 import { composeChartPng, type PngDecor, type PngHeader } from '../composePng.js';
 import type { QuietColors } from './divergingScale.js';
-import { ALPHA, SHADOW, LEADING, wireTooltip, setHint, wireControlHover, controlStyle, SPACE, RADIUS, fontPx, FONT, CLR, Z_BASE, menuLayerFor, wireListNavigation, MENU_SEARCH_THRESHOLD, makeMenuSearchBox, markMenuTrigger, markNoPrint, openCommandMenu, type CheckMenuRow, saveImageBlob, openReparentedModal, type OverlayHandle, type SaveImageHandler } from '../toolbar.js';
+import { ALPHA, SHADOW, LEADING, wireTooltip, setHint, wireControlHover, controlStyle, SPACE, RADIUS, fontPx, FONT, CLR, Z_BASE, menuLayerFor, closeWithAnchor, wireListNavigation, MENU_SEARCH_THRESHOLD, makeMenuSearchBox, markMenuTrigger, markNoPrint, openCommandMenu, type CheckMenuRow, saveImageBlob, openReparentedModal, type OverlayHandle, type SaveImageHandler } from '../toolbar.js';
 import { ICONS } from '../icons.js';
 import type { CardAboutLine } from './cardAbout.js';
 import { openGuideAt } from '../guideWindow.js';
@@ -1563,6 +1563,13 @@ export function makeListSelect(
     menu.remove();
     menu = null;
     markMenuTrigger(btn, false);
+    ownerDocument.removeEventListener('click', onOutside, true);
+    ownerDocument.defaultView?.removeEventListener('blur', closeMenu);
+  };
+  // Capture phase: a control that stops its click from propagating still dismisses the list. A click, not a press,
+  // so activating another control from the keyboard dismisses it too.
+  const onOutside = (e: Event): void => {
+    if (!menu?.contains(e.target as Node) && !btn.contains(e.target as Node)) closeMenu();
   };
   // Escape and picking an option both mean "I'm done, give focus back"; a
   // generic outside click does not (whatever was clicked should keep focus),
@@ -1710,6 +1717,9 @@ export function makeListSelect(
     // against, the way the gallery's sticky header did to its own menus.
     menuLayerFor(btn).appendChild(menu);
     markMenuTrigger(btn, true);
+    ownerDocument.addEventListener('click', onOutside, true);
+    win.addEventListener('blur', closeMenu);
+    closeWithAnchor(btn, () => menu !== null, closeMenu);
     // Start keyboard navigation on the current selection, as a native select does.
     if (options.length <= MENU_SEARCH_THRESHOLD) {
       const selIdx = options.findIndex(o => o.value === current);
@@ -1722,16 +1732,6 @@ export function makeListSelect(
     if (menu) { closeMenu(); return; }
     openMenu();
   });
-  // Registered once (not per-open) and harmless while closed (menu is null).
-  // Self-unregisters the first time it fires after `btn` has left the document
-  // (panel destroyed/rebuilt), rather than holding a live reference to a dead
-  // widget for the lifetime of the whole document.
-  const onDocClick = (e: MouseEvent): void => {
-    if (!btn.isConnected) { ownerDocument.removeEventListener('click', onDocClick); return; }
-    if (menu && !menu.contains(e.target as Node) && !btn.contains(e.target as Node)) closeMenu();
-  };
-  ownerDocument.addEventListener('click', onDocClick);
-
   return Object.defineProperty(btn, 'value', {
     get: () => current,
     set: (v: string) => { current = v; syncLabel(); },

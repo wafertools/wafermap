@@ -54,7 +54,7 @@ import { worthItems } from '../stats/worthItems.js';
 import { binBreakdownRows, binBreakdownTitle, binCountsFrom, totalOf } from '../stats/binRows.js';
 import { poolFunctionalYield } from '../stats/testPassRate.js';
 import { makeSegmented, chartSwatchCss } from './charts/chartShell.js';
-import { SHADOW, MOTION, LEADING, TRACKING, wireControlHover, controlStyle, SPACE, RADIUS, FONT, CLR, sevColor, openModal, wireTooltip, menuLayerFor, readDataColors, importanceMark, type ExportAction, type SaveTextHandler } from './toolbar.js';
+import { SHADOW, MOTION, LEADING, TRACKING, wireControlHover, controlStyle, SPACE, RADIUS, FONT, CLR, sevColor, openModal, wireTooltip, menuLayerFor, closeWithAnchor, readDataColors, importanceMark, type ExportAction, type SaveTextHandler } from './toolbar.js';
 import { openReportModal } from './guideWindow.js';
 import type { DieListDisplayOptions } from './dieList.js';
 import type { DataTablesInput } from './dataTab.js';
@@ -552,6 +552,7 @@ export function openFieldListCard(o: {
   trigger.setAttribute('aria-expanded', 'true');
   trigger.setAttribute('aria-haspopup', 'dialog');
   card.focus();
+  closeWithAnchor(trigger, () => open, () => close(false));
   return () => close(false);
 }
 
