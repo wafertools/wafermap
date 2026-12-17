@@ -26,6 +26,11 @@ under `### Breaking`.
 
 ## [0.41.3] — 2026-12-17
 
+### Added
+
+- The die list, the Dies table and their CSV exports have a **Part ID** column when the data carries part IDs.
+- A die list whose dies all lack a position leaves the empty X and Y columns off the screen. The CSV keeps them.
+
 ### Fixed
 
 - A menu opened with the pointer does not show its first row's tooltip over the other rows. Keyboard focus shows tooltips as before.

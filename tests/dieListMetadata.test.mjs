@@ -312,9 +312,9 @@ test('dieList — Position is split into separate numeric X/Y columns', () => {
 });
 
 test('dieList — X/Y are blank, not "(—)", for an unpositioned die', () => {
-  const dies = [{ hbin: 1 }];
+  const dies = [{ x: 1, y: 2, hbin: 1 }, { hbin: 1 }];
   const { section } = buildWithCapture(dies, undefined, {});
-  const row = [...section.querySelector('tbody tr').querySelectorAll('td')].map(td => td.textContent);
+  const row = [...section.querySelectorAll('tbody tr')[1].querySelectorAll('td')].map(td => td.textContent);
   assert.equal(row[0], '');
   assert.equal(row[1], '');
 });
@@ -403,4 +403,25 @@ test('csvField — a genuine signed/negative number round-trips unescaped', () =
   assert.equal(csvField('-1.23e-3'), '-1.23e-3');
   assert.equal(csvField('+5'), '+5');
   assert.equal(csvField('-0'), '-0');
+});
+
+// ── Part ID ──────────────────────────────────────────────────────────────────
+
+const headers = section => [...section.querySelectorAll('th')].map(th => th.textContent);
+
+test('a die list with part IDs starts with them, on screen and in the CSV', () => {
+  const { section, csv } = buildWithCapture([{ x: 1, y: 2, partId: '38', hbin: 1 }, { x: 2, y: 2, hbin: 1 }], []);
+  assert.deepEqual(headers(section).slice(0, 3), ['Part ID', 'X', 'Y']);
+  assert.deepEqual(parseCsvLine(csv.split(/\r?\n/)[1]).slice(0, 3), ['38', '1', '2']);
+});
+
+test('with no die positioned, X and Y are left off the screen and kept in the CSV', () => {
+  const { section, csv } = buildWithCapture([{ partId: 38, hbin: 6 }, { partId: 39, hbin: 1 }], []);
+  assert.deepEqual(headers(section).filter(h => ['Part ID', 'X', 'Y'].includes(h)), ['Part ID']);
+  assert.deepEqual(parseCsvLine(csv.split(/\r?\n/)[0]).slice(0, 3), ['Part ID', 'X', 'Y']);
+});
+
+test('without part IDs there is no Part ID column', () => {
+  const { section } = buildWithCapture([{ x: 1, y: 2, hbin: 1 }], []);
+  assert.equal(headers(section)[0], 'X');
 });

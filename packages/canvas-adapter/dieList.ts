@@ -216,6 +216,9 @@ function xLabel(die: Die): string {
 function yLabel(die: Die): string {
   return hasPosition(die) ? String(die.y) : '';
 }
+function partIdLabel(die: Die): string {
+  return die.partId === undefined ? '' : String(die.partId).trim();
+}
 
 /**
  * Test columns to show: parametric `testDefs` when supplied (functional
@@ -314,6 +317,10 @@ export function resolveDieColumns(
   // treated as "the column has nothing to add" (whether the feature was never
   // configured, or was configured but nothing on this population tripped it).
   const hasEdgeExcluded = dies.some(d => d.edgeExcluded === true);
+  // The part ID names a row where the file gave one. With no die positioned, X and Y are empty down the whole table: the
+  // screen leaves them out, and the file keeps them so its layout does not depend on the data.
+  const hasPartId = dies.some(d => partIdLabel(d) !== '');
+  const noPositions = !dies.some(hasPosition);
 
   // Built-in labels a metadata key must not silently collide with. Test
   // columns are resolved before this, so their names are already known.
@@ -323,7 +330,7 @@ export function resolveDieColumns(
   // whether this particular export happens to populate them.
   const reservedLabels = [
     ...(options.extraColumn ? [options.extraColumn.label] : []),
-    'X', 'Y', ...DIE_REGION_KEYS.map(k => DIE_REGIONS[k].label), 'Edge excluded', 'Site', 'Hard bin', 'Soft bin', 'PAT', 'PAT tests',
+    'Part ID', 'X', 'Y', ...DIE_REGION_KEYS.map(k => DIE_REGIONS[k].label), 'Edge excluded', 'Site', 'Hard bin', 'Soft bin', 'PAT', 'PAT tests',
     ...testColumns.map(td => withUnit(testLabel(td, td.testNumber), td.unit)),
   ];
 
@@ -341,8 +348,9 @@ export function resolveDieColumns(
 
   const columns: DieColumn[] = [
     ...(options.extraColumn ? [{ label: options.extraColumn.label, get: (d: Die) => options.extraColumn!.get(d) ?? '' }] : []),
-    { label: 'X', get: xLabel },
-    { label: 'Y', get: yLabel },
+    ...(hasPartId ? [{ label: 'Part ID', get: partIdLabel }] : []),
+    { label: 'X', get: xLabel, csvOnly: noPositions },
+    { label: 'Y', get: yLabel, csvOnly: noPositions },
     ...regionColumns,
     ...(hasEdgeExcluded ? [{ label: 'Edge excluded', get: (d: Die) => d.edgeExcluded ? 'Yes' : 'No' }] : []),
     { label: 'Site', get: (d) => d.siteNum !== undefined ? String(d.siteNum) : '' },

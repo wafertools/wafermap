@@ -862,7 +862,8 @@ function buildDiesView(deps: DataSectionDeps): ViewResult {
   }
   if (waferFieldColumns.length) {
     const after = (list: typeof columns): typeof columns => {
-      const at = list.findIndex(c => c.label === 'Wafer');
+      // Wafer and Part ID name the die, so they stay together ahead of the wafer's fields.
+      const at = Math.max(list.findIndex(c => c.label === 'Wafer'), list.findIndex(c => c.label === 'Part ID'));
       const out = [...list];
       out.splice(at + 1, 0, ...waferFieldColumns.map(w => w.column as (typeof columns)[number]));
       return out;

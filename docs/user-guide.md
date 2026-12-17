@@ -110,7 +110,7 @@ compact summary matching the active plot mode: a **bin breakdown** (coloured the
 positioned card's own bin legend) for hard/soft-bin modes, or a **histogram** for value mode —
 coloured through the same colour scheme, log-scale, and limit/data-range settings the map itself
 uses, so switching those in the toolbar updates the chart the same way it would a real map. A
-**View die list** toggle switches to the full per-die table (position/site, hard bin, soft bin,
+**View die list** toggle switches to the full per-die table (part ID, position/site, hard bin, soft bin,
 every test value) with its own CSV export; **View chart** switches back.
 
 **A mixed wafer** — some dies positioned, some not — renders its normal map for the positioned
@@ -1216,6 +1216,8 @@ the layout of the file: wide has a column per test, long has a row per die per
 test (a die with no result for a test has no row), the shape statistics tools
 prefer. The note under the buttons says how many rows the file will have, and
 warns when that is more than a spreadsheet can open (1,048,576).
+
+The Dies table and the die list start with a **Part ID** column (after Wafer, where there is one) when the data carries part IDs. When no die in them has a position, the empty X and Y columns are left off the screen; the exported file still has them.
 
 ### Charts
 
