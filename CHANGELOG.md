@@ -28,6 +28,8 @@ under `### Breaking`.
 
 ### Fixed
 
+- A menu opened with the pointer does not show its first row's tooltip over the other rows. Keyboard focus shows tooltips as before.
+- A control's tooltip stays away after a click until the pointer leaves the control, so it does not cover the menu or list the click opened.
 - An open menu, list or pop-up card closes when the control that opened it leaves the page, such as when a host loads new data.
 - The searchable lists (test, wafer and field pickers) close on a click outside them and when the window loses focus.
 

@@ -1194,6 +1194,8 @@ const tipTimers = new WeakMap<Document, ReturnType<typeof setTimeout>>();
 /** What each document's tip was last placed against, and the controls whose tip Escape has put away. */
 const tipAnchors = new WeakMap<Document, Element>();
 const dismissedTips = new WeakSet<Element>();
+/** Where each document's last press on a control with a tip was. */
+const pressedAt = new WeakMap<Document, { x: number; y: number }>();
 const tipWatchers = new WeakMap<Document, MutationObserver>();
 /** The control each document's watcher is on, so the pointer moving within one control does not set a new one up. */
 const watchedAnchors = new WeakMap<Document, Element>();
@@ -1399,6 +1401,16 @@ export function positionTooltip(
   tooltip.style.top  = `${y}px`;
 }
 
+/** Documents whose last input was a pointer press, not a key: focus moved then is not the reader's own move. */
+const pointerDriven = new WeakMap<Document, boolean>();
+
+function trackInput(doc: Document): void {
+  if (pointerDriven.has(doc)) return;
+  pointerDriven.set(doc, false);
+  doc.addEventListener('pointerdown', () => pointerDriven.set(doc, true), true);
+  doc.addEventListener('keydown', () => pointerDriven.set(doc, false), true);
+}
+
 /**
  * Wire the shared themed tooltip onto a plain DOM element.
  *
@@ -1439,8 +1451,14 @@ export function wireTooltip(
     target.setAttribute('role', 'img');
     if (typeof text === 'string') target.setAttribute('aria-label', text);
   }
+  // A click has done what the tip described, and may have opened something under it: no tip again until the pointer
+  // has left the control.
+  let clicked = false;
   const show = (e?: MouseEvent) => {
-    if (dismissedTips.has(target)) return;
+    if (dismissedTips.has(target) || (e && clicked)) return;
+    // A control rebuilt by its own click is entered again by a pointer that has not moved.
+    const press = pressedAt.get(target.ownerDocument);
+    if (e && press && Math.abs(press.x - e.clientX) < 2 && Math.abs(press.y - e.clientY) < 2) return;
     const body = resolve();
     if (!body) return;
     const tooltip = getTooltip(target.ownerDocument);
@@ -1460,10 +1478,16 @@ export function wireTooltip(
   let pressed = false;
   target.addEventListener('mouseenter', show);
   target.addEventListener('mousemove', show);
-  target.addEventListener('mouseleave', () => { dismissedTips.delete(target); leaveTooltip(target.ownerDocument); });
-  target.addEventListener('pointerdown', () => { pressed = true; });
-  target.addEventListener('click', () => { pressed = true; hideTooltip(target.ownerDocument); });
-  target.addEventListener('focus', () => { if (!pressed) show(); });
+  target.addEventListener('mouseleave', () => { clicked = false; pressedAt.delete(target.ownerDocument); dismissedTips.delete(target); leaveTooltip(target.ownerDocument); });
+  target.addEventListener('pointerdown', e => {
+    pressed = true; clicked = true;
+    pressedAt.set(target.ownerDocument, { x: e.clientX, y: e.clientY });
+    hideTooltip(target.ownerDocument);
+  });
+  target.addEventListener('click', () => { pressed = true; clicked = true; hideTooltip(target.ownerDocument); });
+  // A menu opened with the pointer focuses its first row: only focus the reader moved with a key shows a tip.
+  trackInput(target.ownerDocument);
+  target.addEventListener('focus', () => { if (!pressed && !pointerDriven.get(target.ownerDocument)) show(); });
   target.addEventListener('blur', e => {
     const to = e.relatedTarget as Element | null;
     if (!to?.closest?.('[role="menu"], [role="dialog"]') || target.closest('[role="menu"], [role="dialog"]')) pressed = false;
