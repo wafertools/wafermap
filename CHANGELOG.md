@@ -24,6 +24,16 @@ under `### Breaking`.
 
 ## [Unreleased]
 
+### Added
+
+- Every record is numbered by its place in its wafer's input, counting from 1 (`Die.dieNumber`; `DieResult.dieNumber` keeps a number a host supplies). The number is set before retests are merged, so it does not change with `retestPolicy`.
+- The die list, the Dies table and their CSV exports have a **Die #** column. The screen shows it, beside Part ID, when a listed die has no position; the CSV always has it, after the fixed columns.
+
+### Changed
+
+- The CSV exports of the die list and the Dies table always have a **Part ID** column, empty when no die has a part ID, so the file's columns do not depend on the data. The screen shows it as before, only when a part ID is present.
+- A die with no position is keyed by its record number (`unpositioned_<dieNumber>`), so its key is the same under every retest policy and when other records are merged.
+
 ## [0.41.3] — 2026-12-17
 
 ### Added

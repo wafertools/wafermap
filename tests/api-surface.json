@@ -320,6 +320,7 @@
       "validLow"
     ],
     "DieResult": [
+      "dieNumber",
       "hbin",
       "metadata",
       "partId",

@@ -76,8 +76,11 @@ test('dieList — table and CSV headers/rows are identical for non-csvOnly colum
   const csvHeaders = parseCsvLine(csvHeaderLine);
   const csvRows = csvRowLines.map(l => parseCsvLine(l));
 
-  assert.deepEqual(domHeaders, csvHeaders);
-  assert.deepEqual(domRows, csvRows);
+  // The file always has Part ID and Die # (its layout does not depend on the data); the screen has them only when it needs them.
+  const alwaysInFile = csvHeaders.map((h, i) => (h === 'Part ID' || h === 'Die #' ? i : -1)).filter(i => i >= 0);
+  const withoutThose = (cells) => cells.filter((_, i) => !alwaysInFile.includes(i));
+  assert.deepEqual(domHeaders, withoutThose(csvHeaders));
+  assert.deepEqual(domRows, csvRows.map(withoutThose));
   assert.ok(domHeaders.includes('part_id') || domHeaders.some(h => /part/i.test(h)));
 });
 
@@ -124,7 +127,7 @@ test('dieList — metadataColumns "none" omits die metadata from both', () => {
   const domHeaders = [...section.querySelectorAll('th')].map(th => th.textContent);
   const csvHeaders = parseCsvLine(csv.split('\n')[0]);
   assert.ok(!domHeaders.some(h => /part/i.test(h)));
-  assert.ok(!csvHeaders.some(h => /part/i.test(h)));
+  assert.ok(!csvHeaders.some(h => /part/i.test(h) && h !== 'Part ID'));
 });
 
 // ── Collision resolution ─────────────────────────────────────────────────
@@ -308,7 +311,7 @@ test('dieList — Position is split into separate numeric X/Y columns', () => {
   assert.equal(row[0], '3');
   assert.equal(row[1], '-5');
   const csvHeaders = parseCsvLine(csv.split('\n')[0]);
-  assert.deepEqual(csvHeaders.slice(0, 2), ['X', 'Y']);
+  assert.deepEqual(csvHeaders.slice(0, 3), ['Part ID', 'X', 'Y']);
 });
 
 test('dieList — X/Y are blank, not "(—)", for an unpositioned die', () => {
@@ -424,4 +427,32 @@ test('with no die positioned, X and Y are left off the screen and kept in the CS
 test('without part IDs there is no Part ID column', () => {
   const { section } = buildWithCapture([{ x: 1, y: 2, hbin: 1 }], []);
   assert.equal(headers(section)[0], 'X');
+});
+
+const csvHeader = (csv) => parseCsvLine(csv.split(/\r?\n/)[0]);
+
+test('the screen shows Die # beside Part ID when a die has no position; the file has it after the fixed columns', () => {
+  const { section, csv } = buildWithCapture([
+    { partId: 7, hbin: 1, dieNumber: 1 }, { hbin: 6, dieNumber: 2 }, { x: 1, y: 2, hbin: 1, dieNumber: 3 },
+  ], []);
+  assert.deepEqual(headers(section).filter(h => ['Part ID', 'Die #', 'X', 'Y'].includes(h)), ['Part ID', 'Die #', 'X', 'Y']);
+  const head = csvHeader(csv);
+  assert.deepEqual(head.slice(0, 3), ['Part ID', 'X', 'Y']);
+  assert.equal(head.filter(h => h === 'Die #').length, 1);
+  assert.ok(head.indexOf('Die #') > head.indexOf('Soft bin'), 'after the fixed columns');
+  const at = head.indexOf('Die #');
+  const rows = csv.split(/\r?\n/).slice(1).filter(Boolean).map(parseCsvLine);
+  assert.deepEqual(rows.map(r => r[at]).sort(), ['1', '2', '3']);
+});
+
+test('with every die positioned the screen has no Die # column, but the file still has one', () => {
+  const { section, csv } = buildWithCapture([{ x: 1, y: 2, hbin: 1, dieNumber: 1 }, { x: 2, y: 2, partId: 9, hbin: 1, dieNumber: 2 }], []);
+  assert.ok(!headers(section).includes('Die #'));
+  assert.ok(csvHeader(csv).includes('Die #'));
+});
+
+test('the file keeps a Part ID column when no die has a part ID, so its layout does not depend on the data', () => {
+  const { section, csv } = buildWithCapture([{ x: 1, y: 2, hbin: 1 }], []);
+  assert.ok(!headers(section).includes('Part ID'));
+  assert.deepEqual(csvHeader(csv).slice(0, 3), ['Part ID', 'X', 'Y']);
 });

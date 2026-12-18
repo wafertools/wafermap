@@ -96,6 +96,13 @@ export interface DieResult {
    * wins, whatever `retestPolicy` says.
    */
   supersedes?: 'partId' | 'position';
+  /**
+   * The record's place in its wafer's input, counting from 1 — the number to quote to find the record in the file it came
+   * from. `buildWaferMap` stamps it on every record (rows and columns alike) before retests are merged, so it does not
+   * change with `retestPolicy`; a host that already holds its own number (unique within the wafer) can supply it and it is
+   * kept. Absent on dies that are not records: layout slots with no result, pre-built `dies`, lot-stack dies.
+   */
+  dieNumber?: number;
   /** Per-die metadata — all fields appear automatically in hover tooltips. See `DieMetadata → §12.4`. */
   metadata?: DieMetadata;
 }
@@ -1661,6 +1668,20 @@ function applyEdgeExclusion(dies: PositionedDie[], wafer: Wafer, exclusionMm: nu
   });
 }
 
+/**
+ * The ids of a wafer's unpositioned dies. An id is `unpositioned_<dieNumber>`, so it names the record and does not change with
+ * the retest policy or with how many records were merged. When any record has no number, or two share one (a host's own
+ * numbers can), every die falls back to its place in the list, which is unique.
+ */
+function unpositionedDieIds(results: readonly DieResult[]): string[] {
+  const numbers = new Set<number>();
+  for (const r of results) {
+    if (r.dieNumber === undefined || numbers.has(r.dieNumber)) return results.map((_, i) => `unpositioned_${i}`);
+    numbers.add(r.dieNumber);
+  }
+  return results.map(r => `unpositioned_${r.dieNumber}`);
+}
+
 // ── Retest deduplication ──────────────────────────────────────────────────────
 
 /** Share of a wafer's unpositioned records one part ID may cover before part IDs
@@ -1880,6 +1901,7 @@ function attachData<D extends Die>(die: D, pt: DieResult): D {
   if (pt.retestCount !== undefined) base.retestCount = pt.retestCount;
   if (pt.siteNum     !== undefined) base.siteNum     = pt.siteNum;
   if (pt.partId      !== undefined) base.partId      = pt.partId;
+  if (pt.dieNumber   !== undefined) base.dieNumber   = pt.dieNumber;
   if (pt.metadata    !== undefined) base.metadata    = pt.metadata;
   // Test values and verdicts stay in the record's table row: the die is linked
   // to the same row, and `finaliseDie` gives it read-only getters over it.
@@ -2164,7 +2186,7 @@ export function buildWaferMap(input: DieResult[] | WaferMapInput): WaferMapResul
   }
 
   // A lot stack collapses to one wafer of new records, linked to their own table.
-  const rawResults = norm.lotStackOpts ? linkRows(collapseLotStack(norm.lotStackOpts, norm.testDefs)).records : norm.results;
+  const rawResults = norm.lotStackOpts ? linkRows(collapseLotStack(norm.lotStackOpts, norm.testDefs), false).records : norm.results;
 
   // Fail fast on string coordinates — common mistake when piping CSV without numeric casting
   for (let i = 0; i < Math.min(5, rawResults.length); i++) {
@@ -2251,8 +2273,9 @@ export function buildWaferMap(input: DieResult[] | WaferMapInput): WaferMapResul
     const reticles    = buildReticles(norm.reticleOpts, wafer, dies as PositionedDie[], dies[0]?.width ?? 1, dies[0]?.height ?? 1, 0, 0, 0, 0, wafer.orientation);
 
 
+    const unpositionedIds = unpositionedDieIds(unpositionedResults);
     const unpositionedDies: Die[] = unpositionedResults.map((pt, i) =>
-      finaliseDie(attachData({ id: `unpositioned_${i}`, width: dies[0]?.width ?? 1, height: dies[0]?.height ?? 1 }, pt)),
+      finaliseDie(attachData({ id: unpositionedIds[i]!, width: dies[0]?.width ?? 1, height: dies[0]?.height ?? 1 }, pt)),
     );
     const allDies = [...dies, ...unplacedDies, ...unpositionedDies];
 
@@ -2543,8 +2566,9 @@ export function buildWaferMap(input: DieResult[] | WaferMapInput): WaferMapResul
   // coordinates to infer from) — folded in only now, so `reticles`
   // reflect positioned dies only, while the returned
   // `dies` and every stat computed below sees the full population.
+  const unpositionedIds = unpositionedDieIds(unpositionedResults);
   const unpositionedDies: Die[] = unpositionedResults.map((pt, i) =>
-    finaliseDie(attachData({ id: `unpositioned_${i}`, width: pitchX, height: pitchY }, pt)),
+    finaliseDie(attachData({ id: unpositionedIds[i]!, width: pitchX, height: pitchY }, pt)),
   );
   const allDies = [...dies, ...unpositionedDies];
 

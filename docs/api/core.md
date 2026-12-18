@@ -118,6 +118,10 @@ A single die record from wafer test equipment.
                                            // position). Fab-specific; at many fabs it encodes probe sequence
   supersedes?: 'partId' | 'position'       // the tester marked this record as replacing an earlier one
                                            // (same part ID / same position); it always wins over retestPolicy
+  dieNumber?:  number                      // the record's place in its wafer's input, counting from 1 — the number to
+                                           // quote to find it in the source file. buildWaferMap stamps it on every
+                                           // record, before retests are merged, so it does not change with
+                                           // retestPolicy; supply your own (unique within the wafer) to keep it
 }
 ```
 

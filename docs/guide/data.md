@@ -498,6 +498,8 @@ A tester that flags a record as replacing an earlier one (STDF `PART_FLG`) can s
 record at the same position, `'partId'` for the earlier record with the same `partId`. Such a record always wins, whatever `retestPolicy` says.
 [Retests](../examples/retests.html) shows both rules side by side.
 
+Every record is numbered by its place in the wafer's input, counting from 1 (`Die.dieNumber`, or `DieResult.dieNumber` if you supply your own), before retests are merged. So the number follows the input and not `retestPolicy`: a die made from several records keeps the number of the record that won. A die with no position is named by it (`unpositioned_<dieNumber>`), so its key stays the same under every policy. Dies that are not records, such as layout slots with no result and the dies of a lot stack, have no number.
+
 Retested dies automatically show "Retests: N" in their hover tooltip. `retestCount` is only set on dies that appeared more than once in the input — non-retested dies have `retestCount === undefined`.
 
 ### Post-enrichment (attaching extra values after the map is built)

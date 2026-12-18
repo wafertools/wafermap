@@ -37,11 +37,10 @@ function lot({ R = 10, tests = [1001, 1002, 1500, 70000], fTest = 5001 } = {}) {
   };
 }
 
-/** Each built die's input record: by position, and unpositioned ones in input order. */
+/** Each built die's input record: by position, and unpositioned ones by their record number. */
 function recordsOf(input, map) {
   const byPos = new Map(input.results.filter(r => r.x !== undefined).map(r => [`${r.x},${r.y}`, r]));
-  const unpositioned = input.results.filter(r => r.x === undefined);
-  return new Map(map.dies.map(d => [d, d.x !== undefined ? byPos.get(`${d.x},${d.y}`) : unpositioned[Number(d.id.split('_')[1])]]));
+  return new Map(map.dies.map(d => [d, d.x !== undefined ? byPos.get(`${d.x},${d.y}`) : input.results[d.dieNumber - 1]]));
 }
 
 const ALL_TESTS = [1001, 1002, 1500, 70000, 5001, 9999];

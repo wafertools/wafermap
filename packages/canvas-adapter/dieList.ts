@@ -219,6 +219,9 @@ function yLabel(die: Die): string {
 function partIdLabel(die: Die): string {
   return die.partId === undefined ? '' : String(die.partId).trim();
 }
+function dieNumberLabel(die: Die): string {
+  return die.dieNumber === undefined ? '' : String(die.dieNumber);
+}
 
 /**
  * Test columns to show: parametric `testDefs` when supplied (functional
@@ -297,6 +300,8 @@ export type DieColumn = {
    *  columns, where the screen shows `300 mV` and the file a bare `300`. */
   csvGet?: (die: Die) => CsvCell;
   csvOnly?: boolean;
+  /** Drawn on screen but left out of the CSV — for a column that has another place in the file (`Die #`). */
+  screenOnly?: boolean;
   /** Set on a test's column — what the long-format export (one row per die per test) unpivots. */
   test?: TestDef;
 };
@@ -321,6 +326,10 @@ export function resolveDieColumns(
   // screen leaves them out, and the file keeps them so its layout does not depend on the data.
   const hasPartId = dies.some(d => partIdLabel(d) !== '');
   const noPositions = !dies.some(hasPosition);
+  // A die with no position is named by its number in the input, drawn beside the part ID, which can repeat. The screen shows
+  // the column only when such a die is listed; the file always has it, after the fixed columns, so its layout does not depend
+  // on the data (a script that reads by header or by place meets the same columns every time).
+  const hasUnpositioned = dies.some(d => !hasPosition(d));
 
   // Built-in labels a metadata key must not silently collide with. Test
   // columns are resolved before this, so their names are already known.
@@ -330,7 +339,7 @@ export function resolveDieColumns(
   // whether this particular export happens to populate them.
   const reservedLabels = [
     ...(options.extraColumn ? [options.extraColumn.label] : []),
-    'Part ID', 'X', 'Y', ...DIE_REGION_KEYS.map(k => DIE_REGIONS[k].label), 'Edge excluded', 'Site', 'Hard bin', 'Soft bin', 'PAT', 'PAT tests',
+    'Part ID', 'Die #', 'X', 'Y', ...DIE_REGION_KEYS.map(k => DIE_REGIONS[k].label), 'Edge excluded', 'Site', 'Hard bin', 'Soft bin', 'PAT', 'PAT tests',
     ...testColumns.map(td => withUnit(testLabel(td, td.testNumber), td.unit)),
   ];
 
@@ -348,7 +357,8 @@ export function resolveDieColumns(
 
   const columns: DieColumn[] = [
     ...(options.extraColumn ? [{ label: options.extraColumn.label, get: (d: Die) => options.extraColumn!.get(d) ?? '' }] : []),
-    ...(hasPartId ? [{ label: 'Part ID', get: partIdLabel }] : []),
+    { label: 'Part ID', get: partIdLabel, csvOnly: !hasPartId },
+    ...(hasUnpositioned ? [{ label: 'Die #', get: dieNumberLabel, screenOnly: true }] : []),
     { label: 'X', get: xLabel, csvOnly: noPositions },
     { label: 'Y', get: yLabel, csvOnly: noPositions },
     ...regionColumns,
@@ -360,6 +370,7 @@ export function resolveDieColumns(
       { label: 'PAT', get: (d: Die) => options.patColumns!.verdict(d) ?? '' },
       ...(options.patColumns.anyOutlier ? [{ label: 'PAT tests', get: (d: Die) => options.patColumns!.tests(d) }] : []),
     ] : []),
+    { label: 'Die #', get: dieNumberLabel, csvOnly: true },
     ...testColumns.map((td) => {
       const functional = !isParametricTest(td);
       return {
@@ -404,8 +415,9 @@ export function resolveDieColumns(
     }),
     ...metaColumns.map((c) => ({ label: c.label, get: c.get, csvOnly: c.csvOnly })),
   ];
+  // `columns` is the file's order; the screen's differs only where a column has a place of its own in each.
   const visibleColumns = columns.filter((c) => !c.csvOnly);
-  return { columns, visibleColumns, testColumns, truncatedKeys };
+  return { columns: columns.filter((c) => !c.screenOnly), visibleColumns, testColumns, truncatedKeys };
 }
 
 /**

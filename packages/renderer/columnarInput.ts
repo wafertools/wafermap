@@ -78,10 +78,13 @@ export function isDieColumns(v: unknown): v is DieColumns {
 }
 
 /** Rows as shells linked to a table built from their values. The rows are not changed. */
-export function linkRows(rows: readonly DieResult[]): LinkedRecords {
+export function linkRows(rows: readonly DieResult[], numbered = true): LinkedRecords {
   const table = tableFromRows(rows);
   const records = rows.map((r, i) => {
     const { testValues: _v, testPass: _p, ...shell } = r;
+    // The record's place in the input, unless the host numbered it itself. `numbered` is off for records that are not
+    // the input's own (a lot stack's aggregates).
+    if (numbered && shell.dieNumber === undefined) shell.dieNumber = i + 1;
     return linkDie(shell as DieResult, table, i);
   });
   return { records, table };
@@ -193,6 +196,7 @@ export function linkColumns(cols: DieColumns, findings: ColumnFindings): LinkedR
     if (supersedes !== undefined) r.supersedes = supersedes;
     const metadata = cols.metadata?.[i];
     if (metadata !== undefined) r.metadata = metadata;
+    r.dieNumber = i + 1;
     records[i] = linkDie(r, table, i);
   }
   return { records, table };

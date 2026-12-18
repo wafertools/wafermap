@@ -1217,7 +1217,7 @@ test (a die with no result for a test has no row), the shape statistics tools
 prefer. The note under the buttons says how many rows the file will have, and
 warns when that is more than a spreadsheet can open (1,048,576).
 
-The Dies table and the die list start with a **Part ID** column (after Wafer, where there is one) when the data carries part IDs. When no die in them has a position, the empty X and Y columns are left off the screen; the exported file still has them.
+The Dies table and the die list start with a **Part ID** column (after Wafer, where there is one) when the data carries part IDs. When a listed die has no position, a **Die #** column follows it: the record's place in the wafer's input, counting from 1, so that die can be found in the file (a part ID can repeat). The exported file always has the Part ID and Die # columns, whatever the data, with Die # after the fixed columns. When no die in them has a position, the empty X and Y columns are left off the screen; the exported file still has them.
 
 ### Charts
 

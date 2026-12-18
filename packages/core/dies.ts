@@ -53,6 +53,8 @@ export interface Die {
   siteNum?: number;
   /** STDF pir.part_id — tester-assigned identifier for this tested unit. Encodes probe sequence at most fabs. */
   partId?: number | string;
+  /** The record's place in its wafer's input, counting from 1 (`DieResult.dieNumber`). Absent on a die that is not a record. */
+  dieNumber?: number;
 }
 
 export interface DieEligibilityOptions {
