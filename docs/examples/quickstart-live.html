@@ -104,7 +104,7 @@
     // renderWaferMap mounts an interactive canvas into the container div.
     renderWaferMap(document.getElementById('map'), result, {
       statsSummary: summary,
-      summaryPanel: { placement: 'right', defaultOpen: true },
+      summaryPanel: { placement: 'right', defaultOpen: innerWidth > 700 },
       showHelpButton: true,
     });
   </script>

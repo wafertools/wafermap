@@ -56,13 +56,17 @@ nav = [
       { "Showcase"                       = "examples/showcase.html"      },
       { "Your first wafer map"           = "examples/first-map.html"      },
       { "Loading CSV data"               = "examples/csv-data.html"       },
+      { "Opening an STDF file"           = "examples/open-stdf.html"      },
     ]},
     { "Reading a wafer and a lot" = [
-      { "Findings, Summary panel and galleries" = "examples/statistics.html" },
+      { "One wafer: findings and Summary panel" = "examples/statistics.html" },
+      { "A lot of wafers"                = "examples/lot.html"             },
+      { "A whole lot on one screen"      = "examples/whole-lot.html"       },
       { "Chart gallery"                  = "examples/insights.html"        },
       { "Charts, tables and attributes"  = "examples/insights-plots.html"  },
       { "Charting a selection"           = "examples/drilldown.html"     },
       { "Filtering wafers and dies"      = "examples/filters.html"         },
+      { "Reports from your own code"     = "examples/reports.html"         },
     ]},
     { "Your data" = [
       { "Geometry and inference"         = "examples/geometry.html"       },
@@ -77,6 +81,7 @@ nav = [
       { "Display control"                = "examples/display-control.html" },
       { "Theming"                        = "examples/theming.html"         },
       { "Interaction API"                = "examples/interaction.html"     },
+      { "Adding wafers as they arrive"   = "examples/live-update.html"     },
     ]},
     { "Wafer layouts" = [
       { "Reticle overlays"               = "examples/reticle.html"         },
@@ -88,10 +93,9 @@ nav = [
       { "Sweeps"                          = "examples/sweeps.html"          },
     ]},
     { "Scale and real data" = [
-      { "Web Worker"                     = "examples/worker.html"          },
+      { "A large lot in a web worker"    = "examples/worker.html"          },
       { "wafermap vs Plotly.js"          = "examples/comparison.html"      },
-      { "Real wafer data (WM-811K)"      = "examples/real-data.html"       },
-      { "Mixed patterns (MixedWM38)"     = "examples/mixedwm38.html"       },
+      { "Real wafer maps"                = "examples/real-data.html"       },
     ]},
     { "Experimental: charts from your own data" = [
       { "Charts only"                    = "examples/own-data-charts-only.html"    },

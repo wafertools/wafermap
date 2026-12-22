@@ -116,7 +116,7 @@ const tv = summary.stats.testValueAnalysis;
 if (tv?.state === 'skipped') console.log(`${tv.tests} tests × ${tv.dies} dies, about ${tv.estimateMs} ms`);
 ```
 
-The renderers show this themselves: their Findings section says the test-value findings are
+The renderers show this themselves: their **Worth a look** section says the test-value findings are
 not included and offers an **Analyse** button, and `onStatsSummaryChange` hands you the new
 summary when the reader uses it.
 

@@ -57,6 +57,6 @@ The `import` statements in `app.js` do not change.
 
 ## Where to go next
 
-- The `../examples/` folder — 20 worked examples, each on one topic.
+- The `../examples/` folder — worked examples, each on one topic.
 - [API reference](https://wafertools.github.io/wafermap/api/)
 - [Developer guide](https://wafertools.github.io/wafermap/guide/)

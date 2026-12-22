@@ -25,13 +25,22 @@
   </header>
 
   <div class="demo-intro">
-    A reticle (stepper field) is the group of dies exposed in one lithography step.
-    Pass <code>reticleConfig</code> to <code>buildWaferMap</code> to generate field boundary geometry, then pass <code>reticles</code> to <code>renderWaferMap</code> to draw the overlay.
-    The same config gives every die a <strong>reticle cell</strong> (its place inside the mask) and a <strong>reticle shot</strong> (where on the wafer the mask was placed): open <strong>Insights</strong> to see the
-    Reticle cell yield card on the Overview, or the My charts tab to colour, split or bar by cell and shot. A low cell points at the mask; a low shot points at something that varies across the wafer.
-    <code>analyzeWaferMap</code> detects systematic defects at the same position within every field.
-    Toggle the overlay on/off above, or switch to Value mode to see the parametric spatial pattern.
-    The findings panel (open on the right) shows any detected reticle-position findings.
+    <p class="lead">One position in every reticle fails more often. The grid shows the reticle fields, and the Summary panel names the position.</p>
+    <ul class="try">
+      <li>Read <strong>Worth a look</strong>: the reticle cell is the first item. Click it to show its dies</li>
+      <li>Turn the grid on and off</li>
+      <li>Open <strong>Insights</strong> for the yield of each reticle cell</li>
+    </ul>
+    <details>
+      <summary>How it works</summary>
+      A reticle (stepper field) is the group of dies exposed in one lithography step.
+      Pass <code>reticleConfig</code> to <code>buildWaferMap</code> to generate field boundary geometry, then pass <code>reticles</code> to <code>renderWaferMap</code> to draw the overlay.
+      The same config gives every die a <strong>reticle cell</strong> (its place inside the mask) and a <strong>reticle shot</strong> (where on the wafer the mask was placed): open <strong>Insights</strong> to see the
+      Reticle cell yield card on the Overview, or the My charts tab to colour, split or bar by cell and shot. A low cell points at the mask; a low shot points at something that varies across the wafer.
+      <code>analyzeWaferMap</code> detects systematic defects at the same position within every field.
+      Toggle the overlay on/off above, or switch to Value mode to see the parametric spatial pattern.
+      The Summary panel (open on the right) shows any detected reticle-position findings.
+    </details>
   </div>
 
   <div class="demo-controls">
@@ -56,33 +65,6 @@
       <div id="map"></div>
     </div>
 
-    <div class="demo-panel">
-      <div class="demo-panel-scroll">
-
-        <div class="section">
-          <div class="section-heading">Reticle configuration</div>
-          <table class="kv">
-            <tr><td>Field width</td>  <td id="rc-w">—</td></tr>
-            <tr><td>Field height</td> <td id="rc-h">—</td></tr>
-            <tr><td>Fields total</td> <td id="rc-count">—</td></tr>
-            <tr><td>Dies/field</td>   <td id="rc-dies">—</td></tr>
-          </table>
-        </div>
-
-        <div class="section-divider"></div>
-
-        <div class="section">
-          <div class="section-heading">About reticles</div>
-          <div class="info-box" style="font-size:11px; line-height:1.6">
-            A <em>reticle</em> (stepper field) is the group of dies exposed in a single
-            lithography step. Defects in the mask, focus variation, or lens aberrations
-            show up as systematic patterns at the same position within every field.
-          </div>
-        </div>
-
-      </div>
-    </div>
-
   </div>
 
   <script type="module">
@@ -91,7 +73,7 @@
     import { analyzeWaferMap } from 'wafermap/stats';
     import { makeResults, WAFER_CONFIG, DIE_CONFIG, HBIN_DEFS, TEST_DEFS } from './data.js';
 
-    // Reticle config: each stepper field covers 4 dies wide × 3 dies tall.
+    // Each stepper field covers 4 dies wide × 3 dies tall, so 12 dies.
     // anchorDie pins die (1,0) to the corner of a field boundary.
     const reticleConfig = { width: 4, height: 3, anchorDie: { x: 1, y: 0 } };
 
@@ -104,12 +86,6 @@
       passBins:      [1],
       reticleConfig, // generates result.reticles geometry
     });
-
-    // Populate config panel
-    document.getElementById('rc-w').textContent     = `${reticleConfig.width} dies`;
-    document.getElementById('rc-h').textContent     = `${reticleConfig.height} dies`;
-    document.getElementById('rc-count').textContent = result.reticles.length;
-    document.getElementById('rc-dies').textContent  = reticleConfig.width * reticleConfig.height;
 
     // Run stats engine with reticle-position analysis enabled.
     // result.reticleConfig is passed through automatically by analyzeWaferMap.
@@ -124,7 +100,7 @@
         showReticle: true,              // default true when reticles are provided
       },
       statsSummary: summary,
-      summaryPanel: { defaultOpen: true },
+      summaryPanel: { defaultOpen: innerWidth > 700 },
       showHelpButton: true,
     });
 

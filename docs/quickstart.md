@@ -20,7 +20,7 @@ description: "Install @wafertools/wafermap and draw your first interactive wafer
 npm install @wafertools/wafermap
 ```
 
-**Prefer to poke at something working first?** [Download the examples package](wafermap-examples.zip) — every example plus the bundled library and a minimal starter app. Unzip it, run `sh serve.sh` (or `serve.cmd` on Windows), and edit the pages in place. It works fully offline, which is often the deciding factor on a locked-down fab network.
+**Prefer to poke at something working first?** [Download the examples package](wafermap-examples.zip) — every example plus the bundled library and a minimal starter app. Unzip it, run `sh serve.sh` (or `serve.cmd` on Windows), and edit the pages in place. It works offline, which is often the deciding factor on a locked-down fab network; only the two pages that fetch another package (Opening an STDF file, and the Plotly.js comparison) need a connection.
 
 ## Minimal example
 
@@ -79,7 +79,7 @@ Copy this into an HTML file and open it in a browser. No bundler required.
 
 ## What you just built
 
-The canvas shows your dies colour-coded by bin: passing bins take the colour scheme's pass colours and failing bins its fail colours, so with the default scheme bin 1 is green and bin 2 dark red. Which bins pass is `passBins`, never the bin number — and beyond bin 2 the fail colours are not reds (bin 3 is cyan, bin 4 amber, and so on), so each bin stays the same colour across every lot and screenshot. The toolbar (top-right) is always shown — use it to switch plot mode, change the data colours, rotate or flip the wafer, toggle die labels, zoom in, or download a PNG. Hover over any individual die to see a tooltip with its coordinates and bin.
+The canvas shows your dies colour-coded by bin: passing bins take the colour scheme's pass colours and failing bins its fail colours, so with the default scheme bin 1 is green and bin 2 dark red. Which bins pass is `passBins`, never the bin number — and beyond bin 2 the fail colours are not reds (bin 3 is cyan, bin 4 amber, and so on), so each bin stays the same colour across every lot and screenshot. The toolbar above the map is always shown — use it to switch plot mode, change the data colours, rotate or flip the wafer, toggle die labels, zoom in, or download a PNG. Hover over any individual die to see a tooltip with its coordinates and bin.
 
 You have now rendered and interacted with a real wafer map, in about twenty lines
 and with no build step.

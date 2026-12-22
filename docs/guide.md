@@ -107,7 +107,7 @@ renderWaferMap(document.getElementById('map'), result, {
 ```
 
 `renderWaferMap` returns immediately and mounts a self-contained interactive map.
-A toolbar is always shown (top-right), giving users access to all display controls — no extra
+A toolbar is always shown above the map, giving users access to all display controls — no extra
 HTML or JavaScript required (`showToolbar` defaults to `true`). The toolbar includes an **expand** button (⛶) that
 opens the map in an enlarged modal overlay without rebuilding the view.
 
@@ -173,7 +173,14 @@ Here we have toggled some toolbar options on: XY Axis indicator and Ring boundar
 
 ![CSV data with ring boundaries and XY indicator](images/guide-csv-ring-boundaries.png)
 
-For a real-world dataset, see [Demo: Real wafer defect data (WM-811K)](examples/real-data.html), which loads a sample from the WM-811K public dataset and lets you explore the spatial findings engine across known defect pattern types (Center, Donut, Edge-Loc, Scratch, etc.).
+**→ [Demo: Loading CSV data](examples/csv-data.html)** reads this file.  
+**→ [Demo: Real wafer maps](examples/real-data.html)** draws maps from two open datasets, with the patterns wafermap finds beside the labels people gave them.
+
+### Opening an STDF or ATDF file
+
+wafermap draws data and does not read tester files. [`@wafertools/testdata-parser`](https://www.npmjs.com/package/@wafertools/testdata-parser) reads STDF, ATDF, CSV, JSON and Parquet in the browser, and its `decodeColumns` gives each wafer's results in a form `buildWaferMap` takes as they are.
+
+**→ [Demo: Opening an STDF file](examples/open-stdf.html)** opens a sample file or one of your own, with the test limits, bin names and pass bins from the file.
 
 ## Adding die size and wafer geometry
 

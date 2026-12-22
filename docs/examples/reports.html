@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reports from your own code — wafermap guide</title>
+  <meta name="description" content="Make a printable wafer or lot report from code, open it or save it as a file, and add your own entries to the Reports menu.">
+  <link rel="stylesheet" href="demo.css">
+  <script src="demo-nav.js" defer></script>
+  <script type="importmap">{ "imports": {
+    "wafermap":        "../dist/index.js",
+    "wafermap/render": "../dist/packages/canvas-adapter/index.js",
+    "wafermap/stats":  "../dist/packages/stats/index.js"
+  } }</script>
+  <style>
+    /* The page itself scrolls, so the gallery's own top row can stay in view. */
+    .demo-content { padding: 14px; }
+    #stage { width: 100%; }
+  </style>
+</head>
+<body class="demo-page">
+
+  <header class="demo-header">
+    <span class="demo-logo">wafer<em>map</em></span>
+    <div class="demo-sep"></div>
+    <span class="demo-title">Reports from your own code</span>
+  </header>
+
+  <div class="demo-intro">
+    <p class="lead">Make a printable report of a lot or a wafer from your own page or script, and add your own entries to the <strong>Reports</strong> menu.</p>
+    <ul class="try">
+      <li>Click <strong>Lot report</strong> to open the report of all the wafers</li>
+      <li>Click <strong>Save as a file</strong> to keep it: one HTML file that opens in any browser</li>
+      <li>Open <strong>Reports</strong> above the maps: the last entry, <strong>Send to my system</strong>, was added by this page</li>
+    </ul>
+    <details>
+      <summary>How it works</summary>
+      <code>renderLotReportHtml</code> and <code>renderWaferReportHtml</code> return the report as text: one HTML page with everything
+      in it. They do not need a browser page, so a script in Node can make a report every night. <code>openReportModal</code> shows a
+      report over your page. <code>reportActions</code> adds your own entries to the <strong>Reports</strong> menu, after the library’s own;
+      here the entry only says what it would send. If your application saves files itself, <code>onSaveText</code> and <code>onSaveImage</code>
+      receive every table and picture the reader exports.
+ 
+    </details>
+  </div>
+
+  <div class="demo-controls">
+    <div class="ctrl-group">
+      <button class="toggle-btn" id="lot-report">Lot report</button>
+      <button class="toggle-btn" id="wafer-report">Report of the lowest wafer</button>
+      <button class="toggle-btn" id="save">Save as a file</button>
+    </div>
+    <div class="ctrl-sep"></div>
+    <span id="message" role="status"></span>
+ 
+  </div>
+
+  <div class="demo-content">
+    <div id="stage"></div>
+  </div>
+
+  <script type="module">
+    import { buildWaferMap }                       from 'wafermap';
+    import { renderWaferGallery, openReportModal } from 'wafermap/render';
+    import { analyzeWaferLot, renderLotReportHtml, renderWaferReportHtml } from 'wafermap/stats';
+    import {
+      makeResults, makeWaferConfig, equipmentForWafer, DIE_CONFIG,
+      HBIN_DEFS, SBIN_DEFS, TEST_DEFS, FUNCTIONAL_TEST_DEF,
+    } from './data.js';
+
+    const TESTS = [...TEST_DEFS, FUNCTIONAL_TEST_DEF];
+
+    /** One wafer of the lot. Three of them have a fault of their own. */
+    function makeWafer(i) {
+      return buildWaferMap({
+        results: makeResults({
+          seed: 11 + i, waferIndex: i, yieldShift: equipmentForWafer(i % 8).yieldShift,
+          edgeFail: i % 6 === 2, cluster: i === 9, center: i === 16,
+        }),
+        waferConfig: makeWaferConfig(i, { equipment: true }),
+        dieConfig: DIE_CONFIG, hbinDefs: HBIN_DEFS, sbinDefs: SBIN_DEFS, testDefs: TESTS, passBins: [1],
+      });
+    }
+
+    const items = Array.from({ length: 6 }, (_, i) => makeWafer(i));
+    const say   = text => { document.getElementById('message').textContent = text; };
+
+    // The same calls work in Node: fs.writeFileSync('lot-report.html', renderLotReportHtml(items));
+    const lotReport = () => renderLotReportHtml(items, { title: 'LOT-DEMO summary' });
+
+    renderWaferGallery(document.getElementById('stage'), items, {
+      lotStatsSummary: analyzeWaferLot(items),
+      reportActions: [
+        { label: 'Send to my system', run: () => {
+          const kb = Math.round(new Blob([lotReport()]).size / 1024);
+          say(`Your application would receive the lot report now (${kb} KB of HTML).`);
+        } },
+      ],
+      showHelpButton: true,
+    });
+
+    document.getElementById('lot-report').addEventListener('click', () => openReportModal(lotReport()));
+
+    document.getElementById('wafer-report').addEventListener('click', () => {
+      const lowest = items.reduce((a, b) => (b.yield.yieldPercent < a.yield.yieldPercent ? b : a));
+      openReportModal(renderWaferReportHtml(lowest));
+    });
+
+    document.getElementById('save').addEventListener('click', () => {
+      const url = URL.createObjectURL(new Blob([lotReport()], { type: 'text/html' }));
+      Object.assign(document.createElement('a'), { href: url, download: 'LOT-DEMO-report.html' }).click();
+      URL.revokeObjectURL(url);
+      say('Saved as LOT-DEMO-report.html.');
+    });
+ 
+  </script>
+
+</body>
+</html>

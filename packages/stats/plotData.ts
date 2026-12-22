@@ -213,7 +213,7 @@ export type PlotMarks =
    * `stack`: a bar's colours drawn one on another (`values` then the colours' counts or sums, or their shares in percent);
    * `cumulative`: each category's running share of the whole, in percent, for a pareto line.
    */
-  | { type: 'box' | 'bar'; categories: string[]; cells: number[][][]; cellUnits: number[][][]; /** The dies each cell stands for, when its units stand for more than one each (a wafer table's rows); absent otherwise. */ cellCount?: number[][]; values: number[][]; categoryItems?: number[]; nest?: { levels: string[]; parts: string[][] }; stack?: 'stack' | 'percent'; cumulative?: number[]; unit: (u: number) => PlotUnit; passFail?: PassFailCells }
+  | { type: 'box' | 'bar'; categories: string[]; cells: number[][][]; cellUnits: number[][][]; /** The dies each cell stands for, when its units stand for more than one each (a wafer table's rows); absent otherwise. */ cellCount?: number[][]; /** For a yield, the dies each bar's figure counts, whatever its units are. */ yieldDies?: number[][]; values: number[][]; categoryItems?: number[]; nest?: { levels: string[]; parts: string[][] }; stack?: 'stack' | 'percent'; cumulative?: number[]; unit: (u: number) => PlotUnit; passFail?: PassFailCells }
   /** An individuals chart: one value per wafer (`items[k]` is the wafer of `values[k]`) in X order, its limits and the points breaking a rule. */
   | { type: 'control'; xs: number[]; values: number[]; items: number[]; limits: ControlLimits; violations: ControlViolation[]; /** The colour group of each point, when the chart is coloured by a wafer field. */ group?: number[] }
   /**
@@ -1233,7 +1233,7 @@ function mapMarks(m: PlotMarks, index: readonly number[], gmap: readonly number[
     case 'probability': marks = { type: 'probability', values: widen(m.values, () => []), units: widen(m.units, () => []), unit: unitOf(m.unit) }; break;
     case 'box': case 'bar': marks = {
       ...m, cells: widen(m.cells, () => m.categories.map(() => [])), cellUnits: widen(m.cellUnits, () => m.categories.map(() => [])),
-      values: widen(m.values, () => m.categories.map(() => NaN)), ...(m.cellCount ? { cellCount: widen(m.cellCount, () => m.categories.map(() => 0)) } : {}), categoryItems: m.categoryItems?.map(k => (k >= 0 ? item(k) : k)), unit: unitOf(m.unit),
+      values: widen(m.values, () => m.categories.map(() => NaN)), ...(m.cellCount ? { cellCount: widen(m.cellCount, () => m.categories.map(() => 0)) } : {}), ...(m.yieldDies ? { yieldDies: widen(m.yieldDies, () => m.categories.map(() => 0)) } : {}), categoryItems: m.categoryItems?.map(k => (k >= 0 ? item(k) : k)), unit: unitOf(m.unit),
     }; break;
     case 'line': marks = {
       ...m, values: widen(m.values, () => m.xs.map(() => NaN)), counts: widen(m.counts, () => m.xs.map(() => 0)),
@@ -2296,6 +2296,9 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
       return combine(cell, uw && how === 'count' ? 'sum' : how);
     }));
 
+    // A wafer table's rows are one unit each, so the dies behind a yield come from its weights, not from the units.
+    const yieldDies = how === 'yield' ? weights.map(row => row.map(w => w.reduce((a, b) => a + b, 0))) : undefined;
+
     // Rearrangements: categories by value, the first few kept, the colours stacked or as shares, a cumulative line.
     const adds = mark === 'bar' && (how === 'count' || how === 'sum');
     // Stacking puts colours one on another: with one colour there is nothing to stack, and each bar is its own value, so
@@ -2348,7 +2351,7 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
     }
     const pick = <T>(arr: readonly T[]) => order.map(c => arr[c]);
     categories.splice(0, categories.length, ...pick(categories));
-    for (let g = 0; g < groupCount; g++) { cells[g] = pick(cells[g]); cellUnits[g] = pick(cellUnits[g]); values[g] = pick(values[g]); if (cellCount) cellCount[g] = pick(cellCount[g]); }
+    for (let g = 0; g < groupCount; g++) { cells[g] = pick(cells[g]); cellUnits[g] = pick(cellUnits[g]); values[g] = pick(values[g]); if (cellCount) cellCount[g] = pick(cellCount[g]); if (yieldDies) yieldDies[g] = pick(yieldDies[g]); }
     const shownTotals = pick(totals);
     if (tuples.length) tuples.splice(0, tuples.length, ...pick(tuples));
     if (stacked === 'percent') {
@@ -2363,7 +2366,7 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
     const categoryItems = isWafer ? categories.map(c => labelsOf!.findIndex((t, u) => t === c && u >= 0)) : undefined;
     const nest = xCols.length > 1 ? { levels: xCols.map(c => c.label), parts: tuples } : undefined;
     marks = {
-      type: mark === 'box' ? 'box' : 'bar', categories, cells, cellUnits, unit: unitInfo, values, ...(cellCount ? { cellCount } : {}),
+      type: mark === 'box' ? 'box' : 'bar', categories, cells, cellUnits, unit: unitInfo, values, ...(cellCount ? { cellCount } : {}), ...(yieldDies ? { yieldDies } : {}),
       categoryItems: categoryItems?.map(u => realItem(level === 'die' ? rows.item[u] : u)),
       ...(nest ? { nest } : {}), ...(stacked ? { stack: stacked } : {}), ...(cumulative ? { cumulative } : {}),
       ...(mark === 'bar' && level === 'die' && yCol?.perDie ? { passFail: yCol.failSide?.some(v => v !== 0) ? { failSide: yCol.failSide } : {} } : {}),

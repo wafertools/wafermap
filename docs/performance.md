@@ -87,7 +87,7 @@ scripts/check-bundle-size.mjs` prints the per-chunk breakdown.
 | *(none — just `buildWaferMap` + `renderWaferMap`)* | The interactive map itself | Always |
 | `analyzeWaferMap({ enableTestValueAnalysis: false })` | Yield %, bin breakdown, ring/quadrant yield (`stats.regionYield`), pass rates by test limits, tester verdict and functional test, basic findings | Summary panel, Insights → Overview |
 | `analyzeWaferMap({ computePerTestStats: true })` | Per-test five-number summaries (min/Q1/median/Q3/max) and Cp/Cpk/Pp/Ppk (`stats.capability`) | Insights → Distributions |
-| `analyzeWaferMap()` — the default, `'auto'` | Automatic spatial statistical findings — flags regions where a test's values differ significantly (Welch's t-test per region) — when within the budget; otherwise offered in the Findings section. `true` runs it at any size | Summary panel's findings list |
+| `analyzeWaferMap()` — the default, `'auto'` | Automatic spatial statistical findings — flags regions where a test's values differ significantly (Welch's t-test per region) — when within the budget; otherwise offered in **Worth a look**. `true` runs it at any size | Summary panel's findings list |
 | Insights tab (on by default) | Process capability, distributions, correlation charts | Insights tab (the Maps | Insights switch) |
 | `analyzeWaferLot(..., { perWaferSummaries })` | Lot-level findings + reuses per-wafer stats you already computed | Gallery's lot Summary panel |
 
@@ -165,11 +165,8 @@ freeze.
 
 ## Deciding for the user, and when not to
 
-`enableTestValueAnalysis` used to leave integrators with two bad options: leave
-it off (safe, but the findings are then invisible and most users never learn
-they exist) or turn it on for everybody and make large lots feel broken.
-
-The library now decides, the same way in every app. The default, `'auto'`,
+Test-value analysis is useful but can be slow on a large lot, so the library
+decides when to run it, the same way in every app. The default, `'auto'`,
 **runs it when it is cheap and offers it when it is not**: up to 1,500,000 test
 values (dies × tests, summed over a lot's wafers, about a second in the slower
 engine) it runs; above that it is skipped, the summary records it
@@ -210,9 +207,9 @@ since it compares every test against every other test:
 None of this is expensive at reasonable test counts (15–30 is typical), but
 if your data source hands you a full parametric test program with hundreds
 of tests and only a handful are ever shown to the user, filter `testDefs`
-down to the ones you actually chart or analyze before passing it in — the
+down to the ones you actually chart or analyse before passing it in — the
 library has no way to know which tests you care about, so it treats every
-`testDef` you give it as one worth analyzing.
+`testDef` you give it as one worth analysing.
 
 ---
 
@@ -287,7 +284,7 @@ lot capability, pass rates and region yield are combined from the wafer summarie
 rather than recomputed from the dies (well under a millisecond for 25 wafers of
 4,000 dies and 15 tests).
 Either way the absolute cost is small at typical lot sizes — this is a free
-optimization worth taking, not a fix for a real bottleneck.
+optimisation worth taking, not a fix for a real bottleneck.
 
 ---
 

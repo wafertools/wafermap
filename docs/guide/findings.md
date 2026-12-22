@@ -143,7 +143,7 @@ Rings and quadrants are always built. The **row** toggles control which variable
 
 #### Which test-value setting to use
 
-The **test-value row** is the expensive one: it runs a Welch comparison for every test across every region, scaling with dies × tests. By default (`enableTestValueAnalysis: 'auto'`) it runs when the analysis reads at most 1,500,000 values, summed over a lot's wafers, and is otherwise skipped and offered to the reader in the Findings section ([§7.3.1](../api/stats.md#731-choosing-what-to-analyse-cost-and-who-decides)). Skipping it costs **nothing on yield or bins**; you lose only the parametric (measured-value) findings. To decide it yourself:
+The **test-value row** is the expensive one: it runs a Welch comparison for every test across every region, scaling with dies × tests. By default (`enableTestValueAnalysis: 'auto'`) it runs when the analysis reads at most 1,500,000 values, summed over a lot's wafers, and is otherwise skipped and offered to the reader in **Worth a look** ([§7.3.1](../api/stats.md#731-choosing-what-to-analyse-cost-and-who-decides)). Skipping it costs **nothing on yield or bins**; you lose only the parametric (measured-value) findings. To decide it yourself:
 
 | You want…                                                                 | Pass                                | Relative cost |
 |---------------------------------------------------------------------------|-------------------------------------|---------------|
@@ -154,7 +154,7 @@ The **test-value row** is the expensive one: it runs a Welch comparison for ever
 The test-value analysis also produces the per-test descriptive stats, so you never need both. The cost multipliers are illustrative (measured at ~2.8k dies × 200 tests); the absolute numbers scale with your test count.
 
 **→ [Demo: Summary panel](../examples/statistics.html#summary-panel)** uses `computePerTestStats: true` to populate the per-test value section of the panel.  
-See also: **[Demo: Standalone stacked map with spatial analysis](../examples/statistics.html#lot-stack)**, which uses `enableTestValueAnalysis: true` to surface regional test-value findings on a lot-averaged map.
+See also: **[Demo: Standalone stacked map with spatial analysis](../examples/lot.html#lot-stack)**, which uses `enableTestValueAnalysis: true` to surface regional test-value findings on a lot-averaged map.
 
 #### Cluster and edge-arc highlights
 
@@ -168,11 +168,11 @@ const sectors  = filterFindings(summary, { family: 'sector' });
 // Each cluster finding's highlight carries the exact die keys:
 for (const f of clusters) {
   console.log(f.comparison.left);    // e.g. "Cluster at (3, 2)"
-  console.log(f.highlight.dieKeys);  // ['3,2', '4,2', '3,3', ...]
+  if (f.highlight.kind === 'dies') console.log(f.highlight.dieKeys);  // ['3,2', '4,2', '3,3', ...]
 }
 ```
 
-![Cluster finding highlight — specific failing dies lit amber](../images/guide-findings-cluster-highlight.png)
+![A cluster finding clicked: its dies stand out and the rest are faded](../images/guide-findings-cluster-highlight.png)
 
 ### Reading findings in code
 

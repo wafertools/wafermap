@@ -173,6 +173,10 @@ html, body {
 }
 
 .demo-intro strong { color: var(--text); font-weight: 600; }
+.demo-intro .lead  { font-size: 14px; color: var(--text); }
+.demo-intro .try   { margin: 4px 0 0; padding-left: 20px; }
+.demo-intro details { margin-top: 6px; max-width: 110ch; }
+.demo-intro summary { cursor: pointer; font-weight: 600; color: var(--text-2); }
 .demo-intro code   { font-family: var(--mono); font-size: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-control); padding: 1px 5px; }
 
 /* ── Controls bar ────────────────────────────────────────────────────────── */
@@ -506,9 +510,10 @@ select:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(59,130,24
   /* Single-canvas card: fixed height on the card so absolute children anchor correctly */
   .canvas-card.flex-1 {
     flex: none;
-    height: 70vw;
-    min-height: 260px;
-    max-height: 480px;
+    /* Room for the two rows of tools above the map. */
+    height: 125vw;
+    min-height: 420px;
+    max-height: 620px;
   }
 
   /* Panel goes full-width below the canvas */
@@ -530,9 +535,9 @@ select:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(59,130,24
   .canvas-grid-2 .canvas-card,
   .canvas-grid-3 .canvas-card,
   .canvas-grid-4 .canvas-card {
-    height: 70vw;
-    min-height: 240px;
-    max-height: 420px;
+    height: 125vw;
+    min-height: 420px;
+    max-height: 620px;
   }
 }
 

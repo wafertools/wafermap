@@ -16,6 +16,14 @@
     /* Layout uses the shared .canvas-grid-4 / -3 / -2 helpers from demo.css —
        no bespoke grid here. Only demo-specific chrome below. */
     .demo-content { flex-direction: column; overflow-y: auto; }
+    /* The name of each card sits above its map, clear of the toolbar, and two cards share a row so each map is large
+       enough to compare. */
+    .canvas-badge { position: static; transform: none; align-self: stretch; text-align: left; border-radius: 0; padding: 6px 12px; font-size: 12px;
+      background: var(--accent-lo); color: var(--text); backdrop-filter: none; }
+    @media (min-width: 641px) {
+      .canvas-grid-2, .canvas-grid-3, .canvas-grid-4 { grid-template-columns: 1fr 1fr; grid-template-rows: none; height: auto; }
+      .canvas-card { height: 640px; }
+    }
     .card-caption { font-size: 12px; }
 
     .stage-heading {
@@ -70,14 +78,23 @@
   </header>
 
   <div class="demo-intro">
-    <code>buildWaferMap</code> infers whatever geometry you leave out, working backwards
-    from the extent of your data. This page is that one question from three angles:
-    <strong>how much you supply</strong> (how the map changes as <code>dieConfig</code>
-    and <code>waferConfig</code> are filled in), <strong>when inference alone is not
-    enough</strong> (data that does not span the whole wafer, where the extent is a
-    misleading guide), and <strong>how you get told</strong> when the library knows the
-    geometry is a guess.
-    Cards A–G are all built from one identical <code>results</code> array.
+    <p class="lead">Leave out the die size or the wafer size, and wafermap works them out from your data. This page shows when that works, and when it needs help.</p>
+    <ul class="try">
+      <li>Compare <strong>A</strong> to <strong>D</strong>: the same dies, with more information each time</li>
+      <li>Compare <strong>E</strong> and <strong>F</strong>: half a wafer is placed wrongly until you give its centre</li>
+      <li>Click the red or amber sign above a map to read the warning</li>
+    </ul>
+    <details>
+      <summary>How it works</summary>
+      <code>buildWaferMap</code> infers whatever geometry you leave out, working backwards
+      from the extent of your data. This page is that one question from three angles:
+      <strong>how much you supply</strong> (how the map changes as <code>dieConfig</code>
+      and <code>waferConfig</code> are filled in), <strong>when inference alone is not
+      enough</strong> (data that does not span the whole wafer, where the extent is a
+      misleading guide), and <strong>how you get told</strong> when the library knows the
+      geometry is a guess.
+      Cards A–G are all built from one identical <code>results</code> array.
+    </details>
   </div>
 
   <div class="demo-content">
@@ -85,7 +102,7 @@
     <p class="stage-heading" id="inference">
       Inference levels — same data, different geometry context
       <small>
-        <strong>A</strong> — no geometry, normalized units.
+        <strong>A</strong> — no geometry, normalised units.
         <strong>B</strong> — die size only, diameter inferred.
         <strong>C</strong> — diameter only, pitch estimated, notch visible.
         <strong>D</strong> — fully specified with a 5 mm edge exclusion band (dimmed dies are excluded from yield).

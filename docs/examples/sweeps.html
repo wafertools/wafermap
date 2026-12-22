@@ -31,25 +31,34 @@
   </header>
 
   <div class="demo-intro">
-    A test program often measures one quantity at a series of conditions — supply
-    voltage, gate voltage, bake time, load current — and records each condition as its
-    own test number. Read one test at a time, that is a row of unrelated distributions.
-    Declared as a <strong>sweep</strong>, each block becomes a curve, and the chart
-    measures the pair of curves against each other: where they <strong>cross</strong>,
-    and how far apart they are, horizontally, at a given level (the
-    <strong>width</strong>).
-    <br><br>
-    Every sweep you define is a card on the Insights <strong>My charts</strong> tab, which
-    this page opens on. Each line is the median across the dies in scope, with a
-    p10–p90 band; the <strong>Show</strong> and <strong>Group by</strong> controls above
-    rescope all six at once. The six below are common characterisation sweeps, each
-    showing a different use of the crossing and the width. The first is the SET and RESET
-    threshold of a memory cell; the <a href="derived-tests.html">derived tests example</a> asks
-    per-die questions of the same tests.
-    <br><br>
-    Every sweep is also a <strong>drilldown</strong>: back on the grid, select some dies
-    and right-click (or right-click a wafer card) to draw any of these curves — or a
-    histogram, or process capability — from just those dies.
+    <p class="lead">Draw a row of tests as a curve, and measure where two curves cross and how far apart they are.</p>
+    <ul class="try">
+      <li>Read the numbers with each chart: where its curves cross, and the distance between them</li>
+      <li>Use <strong>Group by</strong> and <strong>Show</strong> to change all six charts at once</li>
+      <li>Go back to <strong>Maps</strong>, select some dies and right-click to draw the same curves for those dies only</li>
+    </ul>
+    <details>
+      <summary>How it works</summary>
+      A test program often measures one quantity at a series of conditions — supply
+      voltage, gate voltage, bake time, load current — and records each condition as its
+      own test number. Read one test at a time, that is a row of unrelated distributions.
+      Declared as a <strong>sweep</strong>, each block becomes a curve, and the chart
+      measures the pair of curves against each other: where they <strong>cross</strong>,
+      and how far apart they are, horizontally, at a given level (the
+      <strong>width</strong>).
+      <br><br>
+      Every sweep you define is a card on the Insights <strong>My charts</strong> tab, which
+      this page opens on. Each line is the median across the dies in scope, with a
+      p10–p90 band; the <strong>Show</strong> and <strong>Group by</strong> controls above
+      rescope all six at once. The six below are common characterisation sweeps, each
+      showing a different use of the crossing and the width. The first is the SET and RESET
+      threshold of a memory cell; the <a href="derived-tests.html">derived tests example</a> asks
+      per-die questions of the same tests.
+      <br><br>
+      Every sweep is also a <strong>drilldown</strong>: back on the grid, select some dies
+      and right-click (or right-click a wafer card) to draw any of these curves — or a
+      histogram, or process capability — from just those dies.
+    </details>
   </div>
 
   <div class="spec-part">

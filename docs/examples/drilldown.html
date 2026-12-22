@@ -13,7 +13,7 @@
     "wafermap/stats":  "../dist/packages/stats/index.js"
   } }</script>
   <style>
-    /* Page-level scroll, as on statistics.html: the gallery scope is taller
+    /* Page-level scroll, as on lot.html: the gallery is taller
        than any fixed box would be. */
     .demo-content { padding: 0; }
     #stage { width: 100%; }
@@ -105,7 +105,7 @@
       stage.appendChild(host);
       ctrl = renderWaferMap(host, result, {
         statsSummary: summary,
-        summaryPanel: { defaultOpen: true },
+        summaryPanel: { defaultOpen: innerWidth > 700 },
         showHelpButton: true,
       });
 
@@ -142,7 +142,7 @@
         statsSummary: summaries[i],
       })), {
         lotStatsSummary: lotSummary,
-        summaryPanel:    { defaultOpen: true },
+        summaryPanel:    { defaultOpen: innerWidth > 700 },
         showHelpButton:  true,
       });
     }

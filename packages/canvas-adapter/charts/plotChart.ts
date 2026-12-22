@@ -1241,7 +1241,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
           const v = m.values[g][c];
           if (!Number.isFinite(v)) continue;
           const p = vp(v);
-          ctx.fillStyle = ownBar?.(v, m.cellCount?.[g][c] ?? m.cells[g][c].length) ?? color;
+          ctx.fillStyle = ownBar?.(v, m.yieldDies?.[g][c] ?? m.cellCount?.[g][c] ?? m.cells[g][c].length) ?? color;
           ctx.globalAlpha = 0.9;
           ctx.fillRect(...box(a0 + 1, a0 + gw - 1, base, p));
           ctx.globalAlpha = 1;

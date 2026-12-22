@@ -315,4 +315,4 @@ For cluster and edge-arc detection, dies that exceed a test's limits
 (`limitLow` / `limitHigh` in `testDefs`) are used as the failure proxy. If no test
 limits are defined, cluster detection is skipped automatically.
 
-**→ [Demo: Standalone stacked map with spatial analysis](../examples/statistics.html#lot-stack)**
+**→ [Demo: Standalone stacked map with spatial analysis](../examples/lot.html#lot-stack)**

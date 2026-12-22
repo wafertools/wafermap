@@ -99,8 +99,7 @@ Menu — Reports:
 ## Lot gallery
 
 Controls:
-  · Single wafer
-  · Lot gallery
+  · Gallery
   · Lot stack
   · Open
   · Closed
@@ -110,6 +109,8 @@ Controls:
       hint: Choose the colours used for data
   · View▾  [aria="View", opens menu]
       hint: Change overlays, legends, columns and selection
+  · Arrange▾  [aria="Arrange", opens menu]
+      hint: Sort or group the maps, or show them small
   · Summary
   · Maps
       hint: Show the wafer maps
@@ -128,7 +129,7 @@ Controls:
       hint: Right-click: charts and tables for these dies
   · 4 · Leakage1543.9%
       hint: Right-click: charts and tables for these dies
-  · W01 · 85.0%▾  [aria="Wafer info for W01 · 85.0%. Click to expand."]
+  · W01▾  [aria="Wafer info for W01. Click to expand."]
   · Open full view
       hint: Open this wafer in a larger window   (×6)
   · Download PNG
@@ -140,11 +141,11 @@ Controls:
   · Pan (drag to move)   (×6)
   · Select (drag to select dies)   (×6)
   · Charts and tables for this wafer (or right-click)  [opens menu]   (×6)
-  · W02 · 93.2%▾  [aria="Wafer info for W02 · 93.2%. Click to expand."]
-  · W03 · 86.2%▾  [aria="Wafer info for W03 · 86.2%. Click to expand."]
-  · W04 · 86.7%▾  [aria="Wafer info for W04 · 86.7%. Click to expand."]
-  · W05 · 81.8%▾  [aria="Wafer info for W05 · 81.8%. Click to expand."]
-  · W06 · 80.5%▾  [aria="Wafer info for W06 · 80.5%. Click to expand."]
+  · W02▾  [aria="Wafer info for W02. Click to expand."]
+  · W03▾  [aria="Wafer info for W03. Click to expand."]
+  · W04▾  [aria="Wafer info for W04. Click to expand."]
+  · W05▾  [aria="Wafer info for W05. Click to expand."]
+  · W06▾  [aria="Wafer info for W06. Click to expand."]
 
 Menu — Plot mode:
     · Idsat (A)  [unchecked]
@@ -212,6 +213,15 @@ Menu — View:
     · 5  [aria="5 columns", unchecked]
         hint: 5 columns
     · ✓Select the same dies on every wafer  [unchecked]
+
+Menu — Arrange:
+    · ✓Load order  [checked]
+    · ✓Yield, lowest first  [unchecked]
+    · ✓Yield, highest first  [unchecked]
+    · ✓Name  [unchecked]
+    · ✓None  [checked]
+    · ✓Process Split (2)  [unchecked]
+    · ✓Small maps  [unchecked]
 
 Menu — Reports:
     · Summary report
@@ -292,7 +302,7 @@ Controls:
   · ▸ More charts (2)
   · What divides yield
       hint: Open this section of the user guide
-  · +1 other measure differs
+  · +2 other measures differ
   · Group by
       hint: Group Insights by Probe Card, so every chart compares its groups
   · 3 other measures   (×2)
@@ -583,6 +593,7 @@ Controls:
 ## Derived tests
 
 Controls:
+  · 1 more field
   · Plot mode  [opens menu]
       hint: Plot mode: † Switching Window. Choose what the map shows
   · Toggle log scale
@@ -592,6 +603,8 @@ Controls:
       hint: Choose the colours used for data
   · View▾  [aria="View", opens menu]
       hint: Change overlays, legends, columns and selection
+  · Arrange▾  [aria="Arrange", opens menu]
+      hint: Sort or group the maps, or show them small
   · Summary
   · Maps
       hint: Show the wafer maps
@@ -617,8 +630,6 @@ Controls:
   · W02▾  [aria="Wafer info for W02. Click to expand."]
   · W03▾  [aria="Wafer info for W03. Click to expand."]
   · W04▾  [aria="Wafer info for W04. Click to expand."]
-  · W02 79.7%  [aria="Outline W02 on the map"]
-      hint: Outline this wafer on the map
   · All wafers ▸
       hint: Open the table of all wafers
   · Where the dies go ▸  [aria="Where the dies go: the full table"]
@@ -724,6 +735,15 @@ Controls:
   · On
   · Off
   · Mode Hard bin Value — Idsat  [select]
+  · Download PNG
+      hint: Save this map as a PNG image
+  · Zoom (drag to zoom region)
+  · Zoom in
+  · Zoom out
+  · Reset zoom (double-click)
+  · Pan (drag to move)
+  · Select (drag to select dies)
+  · Charts and tables for this wafer (or right-click)  [opens menu]
   · Plot mode  [opens menu]
       hint: Plot mode: Hard bin. Choose what the map shows
   · Colours▾  [aria="Data colours", opens menu]
@@ -742,15 +762,6 @@ Controls:
   · Expand (E)
       hint: Open the map in a larger window (E)
   · User guide
-  · Download PNG
-      hint: Save this map as a PNG image
-  · Zoom (drag to zoom region)
-  · Zoom in
-  · Zoom out
-  · Reset zoom (double-click)
-  · Pan (drag to move)
-  · Select (drag to select dies)
-  · Charts and tables for this wafer (or right-click)  [opens menu]
   · Where the dies go ▸  [aria="Where the dies go: the full table"]
       hint: Open the full table
   · Bin 2 Contact Open365.4%
@@ -819,23 +830,18 @@ Controls:
   · User guide
   · Where the dies go ▸  [aria="Where the dies go: the full table"]
       hint: Open the full table
-  · Bin 21666.7%
+  · Bin 228.3%
       hint: Bin 2 Click to show it on the map
   · On the wafer ▸  [aria="On the wafer: the full table"]
       hint: Open the full table
-  · Ring 1 (core)0.0%
+  · Ring 1 (core)100.0%
       hint: Click to show it on the map
-  · Ring 242.9%
+  · Ring 285.7%
       hint: Click to show it on the map
-  · Ring 327.3%
+  · Ring 3100.0%
       hint: Click to show it on the map
-  · Ring 4 (edge)40.0%
+  · Ring 4 (edge)80.0%
       hint: Click to show it on the map
-  · all in Insights ▸
-  · HighNear-full pattern ≈ 16 dies
-      hint: Spatial pattern: near-full (medium confidence), 67% of dies failing Click to show it on the map
-  · Chart  [aria="Chart: Near-full pattern"]
-      hint: Open this item’s chart in a window over the map
   · ▸Wafer details73 dies
   · Full report, with every finding ▸
 

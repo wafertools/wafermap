@@ -13,8 +13,7 @@
 //   quantity   the single fill of a bar that only says "how much"
 //
 // Lightness carries the order in every ramp, so it survives the common kinds of colour blindness and greyscale; hue
-// only helps. Every stop was measured (`notes/tools/data-colours` in the project's notes; `tests/dataColors.test.mjs`
-// re-measures them), so change a stop through that test, not around it.
+// only helps. Every stop was measured (`tests/dataColors.test.mjs` re-measures them), so change a stop through that test, not around it.
 
 import { noticeOnce } from './deprecate.js';
 import type { PlotMode } from './buildView.js';

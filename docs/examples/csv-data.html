@@ -23,10 +23,19 @@
   </header>
 
   <div class="demo-intro">
-    Loads <code>dummy-fulldata.csv</code> (lot, wafer, x, y, hbin, sbin, test columns) and maps each row to a <code>DieResult</code>.
-    Select a wafer from the dropdown — the map re-renders instantly. Metadata about the CSV file appears in the sidebar.
-    Each die carries a <code>probeSeq</code> metadata field — the prober sequence index from the CSV, assigned in a snake pattern (LL corner, alternating column direction). Hover any die to see it in the tooltip.
-    The <strong>Summary</strong> button above the map opens the built-in Summary panel showing yield, bin breakdown, and wafer-level custom metadata.
+    <p class="lead">Read a CSV file and draw each of its wafers.</p>
+    <ul class="try">
+      <li>Choose another wafer from the list</li>
+      <li>Hover over a die to see its values, including the probe order from the file</li>
+      <li>Open <strong>Summary</strong> for the yield and the bins</li>
+    </ul>
+    <details>
+      <summary>How it works</summary>
+      Loads <code>dummy-fulldata.csv</code> (lot, wafer, x, y, hbin, sbin, test columns) and maps each row to a <code>DieResult</code>.
+      Select a wafer from the dropdown — the map re-renders instantly. Metadata about the CSV file appears in the sidebar.
+      Each die carries a <code>probeSeq</code> metadata field — the prober sequence index from the CSV, assigned in a snake pattern (LL corner, alternating column direction). Hover any die to see it in the tooltip.
+      The <strong>Summary</strong> button above the map opens the built-in Summary panel showing yield, bin breakdown, and wafer-level custom metadata.
+    </details>
   </div>
 
   <!-- Wafer selector and file info -->

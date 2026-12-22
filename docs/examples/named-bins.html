@@ -71,7 +71,7 @@
     renderWaferMap(document.getElementById('map'), result, {
       viewOptions: { plotMode: 'hardBin' },
       statsSummary: summary,
-      summaryPanel: { defaultOpen: true },
+      summaryPanel: { defaultOpen: innerWidth > 700 },
       showHelpButton: true,
     });
   </script>

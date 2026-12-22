@@ -6,6 +6,7 @@ import { buildWaferMap } from '../dist/index.js';
 import { resolvePlot } from '../dist/packages/stats/plotData.js';
 import { parseReferences, formatReferences } from '../dist/packages/stats/plotReferences.js';
 import { readPlotsFile, writePlotsFile, PLOTS_FORMAT, PLOTS_VERSION, PLOT_REFERENCES_MAX } from '../dist/packages/stats/plotSpec.js';
+import { shortfallStep } from '../dist/packages/stats/presentation.js';
 
 test('a number is a line, lo..hi a band, words after it a name; either order of a band is accepted', () => {
   assert.deepEqual(parseReferences('0.45 Target, 0.5..0.3 Window; -2e-3').value, [
@@ -108,4 +109,17 @@ test('bars coloured by their shortfall are measured from the median line the cha
   assert.deepEqual(from([{ at: 80, label: 'Target' }]), [63.3, undefined], 'a typed line is not the reference');
   assert.deepEqual(from([{ at: 80, label: 'Target' }, { stat: 'median' }]), [50, 'median']);
   assert.deepEqual(from([{ stat: 'mean', label: 'Lot mean' }]), [63.3, 'mean']);
+});
+
+test('a yield bar carries the dies it counts, so a wafer far below the median is coloured', () => {
+  const wafer = (label, pass) => {
+    const r = buildWaferMap({ results: Array.from({ length: 600 }, (_, k) => ({ x: k % 25, y: Math.floor(k / 25), hbin: k < pass ? 1 : 2 })), passBins: [1] });
+    return { label, dies: r.dies, metadata: r.metadata, passBins: [1], ringCount: r.ringCount, wafer: r.wafer };
+  };
+  const items = [wafer('W1', 500), wafer('W2', 495), wafer('W3', 420)];
+  const r = resolvePlot({ id: 'p', chart: 'bar', fields: { x: { builtin: 'wafer' }, y: { builtin: 'yield' }, color: { none: true } }, colorBars: 'shortfall', sort: 'ascending', axes: { y: { references: [{ stat: 'median' }] } } }, items, {});
+  assert.deepEqual(r.marks.categories, ['W3', 'W2', 'W1']);
+  assert.deepEqual(r.marks.yieldDies, [[600, 600, 600]]);
+  const steps = r.marks.values[0].map((v, c) => shortfallStep(v - r.shortfallFrom, { reference: r.shortfallFrom, dies: r.marks.yieldDies[0][c] }));
+  assert.deepEqual(steps, [3, 0, 0]);
 });

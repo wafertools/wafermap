@@ -241,7 +241,7 @@ Either the rate criterion or the size criterion can trigger the severity level; 
 **Behavioural notes:**
 
 - Reticle-position analysis is enabled by default but only runs when a `reticleConfig` is present in the view.
-- With `enableTestValueAnalysis: 'auto'` (the default), test-value analysis is skipped when the analysis reads more than 1,500,000 values (dies × parametric tests: 150 tests on a 10,000-die wafer, 500 on a 3,000-die one), summed over the wafers for `analyzeWaferLot` and `analyzeWaferLotAsync`, so a lot decides once. **Skipped means no regional test-value findings or per-test statistics at all, not a trimmed set** (limit-failure findings still appear). It is recorded in `summary.stats.testValueAnalysis` (`state: 'skipped'`, with the tests, dies, values and an estimated time), and the renderers' Findings section offers to run it; when the reader does, the renderer re-analyses and calls `onStatsSummaryChange` with the new summary.
+- With `enableTestValueAnalysis: 'auto'` (the default), test-value analysis is skipped when the analysis reads more than 1,500,000 values (dies × parametric tests: 150 tests on a 10,000-die wafer, 500 on a 3,000-die one), summed over the wafers for `analyzeWaferLot` and `analyzeWaferLotAsync`, so a lot decides once. **Skipped means no regional test-value findings or per-test statistics at all, not a trimmed set** (limit-failure findings still appear). It is recorded in `summary.stats.testValueAnalysis` (`state: 'skipped'`, with the tests, dies, values and an estimated time), and the renderers' **Worth a look** offers to run it; when the reader does, the renderer re-analyses and calls `onStatsSummaryChange` with the new summary.
 
 ### 7.4 `StatsSummary`
 
@@ -445,7 +445,7 @@ renderLotReportHtml(results: ReportMap[], options?: { title?: string; analyzeOpt
 // plus optional label and statsSummary
 ```
 
-The wafer and lot summary reports, as standalone printable HTML, from built maps — the way to produce a report without the UI: a nightly lot report, an archive of each wafer's report, an email. Neither needs the DOM, so both run in Node. The Summary panel's "Summary report" buttons use them and open the result in `openReportModal` (§9.2).
+The wafer and lot summary reports, as standalone printable HTML, from built maps — the way to produce a report without the UI: a nightly lot report, an archive of each wafer's report, an email. Neither needs the DOM, so both run in Node. **Summary report** in the Reports menu uses them and opens the result in `openReportModal` (§9.2).
 
 ```ts
 const results = files.map(parse).map(buildWaferMap);

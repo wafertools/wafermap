@@ -21,11 +21,11 @@ renderWaferMap(container: HTMLElement, result: RenderableWaferMap, options?: Ren
 > works with none: you get the toolbar, plot modes, colour schemes, zoom and pan,
 > tooltips, die selection and PNG export by default.
 >
-> For calibration, **tsmap** — a full desktop application on this library — passes
-> **9**: `viewOptions` (initial plot mode and colour scheme), `summaryPanel`,
-> `insights`, `downloadFilename`, `userGuideExtension` and `showHelpButton`. Those
-> six, plus `onSaveImage`/`onSaveText` if you want exports routed through your own
-> save dialog, cover the overwhelming majority of integrations.
+> Most integrations need only a few: `viewOptions` (initial plot mode and colour
+> scheme), `summaryPanel`, `insights`, `downloadFilename`, `userGuideExtension`
+> and `showHelpButton`, plus `onSaveImage`/`onSaveText` if you want exports
+> routed through your own save dialog. **tsmap**, a full desktop application on
+> this library, passes 13.
 >
 > Everything else in this section exists for a specific need — a host that draws
 > its own chrome, an embedded map that must follow a host theme, a wafer with no
@@ -117,7 +117,7 @@ ctrl.setOptions({ plotMode: 'softBin' });  // merge — only listed keys change
 | `passFailDisplay` | `'off' \| 'spec' \| 'test'` | `'off'` | Requested pass/fail display for `value` mode. `'spec'` colours dies by test-limit judgement (`limitLow`/`limitHigh`) (green / blue fail-low / red fail-high; degrades to `'off'` when the active test has no limits). `'test'` colours dies by the tester's own verdict from `die.testPass` (green pass / red fail, undirected; degrades to `'off'` when no die has a verdict for the active test). The library resolves the effective display — a functional active test (`testType: 'F'`) always renders as `'test'` regardless of this option. Both solid displays replace the colour bar with a Pass/Fail legend carrying per-category die counts, and the map title's secondary line names which is shown (`Limit pass/fail` vs `Tester pass/fail` vs `Functional pass/fail`). Toggled via the Overlays toolbar menu, whose two entries appear only when valid for the active test. |
 | `highlightBin` | `number \| number[]` | — | Dim all bins except this one, or these. Clicking a bin/soft-bin legend swatch shows only it (or clears it when it is the only one shown); Ctrl/Cmd+click adds or removes it. A clicked finding about a bin sets it to that bin. |
 | `highlightMetadataValue` | `string \| string[]` | — | `'metadata'` mode's analogue of `highlightBin` — dim every die except this metadata value, or these. Legend clicks work as for `highlightBin`. |
-| `valueRange` | `[number, number] \| { test, range }` | auto | Explicit range for value colour normalization; overrides `colorbarRangeMode`. Tuple applies to the active test (caller owns the coupling). Object `{ test, range }` applies only when `test` matches the active test, else it is ignored and the view auto-scales — use this to safely fix a range computed for a specific test. |
+| `valueRange` | `[number, number] \| { test, range }` | auto | Explicit range for value colour normalisation; overrides `colorbarRangeMode`. Tuple applies to the active test (caller owns the coupling). Object `{ test, range }` applies only when `test` matches the active test, else it is ignored and the view auto-scales — use this to safely fix a range computed for a specific test. |
 | `colorbarRangeMode` | `'spec' \| 'data'` | `'spec'` | Controls **only** the colour bar's numeric range when the active test has test limits: `'spec'` spans `[limitLow, limitHigh]`; `'data'` spans the actual data min/max. In both ranges all dies are coloured by the gradient and dies outside the limits are flagged with a triangle marker (▽ below `limitLow`, △ above `limitHigh`) over their gradient fill — so the distribution stays readable while those dies remain visibly flagged. The marker is drawn black or white per die for contrast against its own gradient fill, so it stays visible under any colour scheme. Ignored under `passFailDisplay: 'spec'` (pass/fail mode always uses the test limits and fills dies solid green/blue/red). |
 | `logScale` | `boolean` | from `TestDef` | Override log₁₀ scale for the active test; falls back to linear when vMin ≤ 0 |
 | `aggregationMethod` | `string` | `'mean'` | Aggregation method in `stackedValues` mode: `'mean'` \| `'median'` \| `'stddev'` \| `'min'` \| `'max'` \| `'count'` |
@@ -150,7 +150,7 @@ import { WAFER_PREFERENCE_KEYS } from '@wafertools/wafermap/render';
 renderWaferMap(container, result, {
   viewOptions: { ...loadSaved() },
   onViewOptionsChange: (opts, changed) => {
-    const prefs = changed.filter(k => WAFER_PREFERENCE_KEYS.includes(k));
+    const prefs = changed.filter(k => (WAFER_PREFERENCE_KEYS as readonly string[]).includes(k));
     if (prefs.length) save(Object.fromEntries(prefs.map(k => [k, opts[k]])));
   },
 });
@@ -279,7 +279,7 @@ Plus:
                                             // your own entries in the Reports menu, after the library's
   onSaveText?:             (text: string | Blob, suggestedName: string, mimeType: string) => void | Promise<void>
                                             // host hook for every built-in "Export CSV" button — the Data tables (Statistics, Dies,
-                                            // Wafers; from the Summary panel's Data tables button, drilldown and Insights' Data tab)
+                                            // Wafers; from Data tables in the Reports menu, drilldown and Insights' Data tab)
                                             // and the correlation matrix (§5.4.1). The docked Summary panel has no CSV buttons of its own. Mirrors
                                             // onSaveImage — when provided, called instead of a browser <a download> (a
                                             // silent no-op in Tauri/Electron/WebView2). When omitted, the default
@@ -698,7 +698,7 @@ one. Importing adds filters and never replaces: a filter whose id is already sav
 
 The die list is the general "show me the raw dies" table — one row per die, with an Export CSV
 button. It backs three built-in surfaces — the coordinate-less map replacement, the "+N dies
-without position" footer, and the Summary panel's "Data tables" button, below — all configured
+without position" footer, and **Data tables** in the Reports menu, below — all configured
 by the one `dieList` option (`DieListDisplayOptions`).
 
 **"Data tables"** is a button inside the always-available Summary panel (§5.4.2/§6.5), not a
@@ -709,7 +709,7 @@ to hide it:
 
 ```ts
 renderWaferMap(container, result, {
-  summaryPanel: {},   // the panel this button lives inside — "Data tables" appears automatically
+  summaryPanel: {},   // Data tables is in the Reports menu automatically
 });
 
 renderWaferMap(container, result, {
@@ -778,7 +778,7 @@ only the CSV export.
 
 ```ts
 export interface DieListDisplayOptions {
-  enabled?:              boolean;                        // the Summary panel's "Data tables" button (default true)
+  enabled?:              boolean;                        // Data tables in the Reports menu (default true)
   metadataColumns?:      'auto' | 'none' | string[];   // default 'auto'
   waferMetadataColumns?: 'csv' | 'both' | 'none';        // default 'csv'
   maxRows?:               number;                        // default 50_000; CSV is never capped
@@ -870,7 +870,7 @@ The row above the map is one bar (the *chrome row*), the same in a single map, a
 | Reset | Return to fitted view (also: double-click canvas) |
 | Mode | Grouped dropdown: **Test value** section (one entry per test — labelled by `testDef.name` when provided, otherwise `Test {N}` using the testNumber; cascade submenu when > 6 tests) · **Bins** section (Hard bin, Soft bin) · **Lot Aggregation** section (Stacked test values, Stacked hard bins, Stacked soft bins). Only modes for which data is actually present are shown. |
 | Colours | A text button beside Plot mode, so it stays in reach in both views. Menu: the data colour schemes, each with a strip of its colours; **Reverse gradient** and **Greyscale** when a map shows a measured value (a value map or stacked values); and **Use colours from bin definitions** when a `BinDef` carries a colour. The same menu in every plot mode and in Insights. |
-| Log scale | Toggle log₁₀ scale for the colour bar and value normalization. Shown only in `value` / `stackedValues` modes, and hidden (not just dimmed) whenever a solid pass/fail display is active or the active test is functional, since log scale has no effect on pass/fail colouring. Overrides the per-test `TestDef.logScale` default. Silently falls back to linear when vMin ≤ 0. |
+| Log scale | Toggle log₁₀ scale for the colour bar and value normalisation. Shown only in `value` / `stackedValues` modes, and hidden (not just dimmed) whenever a solid pass/fail display is active or the active test is functional, since log scale has no effect on pass/fail colouring. Overrides the per-test `TestDef.logScale` default. Silently falls back to linear when vMin ≤ 0. |
 | Colour bar range | Toggle colour bar range between the **limits** (`[limitLow, limitHigh]`) and the **data** (actual min/max). Only shown in `value` mode when the active testDef has at least one limit defined. Active (highlighted) = limit range; inactive = data range. In both states all dies keep the gradient fill and dies outside the limits are flagged with a triangle marker (▽ below `limitLow`, △ above `limitHigh`) over that fill. |
 | View | Menu, in sections: **Overlays** — Compact layout (only when offered; **Layout diagnostics** is listed while it is on), Ring boundaries, Quadrant lines, Die labels, Reticle grid (only when `reticles` are present), XY indicator, Axis labels, Limit pass/fail, Test pass/fail, Mark failing dies and **Clear overlays**; **Legend** — the bin legend position as one line of choices, **Right**, **Compact**, **Left**, **Top**, **Bottom**, **Floating** (draggable), disabled outside hardBin/softBin/metadata modes; **Orientation** — four icon buttons: Rotate 90° clockwise (cycles 0→90→180→270), Flip horizontal, Flip vertical and Reset orientation. The button shows as pressed while anything in the menu differs from the map as built. |
 | Filter… | Open the filter window: one filter for the map, the gallery and Insights. |
@@ -940,7 +940,7 @@ ctrl.destroy();
 
 ### 5.9 Insights tab
 
-Insights is on by default wherever the toolbar is shown (pass `insights: { enabled: false }` to remove it; a map with `showToolbar: false` stays a plain map unless `enabled: true`). It adds a **Map | Insights** switch at the far right of the chrome row, after the toolbar, in the same place in both views (alone at the right edge when there is no toolbar). Choosing **Insights** swaps the map for a chart suite computed from this wafer's own dies — the same panels a gallery's Insights tab shows (§6.10), scoped to one wafer. Choosing **Maps** returns to the map view; the toolbar itself stays visible and usable the whole time, and the switch never moves, so the way back is always where the way in was.
+Insights is on by default wherever the toolbar is shown (pass `insights: { enabled: false }` to remove it; a map with `showToolbar: false` stays a plain map unless `enabled: true`). It adds a **Map | Insights** switch in the chrome row, between **Summary** and **Filter…**, in the same place in both views (alone at the right edge when there is no toolbar). Choosing **Insights** swaps the map for a chart suite computed from this wafer's own dies — the same panels a gallery's Insights tab shows (§6.10), scoped to one wafer. Choosing **Maps** returns to the map view; the toolbar itself stays visible and usable the whole time, and the switch never moves, so the way back is always where the way in was.
 
 **Separate from the Summary panel (§5.4.2) on purpose.** A finding's entire value is click-to-highlight-on-map, which can't work inside a full takeover of the map — so the Summary panel (which includes findings) stays docked, always co-visible with the map, while Insights takes over the full view for chart-heavy content that doesn't reference specific dies. The two toggle independently; opening one never hides the other's toolbar button. Insights' Overview numbers and the Summary panel's compact bin/ring/quadrant/test-value rows read the same underlying computation, so they never disagree even though both can be on screen in principle.
 

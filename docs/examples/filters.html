@@ -32,15 +32,25 @@
   </header>
 
   <div class="demo-intro">
-    <strong>Filter…</strong>, a button in the top row, keeps only the wafers and dies that meet conditions the reader sets. It is
-    one filter for the gallery, a single map and every Insights tab, and the library keeps nothing: you hand it the filter in
-    <code>insights.filter</code> and keep it current from <code>insights.onFilterChange</code> (here, in <code>localStorage</code>).
-    A condition on a <em>wafer</em> field (the split, a wafer's yield) removes the wafer's card; a condition on a <em>die</em> field (a bin, a ring, a test)
-    draws the dies it drops faded, and everything beside the map, the Summary panel and its findings included, is analysed again over what is kept.
-    Try the two starting filters below, then open <strong>Summary</strong> and switch to <strong>Insights</strong> to see the same filter there.
-    <strong>Filter…</strong> also saves what you set under a name (<code>insights.savedFilters</code>, <code>onSavedFiltersChange</code>): the three here
-    came from the host, and <strong>Export…</strong> writes them as a <code>wafermap-filters</code> file (<code>writeFiltersFile</code>).
-    <strong>Import…</strong> reads one (<code>readFiltersFile</code>), here the text in the box below, which you can edit: the file is plain JSON, written by hand or by a host.
+    <p class="lead">Use <strong>Filter…</strong> to keep only the wafers and dies you want. The same filter works on the maps, in the Summary panel and in Insights.</p>
+    <ul class="try">
+      <li>Choose one of the two starting filters below</li>
+      <li>Open <strong>Summary</strong>: the yield and findings now describe only what is kept</li>
+      <li>Switch to <strong>Insights</strong>: the same filter is on there</li>
+      <li>Open <strong>Filter…</strong> to change the conditions, or save them under a name</li>
+    </ul>
+    <details>
+      <summary>How it works</summary>
+      <strong>Filter…</strong>, a button in the top row, keeps only the wafers and dies that meet conditions the reader sets. It is
+      one filter for the gallery, a single map and every Insights tab, and the library keeps nothing: you hand it the filter in
+      <code>insights.filter</code> and keep it current from <code>insights.onFilterChange</code> (here, in <code>localStorage</code>).
+      A condition on a <em>wafer</em> field (the split, a wafer's yield) removes the wafer's card; a condition on a <em>die</em> field (a bin, a ring, a test)
+      draws the dies it drops faded, and everything beside the map, the Summary panel and its findings included, is analysed again over what is kept.
+      Try the two starting filters below, then open <strong>Summary</strong> and switch to <strong>Insights</strong> to see the same filter there.
+      <strong>Filter…</strong> also saves what you set under a name (<code>insights.savedFilters</code>, <code>onSavedFiltersChange</code>): the three here
+      came from the host, and <strong>Export…</strong> writes them as a <code>wafermap-filters</code> file (<code>writeFiltersFile</code>).
+      <strong>Import…</strong> reads one (<code>readFiltersFile</code>), here the text in the box below, which you can edit: the file is plain JSON, written by hand or by a host.
+    </details>
   </div>
 
   <div class="demo-controls">

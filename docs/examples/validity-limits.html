@@ -23,13 +23,22 @@
   </header>
 
   <div class="demo-intro">
-    A tester that runs out of range records its rail instead of a reading. Here a handful of dies on Idsat hit the tester's
-    100&nbsp;mA compliance clamp, and a few on Ioff read the open-circuit rail. Each is a number in the data and not a measurement.
-    <code>validLow</code> / <code>validHigh</code> on the <code>TestDef</code> state the range a real measurement lies in, and
-    <code>valueFilter</code> chooses which limit set a value must lie inside:
-    <strong>validity</strong> (the default) drops the clamps; <strong>none</strong> keeps everything, and shows what a clamp does to the colour scale and the
-    statistics. <strong>test</strong> and <strong>spec</strong> keep only values inside those limits. Bins and each die's recorded verdict are the tester's
-    own, so yield does not move. Open the Summary panel for the <em>Excl.</em> column, or hover a grey die for the excluded value.
+    <p class="lead">When a tester runs out of range it records its limit, not a real reading. Validity limits keep those numbers out of the map and the statistics.</p>
+    <ul class="try">
+      <li>Choose <strong>none</strong> to see how a few false readings change the colours</li>
+      <li>Choose <strong>validity</strong> to remove them</li>
+      <li>Hover over a grey die to see the value that was left out</li>
+    </ul>
+    <details>
+      <summary>How it works</summary>
+      A tester that runs out of range records its rail instead of a reading. Here a handful of dies on Idsat hit the tester's
+      100&nbsp;mA compliance clamp, and a few on Ioff read the open-circuit rail. Each is a number in the data and not a measurement.
+      <code>validLow</code> / <code>validHigh</code> on the <code>TestDef</code> state the range a real measurement lies in, and
+      <code>valueFilter</code> chooses which limit set a value must lie inside:
+      <strong>validity</strong> (the default) drops the clamps; <strong>none</strong> keeps everything, and shows what a clamp does to the colour scale and the
+      statistics. <strong>test</strong> and <strong>spec</strong> keep only values inside those limits. Bins and each die's recorded verdict are the tester's
+      own, so yield does not move. Open the Summary panel for the <em>Excl.</em> column, or hover a grey die for the excluded value.
+    </details>
   </div>
 
   <div class="demo-controls">
@@ -138,7 +147,7 @@
       ctrl = renderWaferMap(document.getElementById('map'), result, {
         viewOptions: { plotMode: 'value', activeTest: active },
         statsSummary: analyzeWaferMap(result, { computePerTestStats: true }),
-        summaryPanel: { placement: 'right' },
+        summaryPanel: { placement: 'right', defaultOpen: innerWidth > 700 },
         showHelpButton: true,
       });
     }

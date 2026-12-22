@@ -69,6 +69,7 @@ under `### Breaking`.
 - The Insights Overview says that regions, patterns and test sites have not been analysed when there is no analysis of the wafers shown: no stats were given, or Insights shows one group of the lot. The sentence about what divides yield is left out then.
 - A single map given no `statsSummary` is analysed when its Summary report is opened, as a gallery's lot is.
 - A single map with `showToolbar: false` draws no divider lines in the row above it.
+- Reticle field lines, which run past the wafer's edge, stop before a legend or colour bar beside the map.
 - In value mode with no `activeTest`, or one the data does not have, the colour bar, titles and labels name the test that is drawn, and `View.activeTest` is its number.
 
 ### Fixed

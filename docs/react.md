@@ -140,6 +140,8 @@ export function WaferGallery({ datasets }: WaferGalleryProps) {
 
 ## Large galleries — factory functions
 
+This builds the gallery again whenever `items` changes. To keep the reader's view (the plot mode, the arrangement, the filter and the open tab), keep the controller in a ref and call `ctrl.setItems(items)` when only the data has changed. See [Replacing the data](guide/galleries.md#replacing-the-data).
+
 For large lots, pass factory functions instead of pre-built items. The gallery inserts placeholder cards immediately and calls each factory in a deferred browser task, keeping the page responsive:
 
 ```tsx
@@ -216,5 +218,5 @@ The component receives the full `WaferMapResult` as loader data and passes it st
 
 - [API reference](api.md)
 - [Statistical findings](examples/statistics.html#findings)
-- [Lot gallery](examples/statistics.html#lot-gallery)
+- [Lot gallery](examples/lot.html#lot-gallery)
 - [Web Worker](examples/worker.html)

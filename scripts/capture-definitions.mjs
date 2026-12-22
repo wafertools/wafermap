@@ -146,18 +146,21 @@ async function mountSiteGallery(page) {
           const siteNum = (x & 1) + ((y & 1) << 1) + 1;
           const edge = r > 12.5;
           const failShare = 0.05 + (siteNum === 3 ? 0.14 : 0) + (edge ? 0.12 : 0);
-          const die = { x, y, hbin: hash(x, y, w) < failShare ? 2 : 1, siteNum };
+          const die = { x, y, hbin: hash(x, y, w) < failShare ? 2 : 1, siteNum,
+            testValues: { 1: 0.5 + 0.02 * (hash(x, y, w + 40) + hash(y, x, w + 60) - 1) + (siteNum === 3 ? 0.012 : 0) } };
           if (edge && hash(y, x, w + 20) < (w === 1 ? 0.7 : 0.15)) die.retestCount = 2;
           results.push(die);
         }
       }
-      items.push({ ...buildWaferMap({ results, waferConfig: { diameter: 200, notch: { type: 'bottom' } }, dieConfig: { width: 6, height: 6 }, passBins: [1] }), label: `SITE-0${w + 1}` });
+      items.push({ ...buildWaferMap({ results, waferConfig: { diameter: 200, notch: { type: 'bottom' } }, dieConfig: { width: 6, height: 6 }, passBins: [1], testDefs: [{ testNumber: 1, name: 'Vth', unit: 'V' }] }), label: `SITE-0${w + 1}` });
     }
     const host = document.createElement('div');
     host.id = 'site-shot';
     host.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#fff;overflow:auto';
     document.body.appendChild(host);
     renderWaferGallery(host, items, { insights: { enabled: true }, columns: 4 });
+    // The rows that stay in view while the page scrolls would lie over a card scrolled to for its picture.
+    host.insertAdjacentHTML('beforeend', '<style>#site-shot * { position: static !important; }</style>');
   });
 }
 
@@ -300,7 +303,7 @@ export const CAPTURES = [
     file: 'guide-geometry-inference',
     group: 'maps',
     page: '/examples/geometry.html',
-    selector: '.demo-content',
+    selector: '.canvas-grid-4',
     wait: 1200,
     setup: [['showCursorOn', '#map-b', -70, -50], ['hover', '#map-b']],
   },
@@ -482,7 +485,7 @@ export const CAPTURES = [
   {
     file: 'guide-gallery-per-wafer',
     group: 'gallery',
-    page: '/examples/statistics.html#lot-gallery',
+    page: '/examples/lot.html#lot-gallery',
     selector: '#wmap-host',
     wait: 2000,
     setup: [['hoverFirstCard', '#wmap-host'], ['selectColumns', '3 columns']],
@@ -492,7 +495,7 @@ export const CAPTURES = [
   {
     file: 'guide-insights-overview',
     group: 'insights',
-    page: '/examples/statistics.html#lot-gallery',
+    page: '/examples/lot.html#lot-gallery',
     selector: '#wmap-host',
     wait: 2000,
     setup: [
@@ -505,7 +508,7 @@ export const CAPTURES = [
   {
     file: 'guide-insights-distributions',
     group: 'insights',
-    page: '/examples/statistics.html#lot-gallery',
+    page: '/examples/lot.html#lot-gallery',
     selector: '#wmap-host',
     wait: 2000,
     setup: [
@@ -519,7 +522,7 @@ export const CAPTURES = [
   {
     file: 'guide-insights-correlation',
     group: 'insights',
-    page: '/examples/statistics.html#lot-gallery',
+    page: '/examples/lot.html#lot-gallery',
     selector: '#wmap-host',
     wait: 2000,
     setup: [
@@ -533,7 +536,7 @@ export const CAPTURES = [
   {
     file: 'guide-insights-data',
     group: 'insights',
-    page: '/examples/statistics.html#lot-gallery',
+    page: '/examples/lot.html#lot-gallery',
     selector: '#wmap-host',
     wait: 2000,
     setup: [
@@ -547,7 +550,7 @@ export const CAPTURES = [
   {
     file: 'guide-data-filter',
     group: 'insights',
-    page: '/examples/statistics.html#lot-gallery',
+    page: '/examples/lot.html#lot-gallery',
     wait: 2000,
     viewport: { width: 1280, height: 900 },
     screenshotFn: async (page, outFile) => {
@@ -569,7 +572,7 @@ export const CAPTURES = [
   {
     file: 'guide-data-plot-columns',
     group: 'insights',
-    page: '/examples/statistics.html#lot-gallery',
+    page: '/examples/lot.html#lot-gallery',
     wait: 2000,
     viewport: { width: 1280, height: 900 },
     screenshotFn: async (page, outFile) => {
@@ -591,7 +594,7 @@ export const CAPTURES = [
   {
     file: 'guide-plot-tab',
     group: 'plots',
-    page: '/examples/statistics.html#lot-gallery',
+    page: '/examples/lot.html#lot-gallery',
     wait: 2000,
     viewport: { width: 1280, height: 1000 },
     screenshotFn: async (page, outFile) => {
@@ -619,7 +622,7 @@ export const CAPTURES = [
   {
     file: 'guide-plot-editor',
     group: 'plots',
-    page: '/examples/statistics.html#lot-gallery',
+    page: '/examples/lot.html#lot-gallery',
     wait: 2000,
     viewport: { width: 1280, height: 900 },
     screenshotFn: async (page, outFile) => {
@@ -713,7 +716,7 @@ export const CAPTURES = [
         while (await closed.count()) await closed.first().click();
         await page.waitForTimeout(600);
       };
-      const shoot = async (locator, id, maxHeight = MAX_H) => {
+      const shoot = async (locator, id, { centred = false } = {}) => {
         if (!(await locator.isVisible())) throw new Error(`chart-gallery: no visible card for "${id}" - the catalogue and this list have drifted`);
         await locator.scrollIntoViewIfNeeded();
         // A card at the top of its tab sits under the page's sticky header: scroll up until its own heading is clear of it.
@@ -735,8 +738,11 @@ export const CAPTURES = [
           g.drawImage(img, 0, 0, c.width, c.height);
           return c.toDataURL('image/webp', 0.9).split(',')[1];
         }, [png.toString('base64'), width]);
-        // The tile: the top left corner, about 300 px wide on the page, so scaled to twice that.
-        const png = await page.screenshot({ clip: { x: box.x, y: box.y, width: Math.min(box.width, MAX_W), height: Math.min(box.height, maxHeight) }, scale: 'device' });
+        // The tile: the top left corner, about 300 px wide on the page, so scaled to twice that. A diagram is drawn in the middle
+        // of its card, so its tile is the middle; a card a little wider than a tile is kept whole.
+        const width = box.width <= MAX_W * 1.2 ? box.width : MAX_W;
+        const x = centred ? box.x + (box.width - width) / 2 : box.x;
+        const png = await page.screenshot({ clip: { x, y: box.y, width, height: Math.min(box.height, MAX_H) }, scale: 'device' });
         writeFileSync(join(dir, `${id}.webp`), Buffer.from(await toWebp(png, 600), 'base64'));
         // The enlarged view: the whole card.
         const whole = await locator.screenshot({ scale: 'device' });
@@ -750,11 +756,11 @@ export const CAPTURES = [
         await open(tab);
         for (const [t, id, m, view, viewTitle] of CARDS) {
           if (t !== tab) continue;
-          // A card with a View choice (Ring yield, Quadrant yield) draws the pooled diagram as one of its views, and is titled for
+          // A card with a View choice (Ring yield, Quadrant yield) draws the diagram as one of its views, and is titled for
           // it there: switch for the shot and back, so the next card sharing the heading is shot in its default view.
           if (!view) { await shoot(card(m), id); continue; }
           await card(m).locator('label', { hasText: new RegExp(`^${view}$`) }).click();
-          await shoot(card(viewTitle), id);
+          await shoot(card(viewTitle), id, { centred: true });
           await card(viewTitle).locator('label', { hasText: /^Heatmap$/ }).click();
         }
       }
@@ -896,7 +902,7 @@ export const CAPTURES = [
   {
     file: 'guide-sweep-editor',
     group: 'plots',
-    page: '/examples/statistics.html#lot-gallery',
+    page: '/examples/lot.html#lot-gallery',
     wait: 2000,
     viewport: { width: 1280, height: 900 },
     screenshotFn: async (page, outFile) => {
@@ -916,7 +922,7 @@ export const CAPTURES = [
   {
     file: 'guide-plot-drilldown',
     group: 'plots',
-    page: '/examples/statistics.html#lot-gallery',
+    page: '/examples/lot.html#lot-gallery',
     wait: 2000,
     viewport: { width: 1280, height: 900 },
     screenshotFn: async (page, outFile) => {
@@ -968,7 +974,7 @@ export const CAPTURES = [
   {
     file: 'guide-lot-findings-gallery',
     group: 'gallery',
-    page: '/examples/statistics.html#lot-findings',
+    page: '/examples/lot.html#lot-findings',
     selector: '.demo-content',
     wait: 2000,
     setup: [
@@ -1008,7 +1014,7 @@ export const CAPTURES = [
   {
     file: 'report-lot-summary',
     group: 'gallery',
-    page: '/examples/statistics.html#lot-findings',
+    page: '/examples/lot.html#lot-findings',
     wait: 2000,
     screenshotFn: async (page, outFile) => {
       // The lot's report is in the Reports menu of the gallery's top row (the visible one, not a card's own).
@@ -1023,26 +1029,28 @@ export const CAPTURES = [
     },
   },
 
-  // ── guide-findings-cluster-highlight.png — §10 Cluster highlight: specific dies lit amber ─
+  // ── guide-findings-cluster-highlight.png — §10 Cluster highlight: the cluster's dies picked out ─
   {
     file: 'guide-findings-cluster-highlight',
     group: 'maps',
     page: '/examples/statistics.html#findings',
     selector: '.demo-content',
     wait: 1500,
-    setup: [
-      ['openPanel'],
-      ['wait', 400],
-      ['clickFindingByText', 'Failure cluster'],
-      ['showCursorOn', '[data-wmap-finding-active]']
-    ],
+    // The cluster is one of the findings behind the first row, so open that row's list first.
+    screenshotFn: async (page, outFile) => {
+      await page.locator('#wmap-host').getByText(/^\S*\s*\d+ findings$/).first().click();
+      const row = page.locator('#wmap-host [data-wmap-finding]', { hasText: 'cluster at' }).first();
+      await row.click();
+      await page.waitForTimeout(600);
+      await page.locator('.demo-content').screenshot({ path: outFile });
+    },
   },
 
   // ── guide-gallery-stacked-bins.png — §12 Stacked hard bins gallery: one card per bin ─
   {
     file: 'guide-gallery-stacked-bins',
     group: 'gallery',
-    page: '/examples/statistics.html#lot-gallery',
+    page: '/examples/lot.html#lot-gallery',
     selector: '#wmap-host',
     wait: 2000,
     setup: [
@@ -1136,7 +1144,7 @@ export const CAPTURES = [
   {
     file: 'toolbar-gallery',
     group: 'toolbar',
-    page: '/examples/statistics.html#lot-gallery',
+    page: '/examples/lot.html#lot-gallery',
     wait: 2000,
     viewport: { width: 1450, height: 900 },
     selector: '[data-wmap-chrome-row]',

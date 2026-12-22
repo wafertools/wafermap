@@ -22,13 +22,22 @@
   </header>
 
   <div class="demo-intro">
-    On a multi-project wafer each reticle holds only a few of one product's dies, so the physical map is mostly empty
-    and each die is a few pixels wide. When the occupied columns and rows repeat at a regular pitch, the
-    <strong>View</strong> menu offers <strong>Compact layout</strong>: the empty rows and columns are removed and each
-    group of dies is outlined. Nothing is left out. Legends, yield and statistics are unchanged, and hover text and axis
-    labels still give the original die coordinates. This wafer is synthetic: two products share a 14 × 10 die reticle.
-    Try <strong>Axis labels</strong> in the same menu, rotate the map to see the XY indicator switch on, and open
-    <strong>Layout diagnostics</strong> to see what the detector saw, as counts and scores only.
+    <p class="lead">On this wafer each reticle holds only a few of one product's dies, so most of the map is empty. <strong>Compact layout</strong> removes the empty rows and columns.</p>
+    <ul class="try">
+      <li>Open <strong>View</strong> and turn <strong>Compact layout</strong> on and off</li>
+      <li>Hover over a die: its original position is still shown</li>
+      <li>Turn on <strong>Axis labels</strong> in the same menu</li>
+    </ul>
+    <details>
+      <summary>How it works</summary>
+      On a multi-project wafer each reticle holds only a few of one product's dies, so the physical map is mostly empty
+      and each die is a few pixels wide. When the occupied columns and rows repeat at a regular pitch, the
+      <strong>View</strong> menu offers <strong>Compact layout</strong>: the empty rows and columns are removed and each
+      group of dies is outlined. Nothing is left out. Legends, yield and statistics are unchanged, and hover text and axis
+      labels still give the original die coordinates. This wafer is synthetic: two products share a 14 × 10 die reticle.
+      Try <strong>Axis labels</strong> in the same menu, rotate the map to see the XY indicator switch on, and open
+      <strong>Layout diagnostics</strong> to see what the detector saw, as counts and scores only.
+    </details>
   </div>
 
   <div class="demo-controls">

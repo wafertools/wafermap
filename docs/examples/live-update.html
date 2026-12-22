@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Adding wafers as they arrive — wafermap guide</title>
+  <meta name="description" content="Add wafers to an open wafer map gallery while keeping the plot mode, sorting and filter the reader has chosen.">
+  <link rel="stylesheet" href="demo.css">
+  <script src="demo-nav.js" defer></script>
+  <script type="importmap">{ "imports": {
+    "wafermap":        "../dist/index.js",
+    "wafermap/render": "../dist/packages/canvas-adapter/index.js",
+    "wafermap/stats":  "../dist/packages/stats/index.js"
+  } }</script>
+  <style>
+    /* The page itself scrolls, so the gallery's own top row can stay in view. */
+    .demo-content { padding: 14px; }
+    #stage { width: 100%; }
+  </style>
+</head>
+<body class="demo-page">
+
+  <header class="demo-header">
+    <span class="demo-logo">wafer<em>map</em></span>
+    <div class="demo-sep"></div>
+    <span class="demo-title">Adding wafers as they arrive</span>
+  </header>
+
+  <div class="demo-intro">
+    <p class="lead">Wafers are still being tested. Each new one joins the gallery, and the view you have chosen stays as it is.</p>
+    <ul class="try">
+      <li>Change something: choose a plot mode, sort with <strong>Arrange</strong> or open <strong>Insights</strong></li>
+      <li>Click <strong>Next wafer</strong>: the wafer is added and your choice is kept</li>
+      <li>Click <strong>Start</strong> to add one every two seconds</li>
+    </ul>
+    <details>
+      <summary>How it works</summary>
+      The page keeps the controller that <code>renderWaferGallery</code> returns and calls
+      <code>setItems(items, { lotStatsSummary })</code> with the new list and its new analysis. The plot mode, the arrangement,
+      the filter, the columns and the open tab stay as the reader left them. Building the gallery again would lose them.
+      <code>perWaferSummaries</code> passes the wafers already analysed, so each step analyses only the new one.
+ 
+    </details>
+  </div>
+
+  <div class="demo-controls">
+    <div class="ctrl-group">
+      <button class="toggle-btn" id="next">Next wafer</button>
+      <button class="toggle-btn" id="play" aria-pressed="false">Start</button>
+      <button class="toggle-btn" id="reset">Start again</button>
+    </div>
+    <div class="ctrl-sep"></div>
+    <span id="count" role="status"></span>
+ 
+  </div>
+
+  <div class="demo-content">
+    <div id="stage"></div>
+  </div>
+
+  <script type="module">
+    import { buildWaferMap }                    from 'wafermap';
+    import { renderWaferGallery }               from 'wafermap/render';
+    import { analyzeWaferMap, analyzeWaferLot } from 'wafermap/stats';
+    import {
+      makeResults, makeWaferConfig, equipmentForWafer, DIE_CONFIG,
+      HBIN_DEFS, SBIN_DEFS, TEST_DEFS, FUNCTIONAL_TEST_DEF,
+    } from './data.js';
+
+    const TESTS = [...TEST_DEFS, FUNCTIONAL_TEST_DEF];
+
+    /** One wafer of the lot. Three of them have a fault of their own. */
+    function makeWafer(i) {
+      return buildWaferMap({
+        results: makeResults({
+          seed: 11 + i, waferIndex: i, yieldShift: equipmentForWafer(i % 8).yieldShift,
+          edgeFail: i % 6 === 2, cluster: i === 9, center: i === 16,
+        }),
+        waferConfig: makeWaferConfig(i, { equipment: true }),
+        dieConfig: DIE_CONFIG, hbinDefs: HBIN_DEFS, sbinDefs: SBIN_DEFS, testDefs: TESTS, passBins: [1],
+      });
+    }
+
+    const LOT_SIZE = 13;
+    const FIRST    = 4;
+
+    let items = [], summaries = [];
+
+    /** Adds one wafer and analyses it. */
+    function add() {
+      const wafer = makeWafer(items.length);
+      items     = [...items, wafer];
+      summaries = [...summaries, analyzeWaferMap(wafer)];
+    }
+    const analyse = () => analyzeWaferLot(items, { perWaferSummaries: summaries });
+
+    for (let i = 0; i < FIRST; i++) add();
+    const gallery = renderWaferGallery(document.getElementById('stage'), items, {
+      lotStatsSummary: analyse(),
+      arrangement:     { sort: 'yieldLow', small: true },
+      showHelpButton:  true,
+    });
+
+    const nextBtn = document.getElementById('next'), playBtn = document.getElementById('play');
+    let timer = null;
+
+    function show() {
+      // The new wafers and their analysis go in together; the reader's view is kept.
+      gallery.setItems(items, { lotStatsSummary: analyse() });
+      status();
+    }
+    function status() {
+      const done = items.length >= LOT_SIZE;
+      document.getElementById('count').textContent = `${items.length} of ${LOT_SIZE} wafers tested`;
+      nextBtn.disabled = playBtn.disabled = done;
+      if (done) stop();
+    }
+    function stop() {
+      clearInterval(timer);
+      timer = null;
+      playBtn.textContent = 'Start';
+      playBtn.setAttribute('aria-pressed', 'false');
+      playBtn.classList.remove('active');
+    }
+
+    nextBtn.addEventListener('click', () => { add(); show(); });
+    playBtn.addEventListener('click', () => {
+      if (timer) { stop(); return; }
+      timer = setInterval(() => { add(); show(); }, 2000);
+      playBtn.textContent = 'Pause';
+      playBtn.setAttribute('aria-pressed', 'true');
+      playBtn.classList.add('active');
+    });
+    document.getElementById('reset').addEventListener('click', () => {
+      stop();
+      items = items.slice(0, FIRST);
+      summaries = summaries.slice(0, FIRST);
+      show();
+    });
+    status();
+ 
+  </script>
+
+</body>
+</html>

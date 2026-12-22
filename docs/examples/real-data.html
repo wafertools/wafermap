@@ -3,30 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Real wafer data (WM-811K) — wafermap guide</title>
-  <meta name="description" content="Real wafer maps from the open WM-811K dataset of 811,000 wafer records, drawn and analysed with wafermap in your browser.">
+  <title>Real wafer maps — wafermap guide</title>
+  <meta name="description" content="Wafer maps from two open datasets, WM-811K and MixedWM38, with the patterns wafermap finds beside the labels people gave them.">
   <link rel="stylesheet" href="demo.css">
   <script src="demo-nav.js" defer></script>
   <script type="importmap">{ "imports": {
-    "wafermap":                "../dist/index.js",
+    "wafermap":        "../dist/index.js",
     "wafermap/render": "../dist/packages/canvas-adapter/index.js",
-    "wafermap/stats":          "../dist/packages/stats/index.js"
+    "wafermap/stats":  "../dist/packages/stats/index.js"
   } }</script>
   <style>
-    /* Override the fixed-height viewport fill used by other demos.
-       27 cards need a scrolling page, not a clipped flex container.
-       `overflow-y: auto` used to be part of this rule too — dropped because
-       it broke `position: sticky` for every descendant on the page (the
-       gallery's own toolbar/legend, added later, silently stopped sticking
-       — confirmed with a bare unrelated test div, nothing gallery-specific).
-       `.demo-page`'s own base rule (demo.css) is unbounded-height by design,
-       so the page already scrolls without this; removing it changes nothing
-       about scroll reach — verified identical scrollHeight and last-card
-       position with and without it — and fixes the sticky header. */
-    html, body { height: auto; }
-    .demo-page { min-height: 100vh; }
-    .demo-content { flex: 0 0 auto; overflow: visible; padding: 8px; align-items: flex-start; }
-    #gallery-container { width: 100%; }
+    /* The page itself scrolls, so the gallery's own top row can stay in view. */
+    .demo-content { padding: 14px; }
+    #stage { width: 100%; }
   </style>
 </head>
 <body class="demo-page">
@@ -34,29 +23,44 @@
   <header class="demo-header">
     <span class="demo-logo">wafer<em>map</em></span>
     <div class="demo-sep"></div>
-    <span class="demo-title">Real wafer data (WM-811K)</span>
-    <span class="demo-desc">
-      27 production wafer maps from the public WM-811K dataset · 9 defect types · statistical findings
-    </span>
+    <span class="demo-title">Real wafer maps</span>
   </header>
 
   <div class="demo-intro">
-    <a href="https://www.kaggle.com/datasets/qingyi/wm811k-wafer-map" target="_blank" rel="noopener">WM-811K</a>
-    is a public dataset of 811,457 wafer maps from real fabrication lines, each labelled by hand with
-    one of nine defect categories (edge ring, scratch, donut, local cluster, and so on).
-    The 27 maps below, three per category, are loaded into <code>buildWaferMap</code> and
-    <code>analyzeWaferMap</code> with no special configuration.
-    Each card names the dataset's label, then the pattern the library's classifier found on its own
-    (<code>stats.spatialPattern</code>), with ✓ where they agree. Expand a card for its findings.
-    <p id="tally"></p>
-    The dataset has no class for a local cluster, so <em>Local cluster</em> wafers are reported by
-    what their cluster looks like, and a cluster on any wafer is still found as a cluster finding.
-    <a href="https://wafertools.github.io/wafermap/detection-analysis/">Detection Analysis</a> measures the classifier over the
-    whole labelled set rather than these 27 maps.
+    <p class="lead">Wafer maps from two open datasets, labelled by people. Each map’s name is the label.</p>
+    <ul class="try">
+      <li><strong>✓</strong> means wafermap found the same pattern as the label. Where it did not, the name says what it found</li>
+      <li>Choose <strong>Two or more patterns</strong> to see maps with several faults at once</li>
+      <li>Click a map’s name to open it, then open <strong>Summary</strong> to see what wafermap found</li>
+    </ul>
+    <details>
+      <summary>How it works</summary>
+      <a href="https://www.kaggle.com/datasets/qingyi/wm811k-wafer-map" target="_blank" rel="noopener">WM-811K</a> holds 811,457 wafer
+      maps from real production, some of them labelled with one of nine kinds of fault. Three of each kind are shown.
+      <a href="https://www.kaggle.com/datasets/co1d7era/mixedtype-wafer-defect-datasets" target="_blank" rel="noopener">MixedWM38</a> adds maps
+      that have two, three or four kinds of fault at once. One of each such mixture is shown.
+      <br>
+      The maps go into <code>buildWaferMap</code> and <code>analyzeWaferMap</code> with no special settings. The pattern
+      (<code>stats.spatialPattern</code>) is one shape, so on a mixed map it names the main one at most, and the other faults are separate findings.
+      wafermap has no class for a local cluster: it reports the cluster itself.
+      <a href="https://wafertools.github.io/wafermap/detection-analysis/">Detection Analysis</a> gives the results over the whole labelled set.
+ 
+    </details>
+  </div>
+
+  <div class="demo-controls">
+    <div class="ctrl-group">
+      <span class="ctrl-label">Show</span>
+      <button class="toggle-btn active" data-set="single">One pattern (WM-811K)</button>
+      <button class="toggle-btn"        data-set="mixed">Two or more patterns (MixedWM38)</button>
+    </div>
+    <div class="ctrl-sep"></div>
+    <span id="tally" role="status"></span>
+ 
   </div>
 
   <div class="demo-content">
-    <div id="gallery-container"></div>
+    <div id="stage"></div>
   </div>
 
   <script type="module">
@@ -64,18 +68,8 @@
     import { renderWaferGallery } from 'wafermap/render';
     import { analyzeWaferMap }    from 'wafermap/stats';
 
-    // Fixture produced by scripts/convert-wm811k.py from the public WM-811K pkl.
-    // Each record: { failureType, lotName, waferIndex, gridRows, gridCols, results[] }
-    // results[]: { x, y, hbin } — centred grid coordinates, hbin 1=pass 2=fail.
-    const resp = await fetch('./wm811k-sample.json');
-    if (!resp.ok) {
-      document.querySelector('.demo-intro').insertAdjacentHTML('beforeend',
-        `<p style="color:#c0392b;margin-top:8px"><strong>Fixture not found.</strong>
-        Run <code>python scripts/convert-wm811k.py LSWMD.pkl tests/fixtures/wm811k-sample.json</code>
-        then <code>cp tests/fixtures/wm811k-sample.json docs/examples/wm811k-sample.json</code>.</p>`);
-      throw new Error('wm811k-sample.json missing');
-    }
-    const fixture = await resp.json();
+    // Each record of both files: { …label, results: [{ x, y, hbin }] }, hbin 1 = pass, 2 = fail.
+    // Made by scripts/convert-wm811k.py and scripts/convert-mixedwm38.py from the public datasets.
 
     // Group by failure type for labelling.
     const LABEL_NAMES = {
@@ -103,33 +97,82 @@
       'scratch': 'scratch', 'none': 'no pattern',
     };
 
-    let agree = 0, comparable = 0;
-    const items = fixture.map(sample => {
-      const result = buildWaferMap({
-        results: sample.results, passBins: [1],
-        waferConfig: { metadata: { lot: sample.lotName, waferId: String(sample.waferIndex) } },
+    function single(fixture) {
+      let agree = 0, comparable = 0;
+      const items = fixture.map(sample => {
+        const result = buildWaferMap({
+          results: sample.results, passBins: [1],
+          waferConfig: { metadata: { lot: sample.lotName, waferId: String(sample.waferIndex) } },
+        });
+        const summary  = analyzeWaferMap(result);
+        const typeName = LABEL_NAMES[sample.failureType] ?? sample.failureType;
+        const found    = summary.stats.spatialPattern?.pattern ?? 'none';
+        const expected = DETECTS[sample.failureType];
+        let agrees = false;
+        if (expected) {
+          comparable++;
+          if (expected.includes(found)) { agree++; agrees = true; }
+        }
+        return {
+          ...result,
+          label:        agrees ? `✓ ${typeName}` : `${typeName} → ${PATTERN_NAMES[found] ?? found}`,
+          statsSummary: summary,
+          viewOptions: { plotMode: 'hardBin' },
+        };
       });
-      const summary  = analyzeWaferMap(result);
-      const typeName = LABEL_NAMES[sample.failureType] ?? sample.failureType;
-      const found    = summary.stats.spatialPattern?.pattern ?? 'none';
-      const expected = DETECTS[sample.failureType];
-      let mark = '';
-      if (expected) {
-        comparable++;
-        if (expected.includes(found)) { agree++; mark = ' ✓'; }
-      }
-      return {
-        ...result,
-        label:        `${typeName} → ${PATTERN_NAMES[found] ?? found}${mark}`,
-        statsSummary: summary,
-        viewOptions: { plotMode: 'hardBin' },
-      };
-    });
-    document.getElementById('tally').textContent =
-      `On these maps the classifier agrees with the label on ${agree} of ${comparable} ` +
-      `(the ${fixture.length - comparable} Local cluster maps have no matching class).`;
+      const note =
+        `On these maps the classifier agrees with the label on ${agree} of ${comparable} ` +
+        `(the ${fixture.length - comparable} Local cluster maps have no matching class).`;
+      return { items, note };
+    }
 
-    renderWaferGallery(document.getElementById('gallery-container'), items, { showHelpButton: true });
+    function mixed(fixture) {
+      const several = fixture.filter(sample => sample.className.includes('+'));
+      const items = several.map(sample => {
+        const result  = buildWaferMap({ results: sample.results, passBins: [1] });
+        const summary = analyzeWaferMap(result);
+        return {
+          ...result,
+          label:        sample.className.replaceAll('+', ' + '),
+          statsSummary: summary,
+        };
+      });
+      return { items, note: `${items.length} mixtures of two, three or four faults.` };
+    }
+
+    const SETS = {
+      single: { file: 'wm811k-sample.json',    make: single },
+      mixed:  { file: 'mixedwm38-sample.json', make: mixed },
+    };
+
+    const stage = document.getElementById('stage');
+    const made  = {};
+    let gallery = null, wanted = null;
+
+    async function show(name) {
+      wanted = name;
+      for (const b of document.querySelectorAll('[data-set]')) b.classList.toggle('active', b.dataset.set === name);
+      made[name] ??= SETS[name].make(await (await fetch(SETS[name].file)).json());
+      if (wanted !== name) return;
+      document.getElementById('tally').textContent = made[name].note;
+      gallery?.destroy();
+      gallery = renderWaferGallery(stage, made[name].items, {
+        arrangement: { small: true },
+        columns:     innerWidth < 700 ? 2 : 5,   // wide enough for the longest label
+        showHelpButton: true,
+      });
+    }
+
+    document.querySelector('.demo-controls').addEventListener('click', e => {
+      const btn = e.target.closest('[data-set]');
+      if (btn) show(btn.dataset.set);
+    });
+
+    // A link can open the mixed set: real-data.html#mixed-patterns
+    const fromHash = () => show(location.hash === '#mixed-patterns' ? 'mixed' : 'single');
+    window.addEventListener('hashchange', fromHash);
+    fromHash();
+ 
   </script>
 
 </body>

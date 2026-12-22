@@ -85,18 +85,28 @@
   </header>
 
   <div class="demo-intro">
-    Use <code>ctrl.setOptions()</code> to drive the map programmatically, and <code>onViewOptionsChange</code> to receive toolbar changes back into your app.
-    The external controls in the sidebar stay in sync with the toolbar — change either one and both update.
-    The programmatic action buttons demonstrate <code>resetZoom()</code> and <code>highlightBin</code>.
-    <br><br>
-    This page brings its own colours in the two ways a host usually needs. <strong>Site bins</strong> and
-    <strong>Site thermal</strong> are a bin palette and a value gradient, registered with
-    <code>registerBinColorScheme()</code> and <code>registerValueColorScheme()</code>; the map starts with them, and they
-    stay when you pick another data colour scheme. <strong>Teal / Rose</strong> is a complete data colour scheme,
-    registered with <code>registerDataColorScheme()</code>. Choose them here or in the toolbar's own <strong>Colours</strong>
-    menu, which lists all three: a registered colour set is available everywhere, with no further wiring.
-    Note these are the <em>data</em> colours (dies, charts and tints). Theming the surrounding chrome is a separate
-    mechanism — see the <a href="theming.html">theming demo</a>.
+    <p class="lead">Change the map from your own buttons and menus. The controls beside the map and the toolbar stay the same as each other.</p>
+    <ul class="try">
+      <li>Change the plot mode or colours beside the map, and watch the toolbar follow</li>
+      <li>Change them in the toolbar, and watch the page's controls follow</li>
+      <li>Choose <strong>Teal / Rose</strong>, a colour scheme this page adds</li>
+      <li>Highlight one bin with the buttons</li>
+    </ul>
+    <details>
+      <summary>How it works</summary>
+      Use <code>ctrl.setOptions()</code> to drive the map programmatically, and <code>onViewOptionsChange</code> to receive toolbar changes back into your app.
+      The external controls in the sidebar stay in sync with the toolbar — change either one and both update.
+      The programmatic action buttons demonstrate <code>resetZoom()</code> and <code>highlightBin</code>.
+      <br><br>
+      This page brings its own colours in the two ways a host usually needs. <strong>Site bins</strong> and
+      <strong>Site thermal</strong> are a bin palette and a value gradient, registered with
+      <code>registerBinColorScheme()</code> and <code>registerValueColorScheme()</code>; the map starts with them, and they
+      stay when you pick another data colour scheme. <strong>Teal / Rose</strong> is a complete data colour scheme,
+      registered with <code>registerDataColorScheme()</code>. Choose them here or in the toolbar's own <strong>Colours</strong>
+      menu, which lists all three: a registered colour set is available everywhere, with no further wiring.
+      Note these are the <em>data</em> colours (dies, charts and tints). Theming the surrounding chrome is a separate
+      mechanism — see the <a href="theming.html">theming demo</a>.
+    </details>
   </div>
 
   <div class="demo-content">

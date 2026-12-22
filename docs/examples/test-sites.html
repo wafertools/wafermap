@@ -25,12 +25,21 @@
   </header>
 
   <div class="demo-intro">
-    Modern probers test multiple dies simultaneously using a multi-site probe card.
-    Pass <code>siteNum</code> (from STDF <code>site_num</code>) on each <code>DieResult</code> to
-    enable per-site analysis. <code>analyzeWaferMap</code> automatically compares yield and bin
-    distributions across sites when meaningful duplication is detected.
-    The injected site-3 defect (lower yield) appears as a finding in the panel on the right.
-    Toggle between sites using the controls above to colour dies by their assigned site.
+    <p class="lead">See whether one site of a multi-site probe card fails more often than the others. Here, site 3 does.</p>
+    <ul class="try">
+      <li>Read <strong>Worth a look</strong> on the right: site 3 is named</li>
+      <li>Choose <strong>Test Site</strong> to colour each die by the site that tested it</li>
+      <li>Choose <strong>None</strong> to take the fault away: the finding goes too</li>
+    </ul>
+    <details>
+      <summary>How it works</summary>
+      Modern probers test multiple dies simultaneously using a multi-site probe card.
+      Pass <code>siteNum</code> (from STDF <code>site_num</code>) on each <code>DieResult</code> to
+      enable per-site analysis. <code>analyzeWaferMap</code> automatically compares yield and bin
+      distributions across sites when meaningful duplication is detected.
+      The injected site-3 defect (lower yield) appears as a finding in the panel on the right.
+      <strong>Test Site</strong> above the map colours each die by its site.
+    </details>
   </div>
 
   <div class="demo-controls">
@@ -164,7 +173,7 @@
     ctrl = renderWaferMap(document.getElementById('map'), result, {
       viewOptions:  { plotMode: 'hardBin' },
       statsSummary: summary,
-      summaryPanel: { defaultOpen: true },
+      summaryPanel: { defaultOpen: innerWidth > 700 },
       showHelpButton: true,
     });
 
@@ -191,7 +200,7 @@
       ctrl = renderWaferMap(document.getElementById('map'), rebuilt.result, {
         viewOptions:  { plotMode: 'hardBin' },
         statsSummary: rebuilt.summary,
-        summaryPanel: { defaultOpen: true },
+        summaryPanel: { defaultOpen: innerWidth > 700 },
         showHelpButton: true,
       });
     });
@@ -205,7 +214,7 @@
       ctrl = renderWaferMap(document.getElementById('map'), rebuilt.result, {
         viewOptions:  { plotMode: 'hardBin' },
         statsSummary: rebuilt.summary,
-        summaryPanel: { defaultOpen: true },
+        summaryPanel: { defaultOpen: innerWidth > 700 },
         showHelpButton: true,
       });
     });

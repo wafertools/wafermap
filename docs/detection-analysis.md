@@ -326,7 +326,7 @@ sufficiently localised.
 
 `innerOuterRatio` was investigated as a co-discriminator for center vs donut.
 In the WM-811K dataset, donuts have *higher* inner/outer failure *rates* than
-centers — counter-intuitive, but explained by the donut hole geometry: the
+centres — counter-intuitive, but explained by the donut hole geometry: the
 donut ring sits in the outer half of the wafer, but the outer half contains far
 more dies than the inner circle, so the outer failure *rate* is diluted. This
 feature is not a reliable discriminator. The 15% donut recall ceiling is

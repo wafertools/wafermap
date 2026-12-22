@@ -17,7 +17,7 @@ renderWaferGallery(container: HTMLElement, items: Array<WaferMapDisplayItem | Wa
 ```
 
 > **As with `renderWaferMap`, `options` is optional.** `GalleryOptions` has 23
-> top-level fields; tsmap passes the same six it passes to `renderWaferMap`. The
+> top-level fields, and most integrations need only a few of them. The
 > two option types deliberately overlap, so what you learned there mostly carries
 > over — this section documents the gallery-only additions (`columns`,
 > `lotStatsSummary`, per-card legends) and the shared fields' gallery behaviour.
@@ -51,8 +51,8 @@ interface WaferMapDisplayItem {
   wafer:         Wafer                                // required — wafer geometry
   dies:          Die[]                                // required — die data
 
-  hbinDefs?:     BinDef[]                             // hard bin names/colors
-  sbinDefs?:     BinDef[]                             // soft bin names/colors
+  hbinDefs?:     BinDef[]                             // hard bin names/colours
+  sbinDefs?:     BinDef[]                             // soft bin names/colours
   testDefs?:     TestDef[]                            // named test definitions
   metadataFields?: MetadataFieldDef[]                 // opts die.metadata keys into 'metadata' plot mode — §4.1.12
   reticles?:     Reticle[]                            // reticle field geometry
@@ -61,7 +61,7 @@ interface WaferMapDisplayItem {
                                                       // the die list's Wafer column and a detached window — default: the
                                                       // wafer's metadata.waferId, else "Wafer N (no ID)"
   viewOptions?:  Partial<WaferViewOptions>            // per-card overrides merged on top of shared options
-  statsSummary?:  StatsSummary                        // shown in the card's own summary panel when detached into its own window, and in the gallery Wafers panel; when lotStatsSummary is provided, per-wafer findings are available automatically — only set this explicitly when analysing without analyzeWaferLot
+  statsSummary?:  StatsSummary                        // shown in the card's own summary panel when detached into its own window, and used for its findings in the lot's Summary panel; when lotStatsSummary is provided, per-wafer findings are available automatically — only set this explicitly when analysing without analyzeWaferLot
   onClick?:       (die: Die, event: MouseEvent) => void
   onSelect?:      (dies: Die[]) => void
 }
@@ -89,7 +89,7 @@ type WaferMapDisplayItemFactory = () => WaferMapDisplayItem
 ```
 
 A factory function accepted anywhere a `WaferMapDisplayItem` is expected (in the `items` array passed to
-`renderWaferMap` or `setItems`). When the gallery encounters a factory it inserts a placeholder
+`renderWaferGallery` or `setItems`). When the gallery encounters a factory it inserts a placeholder
 card immediately and calls the factory in a deferred browser task (`setTimeout(0)`), swapping in
 the real card when it returns.
 
@@ -156,7 +156,7 @@ to be pre-built.
                                             // it's blocked (some embedded WebViews)
   userGuideExtension?:     UserGuideExtension  // insert a host app's own documentation into the guide window
                                             // (see "User guide extension" below) — only relevant when showHelpButton is true
-  lotStatsSummary?:        LotStatsSummary   // lot-level stats from analyzeWaferLot — adds a Summary button to the toolbar; per-wafer findings are drawn from the lot analysis automatically and badged onto the Wafer Yield rows
+  lotStatsSummary?:        LotStatsSummary   // lot-level stats from analyzeWaferLot — adds a Summary button to the toolbar; per-wafer findings are drawn from the lot analysis automatically and used in the Summary panel
   summaryPanel?:           SummaryPanelOptions  // Summary panel placement and open/closed initial state (§5.4.2)
   onStatsSummaryChange?:   (change: { summaries: StatsSummary[]; lotStatsSummary: LotStatsSummary }) => void
                                             // called after the gallery analyses the lot because the reader asked: from the lot
@@ -165,11 +165,9 @@ to be pre-built.
                                             // them; keep them so your own copies (reports, logs) match
   findingsNotice?:         FindingsNotice  // DEPRECATED (0.36.0): a row at the top of Worth a look; while set it replaces
                                             // the built-in offer of the skipped test-value analysis. setFindingsNotice likewise.
-  dieList?:                DieListDisplayOptions // "Data tables" button inside the Summary panel — Statistics, every die
-                                            // across the whole lot (all wafers together, with a Wafer column) and one row per wafer. Not a toolbar
-                                            // button; requires summaryPanel to be reachable. Default ENABLED
-                                            // (shows automatically whenever the Summary panel is); set
-                                            // { enabled: false } to hide it. §5.4.4
+  dieList?:                DieListDisplayOptions // **Data tables** in the Reports menu — Statistics, every die
+                                            // across the whole lot (all wafers together, with a Wafer column) and one row per wafer.
+                                            // On by default; set { enabled: false } to hide it. §5.4.4
   insights?:               InsightsOptions   // adds a Maps | Insights switch that swaps the grid for a lot-wide chart
                                             // suite (Overview, Distributions, Correlation, with a "Group by" control)
                                             // — on by default; { enabled: false } removes it. See §6.10.
@@ -226,6 +224,7 @@ The bar above the grid is the chrome row, shared with a single map and Insights:
 | Log scale | Toggle log₁₀ scale for all cards. Shown only in `value` / `stackedValues` modes, and hidden whenever a solid pass/fail display is active or the active test is functional, since log scale has no effect on pass/fail colouring. |
 | Colour bar range | `value` mode with test limits only: the colour bar spans the test limits (default) or the data range. |
 | View | Menu for all cards, in sections. **Overlays**: Ring boundaries, Quadrant lines, Die labels, XY indicator, Axis labels, Mark failing dies, Reticle grid (only when at least one item has reticle geometry), Limit and Test pass/fail, and **Clear overlays**. **Legend**: **Legend on each map** (`perCardLegend`, off by default; forced on in value modes, where no lot-level colorbar exists), then the position on each map as one line of choices — **Right**, **Compact**, **Left**, **Top**, **Bottom**, **Floating** (`legendPosition`); the positions are greyed while per-card legends are off, and hidden outside hardBin/softBin/metadata modes; the lot-level legend strip is not affected by either. **Orientation**: four icon buttons — Rotate 90° clockwise, Flip horizontal, Flip vertical, Reset orientation — applied to all cards. **Columns**: **Auto** (default) or 1–5; Auto sizes columns so dies are at least 4 px wide, its cards are capped by die density and pack from the left rather than stretching to fill the width, and a fixed count divides the full width between that many columns with no cap. **Selection**: **Select the same dies on every wafer**. The button shows as pressed while anything in the menu differs from the gallery as built. |
+| Arrange | Menu, shown for two wafers or more and hidden in the stacked modes. **Sort by**: load order, yield (lowest or highest first) or name. **Group by**: a wafer attribute, the same setting as Insights' Group by. **Small maps**: every wafer as a small map without controls. Set the opening state with `arrangement` (§6.2). |
 | Filter… | One filter for the gallery, a single map and Insights. |
 | Summary | Toggle the Summary panel — shown when `lotStatsSummary` is provided or any item carries `statsSummary`. The panel has no close button of its own. |
 | Reports | Menu: **Summary report** and **Data tables** for the lot, and **Gallery image**, a composite PNG of all cards at full HiDPI resolution (not offered while Insights is open). |
@@ -241,7 +240,7 @@ Per-card toolbars show only the map tools: save image, zoom region, zoom +/−, 
 
 ### 6.5 Summary panel
 
-When `lotStatsSummary` is provided or any item carries `statsSummary`, a **Summary panel** toggle button appears in the control bar. Clicking it opens one panel (no tabs — see §5.5) alongside the grid. With `lotStatsSummary` it shows yield, bin breakdown and ring/quadrant yield across all the wafers, test value statistics, cross-wafer findings (repeated patterns, yield outliers), and a **Wafer Yield** list with each wafer badged by its own findings count; a "Summary report" button opens the full lot report (`renderLotReportHtml`, §7.6). Without `lotStatsSummary`, the panel lists the wafers that have findings of their own.
+When `lotStatsSummary` is provided or any item carries `statsSummary`, a **Summary panel** toggle button appears in the control bar. Clicking it opens one panel (no tabs — see §5.5) alongside the grid. With `lotStatsSummary` it shows the yield of all the wafers together, a strip of every wafer's yield with **All wafers ▸** for the full table, **Where the dies go**, **Failing tests**, **Test sites** with several sites, **Worth a look** (repeated patterns, low wafers and other findings, the costliest first) and **Lot details**. **Summary report** in the Reports menu opens the full lot report (`renderLotReportHtml`, §7.6). Without `lotStatsSummary`, the panel lists the wafers that have findings of their own.
 
 The header names the population: `Lot LOT123 · 13 wafers` when every wafer records the same lot ID, otherwise `26 wafers from 2 lots` (or just `13 wafers` when none records a lot). Statistics taken across the set follow the same rule — "lot median" only for one lot, "median of all wafers" otherwise — so a gallery that combines several lots never reads as one.
 
@@ -325,9 +324,7 @@ synchronous `Window`-with-live-`.document` handle this contract expects. Tauri
 hosts get the in-page fallback automatically with no configuration; a real
 Tauri-backed detach window would need a different mechanism entirely (a
 dedicated bootstrap page + IPC to pass the wafer data across, since there's no
-way to share a DOM reference between Tauri windows) — tracked as an open,
-unscoped item in tsmap's own issue log if you're building a Tauri host and want
-to pick this up.
+way to share a DOM reference between Tauri windows). There is no built-in support for that yet.
 
 ### 6.7 Shared bin legend & lot metadata strip
 
@@ -435,7 +432,7 @@ ctrl.destroy();
 
 ### 6.10 Insights tab
 
-Insights is on by default (pass `insights: { enabled: false }` to remove it). It adds a **Maps | Insights** switch at the far right of the chrome row, after the toolbar, in the same place in both views. Choosing **Insights** swaps the grid for a lot-wide chart suite, computed from every gallery item's `dies` — mutually exclusive with the grid view, since the chart suite wants the full body's room, not a side panel. The gallery grid's own state (mode, columns, etc.) is preserved underneath and restored when you switch back. A **Filter…** button, last in the same row, filters the gallery, a single map and Insights together: wafers whose conditions fail leave the grid, dimmed dies stay on the maps, and the Summary panel and Insights are analysed again over what is kept (`insights.filter`, `savedFilters` and their callbacks, in [render-map](render-map.md); the guide's [Filter section](../guide/galleries.md#the-filter) has the file format). Independent of the Summary panel (§6.5, opened separately) — the two toggle independently and neither hides the other's controls, since the Summary panel's click-to-highlight has nothing to act on while Insights has replaced the grid.
+Insights is on by default (pass `insights: { enabled: false }` to remove it). It adds a **Maps | Insights** switch in the chrome row, between **Summary** and **Filter…**, in the same place in both views. Choosing **Insights** swaps the grid for a lot-wide chart suite, computed from every gallery item's `dies` — mutually exclusive with the grid view, since the chart suite wants the full body's room, not a side panel. The gallery grid's own state (mode, columns, etc.) is preserved underneath and restored when you switch back. A **Filter…** button beside the switch filters the gallery, a single map and Insights together: wafers whose conditions fail leave the grid, dimmed dies stay on the maps, and the Summary panel and Insights are analysed again over what is kept (`insights.filter`, `savedFilters` and their callbacks, in [render-map](render-map.md); the guide's [Filter section](../guide/galleries.md#the-filter) has the file format). Independent of the Summary panel (§6.5, opened separately) — the two toggle independently and neither hides the other's controls, since the Summary panel's click-to-highlight has nothing to act on while Insights has replaced the grid.
 
 Insights has the same sub-tabs as the single-wafer version (§5.9) — **Overview**, **Distributions**, **Correlation**, and **Data**, whose **Statistics** view follows the Group by below with one set of tables per group, and whose **Wafers** view is the lot as one row per wafer — plus:
 

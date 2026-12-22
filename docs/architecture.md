@@ -11,7 +11,7 @@ This page explains the structure of `wafermap` from the outside in:
 1. what a user passes in,
 2. which public entry points handle each job,
 3. how the internal modules transform data, and
-4. how the rendered and analyzed outputs come back to the UI.
+4. how the rendered and analysed outputs come back to the UI.
 
 The short version is:
 
@@ -56,7 +56,7 @@ graph TB
 
 **What this shows**
 
-`buildWaferMap()` is the central data constructor. Once you have a `WaferMapResult`, you can render it directly, analyze it, or ship it to a Web Worker wrapper. In normal usage you do not recompute geometry for every display action; you build once, then reuse the result across rendering and analysis.
+`buildWaferMap()` is the central data constructor. Once you have a `WaferMapResult`, you can render it directly, analyse it, or ship it to a Web Worker wrapper. In normal usage you do not recompute geometry for every display action; you build once, then reuse the result across rendering and analysis.
 
 ## 2. Package layers
 
@@ -135,7 +135,7 @@ graph LR
 
 **What this shows**
 
-The codebase is organized as a stack. `core` is the pure foundation, `renderer` builds the data model used by the UI, `canvas-adapter` owns DOM and interaction, `stats` builds findings, and `worker` mirrors the expensive paths behind message passing. If you are deciding what to import, start with the highest layer that matches your task and drop lower only when you need more control.
+The codebase is organised as a stack. `core` is the pure foundation, `renderer` builds the data model used by the UI, `canvas-adapter` owns DOM and interaction, `stats` builds findings, and `worker` mirrors the expensive paths behind message passing. If you are deciding what to import, start with the highest layer that matches your task and drop lower only when you need more control.
 
 `insightsTab` and `charts/*` are internal to `canvas-adapter` — reachable only through `insights.enabled` (§5.9/§6.10 in the [API Reference](api.md)), not an independently importable subpath. The chart panels are pure DOM/canvas rendering; the actual per-chart computations (`capability`, `boxplot`, `histogram`, `correlation`, `scatter`, `yield`, `binPareto` under `stats/`) are public and importable from `/stats` on their own, if you want to drive a different chart library from the same numbers.
 
@@ -198,7 +198,7 @@ graph TB
 
 **What this shows**
 
-`buildView()` converts the map result into a drawable view: rectangles, overlays, labels, colors, and hover targets. `toCanvas()` renders that view onto a canvas and returns hit-testing and viewport information. Both are internal steps; a host draws through `renderWaferMap()` or `renderWaferGallery()`. `renderWaferMap()` wraps both steps with the interactive toolbar, selection, tooltips, and optional summary panel. `renderWaferGallery()` repeats the same display model across multiple cards and, via each card's expand button, detaches a card into its own `renderWaferMap()` instance in a separate window — falling back to an in-page floating window when a real separate window isn't available (e.g. inside Tauri/Electron).
+`buildView()` converts the map result into a drawable view: rectangles, overlays, labels, colours, and hover targets. `toCanvas()` renders that view onto a canvas and returns hit-testing and viewport information. Both are internal steps; a host draws through `renderWaferMap()` or `renderWaferGallery()`. `renderWaferMap()` wraps both steps with the interactive toolbar, selection, tooltips, and optional summary panel. `renderWaferGallery()` repeats the same display model across multiple cards and, via each card's expand button, detaches a card into its own `renderWaferMap()` instance in a separate window — falling back to an in-page floating window when a real separate window isn't available (e.g. inside Tauri/Electron).
 
 ## 5. Analysis and worker flow
 
@@ -233,7 +233,7 @@ graph LR
 
 The analysis layer consumes the same `WaferMapResult` that the renderer uses. That keeps the UI and the statistics in sync. `analyzeWaferMap()` produces a wafer-level summary, while `analyzeWaferLot()` adds cross-wafer patterns and trend information. If those computations are too heavy for the main thread, the worker entry point packages the same operations behind `postMessage` and `Promise`-based calls.
 
-The worker helper mirrors that shape: you send in a `WaferMapInput` or a batch of `WaferMapResult` objects, and the promise resolves with the computed `WaferMapResult`, `StatsSummary`, or `LotStatsSummary` depending on the request.
+The worker helper mirrors that shape: you send in a `WaferMapInput` or a batch of `WaferMapResult` objects, and the promise resolves with the computed `WaferMapResult`, `StatsSummary`, or `LotStatsSummary` depending on the request. `runWithAnalysis` builds and analyses in one trip and sends back both; `analyzeInputs` sends back only the analysis, which suits a large lot whose maps you build on the page.
 
 > The **Insights tab** (`insights.enabled`, §2 above) is a chart-suite view (`insightsTab`/`charts/*`), separate from the Summary panel. It draws its charts with the `stats` package's chart-data builders, which are the same computations behind the analysis output — capability, pass rates and region yield in `StatsSummary`/`LotStatsSummary` come from that code — and where a summary is already available it reuses its figures rather than rescanning the dies. So a chart and the analysis output never disagree about a number.
 

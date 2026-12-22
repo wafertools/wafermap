@@ -321,7 +321,7 @@ Named definition for one test parameter. The toolbar mode dropdown always offers
   unit?:       string  // SI base unit, e.g. "A", "V", "Ω", "F" — the formatter applies SI prefixes
                        // automatically (0.03 Ω → "30 mΩ"), so always pass the base unit, never a
                        // pre-scaled unit like "mA" or "µV"
-  logScale?:   boolean // when true, value normalization and the colorbar use log₁₀ scale for this test
+  logScale?:   boolean // when true, value normalisation and the colour bar use log₁₀ scale for this test
                        // silently falls back to linear when any die value is ≤ 0; default false
   limitLow?:   number  // lower test limit (STDF LO_LIMIT) in the same units as the test value
                        // values below this fail; drives the ▽/△ markers, limit pass/fail and yield
@@ -517,7 +517,7 @@ Named definition for one `die.metadata` key, opting it into the **`'metadata'` p
 }
 ```
 
-A key is only offered in the toolbar's "Metadata" mode-menu section when it appears in `metadataFields` **and** at least one die actually has that key set — presence in `metadataFields` is an explicit opt-in, never auto-detected. `values` is optional per field: distinct values with no override are still shown, auto-labeled with the raw (stringified) value and auto-colored from an ordered qualitative palette (assigned in natural alphanumeric order by value — so `D2` precedes `D10` rather than following it — making colors stable across reloads and the legend order predictable — not the pass/fail-flavored palette `hardBinColor` uses, since an arbitrary metadata field has no universal "good/bad" meaning).
+A key is only offered in the toolbar's "Metadata" mode-menu section when it appears in `metadataFields` **and** at least one die actually has that key set — presence in `metadataFields` is an explicit opt-in, never auto-detected. `values` is optional per field: distinct values with no override are still shown, auto-labelled with the raw (stringified) value and auto-coloured from an ordered qualitative palette (assigned in natural alphanumeric order by value — so `D2` precedes `D10` rather than following it — making colours stable across reloads and the legend order predictable — not the pass/fail-flavoured palette `hardBinColor` uses, since an arbitrary metadata field has no universal "good/bad" meaning).
 
 ```ts
 const result = buildWaferMap({
@@ -710,7 +710,7 @@ Partial dies are excluded from both numerator and denominator. Edge-excluded die
 **`units`** tells you the coordinate space of the physical coordinates (`die.physX`, `die.physY`) and wafer dimensions; `die.x`/`die.y` remain die grid positions (prober step coordinates):
 
 - `'mm'` — at least one physical dimension was known (die size or wafer diameter); physical coordinates (die.physX/die.physY and wafer dimensions) are expressed in millimetres.
-- `'normalized'` — only grid positions were supplied; physical coordinates are in normalized units (aspect ratio preserved) with `pitchX = 1` normalized unit by convention.
+- `'normalized'` — only grid positions were supplied; physical coordinates are in normalised units (aspect ratio preserved) with `pitchX = 1` normalized unit by convention.
 
 ### 4.3 Inference levels
 

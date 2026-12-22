@@ -14,8 +14,7 @@
     "wafermap/stats":          "../dist/packages/stats/index.js"
   } }</script>
   <style>
-    /* A gallery scrolls as the page, not inside a bounded box — see the note in
-       statistics.html for why. */
+    /* The page itself scrolls, so the gallery's own top row can stay in view. */
     .demo-content { padding: 0; }
     #stage { width: 100%; }
   </style>
@@ -31,19 +30,28 @@
   </header>
 
   <div class="demo-intro">
-    A logic chip at wafer sort, with the kind of bin list a real program has: hard bins 1 and 2 are
-    both passes (two speed grades), the failing hard bins run from 3 to 20 with gaps, and every hard
-    bin has soft bins numbered under it (1502 is soft bin 2 of hard bin 15). Each failure mode has its
-    own pattern — opens around the edge, a cluster of shorts, IDDQ at the centre, a memory BIST scratch —
-    so you can match a colour to a shape.
-    <strong>A bin's colour comes from its number</strong>: passing bins take greens counting from
-    bin 1, and failing bins take the fail colours counting from bin 2 — so bin 3 is always the second
-    fail colour, and red (bin 2's) goes unused here because bin 2 passes. Colour never depends on how
-    many dies a bin has, so hard bin 7 is the same colour on every wafer here and in any other lot of
-    this program. Use the toolbar's <strong>Plot mode</strong> menu to switch to <strong>Soft bin</strong> — the 29 failing
-    soft bins outnumber Classic's 23 fail colours, so some share a colour and the
-    <strong>Data warnings</strong> indicator names them. The <strong>Colours</strong> menu switches to
-    <strong>Okabe-Ito</strong>, made for colour-blind readers, which has 12 fail colours and so more sharing.
+    <p class="lead">A bin keeps the same colour on every wafer and in every lot, because its colour comes from its number. This lot has 15 hard bins and 32 soft bins.</p>
+    <ul class="try">
+      <li>Find one bin's colour on all four wafers</li>
+      <li>Choose <strong>Plot mode → Soft bin</strong>: there are more failing bins than colours, so some share one, and <strong>Data warnings</strong> names them</li>
+      <li>Choose <strong>Okabe-Ito</strong> in <strong>Colours</strong>, a scheme for colour-blind readers</li>
+    </ul>
+    <details>
+      <summary>How it works</summary>
+      A logic chip at wafer sort, with the kind of bin list a real program has: hard bins 1 and 2 are
+      both passes (two speed grades), the failing hard bins run from 3 to 20 with gaps, and every hard
+      bin has soft bins numbered under it (1502 is soft bin 2 of hard bin 15). Each failure mode has its
+      own pattern — opens around the edge, a cluster of shorts, IDDQ at the centre, a memory BIST scratch —
+      so you can match a colour to a shape.
+      <strong>A bin's colour comes from its number</strong>: passing bins take greens counting from
+      bin 1, and failing bins take the fail colours counting from bin 2 — so bin 3 is always the second
+      fail colour, and red (bin 2's) goes unused here because bin 2 passes. Colour never depends on how
+      many dies a bin has, so hard bin 7 is the same colour on every wafer here and in any other lot of
+      this program. Use the toolbar's <strong>Plot mode</strong> menu to switch to <strong>Soft bin</strong> — the 29 failing
+      soft bins outnumber Classic's 23 fail colours, so some share a colour and the
+      <strong>Data warnings</strong> indicator names them. The <strong>Colours</strong> menu switches to
+      <strong>Okabe-Ito</strong>, made for colour-blind readers, which has 12 fail colours and so more sharing.
+    </details>
   </div>
 
   <div class="demo-content">

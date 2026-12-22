@@ -125,6 +125,8 @@ Pass an array of results (or factory functions for large lots) to render a card 
 <div bind:this={host} />
 ```
 
+When `wafers` changes later, call `ctrl.setItems(newItems)` rather than building the gallery again: it keeps the reader's view. See [Replacing the data](guide/galleries.md#replacing-the-data).
+
 ## Adding statistical findings
 
 `analyzeWaferMap` is a pure function — run it alongside `buildWaferMap` and pass the result to `renderWaferMap`. A **Summary** button appears in the toolbar automatically.
@@ -175,6 +177,6 @@ ctrl = renderWaferMap(host, result, {
 - [Your first wafer map](examples/first-map.html)
 - [CSV loading demo](examples/csv-data.html)
 - [Statistical findings](examples/statistics.html#findings)
-- [Lot gallery](examples/statistics.html#lot-gallery)
+- [Lot gallery](examples/lot.html#lot-gallery)
 - [Web Worker](examples/worker.html)
 - [Troubleshooting](troubleshooting.md)

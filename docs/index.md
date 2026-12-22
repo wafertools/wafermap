@@ -8,7 +8,7 @@ hide:
 
 # wafermap
 
-<img src="images/hero-test-values.png" alt="wafermap demo" style="max-width:640px; display:block; margin:8px 0;" />
+<img src="images/hero-test-values.png" alt="wafermap demo" style="max-width:min(640px, 100%); height:auto; display:block; margin:8px 0;" />
 
 A JavaScript library for rendering interactive wafer maps from semiconductor test data. Hard bins, soft bins, test values, retest runs, edge exclusion, and test limits are native inputs — no pre-processing required.
 

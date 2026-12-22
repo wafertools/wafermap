@@ -3,60 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Web Worker — wafermap guide</title>
-  <meta name="description" content="Build a large wafer map off the main thread with wafermap&#x27;s Web Worker, so the page stays responsive. Live demo.">
+  <title>A large lot in a web worker — wafermap guide</title>
+  <meta name="description" content="Analyse a large lot of wafers in a web worker with a progress bar, so the page stays usable. Compare it with doing the same work on the page.">
   <link rel="stylesheet" href="demo.css">
   <script src="demo-nav.js" defer></script>
   <script type="importmap">{ "imports": {
-    "wafermap":                "../dist/index.js",
+    "wafermap":        "../dist/index.js",
     "wafermap/render": "../dist/packages/canvas-adapter/index.js",
-    "wafermap/worker":         "../dist/packages/worker/index.js"
+    "wafermap/stats":  "../dist/packages/stats/index.js",
+    "wafermap/worker": "../dist/packages/worker/index.js"
   } }</script>
   <style>
-    /* Loading overlay sits on top of the canvas card until the worker resolves */
-    .loading-overlay {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 12px;
-      background: var(--surface);
-      border-radius: var(--radius);
-      z-index: 10;
-      transition: opacity .2s;
-    }
-    .loading-overlay.hidden { opacity: 0; pointer-events: none; }
-
-    .spinner {
-      width: 36px;
-      height: 36px;
-      border: 3px solid var(--border);
-      border-top-color: var(--accent);
-      border-radius: 50%;
-      animation: spin .7s linear infinite;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
-
-    .loading-label {
-      font-size: 13px;
-      color: var(--muted);
-    }
-
-    .timing-badge {
-      position: absolute;
-      bottom: 10px;
-      right: 10px;
-      background: rgba(15, 23, 42, .72);
-      color: #e2e8f0;
-      font-size: 12px;
-      font-weight: 600;
-      padding: 3px 10px;
-      border-radius: 20px;
-      pointer-events: none;
-      font-family: var(--mono);
-    }
+    /* The page itself scrolls, so the gallery's own top row can stay in view. */
+    .demo-content { padding: 14px; }
+    #stage { width: 100%; }
+    .results { width: 100%; }
+    .results .kv { width: auto; margin-bottom: 14px; }
+    .results .kv td { width: auto; padding-right: 24px; font-size: 13px; }
+    .track { width: 96px; height: 12px; border-radius: var(--radius-pill); background: var(--border); }
+    .dot { display: block; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); }
+ 
   </style>
 </head>
 <body class="demo-page">
@@ -64,96 +30,181 @@
   <header class="demo-header">
     <span class="demo-logo">wafer<em>map</em></span>
     <div class="demo-sep"></div>
-    <span class="demo-title">Processing large datasets with a Web Worker</span>
-    <span class="demo-desc">
-      createWafermapWorker · off-thread buildWaferMap · loading state · render on resolve
-    </span>
+    <span class="demo-title">A large lot in a web worker</span>
   </header>
 
   <div class="demo-intro">
-    <code>buildWaferMap</code> is CPU-intensive on large datasets and would block the main thread.
-    <code>createWafermapWorker</code> wraps a native <code>Worker</code> and runs <code>buildWaferMap</code> off-thread — the page stays responsive while building.
-    The loading spinner is shown until <code>worker.run(input)</code> resolves; the timing badge shows how long the worker took.
-    Rendering (<code>renderWaferMap</code>) always runs on the main thread after the promise resolves.
-    <strong>Note:</strong> the worker trades total speed for responsiveness. The input is copied into the worker and the built dies are copied back (test values are moved, not copied), so it is slower overall than building directly and only pays off when a build is large enough to visibly freeze the page. For small datasets, build on the main thread. Results passed as columns (<code>DieColumns</code>) cross fastest; rows are copied on the page, which still freezes it briefly.
+    <p class="lead">A large lot takes a moment to analyse. Done in a worker, the page keeps working meanwhile. Done on the page, everything stops until it is finished.</p>
+    <ul class="try">
+      <li>Click <strong>In a worker</strong> and watch the moving dot: it keeps moving</li>
+      <li>Click <strong>On the page</strong>: the dot stops</li>
+      <li>Compare the longest stop of each</li>
+    </ul>
+    <details>
+      <summary>How it works</summary>
+      <code>createWafermapWorker</code> wraps a browser <code>Worker</code>. <code>analyzeInputs</code> builds and analyses the lot there and sends back
+      only the analysis, calling <code>onProgress</code> as it goes. The page builds the maps itself meanwhile, one wafer at a time,
+      with a pause between them. For a large lot this is quicker than having the maps sent back, because every die sent
+      back has to be made again on the page.
+      <br>
+      For one wafer, <code>run</code> builds the map in the worker and <code>runWithAnalysis</code> builds and analyses it. A worker does not make the
+      work faster: it stops the work from blocking the page. For a small lot, call <code>buildWaferMap</code> and
+      <code>analyzeWaferLot</code> directly. The results here are columns (<code>DieColumns</code>), which are copied to the worker faster than one object per die.
+ 
+    </details>
+  </div>
+
+  <div class="demo-controls">
+    <div class="ctrl-group">
+      <span class="ctrl-label">Analyse the lot</span>
+      <button class="toggle-btn" id="in-worker">In a worker</button>
+      <button class="toggle-btn" id="on-page">On the page</button>
+    </div>
+    <div class="ctrl-sep"></div>
+    <span class="track" aria-hidden="true"><span class="dot" id="dot"></span></span>
+    <progress id="bar" max="1" value="0" aria-label="Progress"></progress>
+    <span id="message" role="status"></span>
+ 
   </div>
 
   <div class="demo-content">
-    <div class="canvas-card flex-1">
-      <!-- Loading overlay is shown while the worker runs -->
-      <div class="loading-overlay" id="overlay">
-        <div class="spinner"></div>
-        <span class="loading-label" id="loading-label">Building wafer map…</span>
-      </div>
-      <div id="map"></div>
-      <div class="timing-badge" id="timing" style="display:none"></div>
+    <div class="results">
+      <table class="kv">
+        <tr><td></td><td>Total time</td><td>Longest stop</td></tr>
+        <tr><td>In a worker</td><td id="worker-total">—</td><td id="worker-stop">—</td></tr>
+        <tr><td>On the page</td><td id="page-total">—</td><td id="page-stop">—</td></tr>
+      </table>
+      <div id="stage"></div>
     </div>
+ 
   </div>
 
   <script type="module">
-    import { renderWaferMap }        from 'wafermap/render';
-    import { createWafermapWorker }  from 'wafermap/worker';
-    import {
-      makeResults, WAFER_CONFIG, DIE_CONFIG,
-      HBIN_DEFS, SBIN_DEFS, TEST_DEFS,
-    } from './data.js';
+    import { buildWaferMap }        from 'wafermap';
+    import { renderWaferGallery }   from 'wafermap/render';
+    import { analyzeWaferLot }      from 'wafermap/stats';
+    import { createWafermapWorker } from 'wafermap/worker';
 
-    // ── Create the worker ──────────────────────────────────────────────────────
-    //
-    // Point a native Worker at the compiled worker script.  The worker
-    // runs buildWaferMap off the main thread so large datasets don't block
-    // rendering or user interaction.
-    //
     // In a bundler (Vite, webpack) you would write:
-    //   import workerUrl from 'wafermap/worker-script?url';
+    //   import workerUrl from '@wafertools/wafermap/worker-script?url';
     //   const worker = createWafermapWorker(new Worker(workerUrl, { type: 'module' }));
-    const rawWorker = new Worker(
-      '../dist/packages/worker/wafermap.worker.js',
-      { type: 'module' },
-    );
-    const worker = createWafermapWorker(rawWorker);
+    const worker = createWafermapWorker(new Worker('../dist/packages/worker/wafermap.worker.js', { type: 'module' }));
 
-    // ── Prepare the input ──────────────────────────────────────────────────────
-    //
-    // worker.run() accepts the same WaferMapInput as buildWaferMap — the
-    // input is copied to the worker thread and processed there.
-    const input = {
-      results:     makeResults({ seed: 7, quadrant: true, edgeFail: true }),
-      waferConfig: WAFER_CONFIG,
-      dieConfig:   DIE_CONFIG,
-      hbinDefs:    HBIN_DEFS,
-      sbinDefs:    SBIN_DEFS,
-      testDefs:    TEST_DEFS,
-      passBins:    [1],
-    };
+    // ── The lot: 25 wafers of 300 mm with 3.5 mm dies, and 24 measured tests ──────
+    const WAFERS = 25, TESTS = 24, PITCH = 3.5, RADIUS = 150;
+    const testDefs = Array.from({ length: TESTS }, (_, t) => ({ testNumber: 2000 + t, name: `Param ${t + 1}`, unit: 'mV', limitHigh: 135 }));
 
-    // ── Run buildWaferMap off-thread ───────────────────────────────────────────
-    const t0 = performance.now();
-    const result = await worker.run(input);
-    const elapsed = (performance.now() - t0).toFixed(0);
+    /** Repeatable random numbers, so the lot is the same every time. */
+    function random(seed) {
+      return () => {
+        seed = (seed + 0x6D2B79F5) | 0;
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
 
-    // Worker is no longer needed — terminate it to free the thread.
-    worker.terminate();
+    const n = Math.floor(RADIUS / PITCH), positions = [];
+    for (let y = -n; y <= n; y++) {
+      for (let x = -n; x <= n; x++) {
+        if (Math.hypot(Math.abs(x) + 0.5, Math.abs(y) + 0.5) * PITCH <= RADIUS - 1) positions.push([x, y]);
+      }
+    }
+    const COUNT = positions.length;
 
-    // ── Render once the promise resolves ──────────────────────────────────────
-    //
-    // renderWaferMap always runs on the main thread — only
-    // buildWaferMap is offloaded.  The returned WaferMapResult is identical
-    // to what buildWaferMap would have returned directly.
-    renderWaferMap(document.getElementById('map'), result, {
-      viewOptions: {
-        plotMode: 'hardBin',
-        testDefs: TEST_DEFS,
-      },
-      statsSummary: undefined, // no stats in this demo — focus is the worker pattern
-      showHelpButton: true,
+    /** One wafer as columns: an array for each field, one value for each die. */
+    function makeInput(w) {
+      const rnd = random(w + 1), indices = Int32Array.from({ length: COUNT }, (_, i) => i);
+      const edge = positions.map(([x, y]) => Math.hypot(x, y) / n);
+      const testValues = {};
+      for (const [t, def] of testDefs.entries()) {
+        const values = new Float32Array(COUNT);
+        for (let i = 0; i < COUNT; i++) values[i] = 100 + (rnd() + rnd() + rnd() - 1.5) * 16 + (t === 0 ? 12 * edge[i] ** 6 : 0);
+        testValues[def.testNumber] = { indices, values };
+      }
+      return {
+        results: {
+          count: COUNT,
+          x: Int32Array.from(positions, p => p[0]),
+          y: Int32Array.from(positions, p => p[1]),
+          hbin: Uint32Array.from(edge, e => (rnd() < 0.03 + (e > 0.88 ? 0.12 : 0) ? 2 : 1)),
+          testValues,
+        },
+        dieConfig:   { width: PITCH, height: PITCH },
+        waferConfig: { diameter: 2 * RADIUS, metadata: { lot: 'BIG-LOT', waferId: `W${String(w + 1).padStart(2, '0')}` } },
+        testDefs, passBins: [1],
+      };
+    }
+    const inputs = Array.from({ length: WAFERS }, (_, w) => makeInput(w));
+
+    // ── The two ways ──────────────────────────────────────────────────────────────
+    const bar = document.getElementById('bar'), stage = document.getElementById('stage');
+    const say = text => { document.getElementById('message').textContent = text; };
+    const nextFrame = () => new Promise(done => requestAnimationFrame(() => setTimeout(done, 0)));
+
+    async function inWorker() {
+      // Every test value is compared here, whatever the size of the lot.
+      const analysis = worker.analyzeInputs(inputs, { enableTestValueAnalysis: true }, true, p => {
+        bar.value = ((p.phase === 'building' ? 0 : p.total) + p.done) / (2 * p.total);
+        say(`${p.phase === 'building' ? 'Building' : 'Analysing'} wafer ${p.done} of ${p.total}`);
+      });
+      const items = [];
+      for (const input of inputs) { items.push(buildWaferMap(input)); await nextFrame(); }
+      return { items, lot: (await analysis).lotSummary };
+    }
+
+    async function onPage() {
+      say('Working…');
+      await nextFrame();
+      const items = inputs.map(input => buildWaferMap(input));
+      return { items, lot: analyzeWaferLot(items, { enableTestValueAnalysis: true }) };
+    }
+
+    // ── Run one and time it ───────────────────────────────────────────────────────
+    const buttons = [document.getElementById('in-worker'), document.getElementById('on-page')];
+    let gallery = null;
+
+    async function run(id, work) {
+      for (const b of buttons) b.disabled = true;
+      gallery?.destroy();
+      gallery = null;
+      bar.value = 0;
+      let stop = 0, last = performance.now(), running = true;
+      const watch = () => {   // the longest time between two frames is how long the page stood still
+        const now = performance.now();
+        stop = Math.max(stop, now - last);
+        last = now;
+        if (running) requestAnimationFrame(watch);
+      };
+      requestAnimationFrame(watch);
+      const start = performance.now();
+      const { items, lot } = await work();
+      const total = performance.now() - start;
+      await nextFrame();
+      await nextFrame();
+      running = false;
+      bar.value = 1;
+      document.getElementById(`${id}-total`).textContent = `${(total / 1000).toFixed(1)} s`;
+      document.getElementById(`${id}-stop`).textContent  = `${(stop / 1000).toFixed(1)} s`;
+      say(`${WAFERS} wafers, ${(WAFERS * COUNT).toLocaleString()} dies, ${TESTS} tests: done`);
+      gallery = renderWaferGallery(stage, items, {
+        lotStatsSummary: lot, arrangement: { sort: 'yieldLow', small: true }, showHelpButton: true,
+      });
+      for (const b of buttons) b.disabled = false;
+    }
+
+    buttons[0].addEventListener('click', () => run('worker', inWorker));
+    buttons[1].addEventListener('click', () => run('page', onPage));
+
+    // A dot that moves only while the page is free to draw it.
+    const dot = document.getElementById('dot');
+    requestAnimationFrame(function move(now) {
+      dot.style.transform = `translateX(${(Math.sin(now / 300) + 1) * 42}px)`;
+      requestAnimationFrame(move);
     });
 
-    // Hide loading overlay and show timing
-    document.getElementById('overlay').classList.add('hidden');
-    const timingEl = document.getElementById('timing');
-    timingEl.textContent = `worker: ${elapsed} ms`;
-    timingEl.style.display = '';
+    run('worker', inWorker);
+ 
   </script>
 
 </body>

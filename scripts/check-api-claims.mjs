@@ -135,7 +135,7 @@ function tsmapFigures() {
       i++;
     }
     if (start !== null) {
-      options = new Set([...main.slice(start, i).matchAll(/^\s{4,8}([a-zA-Z]\w*)\s*:/gm)].map(m => m[1])).size;
+      options = new Set([...main.slice(start, i).matchAll(/^ {6}([a-zA-Z]\w*)\s*[:,]/gm)].map(m => m[1])).size;
     }
   }
   return { imported: imported.size, options };
@@ -158,11 +158,11 @@ const ts = tsmapFigures();
 if (ts === null) {
   console.log('note: ../tsmap not present — the "N of ~M exports" claims were skipped');
 } else {
-  claim(/imports \*\*(\d+)\*\* of its ~\d+ exports/g, ts.imported, "tsmap's import count");
-  claim(/imports \*\*(\d+)\*\* of its ~\d+ exports/g, ts.imported, "tsmap's import count", 'README.md');
+  claim(/imports \*\*(\d+)\*\* of its ~\d+ (?:runtime )?exports/g, ts.imported, "tsmap's import count");
+  claim(/imports \*\*(\d+)\*\* of its ~\d+ (?:runtime )?exports/g, ts.imported, "tsmap's import count", 'README.md');
   // `[\s>]+` not `\s+`: the claim sits in a blockquote and wraps, so the text
   // between "passes" and the number is "\n> " — a marker, not just whitespace.
-  claim(/passes[\s>]+\*\*(\d+)\*\*:/g,                 ts.options,  "tsmap's option count");
+  claim(/this library, passes[\s>]+(\d+)\./g,          ts.options,  "tsmap's option count");
   // The org site and org profile are separate repos; both skip cleanly if absent.
   for (const f of ['../wafertools.github.io/docs/index.md', '../.github/profile/README.md']) {
     const path = resolve(root, f);

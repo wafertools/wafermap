@@ -266,7 +266,7 @@
   </div>
   <button id="run-btn">▶ Run benchmark</button>
   <span class="run-count" id="run-count" style="display:none"></span>
-  <span class="run-note">Click Run to load data and time both renders. Click again for a warmer run.</span>
+  <span class="run-note">The first run starts by itself. Click Run again for a warmer run.</span>
 </div>
 
 <div class="comparison-grid">
@@ -295,7 +295,7 @@
     </div>
     <div class="panel-footer" id="wmap-footer">
       <code>buildWaferMap({ results })</code> then <code>renderWaferMap(el, result)</code>
-      <span class="note">Showing to-scale wafer boundary, bottom notch, XY axis indicator and ring overlays — plus a graduated colorbar with LSL/USL spec markers (out-of-spec dies flagged with ▽/△ markers) in Test&nbsp;values mode. None of these exist in the Plotly panel.</span>
+      <span class="note">Showing to-scale wafer boundary, bottom notch, XY axis indicator and ring overlays — plus a graduated colour bar with LSL/USL spec markers (out-of-spec dies flagged with ▽/△ markers) in Test&nbsp;values mode. None of these exist in the Plotly panel.</span>
       <span class="note">The <strong>built-in toolbar</strong> (above the map) lets you configure plot mode, colour scheme, overlays, legend, rotate/flip (in its View menu) and more live — no code changes.</span>
     </div>
   </div>
@@ -765,7 +765,7 @@
   async function run() {
     const btn = document.getElementById('run-btn');
 
-    // This is the one page here that needs the network: Plotly is the thing
+    // This page needs the network: Plotly is the thing
     // being compared against, and it loads from a CDN. In the offline examples
     // package that script simply never arrives, so say so plainly rather than
     // failing with a bare "Plotly is not defined".
@@ -777,8 +777,7 @@
         'background:#fffbeb; border:1px solid #f59e0b; border-left-width:3px; border-radius:6px">' +
         '<strong>Plotly.js could not be loaded.</strong><br>' +
         'This comparison benchmarks wafermap against Plotly, which is fetched from ' +
-        '<code>cdn.plot.ly</code> — so this page, alone among the examples, needs an ' +
-        'internet connection. Every other page works offline.<br><br>' +
+        '<code>cdn.plot.ly</code>, so this page needs an internet connection.<br><br>' +
         'Connect and reload, or see the published version at ' +
         '<a href="https://wafertools.github.io/wafermap/examples/comparison.html">' +
         'wafertools.github.io/wafermap</a>.' +
@@ -834,10 +833,13 @@
       document.getElementById('notes-bar').classList.remove('visible');
       resetTimings();
       document.getElementById('run-btn').textContent = '▶ Run benchmark';
+      if (!document.getElementById('run-btn').disabled) run();
     });
   });
 
   document.getElementById('run-btn').addEventListener('click', run);
+  // Start with both maps drawn, so the page is not empty until the button is found.
+  run();
 
   // ── The analysis panel below the benchmark ─────────────────────────────────
   // Deliberately NOT part of the timed comparison. The benchmark measures build

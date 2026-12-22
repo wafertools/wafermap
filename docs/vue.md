@@ -225,5 +225,5 @@ export const useWaferStore = defineStore('wafer', {
 
 - [API reference](api.md)
 - [Statistical findings](examples/statistics.html#findings)
-- [Lot gallery](examples/statistics.html#lot-gallery)
+- [Lot gallery](examples/lot.html#lot-gallery)
 - [Web Worker](examples/worker.html)

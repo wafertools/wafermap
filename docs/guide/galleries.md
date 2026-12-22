@@ -168,6 +168,36 @@ summary — detach the card into its own window and click its Summary button to
 see ring, quadrant, sector, and cluster findings on the aggregated map.  No extra
 code is required.
 
+### Arranging the cards
+
+**Arrange**, in the top row beside **View**, lets the reader sort the maps by yield or name, group them by a wafer
+attribute, and show them as **small maps**, so a 25-wafer lot fits on one screen. It is there whenever the gallery holds two wafers or more.
+Pass `arrangement` to choose how the gallery opens:
+
+```ts
+renderWaferGallery(container, items, {
+  lotStatsSummary: lot,
+  arrangement: { sort: 'yieldLow', groupBy: 'processSplit', small: true },
+});
+```
+
+`groupBy` is a key of the wafer's metadata, and is the same setting as **Group by** in Insights.
+
+**→ [Demo: A whole lot on one screen](../examples/whole-lot.html)**
+
+### Replacing the data
+
+When the data changes, call `setItems` on the controller instead of building the gallery again. The view stays as the
+reader left it: the plot mode, the arrangement, the filter and the open tab. Pass the new analysis with the items:
+
+```ts
+const gallery = renderWaferGallery(container, items, { lotStatsSummary: lot });
+// later, when more wafers are ready:
+gallery.setItems(newItems, { lotStatsSummary: analyzeWaferLot(newItems) });
+```
+
+**→ [Demo: Adding wafers as they arrive](../examples/live-update.html)**
+
 ### Summary panel in a gallery
 
 For a gallery, call `analyzeWaferLot` and pass the result as `lotStatsSummary` — that's all you need. `analyzeWaferLot` runs per-wafer analysis internally, so the result contains complete findings for every wafer. **Summary** in the top row opens and closes one panel for the lot, read in the order an engineer checks a lot:
@@ -195,8 +225,8 @@ renderWaferGallery(container, items);
 // → Each card's own window shows its own per-wafer summary
 ```
 
-**→ [Demo: Building a lot gallery](../examples/statistics.html#lot-gallery)**  
-See also: [Demo: Lot-level findings with stacked modes](../examples/statistics.html#lot-findings)
+**→ [Demo: Building a lot gallery](../examples/lot.html#lot-gallery)**  
+See also: [Demo: Lot-level findings with stacked modes](../examples/lot.html#lot-findings)
 
 ![Gallery in Stacked hard bins mode — one card per bin aggregated across the lot](../images/guide-gallery-stacked-bins.png)
 
@@ -273,7 +303,7 @@ const newLotSummary = analyzeWaferLot(newResults);
 ctrl.setLotStatsSummary(newLotSummary);
 ```
 
-**→ [Demo: Lot-level statistical findings](../examples/statistics.html#lot-findings)**
+**→ [Demo: Lot-level statistical findings](../examples/lot.html#lot-findings)**
 
 
 ![Lot findings gallery with panel open](../images/guide-lot-findings-gallery.png)
@@ -290,7 +320,7 @@ renderWaferMap(container, result, { insights: { enabled: true } });
 renderWaferGallery(container, items, { insights: { enabled: true } });
 ```
 
-Either way, a **Maps | Insights** switch appears at the far right of the toolbar row, after the toolbar, and stays in the same place in both views. Choosing **Insights** swaps the map (or gallery grid) for the chart suite; choosing **Maps** — the toolbar stays visible and usable throughout — returns to the map. Pass `defaultOpen: true` to land on the charts instead of the map, for a surface where the analysis is the point rather than an option — the [Insights example](../examples/insights.html) does exactly that. Panels read parametric test values, so pass `testDefs` to `buildWaferMap` if you want the pass-rate chart, capability, box plots, histograms, the trend chart, correlation, and scatter to have data; yield and bin pareto only need `die.hbin`/`die.sbin`.
+Either way, a **Maps | Insights** switch appears in the toolbar row, between **Summary** and **Filter…**, and stays there in both views. Choosing **Insights** swaps the map (or gallery grid) for the chart suite; choosing **Maps** — the toolbar stays visible and usable throughout — returns to the map. Pass `defaultOpen: true` to land on the charts instead of the map, for a surface where the analysis is the point rather than an option — the [Insights example](../examples/insights.html) does exactly that. Panels read parametric test values, so pass `testDefs` to `buildWaferMap` if you want the pass-rate chart, capability, box plots, histograms, the trend chart, correlation, and scatter to have data; yield and bin pareto only need `die.hbin`/`die.sbin`.
 
 The top row keeps its place while Insights is open: **Colours**, **Maps | Insights**, **Filter…**, **Reports**, **Expand** and
 **Help** stay where they were, and only the controls that act on the map itself (the map tools, **Plot mode**, **View** and
@@ -331,7 +361,7 @@ renderWaferGallery(container, items, {
 
 The **Data** sub-tab shows the same scope as tables — per-test statistics, every die, and one row per wafer — with **Export CSV** and **Copy** on each, and the Dies table can be written wide (a column per test) or long (a row per die per test). The export hook is the one you already pass: `onSaveText` receives a string, or a `Blob` for a table of a million cells or more, so write `blob.stream()` for that case. Details in the [API reference](../api/render-map.md#59-insights-tab).
 
-Passing `lotStatsSummary` (see [Lot-level statistical findings](#lot-level-statistical-findings)) also makes the yield panel reuse each wafer's already-computed yield instead of recomputing it — so the Insights tab's numbers always agree with the gallery's own Summary panel and any exported report. Each panel consumes an active grouping in whatever way suits that chart type: yield/bin-pareto/box-plot draw one row per group with click-to-drill; histogram overlays one series per group; capability and correlation restrict to one group at a time via their own "Group:" dropdown (combining groups in either would mislead); scatter never restricts, colouring every group's points instead. Full behavior for each panel is in the [API reference](../api/gallery.md#610-insights-tab).
+Passing `lotStatsSummary` (see [Lot-level statistical findings](#lot-level-statistical-findings)) also makes the yield panel reuse each wafer's already-computed yield instead of recomputing it — so the Insights tab's numbers always agree with the gallery's own Summary panel and any exported report. Each panel consumes an active grouping in whatever way suits that chart type: yield/bin-pareto/box-plot draw one row per group with click-to-drill; histogram overlays one series per group; capability and correlation restrict to one group at a time via their own "Group:" dropdown (combining groups in either would mislead); scatter never restricts, colouring every group's points instead. Full behaviour for each panel is in the [API reference](../api/gallery.md#610-insights-tab).
 
 For a single wafer, or a gallery where nothing varies, there's simply no "Group by" control to show — every panel already displays that population directly.
 
@@ -343,7 +373,7 @@ The histogram, the correlation matrix and the scatter each draw one shared chart
 
 Clicking a leaf row in the yield bar or the box plot — or a point on the trend chart — opens that wafer in a modal. A box-plot click is context-aware: it opens the wafer already in **test-value mode on the test you were looking at**, not the toolbar's default plot mode — so drilling from "Idsat" in the box plot lands you on the Idsat colour map, not a hard-bin view you'd have to switch away from.
 
-**→ [Demo: Your first wafer map](../examples/first-map.html)** and **[Demo: Building a lot gallery](../examples/statistics.html#lot-gallery)** both have the Insights tab enabled — choose **Insights** in the **Maps | Insights** switch in either to try it. **[Demo: Chart gallery](../examples/insights.html)** opens on it and lists every chart and table the tab holds.
+**→ [Demo: Your first wafer map](../examples/first-map.html)** and **[Demo: Building a lot gallery](../examples/lot.html#lot-gallery)** both have the Insights tab enabled — choose **Insights** in the **Maps | Insights** switch in either to try it. **[Demo: Chart gallery](../examples/insights.html)** opens on it and lists every chart and table the tab holds.
 
 ### Saved charts: the My charts tab, kept by the host
 
@@ -371,7 +401,7 @@ its native dialog as `onPickPlotsFile`). The reader is lenient: it keeps every r
 
 ### The filter
 
-**Filter…**, the last button in the toolbar row (it keeps that place on a map, in the gallery and in Insights), narrows
+**Filter…**, beside the **Maps | Insights** switch on a map, in the gallery and in Insights, narrows
 the gallery, a single map and every Insights tab to the wafers and dies that meet conditions the reader sets. It is one
 filter, shown above whichever view is open while it exists: setting it in one view sets it in the others. A condition on a
 wafer field (split, yield) removes that wafer's card; one on a die field (bin, ring, a test) draws the dies it drops faded
@@ -659,7 +689,9 @@ const html = renderLotReportHtml(waferMapResults);   // each may carry a label a
 fs.writeFileSync('lot-report.html', html);           // or openReportModal(html) in a page
 ```
 
-The Summary panel's "Summary report" button in `renderWaferMap` and `renderWaferGallery` uses the same builders — you only need to call them yourself for a custom export flow.
+**Summary report**, in the **Reports** menu of `renderWaferMap` and `renderWaferGallery`, uses the same builders — you only need to call them yourself for a custom export flow. `reportActions: [{ label, run }]` adds your own entries to that menu.
+
+**→ [Demo: Reports from your own code](../examples/reports.html)**
 
 **Embedded hosts (Tauri, Electron, WebView2).** The report modal's "Open as full page" link uses `window.open`. In hosts where that is blocked, register a custom opener once at startup:
 

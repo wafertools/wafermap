@@ -19,16 +19,21 @@ const notLegendRow = (swatches) => (t) => !swatches.some(s => Math.abs(t.y - (s.
 const FONT_RE = /(\d+(?:\.\d+)?)px/;
 
 /** Draws a 600x600 canvas and returns the swatch rectangles (legend) and the text boxes by font size. */
-function draw(legendPosition) {
+function draw(legendPosition, { reticle } = {}) {
   const result = buildWaferMap({
     results: Array.from({ length: 100 }, (_, k) => ({ x: k % 10, y: Math.floor(k / 10), hbin: 1 + (k % 4) })),
     waferConfig: { diameter: 100 }, dieConfig: { width: 8, height: 8 }, passBins: [1],
+    ...(reticle ? { reticleConfig: reticle } : {}),
   });
-  const { view } = withView(result, { plotMode: 'hardBin' });
-  const calls = { swatches: [], texts: [] };
+  const { view } = withView(result, { plotMode: 'hardBin', ...(reticle ? { showReticle: true } : {}) });
+  const calls = { swatches: [], texts: [], clips: [], transform: null };
+  let rect = null;
   const ctx = new Proxy({ font: '12px sans-serif', textAlign: 'left' }, {
     get: (t, p) => {
       if (p in t) return t[p];
+      if (p === 'setTransform') return (a, _b, _c, _d, e) => { calls.transform = { a, e }; };
+      if (p === 'rect') return (x, _y, w) => { rect = { x, w }; };
+      if (p === 'clip') return () => { if (calls.transform && rect) calls.clips.push(calls.transform.e + (rect.x + rect.w) * calls.transform.a); };
       if (p === 'measureText') return (s) => ({ width: String(s).length * 6 });
       if (p === 'fillRect') return (x, y, w, h) => { if (w === SWATCH && h === SWATCH) calls.swatches.push({ x, y, w, h }); };
       if (p === 'fillText') return (s, x, y) => {
@@ -77,5 +82,14 @@ test('x-axis labels stay within the dies whichever way the legend sits', () => {
       .filter(t => !swatches.some(s => Math.abs(t.y - (s.y + SWATCH / 2)) < 2 && t.x0 >= s.x));
     assert.ok(xLabels.length > 0, pos);
     for (const t of xLabels) assert.ok(Number(t.s) >= -6 && Number(t.s) <= 6, `${pos}: label "${t.s}" is beyond the dies`);
+  }
+});
+
+test('reticle field lines stop before the legend beside the map', () => {
+  for (const pos of ['default', 'compact']) {
+    const { swatches, clips } = draw(pos, { reticle: { width: 3, height: 3 } });
+    const legendLeft = Math.min(...swatches.map(s => s.x));
+    assert.ok(clips.length > 0, 'the field lines are clipped');
+    for (const x of clips) assert.ok(x <= legendLeft, `lines reach ${x}, the legend starts at ${legendLeft}`);
   }
 });

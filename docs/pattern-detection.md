@@ -95,7 +95,7 @@ that for 87 out of 100 wafers with a genuine spatial pattern, the library
 correctly flags *some* pattern (even if the specific label is occasionally
 wrong). 13% of patterned wafers are missed entirely (returned as random).
 
-The distinction matters: an engineer reviewing a panel where a center-cluster
+The distinction matters: an engineer reviewing a panel where a centre-cluster
 wafer is labelled as "donut" still gets a useful signal pointing to a
 symmetric, wafer-centre-related process issue. A wafer labelled "random" when
 the pattern is borderline scratch gets no spatial hint at all — those are the

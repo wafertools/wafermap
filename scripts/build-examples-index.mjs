@@ -49,7 +49,9 @@ function renderMarkdown(manifest) {
   out.push('');
   // Plain markdown, deliberately: the `admonition` extension is not enabled in
   // zensical.toml, so `!!! tip` blocks render as literal code blocks.
-  out.push(`**Run these on your own machine.** Every example on this page ships in the [downloadable examples package](${SITE_URL}/wafermap-examples.zip) — unzip it, start the bundled server, and edit them locally. The library is included, so it works offline with nothing to install.`);
+  out.push(`**Run these on your own machine.** Every example on this page ships in the [downloadable examples package](${SITE_URL}/wafermap-examples.zip) — unzip it, start the bundled server, and edit them locally. The library is included, so almost all of them work offline with nothing to install; the two that fetch another package (Opening an STDF file, and the Plotly.js comparison) say so.`);
+  out.push('');
+  out.push('The examples import the library as `wafermap`, a short name set at the top of each page. In your own project, install and import `@wafertools/wafermap`.');
   out.push('');
   out.push('Some pages cover several related topics; those links point at the relevant section of the page.');
   out.push('');

@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A whole lot on one screen — wafermap guide</title>
+  <meta name="description" content="A full lot of 25 wafers on one screen as small wafer maps, sorted by yield or grouped by process split. Live in your browser.">
+  <link rel="stylesheet" href="demo.css">
+  <script src="demo-nav.js" defer></script>
+  <script type="importmap">{ "imports": {
+    "wafermap":        "../dist/index.js",
+    "wafermap/render": "../dist/packages/canvas-adapter/index.js",
+    "wafermap/stats":  "../dist/packages/stats/index.js"
+  } }</script>
+  <style>
+    /* The page itself scrolls, so the gallery's own top row can stay in view. */
+    .demo-content { padding: 14px; }
+    #stage { width: 100%; }
+  </style>
+</head>
+<body class="demo-page">
+
+  <header class="demo-header">
+    <span class="demo-logo">wafer<em>map</em></span>
+    <div class="demo-sep"></div>
+    <span class="demo-title">A whole lot on one screen</span>
+  </header>
+
+  <div class="demo-intro">
+    <p class="lead">A full lot of 25 wafers as small maps, so you can compare them at a glance.</p>
+    <ul class="try">
+      <li>Look at the first maps: the wafers with the lowest yield come first</li>
+      <li>Open <strong>Arrange</strong> and group by <strong>Process split</strong></li>
+      <li>Click a wafer’s name to open it in a larger window</li>
+      <li>Turn <strong>Small maps</strong> off in <strong>Arrange</strong> to get each map’s own tools back</li>
+    </ul>
+    <details>
+      <summary>How it works</summary>
+      The reader changes all of this from <strong>Arrange</strong> in the top row, which is there whenever a gallery has two
+      wafers or more. <code>arrangement</code> only sets how the gallery opens: <code>sort</code> is
+      <code>load</code>, <code>yieldLow</code>, <code>yieldHigh</code> or <code>name</code>, <code>groupBy</code> is a key of the
+      wafer’s metadata, and <code>small</code> turns small maps on. The buttons below open the gallery again with another start.
+      <strong>Group by</strong> is the same setting in Insights, so the charts there are grouped too. <code>attributes</code> gives the
+      metadata keys the names a reader sees.
+ 
+    </details>
+  </div>
+
+  <div class="demo-controls">
+    <div class="ctrl-group">
+      <span class="ctrl-label">Open the gallery</span>
+      <button class="toggle-btn active" data-start="low">Lowest yield first</button>
+      <button class="toggle-btn"        data-start="split">Grouped by split</button>
+      <button class="toggle-btn"        data-start="full">Full-size maps</button>
+    </div>
+ 
+  </div>
+
+  <div class="demo-content">
+    <div id="stage"></div>
+  </div>
+
+  <script type="module">
+    import { buildWaferMap }      from 'wafermap';
+    import { renderWaferGallery } from 'wafermap/render';
+    import { analyzeWaferLot }    from 'wafermap/stats';
+    import {
+      makeResults, makeWaferConfig, equipmentForWafer, DIE_CONFIG,
+      HBIN_DEFS, SBIN_DEFS, TEST_DEFS, FUNCTIONAL_TEST_DEF,
+    } from './data.js';
+
+    const TESTS = [...TEST_DEFS, FUNCTIONAL_TEST_DEF];
+
+    /** One wafer of the lot. Three of them have a fault of their own. */
+    function makeWafer(i) {
+      return buildWaferMap({
+        results: makeResults({
+          seed: 11 + i, waferIndex: i, yieldShift: equipmentForWafer(i % 8).yieldShift,
+          edgeFail: i % 6 === 2, cluster: i === 9, center: i === 16,
+        }),
+        waferConfig: makeWaferConfig(i, { equipment: true }),
+        dieConfig: DIE_CONFIG, hbinDefs: HBIN_DEFS, sbinDefs: SBIN_DEFS, testDefs: TESTS, passBins: [1],
+      });
+    }
+
+    const items = Array.from({ length: 25 }, (_, i) => makeWafer(i));
+    const lot   = analyzeWaferLot(items);
+
+    const STARTS = {
+      low:   { sort: 'yieldLow', small: true },
+      split: { sort: 'yieldLow', groupBy: 'processSplit', small: true },
+      full:  { sort: 'load' },
+    };
+
+    const stage = document.getElementById('stage');
+    let gallery = null;
+
+    function open(start) {
+      gallery?.destroy();
+      gallery = renderWaferGallery(stage, items, {
+        lotStatsSummary: lot,
+        arrangement:     STARTS[start],
+        attributes: {
+          processSplit: { label: 'Process split' },
+          probeCard:    { label: 'Probe card' },
+          tester:       { label: 'Tester' },
+        },
+        showHelpButton: true,
+      });
+    }
+
+    document.querySelector('.demo-controls').addEventListener('click', e => {
+      const btn = e.target.closest('[data-start]');
+      if (!btn) return;
+      for (const b of document.querySelectorAll('[data-start]')) b.classList.toggle('active', b === btn);
+      open(btn.dataset.start);
+    });
+
+    open('low');
+ 
+  </script>
+
+</body>
+</html>

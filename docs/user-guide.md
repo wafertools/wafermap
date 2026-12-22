@@ -834,7 +834,7 @@ nothing worth listing says so.
 **Lot details** (or **Wafer details**) ends the panel: the wafer and die counts, the fields every wafer
 shares (part type, program, tester) and, under **What was compared**, every comparison the analysis
 made, including those that found nothing. A note from the host program, and the offer of a test-value
-analysis that was skipped, appear under the report buttons.
+analysis that was skipped, appear in **Worth a look**.
 
 The panel remembers which table is open, and each table's sort, as it re-renders.
 
@@ -870,10 +870,10 @@ Nothing is discarded — an application reading the findings programmatically
 still receives every one of them.
 
 For **lot-level views** (gallery), the panel shows lot-level findings, and the
-**Wafer Yield** section badges each wafer with its own findings count — click a
-row to open that wafer on its bins, as a yield opens everywhere. There is no separate wafers tab: every wafer appears in
-that one list, including the ones with no findings, which is what lets you see a
-low-yielding wafer that nothing flagged.
+strip under the yield has a bar for every wafer. **All wafers ▸** opens the
+table of every wafer's yield, lowest first, including the wafers with no
+findings, so you can see a low-yielding wafer that nothing flagged. **Open** in
+a row opens that wafer.
 
 ![Lot summary report](images/report-lot-summary.png)
 
@@ -933,7 +933,7 @@ bin 1 (Pass) or bin 2 (Fail) at that location.*
 
 ## 8. Insights tab
 
-The **Insights** side of the **Maps | Insights** switch (at the left of the top row, after the wafer or lot name, on a single map
+The **Insights** side of the **Maps | Insights** switch (in the top row, between **Summary** and **Filter…**, on a single map
 or a gallery) swaps the wafer view for a chart suite computed from the same die data — without leaving the
 toolbar. Choose **Maps** to return to the map; the switch stays where it is. While Insights is open the
 buttons that act on the map, the **Summary** button among them, are hidden, since there is no map for the

@@ -13,13 +13,7 @@
     "wafermap/stats":  "../dist/packages/stats/index.js"
   } }</script>
   <style>
-    /* No `overflow-y: auto` here — `.demo-content` is never height-bound
-       (`.demo-page` is unbounded by design, demo.css), so it would never
-       actually scroll: the page would scroll instead, silently stealing
-       position: sticky's containing block away from the real scrolling
-       ancestor. See statistics.html's copy of this comment for the fuller
-       writeup and the "bounded box" alternative that was tried and rejected
-       for pinning too much chrome above the fold. */
+    /* The page itself scrolls, so the gallery's own top row can stay in view. */
     .demo-content { padding: 0; }
     #gallery-container { width: 100%; }
 
@@ -137,15 +131,23 @@
   </header>
 
   <div class="demo-intro">
-    wmap's chrome (toolbar, gallery cards, summary panel) and the wafer
-    <strong>canvas</strong> (background, axis, grid) are themed entirely through
-    <code>--wmap-*</code> CSS custom properties, each with a light default. Set them
-    on any ancestor of the render container and everything wmap draws follows —
-    switch themes below to watch the gallery re-theme live. The <strong>data
-    colours</strong> (dies, charts and tints) are separate
-    (<code>dataColors</code>)
-    and deliberately does not follow the chrome accent. See the token reference in
-    the <a href="https://wafertools.github.io/wafermap/api/render-map/#541-theming-wmap-custom-properties">API docs</a>.
+    <p class="lead">Give the toolbar, panels and map background your own colours, light or dark.</p>
+    <ul class="try">
+      <li>Choose a theme below: everything around the dies changes at once</li>
+      <li>Look at the dies: their colours stay the same, because data colours are set separately</li>
+    </ul>
+    <details>
+      <summary>How it works</summary>
+      wmap's chrome (toolbar, gallery cards, summary panel) and the wafer
+      <strong>canvas</strong> (background, axis, grid) are themed entirely through
+      <code>--wmap-*</code> CSS custom properties, each with a light default. Set them
+      on any ancestor of the render container and everything wmap draws follows —
+      switch themes below to watch the gallery re-theme live. The <strong>data
+      colours</strong> (dies, charts and tints) are set separately
+      (<code>dataColors</code>)
+      and do not follow the chrome accent. See the token reference in
+      the <a href="https://wafertools.github.io/wafermap/api/render-map/#541-theming-wmap-custom-properties">API docs</a>.
+    </details>
   </div>
 
   <div class="theme-bar">

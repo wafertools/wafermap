@@ -65,7 +65,7 @@ import { openReportModal } from '@wafertools/wafermap/render';
 openReportModal(html: string, opts?: { anchor?: Element; ownerDocument?: Document }): OverlayHandle
 ```
 
-Opens report HTML (from `renderWaferReportHtml` or `renderLotReportHtml`, §7.6) in an in-app modal. The Summary panel's "Summary report" button opens reports through it, so viewing a report needs no host wiring, in a plain browser tab or an embedded host (Tauri, Electron, WebView2) alike. It is the partner of `setReportOpener` (§7.7): a host whose opener saves or logs a report can still show it here.
+Opens report HTML (from `renderWaferReportHtml` or `renderLotReportHtml`, §7.6) in an in-app modal. **Summary report** in the Reports menu opens reports through it, so viewing a report needs no host wiring, in a plain browser tab or an embedded host (Tauri, Electron, WebView2) alike. It is the partner of `setReportOpener` (§7.7): a host whose opener saves or logs a report can still show it here.
 
 The modal's header includes a Print/Save-as-PDF button (`window.print()`, scoped to just the report — see below), and its content area has an "Open as full page ↗" link that opens the report as a real separate page instead — to keep it open outside the modal, or as a fallback if in-app printing misbehaves on a given platform. That link goes through the opener registered with `setReportOpener` (§7.7), if a host has one, and `window.open` otherwise.
 

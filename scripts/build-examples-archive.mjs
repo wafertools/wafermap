@@ -189,13 +189,14 @@ for (const file of htmlFiles) {
 // External dependencies break the offline promise, so they are reported rather
 // than silently shipped. Not fatal — comparison.html deliberately loads Plotly
 // from a CDN (it is the thing being compared against) and degrades with an
-// explanation when the script does not arrive. A NEW entry here means a page
+// explanation when the script does not arrive, and open-stdf.html loads the
+// parser, a separate package, the same way. A NEW entry here means a page
 // stopped working offline and nobody noticed.
-const EXPECTED_EXTERNAL = new Set(['examples/comparison.html']);
+const EXPECTED_EXTERNAL = new Set(['examples/comparison.html', 'examples/open-stdf.html']);
 const external = new Map();
 for (const file of htmlFiles) {
   const rel = relative(pkgDir, file);
-  for (const m of readFileSync(file, 'utf8').matchAll(/(?:src|href)="(https?:\/\/[^"]+)"/g)) {
+  for (const m of readFileSync(file, 'utf8').matchAll(/(?:src=|href=|": *)"(https?:\/\/[^"]+)"/g)) {
     // Links a user clicks are fine; only fetched subresources matter.
     if (!/\.(js|css)(\?|$)/.test(m[1])) continue;
     if (!external.has(rel)) external.set(rel, []);
@@ -234,8 +235,9 @@ function readme(version, manifest) {
 Offline examples package for [@wafertools/wafermap](https://wafertools.github.io/wafermap/)
 **v${version}**.
 
-The library is bundled in \`dist/\`. Nothing to install, no network needed —
-unzip, start the server, and every page works.
+The library is bundled in \`dist/\`. Nothing to install: unzip, start the server and open a page.
+Two pages fetch another package and need a network connection: Opening an STDF file, and the
+comparison with Plotly.js. The rest work offline.
 
 ## Start it
 

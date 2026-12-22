@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Opening an STDF file — wafermap guide</title>
+  <meta name="description" content="Read an STDF or ATDF file in the browser with the testdata-parser package and draw its wafers with wafermap.">
+  <link rel="stylesheet" href="demo.css">
+  <script src="demo-nav.js" defer></script>
+  <script type="importmap">{ "imports": {
+    "wafermap":        "../dist/index.js",
+    "wafermap/render": "../dist/packages/canvas-adapter/index.js",
+    "wafermap/stats":  "../dist/packages/stats/index.js",
+    "testdata-parser":          "https://cdn.jsdelivr.net/npm/@wafertools/testdata-parser@0.16.5/testdata_parser.js",
+    "testdata-parser/columnar": "https://cdn.jsdelivr.net/npm/@wafertools/testdata-parser@0.16.5/columnar.js"
+  } }</script>
+  <style>
+    /* The page itself scrolls, so the gallery's own top row can stay in view. */
+    .demo-content { padding: 14px; }
+    #stage { width: 100%; }
+    /* The label is the button; the file box itself stays reachable by keyboard. */
+    .file-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+    .ctrl-group:has(.file-input:focus-visible) label { outline: 2px solid var(--accent); outline-offset: 2px; }
+ 
+  </style>
+</head>
+<body class="demo-page">
+
+  <header class="demo-header">
+    <span class="demo-logo">wafer<em>map</em></span>
+    <div class="demo-sep"></div>
+    <span class="demo-title">Opening an STDF file</span>
+  </header>
+
+  <div class="demo-intro">
+    <p class="lead">Read an STDF or ATDF file in the browser and draw its wafers. The file stays on your computer.</p>
+    <ul class="try">
+      <li>The sample file opens by itself: one wafer of 799 dies</li>
+      <li>Click <strong>Choose a file</strong> to open one of your own</li>
+      <li>Read the code of this page: it reads the file with one package and draws it with the other</li>
+    </ul>
+    <details>
+      <summary>How it works</summary>
+      wafermap draws data and does not read tester files. <code>@wafertools/testdata-parser</code> reads them, and
+      <code>decodeColumns</code> gives each wafer’s results in a form <code>buildWaferMap</code> takes as they are. The page adds the wafer and die sizes, the names and
+      limits of the tests, the names of the bins and the pass bins, all from the file.
+      The parser is loaded from a public package server, so this page needs an internet connection; in your own project, install it with
+      <code>npm install @wafertools/testdata-parser</code>. It also reads CSV, JSON and Parquet.
+      For very large files, run it in a worker, as <a href="https://wafertools.github.io/tsmap/">tsmap</a> does.
+ 
+    </details>
+  </div>
+
+  <div class="demo-controls">
+    <div class="ctrl-group">
+      <label class="toggle-btn" for="file">Choose a file</label>
+      <input type="file" id="file" class="file-input" accept=".stdf,.std,.atdf,.atd,.gz,.bz2">
+      <button class="toggle-btn" id="sample">Sample file</button>
+    </div>
+    <div class="ctrl-sep"></div>
+    <span id="message" role="status">Loading the parser…</span>
+ 
+  </div>
+
+  <div class="demo-content">
+    <div id="stage"></div>
+  </div>
+
+  <script type="module">
+    import { buildWaferMap }      from 'wafermap';
+    import { renderWaferGallery } from 'wafermap/render';
+    import { analyzeWaferLot }    from 'wafermap/stats';
+
+    const stage = document.getElementById('stage');
+    const say   = text => { document.getElementById('message').textContent = text; };
+    let gallery = null, parser = null, decodeColumns = null;
+
+    try {
+      parser = await import('testdata-parser');
+      ({ decodeColumns } = await import('testdata-parser/columnar'));
+      await parser.default();   // loads the parser's WebAssembly file
+    } catch {
+      say('The parser could not be loaded. This page needs an internet connection.');
+    }
+
+    function open(name, bytes) {
+      // STDF first; a file that is not STDF is tried as ATDF, the text form.
+      let packed;
+      try { packed = parser.parse_stdf(bytes); }
+      catch (err) {
+        if (err.code !== 'not-stdf') throw err;
+        packed = parser.parse_atdf(bytes);
+      }
+      const file = decodeColumns(packed);
+
+      const testDefs = Object.entries(file.testDefs).map(([number, t]) => ({
+        testNumber: Number(number), name: t.name, testType: t.testType, unit: t.units,
+        limitLow: t.loLimit, limitHigh: t.hiLimit, specLow: t.loSpec, specHigh: t.hiSpec,
+      }));
+      // The file may also state the lot, the wafer and die sizes, and the side the notch is on.
+      const field = key => file.meta.fields.find(f => f.key === key)?.value;
+      const lot   = field('lotId');
+      const scale = { 1: 25.4, 2: 10, 3: 1, 4: 0.0254 }[field('wfUnits')];   // inches, cm, mm, mils → mm
+      const size  = key => (scale && Number(field(key)) > 0 ? Number(field(key)) * scale : undefined);
+      const [diameter, width, height] = ['wafrSiz', 'dieWid', 'dieHt'].map(size);
+      const notch = { U: 'top', D: 'bottom', L: 'left', R: 'right' }[field('wfFlat')];
+
+      const items = file.wafers.map(w => buildWaferMap({
+        results:     w.results,
+        testDefs,
+        hbinDefs:    file.hbinDefs,
+        sbinDefs:    file.sbinDefs,
+        passBins:    file.passHbins ?? [1],
+        waferConfig: {
+          metadata: { waferId: w.waferId, ...(lot ? { lot } : {}) },
+          ...(diameter ? { diameter } : {}), ...(notch ? { notch: { type: notch } } : {}),
+        },
+        ...(width && height ? { dieConfig: { width, height } } : {}),
+      }));
+
+      if (items.length === 0) throw new Error('no wafers were found in it.');
+
+      gallery?.destroy();
+      gallery = renderWaferGallery(stage, items, {
+        lotStatsSummary: analyzeWaferLot(items),
+        summaryPanel:    { defaultOpen: innerWidth > 700 },
+        showHelpButton:  true,
+      });
+      const dies = items.reduce((n, m) => n + m.dies.length, 0);
+      say(`${name}: ${items.length} wafer${items.length === 1 ? '' : 's'}, ${dies.toLocaleString()} dies` +
+        (file.warnings?.length ? ` · ${file.warnings.map(w => w.message).join('. ')}` : ''));
+    }
+
+    async function load(name, getBytes) {
+      if (!decodeColumns) return;
+      say(`Opening ${name}…`);
+      try { open(name, new Uint8Array(await getBytes())); }
+      catch (err) { say(`${name} could not be opened: ${err.message}`); }
+    }
+
+    const sample = () => load('single-wafer.stdf', async () => (await fetch('data/single-wafer.stdf')).arrayBuffer());
+    document.getElementById('sample').addEventListener('click', sample);
+    document.getElementById('file').addEventListener('change', e => {
+      const [file] = e.target.files;
+      if (file) load(file.name, () => file.arrayBuffer());
+      e.target.value = '';
+    });
+
+    await sample();
+ 
+  </script>
+
+</body>
+</html>

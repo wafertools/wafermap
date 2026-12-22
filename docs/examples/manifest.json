@@ -63,6 +63,20 @@
       ]
     },
     {
+      "section": "Start here",
+      "id": "open-stdf",
+      "file": "open-stdf.html",
+      "title": "Opening an STDF file",
+      "blurb": "read an STDF or ATDF file in the browser with `@wafertools/testdata-parser` and draw its wafers (needs an internet connection)",
+      "guide": {
+        "label": "Guide: Loading real data from a CSV",
+        "href": "../guide.md#loading-real-data-from-a-csv"
+      },
+      "dataFiles": [
+        "data/single-wafer.stdf"
+      ]
+    },
+    {
       "section": "Reading a wafer and a lot",
       "id": "summary-panel",
       "file": "statistics.html",
@@ -91,7 +105,7 @@
     {
       "section": "Reading a wafer and a lot",
       "id": "gallery",
-      "file": "statistics.html",
+      "file": "lot.html",
       "anchor": "#lot-gallery",
       "title": "Lot gallery",
       "blurb": "card grid of multiple wafers with shared controls and stacked modes",
@@ -104,7 +118,7 @@
     {
       "section": "Reading a wafer and a lot",
       "id": "lot-findings",
-      "file": "statistics.html",
+      "file": "lot.html",
       "anchor": "#lot-findings",
       "title": "Lot-level findings",
       "blurb": "cross-wafer trend detection with `analyzeWaferLot`",
@@ -117,13 +131,25 @@
     {
       "section": "Reading a wafer and a lot",
       "id": "lot-stack",
-      "file": "statistics.html",
+      "file": "lot.html",
       "anchor": "#lot-stack",
       "title": "Lot-stack spatial analysis",
       "blurb": "mean/median/stddev maps aggregated across a lot",
       "guide": {
         "label": "Guide: Recipes",
         "href": "../guide/recipes.md#recipes"
+      },
+      "dataFiles": []
+    },
+    {
+      "section": "Reading a wafer and a lot",
+      "id": "whole-lot",
+      "file": "whole-lot.html",
+      "title": "A whole lot on one screen",
+      "blurb": "25 wafers as small maps, sorted by yield or grouped by split with Arrange",
+      "guide": {
+        "label": "Guide: Arranging the cards",
+        "href": "../guide/galleries.md#arranging-the-cards"
       },
       "dataFiles": []
     },
@@ -172,6 +198,18 @@
       "guide": {
         "label": "Guide: The filter",
         "href": "../guide/galleries.md#the-filter"
+      },
+      "dataFiles": []
+    },
+    {
+      "section": "Reading a wafer and a lot",
+      "id": "reports",
+      "file": "reports.html",
+      "title": "Reports from your own code",
+      "blurb": "make, open and save a wafer or lot report, and add entries to the Reports menu with `reportActions`",
+      "guide": {
+        "label": "Guide: Exporting reports",
+        "href": "../guide/galleries.md#exporting-reports"
       },
       "dataFiles": []
     },
@@ -231,7 +269,7 @@
       "id": "test-values",
       "file": "test-values.html",
       "title": "Test values",
-      "blurb": "parametric measurements, spec limits, colorbar",
+      "blurb": "parametric measurements, spec limits, colour bar",
       "guide": {
         "label": "Guide: Working with test values",
         "href": "../guide/data.md#working-with-test-values"
@@ -339,6 +377,18 @@
       "dataFiles": []
     },
     {
+      "section": "Display and interaction",
+      "id": "live-update",
+      "file": "live-update.html",
+      "title": "Adding wafers as they arrive",
+      "blurb": "give an open gallery new wafers with `setItems` and keep the view the reader chose",
+      "guide": {
+        "label": "Guide: Replacing the data",
+        "href": "../guide/galleries.md#replacing-the-data"
+      },
+      "dataFiles": []
+    },
+    {
       "section": "Wafer layouts",
       "id": "reticle",
       "file": "reticle.html",
@@ -387,7 +437,7 @@
       "id": "sweeps",
       "file": "sweeps.html",
       "title": "Sweeps",
-      "blurb": "six characterisation sweeps in their own Insights tab — a SET and RESET threshold, temperature inversion, DIBL on a log scale via derived tests, data retention, output drive, and a resistance distribution whose thresholds are read from the test names onto a log axis — each read as a pair of curves with the crossing and width measured",
+      "blurb": "six characterisation sweeps on the My charts tab — a SET and RESET threshold, temperature inversion, DIBL on a log scale via derived tests, data retention, output drive, and a resistance distribution whose thresholds are read from the test names onto a log axis — each read as a pair of curves with the crossing and width measured",
       "guide": {
         "label": "Guide: Derived tests and sweeps",
         "href": "../guide/galleries.md#derived-tests-and-sweeps"
@@ -398,8 +448,8 @@
       "section": "Scale and real data",
       "id": "worker",
       "file": "worker.html",
-      "title": "Web Worker",
-      "blurb": "off-main-thread build for large datasets",
+      "title": "A large lot in a web worker",
+      "blurb": "analyse a large lot in the background with a progress bar, beside the same work done on the page",
       "guide": {
         "label": "Guide: Processing large datasets with a Web Worker",
         "href": "../guide/layouts.md#processing-large-datasets-with-a-web-worker"
@@ -425,27 +475,14 @@
       "section": "Scale and real data",
       "id": "real-data",
       "file": "real-data.html",
-      "title": "Real wafer data (WM-811K)",
-      "blurb": "open dataset with 811 000 wafer records",
+      "title": "Real wafer maps",
+      "blurb": "maps from two open datasets, WM-811K and MixedWM38, with what wafermap finds beside the label people gave them",
       "guide": {
         "label": "Guide: Adding statistical findings",
         "href": "../guide/findings.md#adding-statistical-findings"
       },
       "dataFiles": [
-        "wm811k-sample.json"
-      ]
-    },
-    {
-      "section": "Scale and real data",
-      "id": "mixedwm38",
-      "file": "mixedwm38.html",
-      "title": "Mixed patterns (MixedWM38)",
-      "blurb": "classified failure pattern dataset",
-      "guide": {
-        "label": "Pattern Detection",
-        "href": "../pattern-detection.md"
-      },
-      "dataFiles": [
+        "wm811k-sample.json",
         "mixedwm38-sample.json"
       ]
     },
@@ -510,10 +547,11 @@
   "redirects": {
     "findings.html": "statistics.html#findings",
     "summary-panel.html": "statistics.html#summary-panel",
-    "gallery.html": "statistics.html#lot-gallery",
-    "lot-findings.html": "statistics.html#lot-findings",
-    "lot-stack-analysis.html": "statistics.html#lot-stack",
+    "gallery.html": "lot.html#lot-gallery",
+    "lot-findings.html": "lot.html#lot-findings",
+    "lot-stack-analysis.html": "lot.html#lot-stack",
     "color-schemes.html": "display-control.html#custom-schemes",
-    "partial-data.html": "geometry.html#centre-anchoring"
+    "partial-data.html": "geometry.html#centre-anchoring",
+    "mixedwm38.html": "real-data.html#mixed-patterns"
   }
 }

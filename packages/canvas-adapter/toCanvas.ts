@@ -722,7 +722,17 @@ export function drawMapCanvas(
   }
 
   // ── Draw overlays ──────────────────────────────────────────────────────────
+  // Reticle fields run past the wafer's edge, so their lines stop short of a legend or colour bar beside the map.
+  const reticleX1 = leftLegendReserve > 0 ? padding + axisLeftReserve + leftLegendReserve - BIN_LEGEND_MAP_GAP / 2 : 0;
+  const reticleX2 = rightReserve > 0 ? cssW - padding - rightReserve + BIN_LEGEND_MAP_GAP / 2 : cssW;
   for (const overlay of view.overlays) {
+    const clipped = overlay.kind === 'reticle' && (leftLegendReserve > 0 || rightReserve > 0);
+    if (clipped) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect((reticleX1 - originX) / ppm, (originY - cssH) / ppm, (reticleX2 - reticleX1) / ppm, cssH / ppm);
+      ctx.clip();
+    }
     ctx.beginPath();
     for (const polyline of overlay.points) {
       for (let i = 0; i < polyline.length; i++) {
@@ -753,6 +763,7 @@ export function drawMapCanvas(
       ctx.lineWidth   = overlay.lineWidth * cssPx;
       ctx.stroke();
     }
+    if (clipped) ctx.restore();
   }
 
   ctx.restore();

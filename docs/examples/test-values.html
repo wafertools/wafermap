@@ -23,12 +23,22 @@
   </header>
 
   <div class="demo-intro">
-    Continuous parametric data stored in <code>die.testValues</code> as a <code>testNumber → value</code> map.
-    <code>testDefs</code> gives each test a name and unit — the toolbar mode menu, tooltips, and colorbar all update automatically.
-    Vth has test limits defined (<code>limitLow</code> / <code>limitHigh</code>): in <strong>Test value</strong> mode dies outside them keep the gradient fill and are flagged with a ▽/△ triangle marker (in either colorbar range).
-    Enable <strong>Limit pass/fail</strong> (via the View menu or the button below) to replace the gradient with categorical pass·fail-low·fail-high colouring — reads <code>passFailDisplay: 'spec'</code>. The button is disabled for tests without limits.
-    Use the toolbar bracket button to switch the colorbar between the limit window and the full data range.
-    Continuity is a <strong>functional</strong> test (<code>testType: 'F'</code>) — it has no measured value, only a recorded verdict in <code>die.testPass</code>. Selecting it always renders as <strong>Test pass/fail</strong> (<code>passFailDisplay: 'test'</code>), forced regardless of the requested display, since a functional test has nothing to show on a gradient.
+    <p class="lead">Colour the map by a measured value, and see which dies are outside the test limits.</p>
+    <ul class="try">
+      <li>Choose <strong>Vth</strong>: dies outside the limits have a ▽ or △ mark</li>
+      <li>Turn on <strong>Limit pass/fail</strong> to show only pass, fail low and fail high</li>
+      <li>Use <strong>Colour bar range</strong> above the map to change the bar from the test limits to the full data range</li>
+      <li>Choose <strong>Continuity</strong>, a pass/fail test with no measured value</li>
+    </ul>
+    <details>
+      <summary>How it works</summary>
+      Continuous parametric data stored in <code>die.testValues</code> as a <code>testNumber → value</code> map.
+      <code>testDefs</code> gives each test a name and unit — the toolbar mode menu, tooltips, and colour bar all update automatically.
+      Vth has test limits defined (<code>limitLow</code> / <code>limitHigh</code>): in <strong>Test value</strong> mode dies outside them keep the gradient fill and are flagged with a ▽/△ triangle marker (in either colour bar range).
+      Enable <strong>Limit pass/fail</strong> (via the View menu or the button below) to replace the gradient with categorical pass·fail-low·fail-high colouring — reads <code>passFailDisplay: 'spec'</code>. The button is disabled for tests without limits.
+      Use <strong>Colour bar range</strong> in the toolbar to switch the bar between the limit window and the full data range.
+      Continuity is a <strong>functional</strong> test (<code>testType: 'F'</code>) — it has no measured value, only a recorded verdict in <code>die.testPass</code>. Selecting it always renders as <strong>Test pass/fail</strong> (<code>passFailDisplay: 'test'</code>), forced regardless of the requested display, since a functional test has nothing to show on a gradient.
+    </details>
   </div>
 
   <!-- Test selector — values are testNumbers, matching testValues keys and testDefs -->
@@ -86,7 +96,7 @@
           </table>
           <div style="margin-top:6px; font-size:11px; color:var(--muted); line-height:1.5">
             Dies outside the limits keep the gradient fill and are flagged with a triangle marker —
-            <span style="font-weight:600">▽</span> below the low limit, <span style="font-weight:600">△</span> above the high limit — in both colorbar ranges.
+            <span style="font-weight:600">▽</span> below the low limit, <span style="font-weight:600">△</span> above the high limit — in both colour bar ranges.
           </div>
         </div>
         <div id="spec-divider" class="section-divider" style="display:none"></div>
@@ -128,9 +138,9 @@
     import { analyzeWaferMap } from 'wafermap/stats';
     import { makeResults, WAFER_CONFIG, DIE_CONFIG, TEST_DEFS, FUNCTIONAL_TEST_DEF, HBIN_DEFS } from './data.js';
 
-    // TEST_DEFS includes limitLow/limitHigh for Vth (1060) — the toolbar shows a colorbar-range
+    // TEST_DEFS includes limitLow/limitHigh for Vth (1060) — the toolbar shows a colour bar range
     // toggle button. Out-of-spec dies keep the gradient fill and are flagged with a ▽/△ triangle
-    // marker (▽ below the low limit, △ above the high limit) in either colorbar range.
+    // marker (▽ below the low limit, △ above the high limit) in either colour bar range.
     // FUNCTIONAL_TEST_DEF (1080, Continuity) has no measured value — only a recorded
     // die.testPass verdict — so selecting it always renders as Test pass/fail.
     const ALL_TEST_DEFS = [...TEST_DEFS, FUNCTIONAL_TEST_DEF];
@@ -242,7 +252,7 @@
       // The panel is what you would actually ship: the same per-test statistics
       // plus spec-limit findings, without writing any of it.
       statsSummary: analyzeWaferMap(result, { computePerTestStats: true }),
-      summaryPanel: { placement: 'right' },
+      summaryPanel: { placement: 'right', defaultOpen: innerWidth > 700 },
       showHelpButton: true,
     });
 

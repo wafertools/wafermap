@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Statistics, findings and lot views — wafermap guide</title>
-  <meta name="description" content="The wafermap Summary panel beside the map: findings, yield, bin and region statistics for a wafer or a whole lot, live in your browser.">
+  <title>One wafer: findings and Summary panel — wafermap guide</title>
+  <meta name="description" content="The wafermap Summary panel beside one wafer: its yield, its failing bins and tests, and the findings worth a look, live in your browser.">
   <link rel="stylesheet" href="demo.css">
   <script src="demo-nav.js" defer></script>
   <script type="importmap">{ "imports": {
@@ -13,22 +13,10 @@
     "wafermap/stats":          "../dist/packages/stats/index.js"
   } }</script>
   <style>
-    /* The stage is re-rendered in place when the scope changes. A single wafer
-       needs a fixed-height box; a gallery needs to scroll — but as the *page*,
-       not its own bounded box. A bounded `.demo-content` (tried first: `height:
-       100vh` on the shell + `flex: 1` here, matching tsmap's own gallery panel)
-       technically made position: sticky work, but permanently pins the header,
-       4-paragraph intro and scope controls above the fold, leaving very little
-       room for the gallery on anything but a tall viewport — worse than the bug
-       it fixed. Page-level scroll (same fix as real-data.html/mixedwm38.html)
-       avoids that: the intro scrolls away with the content, sticky clamps to
-       the page instead of a box, and no extra height/flex bookkeeping is
-       needed — `.demo-page`/`html`/`body` are already unbounded by default
-       (demo.css), so simply not overriding `.demo-content`'s overflow is
-       enough to let the page scroll on its own. */
+    /* A single wafer needs a box of fixed height. */
     .demo-content { padding: 0; }
     #stage { width: 100%; }
-    #stage.scope-single { padding: 14px; height: 560px; box-sizing: border-box; }
+    #stage.scope-single { padding: 14px; height: 780px; box-sizing: border-box; }
     #stage.scope-single > div { width: 100%; height: 100%; }
   </style>
 </head>
@@ -37,70 +25,31 @@
   <header class="demo-header">
     <span class="demo-logo">wafer<em>map</em></span>
     <div class="demo-sep"></div>
-    <span class="demo-title">Statistics, findings and lot views</span>
-    <!-- Rewritten on every scope change to name the exact calls and options in
-         force, so what is on screen is never ambiguous. -->
+    <span class="demo-title">One wafer: findings and Summary panel</span>
     <span class="demo-desc" id="banner"></span>
   </header>
 
   <div class="demo-intro">
-    One page, one statistics pipeline: <code>analyzeWaferMap</code> /
-    <code>analyzeWaferLot</code> produce a summary, and that summary is handed to a
-    renderer as <code>statsSummary</code> or <code>lotStatsSummary</code>. The three
-    <strong>scopes</strong> below are the only real difference between them — the
-    analysis call and the display options are otherwise identical, which is why they
-    share a page.
-    <br><br>
-    <strong>Single wafer</strong> — <code>analyzeWaferMap</code> scans five families:
-    rings, quadrants, angular sectors (8 compass directions by default), failure clusters
-    (contiguous failing dies denser than background), and edge arcs. This wafer has a
-    particle/ESD cluster, a handling arc near the perimeter, and the natural radial
-    gradient that drives ring and sector findings. Click any finding to highlight the
-    affected dies.
-    <br>
-    <strong>Lot gallery</strong> — <code>analyzeWaferLot</code> reports a pattern that
-    repeats across wafers once, saying how many wafers it is on, rather than once per
-    wafer. Every wafer here loses yield at its edge, worst on W01, W03, W05 and W06, which
-    carry an extra edge failure; W04 has a cluster and an edge arc of its own, and W06 adds
-    a cluster and a centre defect, which puts it at the bottom of the
-    <strong>Wafer yield</strong> list.
-    <br>
-    <strong>Lot stack</strong> — <code>buildWaferMap({ lotStack })</code> aggregates the
-    lot into one map, then <code>analyzeWaferMap</code> runs on the aggregate. Use this
-    when you need a standalone stacked map outside a gallery, or programmatic access to
-    the findings before rendering. The NE-quadrant Vth drift present on every wafer
-    survives averaging and dominates the result.
+    <p class="lead">One wafer, with its Summary panel beside it. The panel gives the yield, the bins and tests that cost most, and what is worth a look.</p>
+    <ul class="try">
+      <li>Click an item in <strong>Worth a look</strong> to show its dies on the map</li>
+      <li>Click <strong>Chart</strong> beside it to see why it was listed</li>
+      <li>Click <strong>Where the dies go</strong> or <strong>Failing tests</strong> for the full table</li>
+    </ul>
+    <details>
+      <summary>How it works</summary>
+      <code>analyzeWaferMap</code> compares rings, quadrants, angular sectors (8 compass directions by default),
+      failure clusters and edge arcs. Pass its result to <code>renderWaferMap</code> as <code>statsSummary</code> and the
+      Summary panel appears. This wafer loses yield at its edge, and has a cluster of failures and an arc of them near
+      the edge. The most costly item comes first. For several wafers together, see <a href="lot.html">A lot of wafers</a>.
+    </details>
   </div>
 
   <div class="demo-controls">
-    <!-- Primary dimension. Everything else on this page is contextual to it. -->
     <div class="ctrl-group">
-      <span class="ctrl-label">Scope</span>
-      <button class="toggle-btn active" data-scope="single">Single wafer</button>
-      <button class="toggle-btn"        data-scope="gallery">Lot gallery</button>
-      <button class="toggle-btn"        data-scope="stack">Lot stack</button>
-    </div>
-
-    <div class="ctrl-sep"></div>
-
-    <!-- Contextual: exactly one control group is visible per scope. -->
-    <div class="ctrl-group" data-for="single">
       <span class="ctrl-label">Summary panel</span>
       <button class="toggle-btn active" data-open="true">Open</button>
       <button class="toggle-btn"        data-open="false">Closed</button>
-    </div>
-
-    <div class="ctrl-group" data-for="gallery">
-      <span class="ctrl-label">Lot findings panel</span>
-      <button class="toggle-btn active" data-open="true">Open</button>
-      <button class="toggle-btn"        data-open="false">Closed</button>
-    </div>
-
-    <div class="ctrl-group" data-for="stack">
-      <span class="ctrl-label">Aggregation method</span>
-      <button class="toggle-btn active" data-method="mean">mean</button>
-      <button class="toggle-btn"        data-method="median">median</button>
-      <button class="toggle-btn"        data-method="stddev">stddev</button>
     </div>
   </div>
 
@@ -110,10 +59,10 @@
 
   <script type="module">
     import { buildWaferMap }                      from 'wafermap';
-    import { renderWaferMap, renderWaferGallery } from 'wafermap/render';
-    import { analyzeWaferMap, analyzeWaferLot }   from 'wafermap/stats';
+    import { renderWaferMap }                     from 'wafermap/render';
+    import { analyzeWaferMap }                    from 'wafermap/stats';
     import {
-      makeResults, makeWaferConfig, WAFER_CONFIG, DIE_CONFIG,
+      makeResults, WAFER_CONFIG, DIE_CONFIG,
       HBIN_DEFS, SBIN_DEFS, TEST_DEFS, FUNCTIONAL_TEST_DEF,
     } from './data.js';
 
@@ -123,18 +72,17 @@
     const ALL_TEST_DEFS = [...TEST_DEFS, FUNCTIONAL_TEST_DEF];
 
     const RING_COUNT = 4;
-    const VTH_TEST   = 1060;
 
-    // ── Data, built once per scope on first use ───────────────────────────────
+    // ── Data, built once on first use ───────────────────────────────
 
     let singleCache = null;
     function singleWafer() {
       if (singleCache) return singleCache;
 
-      // Deliberate spatial patterns: a particle/ESD failure cluster, a handling
-      // arc near the wafer edge, and the natural radial yield gradient.
+      // The patterns in this wafer: a loss of yield at the edge, a cluster of
+      // failures, and an arc of them near the edge.
       const result = buildWaferMap({
-        results:     makeResults({ seed: 1, cluster: true, edgeArc: true }),
+        results:     makeResults({ seed: 1, edgeFail: true, cluster: true, edgeArc: true }),
         waferConfig: WAFER_CONFIG,
         dieConfig:   DIE_CONFIG,
         hbinDefs:    HBIN_DEFS,
@@ -154,224 +102,75 @@
       return singleCache;
     }
 
-    let lotCache = null;
-    function lot() {
-      if (lotCache) return lotCache;
-
-      // Every wafer has the natural edge roll-off; W01/W03/W05/W06 add an edge
-      // failure on top, so the edge finding is reported once for the lot.
-      // W06 also stacks a cluster and a centre defect → the lowest yield.
-      const waferSpecs = [
-        { seed:  7, edgeFail: true                          },  // W01 — repeated edge pattern
-        { seed: 11                                          },  // W02 — normal
-        { seed: 17, edgeFail: true                          },  // W03 — repeated edge pattern
-        { seed: 23, cluster: true, edgeArc: true            },  // W04 — cluster + edge arc
-        { seed: 31, edgeFail: true                          },  // W05 — repeated edge pattern
-        { seed: 37, edgeFail: true, cluster: true, center: true }, // W06 — lowest yield
-      ];
-
-      const results = waferSpecs.map((spec, i) =>
-        buildWaferMap({
-          // waferIndex pairs the data with the processSplit that makeWaferConfig
-          // stamps on the same index — without it the lot would be labelled with a
-          // split its measurements do not reflect.
-          results:     makeResults({ ...spec, waferIndex: i }),
-          waferConfig: makeWaferConfig(i),
-          dieConfig:   DIE_CONFIG,
-          hbinDefs:    HBIN_DEFS,
-          sbinDefs:    SBIN_DEFS,
-          testDefs:    ALL_TEST_DEFS,
-          passBins:    [1],
-          ringCount:   RING_COUNT,
-        })
-      );
-
-      // Per-wafer analyses feed each card's own findings panel in its expand modal.
-      const waferSummaries = results.map(r =>
-        analyzeWaferMap(r, { computePerTestStats: true })
-      );
-
-      // Lot-level analysis: repeated ring/quadrant patterns and outlier wafers.
-      const lotSummary = analyzeWaferLot(results, {
-        computePerTestStats: true,
-        perWaferSummaries:   waferSummaries,
-      });
-
-      const items = results.map((r, i) => ({
-        ...r,
-        label: `W${String(i + 1).padStart(2, '0')} · ${
-          r.yield.yieldPercent != null ? r.yield.yieldPercent.toFixed(1) + '%' : '—'
-        }`,
-        statsSummary: waferSummaries[i],
-      }));
-
-      lotCache = { items, lotSummary };
-      return lotCache;
-    }
-
-    // Stacking is cheap enough to redo per method, and the method is the whole
-    // point of this scope — caching it per method would hide the recomputation.
-    function stacked(method) {
-      // Six per-wafer datasets, all carrying the NE-quadrant Vth elevation.
-      // Different seeds give natural wafer-to-wafer variation while preserving
-      // the systematic lot pattern.
-      const waferResults = [1, 2, 3, 4, 5, 6].map(seed =>
-        makeResults({ seed, quadrant: true }),
-      );
-
-      // This card stacks the WHOLE lot, so it must not carry any one wafer's
-      // identity: `makeWaferConfig(0)` would stamp waferId W01 and that wafer's
-      // own processSplit onto an aggregate spanning six wafers and both split
-      // arms. Lot-level fields (lot, product) are kept; per-wafer ones dropped.
-      const { waferId: _w, processSplit: _s, ...stackedMeta } = WAFER_CONFIG.metadata;
-      const result = buildWaferMap({
-        lotStack:    { results: waferResults, method },
-        waferConfig: { ...WAFER_CONFIG, metadata: stackedMeta },
-        dieConfig:   DIE_CONFIG,
-        testDefs:    TEST_DEFS,
-        ringCount:   RING_COUNT,
-      });
-
-      // Vth has limitHigh 0.57 V in TEST_DEFS — dies above it act as the failure
-      // proxy for cluster/edge-arc detection on the aggregated map.
-      // enableTestValueAnalysis runs the regional Welch comparisons on test
-      // values. Its default, 'auto', runs them within a budget (they scale with
-      // dies × tests); true runs them whatever the size.
-      const summary = analyzeWaferMap(result, {
-        enableTestValueAnalysis: true,
-        // Restrict to Vth for a focused demo; drop testNumbers to analyse all tests.
-        testNumbers:             [VTH_TEST],
-      });
-
-      return { result, summary };
-    }
-
     // ── Render ────────────────────────────────────────────────────────────────
 
     const stage    = document.getElementById('stage');
     const bannerEl = document.getElementById('banner');
 
-    // Current selection. `scope` is the primary dimension; the rest are only
-    // meaningful for the scope that owns them.
-    const state = { scope: 'single', open: true, method: 'mean' };
+    const state = { open: innerWidth > 700 };   // on a narrow screen the map comes first
 
     function render() {
       stage.replaceChildren();
-      stage.className = `scope-${state.scope}`;
+      stage.className = 'scope-single';
 
       // Stable id: the screenshot definitions in scripts/capture-definitions.mjs
-      // scope their setup steps to this element, and it survives every scope change.
+      // scope their setup steps to this element.
       const host = document.createElement('div');
       host.id = 'wmap-host';
       stage.appendChild(host);
 
-      if (state.scope === 'single') {
-        const { result, summary } = singleWafer();
+      const { result, summary } = singleWafer();
 
-        // statsSummary is what turns on the Summary panel and its findings.
-        // `defaultOpen` decides whether it is already showing on load or waits
-        // for the Summary button; `placement` (default 'right')
-        // decides which side it docks to.
-        renderWaferMap(host, result, {
-          viewOptions:  { plotMode: 'hardBin' },
-          statsSummary: summary,
-          summaryPanel: { defaultOpen: state.open },
-          // dieList (the Summary panel's "View die list" link) is on by
-          // default — nothing to set here.
-          insights:       { enabled: true },
-          showHelpButton: true,
-        });
+      // statsSummary is what turns on the Summary panel and its findings.
+      // `defaultOpen` decides whether it is already showing on load or waits
+      // for the Summary button; `placement` (default 'right')
+      // decides which side it docks to.
+      renderWaferMap(host, result, {
+        viewOptions:  { plotMode: 'hardBin' },
+        statsSummary: summary,
+        summaryPanel: { defaultOpen: state.open },
+        insights:       { enabled: true },
+        showHelpButton: true,
+      });
 
-        bannerEl.textContent =
-          `analyzeWaferMap → renderWaferMap · summaryPanel { defaultOpen: ${state.open} } · insights { enabled: true }`;
-
-      } else if (state.scope === 'gallery') {
-        const { items, lotSummary } = lot();
-
-        // lotStatsSummary adds the Findings button to the shared gallery bar and
-        // opens the lot findings drawer. Stacked modes in the mode picker work
-        // with no extra wiring — the gallery aggregates its own items.
-        renderWaferGallery(host, items, {
-          viewOptions:     { plotMode: 'hardBin', testDefs: ALL_TEST_DEFS },
-          lotStatsSummary: lotSummary,
-          summaryPanel:    { defaultOpen: state.open },
-          insights:        { enabled: true },
-          showHelpButton:  true,
-        });
-
-        bannerEl.textContent =
-          `analyzeWaferLot → renderWaferGallery · summaryPanel { defaultOpen: ${state.open} } · insights { enabled: true }`;
-
-      } else {
-        const { result, summary } = stacked(state.method);
-
-        console.log('isLotStack:', summary.stats.isLotStack);               // true
-        console.log('aggregationMethod:', summary.stats.aggregationMethod); // state.method
-        console.log('findings:', summary.findings.length);
-
-        // The stacked map is a value map, not a bin map — plot mode is set by
-        // the scope, so this page deliberately leaves mode selection to the
-        // built-in toolbar rather than offering its own selector.
-        renderWaferMap(host, result, {
-          viewOptions: {
-            plotMode:   'value',
-            testDefs:   TEST_DEFS,
-            activeTest: VTH_TEST,
-          },
-          statsSummary:   summary,
-          summaryPanel:   { defaultOpen: true },
-          showHelpButton: true,
-        });
-
-        bannerEl.textContent =
-          `buildWaferMap({ lotStack: { method: '${state.method}' } }) → analyzeWaferMap · 6 wafers · plotMode 'value' on Vth`;
-      }
+      bannerEl.textContent =
+        `analyzeWaferMap → renderWaferMap · summaryPanel { defaultOpen: ${state.open} } · insights { enabled: true }`;
     }
 
     // ── Controls ──────────────────────────────────────────────────────────────
 
     function syncControls() {
-      for (const g of document.querySelectorAll('.ctrl-group[data-for]')) {
-        g.style.display = g.dataset.for === state.scope ? '' : 'none';
-      }
       const mark = (sel, isActive) => {
         for (const b of document.querySelectorAll(sel)) {
           b.classList.toggle('active', isActive(b));
         }
       };
-      mark('[data-scope]',  b => b.dataset.scope  === state.scope);
       mark('[data-open]',   b => (b.dataset.open === 'true') === state.open);
-      mark('[data-method]', b => b.dataset.method === state.method);
     }
 
     document.querySelector('.demo-controls').addEventListener('click', (e) => {
       const btn = e.target.closest('.toggle-btn');
       if (!btn) return;
       const d = btn.dataset;
-      if (d.scope)       state.scope  = d.scope;
-      else if (d.open)   state.open   = d.open === 'true';
-      else if (d.method) state.method = d.method;
-      else return;
+      if (!d.open) return;
+      state.open = d.open === 'true';
       syncControls();
       render();
     });
 
     // ── Deep links ────────────────────────────────────────────────────────────
     //
-    // The pages this demo replaces each had their own URL, and the Guide still
-    // links to them by section. Each old page maps to a scope *and* the option
-    // that made it distinctive, so a Guide link lands on the state it describes
-    // rather than on whatever the default happens to be.
+    // A link can choose what is open. The lot views are on their own page: a link to
+    // one of them here goes there.
     const SCENES = {
-      '#findings':      { scope: 'single',  open: true     },
-      '#single':        { scope: 'single',  open: false    },
-      '#summary-panel': { scope: 'single',  open: true     },
-      '#lot-gallery':   { scope: 'gallery', open: false      },
-      '#lot-findings':  { scope: 'gallery', open: true       },
-      '#lot-stack':     { scope: 'stack',   method: 'mean'   },
+      '#findings':      { open: innerWidth > 700 },
+      '#single':        { open: false },
+      '#summary-panel': { open: innerWidth > 700 },
     };
+    const MOVED = ['#lot-gallery', '#lot-findings', '#lot-stack'];
 
     function applyHash() {
+      if (MOVED.includes(location.hash)) { location.replace(`lot.html${location.hash}`); return; }
       const scene = SCENES[location.hash];
       if (scene) Object.assign(state, scene);
       syncControls();

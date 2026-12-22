@@ -31,24 +31,33 @@
   </header>
 
   <div class="demo-intro">
-    A question the test program did not record an answer to, asked of every die.
-    <br><br>
-    A <strong>derived test</strong> is computed per die from other tests on the same
-    die — pass <code>derivedTests</code> to <code>buildWaferMap</code> and it becomes an
-    ordinary test from that moment on: a plot mode, a colorbar, a tooltip line, a row in
-    every statistic and chart. Expressions are parsed to a typed tree and walked; there
-    is no <code>eval</code>, no <code>new&nbsp;Function</code> and no third-party
-    expression engine, so a set of them is safe to share between teams as plain JSON.
-    <br><br>
-    This lot measured two threshold curves, SET and RESET, at nine pulse steps (tests
-    1200 to 1218). The derived tests below are questions about them: the gap between the
-    curves at one step, the span of one curve, a ratio of two other tests, and
-    pass/fail verdicts built from those. To read the same tests as curves, with where
-    they cross and how far apart they are, see the <a href="sweeps.html">sweeps example</a>.
-    <br><br>
-    <strong>Where to look:</strong> the map below opens on a derived test, and the
-    plot-mode menu lists the others beside the measured tests, marked
-    <strong>†</strong>.
+    <p class="lead">Make a new test from tests you already have, such as a difference or a ratio. It then works like any other test.</p>
+    <ul class="try">
+      <li>The map opens on a derived test, marked <strong>†</strong></li>
+      <li>Open the plot mode menu to see the others beside the measured tests</li>
+      <li>Read the code below the map to see how each one is written</li>
+    </ul>
+    <details>
+      <summary>How it works</summary>
+      A question the test program did not record an answer to, asked of every die.
+      <br><br>
+      A <strong>derived test</strong> is computed per die from other tests on the same
+      die — pass <code>derivedTests</code> to <code>buildWaferMap</code> and it becomes an
+      ordinary test from that moment on: a plot mode, a colour bar, a tooltip line, a row in
+      every statistic and chart. Expressions are parsed to a typed tree and walked; there
+      is no <code>eval</code>, no <code>new&nbsp;Function</code> and no third-party
+      expression engine, so a set of them is safe to share between teams as plain JSON.
+      <br><br>
+      This lot measured two threshold curves, SET and RESET, at nine pulse steps (tests
+      1200 to 1218). The derived tests below are questions about them: the gap between the
+      curves at one step, the span of one curve, a ratio of two other tests, and
+      pass/fail verdicts built from those. To read the same tests as curves, with where
+      they cross and how far apart they are, see the <a href="sweeps.html">sweeps example</a>.
+      <br><br>
+      <strong>Where to look:</strong> the map below opens on a derived test, and the
+      plot-mode menu lists the others beside the measured tests, marked
+      <strong>†</strong>.
+    </details>
   </div>
 
   <div class="spec-part">

@@ -25,15 +25,24 @@
   </header>
 
   <div class="demo-intro">
-    Colour and legend the map by any per-die classification you already carry in <code>die.metadata</code> —
-    project ownership on a multiproject wafer, vendor/third-party boundaries, reserved/shared areas, or any
-    other host-defined grouping. Pass <code>metadataFields</code> to opt a key in, then switch to it from the
-    toolbar's <strong>Metadata</strong> mode-menu section. No new die-level field is required — the example
-    below deliberately mixes dies that have <strong>both</strong> a metadata classification <em>and</em> real
-    hard-bin test results with dies that have metadata only, to show the two coexisting. The product mix is
-    laid out the way a real multiproject reticle actually works: one reticle field holds several products
-    (including two positions of the same product), and that fixed pattern is stepped across the whole wafer —
-    turn on <strong>View → Reticle grid</strong> to see the field boundaries the pattern repeats within.
+    <p class="lead">Colour the dies by any label you give them. Here it is the project that owns each die on a shared wafer.</p>
+    <ul class="try">
+      <li>Hover over a die to see its project</li>
+      <li>Open the plot mode menu and choose <strong>Hard bin</strong>: only “Our project” has test results</li>
+      <li>Turn <strong>View → Reticle grid</strong> on and off to see the pattern repeat</li>
+    </ul>
+    <details>
+      <summary>How it works</summary>
+      Colour and legend the map by any per-die classification you already carry in <code>die.metadata</code> —
+      project ownership on a multiproject wafer, vendor/third-party boundaries, reserved/shared areas, or any
+      other host-defined grouping. Pass <code>metadataFields</code> to opt a key in, then switch to it from the
+      toolbar's <strong>Metadata</strong> mode-menu section. No new die-level field is required — the example
+      below deliberately mixes dies that have <strong>both</strong> a metadata classification <em>and</em> real
+      hard-bin test results with dies that have metadata only, to show the two coexisting. The product mix is
+      laid out the way a real multiproject reticle actually works: one reticle field holds several products
+      (including two positions of the same product), and that fixed pattern is stepped across the whole wafer —
+      turn on <strong>View → Reticle grid</strong> to see the field boundaries the pattern repeats within.
+    </details>
   </div>
 
   <div class="demo-content">
@@ -84,13 +93,6 @@
         // same terms wmap checks: a die at grid (x, y) is centred at x × pitch,
         // and the part that leaves the wafer first is its outer CORNER — half a
         // die further out in BOTH axes, not half a die along one.
-        //
-        // The previous clip (`hypot(x + 0.5, y + 0.5) > 5.4`) got this wrong
-        // twice: it measured from a half-die-offset centre wmap does not use,
-        // and it compared centre distance rather than corner distance. Seven of
-        // the 76 dies then had a corner past the 45 mm edge — worst was grid
-        // (-4,-4) at 50.9 mm — and wmap correctly raised `geometry-conflict` on
-        // the demo's own data.
         const halfDie = DIE_MM / 2;
         const corner = Math.hypot(Math.abs(x * DIE_MM) + halfDie, Math.abs(y * DIE_MM) + halfDie);
         if (corner > WAFER_MM / 2) continue;
@@ -101,7 +103,7 @@
         // a die can carry both a metadata classification and test results at
         // once, independently of where that product's shots land on the wafer.
         if (project === 'our-project') {
-          die.hbin = (x + y) % 3 === 0 ? 1 : 2;
+          die.hbin = (x * 7 + y * 3) % 11 === 0 ? 2 : 1;
         }
         results.push(die);
       }
@@ -127,7 +129,7 @@
       // Metadata colouring coexists with the bin/test data, so the panel still
       // reports real yield and findings while the map is coloured by project.
       statsSummary: analyzeWaferMap(result),
-      summaryPanel: { placement: 'right' },
+      summaryPanel: { placement: 'right', defaultOpen: innerWidth > 700 },
       showHelpButton: true,
     });
   </script>

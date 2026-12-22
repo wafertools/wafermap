@@ -103,7 +103,7 @@ async function openCategories(page) {
 // menus, because the Escape that closes a menu would otherwise close the editor.
 const SCENES = [
   { name: 'Single wafer map',  url: '/examples/first-map.html' },
-  { name: 'Lot gallery',       url: '/examples/statistics.html#lot-gallery', views: [{ name: 'Summary panel, categories open', setup: openCategories, menus: false }] },
+  { name: 'Lot gallery',       url: '/examples/lot.html#lot-gallery', views: [{ name: 'Summary panel, categories open', setup: openCategories, menus: false }] },
   {
     // Every Insights sub-tab, then the plot editor and its menus.
     name: 'Insights tab',
