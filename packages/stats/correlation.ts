@@ -14,6 +14,7 @@ import type { Die } from '../core/dies.js';
 import { dieHasValues, testValue } from '../core/dieTable.js';
 import { isParametricTest, type TestDef } from '../renderer/buildWaferMap.js';
 import { markedTestLabel, derivedFields } from '../renderer/testLabel.js';
+import { tTwoSided } from './math.js';
 
 /** Minimal per-test identity carried on a correlation matrix's axes. */
 export interface CorrelationTestInfo {
@@ -40,7 +41,8 @@ export interface CorrelationCell {
 }
 
 /**
- * Pearson r from running sums. The single implementation of the formula —
+ * Pearson r from running sums, of values measured from a point near them (each caller takes its first value off): r does
+ * not change, and the squares of a small spread are not lost in the squares of a large level. The single implementation of the formula —
  * `buildCorrelationMatrix`'s per-pair accumulators and `pearsonOfPairs` (used by
  * the scatter panel to report r for the pair it is displaying) both go through
  * here, so the matrix cell and the scatter card can never disagree about the
@@ -62,10 +64,12 @@ export function pearsonFromSums(
  *  displayed points, after any legend filtering. Shares `pearsonFromSums` with
  *  the matrix. */
 export function pearsonOfPairs(pairs: ArrayLike<{ x: number; y: number }>): { r: number | null; n: number } {
-  let c = 0, sumX = 0, sumY = 0, sumXX = 0, sumYY = 0, sumXY = 0;
+  let c = 0, sumX = 0, sumY = 0, sumXX = 0, sumYY = 0, sumXY = 0, x0 = 0, y0 = 0;
   for (let i = 0; i < pairs.length; i++) {
-    const { x, y } = pairs[i];
+    let { x, y } = pairs[i];
     if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    if (c === 0) { x0 = x; y0 = y; }
+    x -= x0; y -= y0;
     c++; sumX += x; sumY += y; sumXX += x * x; sumYY += y * y; sumXY += x * y;
   }
   return { r: pearsonFromSums(c, sumX, sumY, sumXX, sumYY, sumXY), n: c };
@@ -182,13 +186,16 @@ function selectCorrelationTests(
 ): CorrelationTestInfo[] {
   const n = tests.length;
   const cnt = new Float64Array(n), sum = new Float64Array(n), sq = new Float64Array(n), fails = new Float64Array(n);
+  const origin = new Float64Array(n);
   const lo = tests.map(t => defs.get(t.testNumber)?.limitLow);
   const hi = tests.map(t => defs.get(t.testNumber)?.limitHigh);
   for (const die of dies) {
     for (let i = 0; i < n; i++) {
       const v = testValue(die, tests[i].testNumber);
       if (v === undefined || !Number.isFinite(v)) continue;
-      cnt[i]++; sum[i] += v; sq[i] += v * v;
+      if (cnt[i] === 0) origin[i] = v;
+      const u = v - origin[i];
+      cnt[i]++; sum[i] += u; sq[i] += u * u;
       if ((lo[i] !== undefined && v < lo[i]!) || (hi[i] !== undefined && v > hi[i]!)) fails[i]++;
     }
   }
@@ -196,7 +203,7 @@ function selectCorrelationTests(
     if (cnt[i] < 3) return -1;
     const mean = sum[i] / cnt[i];
     const sd = Math.sqrt(Math.max(0, sq[i] / cnt[i] - mean * mean));
-    const window = lo[i] !== undefined && hi[i] !== undefined ? hi[i]! - lo[i]! : Math.abs(mean);
+    const window = lo[i] !== undefined && hi[i] !== undefined ? hi[i]! - lo[i]! : Math.abs(origin[i] + mean);
     return window > 0 ? sd / window : 0;
   };
   const score = tests.map((_, i) => ({ i, fails: cnt[i] < 3 ? -1 : fails[i], spread: spread(i) }));
@@ -316,12 +323,14 @@ export function buildCorrelationMatrix(dies: Die[], testDefs: TestDef[]): Correl
   // overwritten each time.
   const vals = new Float64Array(n);
   const valid = new Uint8Array(n);
+  // Each test's first value, taken off every value of it (see `pearsonFromSums`).
+  const origin = new Float64Array(n).fill(NaN);
 
   for (const die of read) {
     valid.fill(0);
     for (let i = 0; i < n; i++) {
       const v = testValue(die, nums[i]);
-      if (v !== undefined && Number.isFinite(v)) { vals[i] = v; valid[i] = 1; }
+      if (v !== undefined && Number.isFinite(v)) { if (origin[i] !== origin[i]) origin[i] = v; vals[i] = v - origin[i]; valid[i] = 1; }
     }
     for (let xi = 0; xi < n; xi++) {
       if (!valid[xi]) continue;
@@ -363,15 +372,26 @@ export function buildCorrelationMatrix(dies: Die[], testDefs: TestDef[]): Correl
   };
 }
 
+/** A pair counts as correlated when chance would give its |r| less often than this. */
+const CORRELATION_LEVEL = 0.05;
+/** How often `n` points of two unrelated tests reach |r| (two-sided). */
+export function correlationP(r: number, n: number): number {
+  if (n < 3) return 1;
+  const left = 1 - r * r;
+  return left <= 0 ? 0 : tTwoSided(r * Math.sqrt((n - 2) / left), n - 2);
+}
+
 export interface CorrelationSummary {
   /** Filtered matrix — tests trimmed to [minTests, maxTests] by significance. */
   matrix: CorrelationMatrix;
-  /** Upper-triangle pairs with |r| ≥ 0.7 (across the full input matrix). */
+  /** Pairs of displayed tests with |r| ≥ 0.7, beyond chance for their number of points. */
   strongPairs: number;
-  /** Upper-triangle pairs with 0.4 ≤ |r| < 0.7 (across the full input matrix). */
+  /** Pairs of displayed tests with 0.4 ≤ |r| < 0.7, beyond chance for their number of points. */
   moderatePairs: number;
   /** Upper-triangle pairs with |r| < threshold that were excluded from display. */
   hiddenWeakPairs: number;
+  /** Pairs of displayed tests with |r| ≥ 0.4 that chance alone would often give at their few points; in neither count above. */
+  uncertainPairs: number;
   /** Strongest pair by |r|, or null if no non-null off-diagonal cells exist. */
   strongestPair: { xLabel: string; yLabel: string; r: number } | null;
 }
@@ -379,24 +399,26 @@ export interface CorrelationSummary {
 /**
  * Filter a correlation matrix to tests involved in significant pairs, clamped to
  * [minTests, maxTests]. Pairs are ranked by |r|; the threshold gates which pairs
- * count as "significant" for display selection, but all pair counts are computed
- * over the full input matrix for the summary line. The tests are ordered so that
+ * count as "significant" for display selection. The strong and moderate counts are of the displayed tests' pairs, and count
+ * a pair only when unrelated tests would reach its |r| less than one time in twenty at its number of points: over five
+ * wafers |r| ≥ 0.7 is common by chance. `correlated: false` is for a matrix whose `r` is not a correlation (shared failures),
+ * which has no such test. The tests are ordered so that
  * correlated tests sit side by side.
  */
 export function filterCorrelationMatrix(
   matrix: CorrelationMatrix,
-  { threshold = 0.3, minTests = 6, maxTests = 20 }: { threshold?: number; minTests?: number; maxTests?: number } = {},
+  { threshold = 0.3, minTests = 6, maxTests = 20, correlated = true }: { threshold?: number; minTests?: number; maxTests?: number; correlated?: boolean } = {},
 ): CorrelationSummary {
   // Collect upper-triangle pairs with their |r|
-  type Pair = { xi: number; yi: number; absR: number };
+  type Pair = { xi: number; yi: number; absR: number; n: number };
   const allPairs: Pair[] = [];
-  let strongPairs = 0, moderatePairs = 0;
+  let strongPairs = 0, moderatePairs = 0, uncertainPairs = 0;
   let strongestPair: CorrelationSummary['strongestPair'] = null;
 
   for (const cell of matrix.cells) {
     if (cell.xIndex >= cell.yIndex || cell.r === null) continue;
     const absR = Math.abs(cell.r);
-    allPairs.push({ xi: cell.xIndex, yi: cell.yIndex, absR });
+    allPairs.push({ xi: cell.xIndex, yi: cell.yIndex, absR, n: cell.n });
     if (strongestPair === null || absR > Math.abs(strongestPair.r)) {
       strongestPair = { xLabel: matrix.tests[cell.xIndex].label, yLabel: matrix.tests[cell.yIndex].label, r: cell.r };
     }
@@ -470,11 +492,13 @@ export function filterCorrelationMatrix(
 
   // Count pair strengths across displayed tests only, so the summary is coherent with what's shown
   let hiddenWeakPairs = 0;
-  for (const { xi, yi, absR } of allPairs) {
+  for (const { xi, yi, absR, n } of allPairs) {
     const inDisplay = displayTestIndices.has(xi) && displayTestIndices.has(yi);
     if (inDisplay) {
-      if (absR >= 0.7) strongPairs++;
-      else if (absR >= 0.4) moderatePairs++;
+      if (absR < 0.4) continue;
+      if (correlated && correlationP(absR, n) >= CORRELATION_LEVEL) uncertainPairs++;
+      else if (absR >= 0.7) strongPairs++;
+      else moderatePairs++;
     } else if (absR < threshold) {
       hiddenWeakPairs++;
     }
@@ -484,6 +508,7 @@ export function filterCorrelationMatrix(
     matrix: { tests: displayTests, cells: trimmedCells },
     strongPairs,
     moderatePairs,
+    uncertainPairs,
     hiddenWeakPairs,
     strongestPair,
   };

@@ -79,7 +79,7 @@ const rootKB = Math.round(gzipSync(Buffer.from(rootResult.outputFiles[0].content
 // from renderWaferMap's detach path) stay in core, as they always have: the
 // documented renderer figure means "what rendering a map costs", and a consumer
 // importing the /render entry gets the gallery statically.
-const LAZY_FEATURES = ['userGuideHtml', 'insightsTab', 'drilldown', 'dataTab', 'renderSummaryReport', 'plotTab', 'plotModal', 'pageFilter'];
+const LAZY_FEATURES = ['userGuideHtml', 'insightsTab', 'drilldown', 'dataTab', 'renderSummaryReport', 'plotTab', 'plotModal', 'pageFilter', 'summaryPanel'];
 const outputs = result.metafile.outputs;
 const base = (p) => p.split('/').pop();
 const gzipOf = new Map(result.outputFiles.map(f => [base(f.path), gzipSync(Buffer.from(f.contents)).length]));
@@ -110,6 +110,7 @@ const guideGzip = sumGzip(featureOutputs('userGuideHtml'));
 const insightsGzip = sumGzip([...new Set([...featureOutputs('insightsTab'), ...featureOutputs('pageFilter')])]);
 const drilldownGzip = sumGzip(featureOutputs('drilldown'));
 const dataTabGzip = sumGzip(featureOutputs('dataTab'));
+const summaryGzip = sumGzip(featureOutputs('summaryPanel'));
 const reportGzip = sumGzip(featureOutputs('renderSummaryReport'));
 // `WMAP_CHUNKS=1 node scripts/check-bundle-size.mjs` prints the per-chunk
 // breakdown — the quickest way to see what a size change actually landed in.
@@ -194,6 +195,8 @@ function checkQuotedFigures() {
   check('docs/performance.md', /\+~(\d+) KB\s*\| On first open, only if/, insightsKB, 'the Insights chunk');
   check('docs/performance.md', /\+~(\d+) KB\s*\| On first open of the guide/, Math.round(guideGzip / 1024), 'the guide chunk');
 
+  check('docs/performance.md', /\+~(\d+) KB\s*\| When the Summary panel is first shown/, Math.round(summaryGzip / 1024), 'the Summary panel');
+
   // The README badge and its prose line — the only figures outside the table,
   // kept because a badge is what a reader actually scans on npm and GitHub.
   check('README.md', /data%20layer%20min%2Bgz-~(\d+)%20kB/, rootKB, "the badge's data layer");
@@ -233,5 +236,5 @@ if (problems.length) {
 }
 
 console.log(
-  `bundle size OK — core ~${coreKB} KB gzip (+~${insightsKB} KB Insights, +~${Math.round(drilldownGzip / 1024)} KB drilldown, +~${Math.round(dataTabGzip / 1024)} KB data tables, +~${Math.round(guideGzip / 1024)} KB guide, +~${Math.round(reportGzip / 1024)} KB report; ~${totalKB} KB all in)`
+  `bundle size OK — core ~${coreKB} KB gzip (+~${Math.round(summaryGzip / 1024)} KB Summary panel, +~${insightsKB} KB Insights, +~${Math.round(drilldownGzip / 1024)} KB drilldown, +~${Math.round(dataTabGzip / 1024)} KB data tables, +~${Math.round(guideGzip / 1024)} KB guide, +~${Math.round(reportGzip / 1024)} KB report; ~${totalKB} KB all in)`
 );

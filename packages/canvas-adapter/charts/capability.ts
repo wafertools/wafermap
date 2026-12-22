@@ -37,11 +37,14 @@ function limitNames(basis: 'spec' | 'test' | undefined): { lo: string; hi: strin
     : { lo: 'Lo limit', hi: 'Hi limit', noun: 'test limits' };
 }
 
+/** Whether a row has a Ppk to judge it by: both limits, or one. */
+const isLimited = (d: CapabilityDatum): boolean => d.hasSpec || d.oneSided !== undefined;
+
 /** The shared basis of every limited row, or `'mixed'` when they differ. */
 function sharedBasis(rows: readonly CapabilityDatum[]): 'spec' | 'test' | 'mixed' | undefined {
   let basis: 'spec' | 'test' | undefined;
   for (const d of rows) {
-    if (!d.hasSpec) continue;
+    if (!isLimited(d)) continue;
     const b = d.limitBasis ?? 'test';
     if (basis === undefined) basis = b;
     else if (basis !== b) return 'mixed';
@@ -148,13 +151,14 @@ export function renderCapabilityPanel(options: CapabilityPanelOptions): Capabili
 
   let draw: () => void = () => {};
 
-  function renderCaption(shownCount: number, unspecCount: number, totalTests: number, derivedCount: number, basis: 'spec' | 'test' | 'mixed' | undefined, excludedValues?: { total: number; limitSet: 'validity' | 'spec' | 'test' }): void {
+  function renderCaption(shownCount: number, unspecCount: number, oneSidedCount: number, totalTests: number, derivedCount: number, basis: 'spec' | 'test' | 'mixed' | undefined, excludedValues?: { total: number; limitSet: 'validity' | 'spec' | 'test' }): void {
     hintRow.innerHTML = '';
     const line = card.ownerDocument.createElement('span');
     Object.assign(line.style, { display: 'inline-flex', alignItems: 'center', gap: SPACE.sm, color: CLR.value, fontSize: FONT.body, fontWeight: '500' } as Partial<CSSStyleDeclaration>);
 
     const excluded = totalTests - shownCount;
-    const unspecNote = (unspecCount > 0 ? ` · ${unspecCount} without both limits` : '')
+    const unspecNote = (unspecCount > 0 ? ` · ${unspecCount} without limits` : '')
+      + (oneSidedCount > 0 ? ` · ${oneSidedCount} with one limit` : '')
       + (excludedValues ? ` · ${excludedValues.total.toLocaleString('en-GB')} values outside ${limitSetName(excludedValues.limitSet)} excluded` : '');
     const summary = card.ownerDocument.createElement('span');
     summary.dataset.wmapCaption = '1';
@@ -181,13 +185,14 @@ export function renderCapabilityPanel(options: CapabilityPanelOptions): Capabili
     const method = card.ownerDocument.createElement('div');
     method.dataset.wmapCaption = '1';
     method.textContent = allUnspec
-      ? 'No test has both limits, so each is normalised to its own observed range '
+      ? 'No test has limits, so each is normalised to its own observed range '
         + '(min = 0, max = 1), in test number order. Ppk needs limits, so none is shown.'
       : (basis === 'mixed'
           ? 'Normalised to each test\'s spec limits (LSL = 0, USL = 1), or its test limits '
             + '(Lo limit = 0, Hi limit = 1) where it has no spec limits, worst Ppk first. '
           : `Normalised to ${limitNames(basis).noun} (${limitNames(basis).lo} = 0, ${limitNames(basis).hi} = 1), worst Ppk first. `)
-        + 'Tests without both limits follow in test number order, normalised to their own observed range and drawn muted/dashed.';
+        + (oneSidedCount > 0 ? 'A test with one limit has its Ppk to that limit; its box is dashed and normalised to its own observed range (min = 0, max = 1). ' : '')
+        + (unspecCount > 0 ? 'Tests without limits follow in test number order, normalised to their own observed range and drawn muted/dashed.' : '');
     if (!allUnspec) method.append(' ', guideCite(card.ownerDocument, GUIDE_SECTIONS.goal), '.');
     Object.assign(method.style, {
       color: CLR.label, fontSize: FONT.body, lineHeight: LEADING.base, marginTop: SPACE.xs, maxWidth: '78ch',
@@ -464,7 +469,7 @@ export function renderCapabilityPanel(options: CapabilityPanelOptions): Capabili
         // Spec'd tests use the fixed capable/marginal/poor hues (palette.ts)
         // against the conventional Ppk 1.33/1.0 thresholds, not the map's
         // value ramp (whose colours carry no capability meaning).
-        const color = d.hasSpec ? capabilityColor(d.ppk, dc) : theme.textMuted;
+        const color = isLimited(d) ? capabilityColor(d.ppk, dc) : theme.textMuted;
         const yMin = yFor(d.min, plotTop, plotH);
         const yQ1 = yFor(d.q1, plotTop, plotH);
         const yMedian = yFor(d.median, plotTop, plotH);
@@ -504,12 +509,12 @@ export function renderCapabilityPanel(options: CapabilityPanelOptions): Capabili
         ctx.font = `${fontPx(-1)}px system-ui, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'alphabetic';
-        ctx.fillStyle = d.hasSpec ? color : theme.textMuted;
-        ctx.fillText(d.hasSpec ? fmtIndex(d.ppk) : '—', midX, plotTop - 8);
+        ctx.fillStyle = isLimited(d) ? color : theme.textMuted;
+        ctx.fillText(isLimited(d) ? fmtIndex(d.ppk) : '—', midX, plotTop - 8);
 
         // Under the box, the dies outside its limits: ▽ below the low limit, △ above the high one, as the map marks them.
         // The total alone when both do not fit the column.
-        if (d.hasSpec && ((d.below ?? 0) + (d.above ?? 0)) > 0) {
+        if (isLimited(d) && ((d.below ?? 0) + (d.above ?? 0)) > 0) {
           const both = [d.below ? `▽${d.below}` : '', d.above ? `△${d.above}` : ''].filter(Boolean).join(' ');
           const text = ctx.measureText(both).width <= cs - 2 ? both : String((d.below ?? 0) + (d.above ?? 0));
           ctx.fillStyle = theme.text;
@@ -580,7 +585,12 @@ export function renderCapabilityPanel(options: CapabilityPanelOptions): Capabili
             + `Cp ${fmtIndex(d.cp)} · Cpk ${fmtIndex(d.cpk)}<br>`
             + `Pp ${fmtIndex(d.pp)} · Ppk ${fmtIndex(d.ppk)}`
             + (d.below !== undefined ? `<br>${d.below.toLocaleString('en-GB')} below ${limitNames(d.limitBasis).lo} · ${(d.above ?? 0).toLocaleString('en-GB')} above ${limitNames(d.limitBasis).hi}` : '')
-          : `<em>No limits — sorted by variability</em><br>`
+          : d.oneSided
+          ? (d.oneSided === 'low' ? `${limitNames(d.limitBasis).lo} ${fv(d.lsl!)}` : `${limitNames(d.limitBasis).hi} ${fv(d.usl!)}`) + ' (one limit)<br>'
+            + `mean ${fv(d.mean)}<br>`
+            + `Cpk ${fmtIndex(d.cpk)} · Ppk ${fmtIndex(d.ppk)}<br>`
+            + (d.oneSided === 'low' ? `${(d.below ?? 0).toLocaleString('en-GB')} below it` : `${(d.above ?? 0).toLocaleString('en-GB')} above it`)
+          : `<em>No limits, so no Ppk</em><br>`
             + `mean ${fv(d.mean)} · stddev ${fv(d.stdOverall)}`)
         + (onSelectTest ? '<br><em>click to view in boxplot</em>' : '');
       tooltip.style.display = 'block';
@@ -601,10 +611,11 @@ export function renderCapabilityPanel(options: CapabilityPanelOptions): Capabili
   function rebuild(): void {
     const data = buildCapabilityData(currentItems(), testDefs);
     const totalTestable = testDefs.filter(d => d.testNumber !== undefined).length;
-    const unspecCount = data.filter(d => !d.hasSpec).length;
+    const unspecCount = data.filter(d => !isLimited(d)).length;
+    const oneSidedCount = data.filter(d => d.oneSided).length;
     const lostValues = data.reduce((n, d) => n + (d.excluded?.count ?? 0), 0);
     const lostSet = data.find(d => d.excluded)?.excluded?.limitSet;
-    renderCaption(data.length, unspecCount, totalTestable, data.filter(d => d.derived).length, sharedBasis(data),
+    renderCaption(data.length, unspecCount, oneSidedCount, totalTestable, data.filter(d => d.derived).length, sharedBasis(data),
       lostValues > 0 && lostSet ? { total: lostValues, limitSet: lostSet } : undefined);
     draw = buildView(data);
     draw();

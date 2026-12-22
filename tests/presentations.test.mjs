@@ -171,7 +171,7 @@ test('a presentation leaves out rows that say nothing and counts them, and lets 
   const maps = splitLot();
   const cap = lotReportOf(maps, { sections: ['capability'], presentation: true }).parts[0].sections.find((s) => s.id === 'capability');
   assert.equal(cap.blocks[0].rows.length, 1, 'only the test with limits');
-  assert.match(cap.blocks.at(-1).text, /^1 test without both limits is not shown/);
+  assert.match(cap.blocks.at(-1).text, /^1 test without limits is not shown/);
   const printed = lotReportOf(maps, { sections: ['capability'] }).parts[0].sections.find((s) => s.id === 'capability');
   assert.deepEqual(printed.blocks, cap.blocks, 'the Summary report shows the same rows and note');
   const yieldSection = (o) => lotReportOf(maps, { sections: ['wafer-yield'], ...o }).parts[0].sections.find((s) => s.id === 'wafer-yield');

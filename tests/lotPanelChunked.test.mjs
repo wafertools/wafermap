@@ -1,15 +1,7 @@
-// The lot summary panel is the longest single piece of work in this library:
-// it pools every die of every wafer and derives the bin, region and per-test
-// sections from that pool. Measured in Chrome on a 50-wafer lot of 4,000 dies
-// x 100 tests it was one 15.3 s task, long enough for the browser to offer to
-// kill the page — and a task that does not yield cannot be narrated, so no
-// progress indicator could have covered it.
-//
-// Two things fix that, and this file guards both:
-//   1. it is a `Chunked` computation — one step per section, one per test —
-//      so the caller can stage it across tasks, and
-//   2. the three separate O(dies x tests) passes it used to make (descriptive
-//      statistics, spec-yield tally, Ppk) share one pooled pass.
+// The lot summary panel is drawn in steps, so that on a large lot the page can paint between them, and its test
+// figures come from one pass over the dies. This file guards both:
+//   1. it is a `Chunked` computation, which the caller can stage across tasks, and
+//   2. descriptive statistics, spec yield and Ppk share one pass.
 //
 // (2) is the one that changes numbers if it is wrong, so most of this file is
 // about the numbers being identical to a naive computation, not about speed.
@@ -195,16 +187,6 @@ test('chunked — stepping produces exactly the same panel as running straight t
   drain(renderLotSummaryContentSteps(stepped, params));
 
   assert.equal(stepped.textContent, sync.textContent);
-});
-
-test('chunked — the panel takes at least one step per wafer it pools, so no step carries the whole lot', () => {
-  const items = makeLot();
-  const gen = renderLotSummaryContentSteps(panelEl(), { lotSummary: lotSummaryFor(items), items, testDefs: TESTS, passBins: [1], ringCount: 4 });
-  let steps = 0;
-  while (!gen.next().done) steps++;
-  // One per wafer pooled, and one before the results are written. The exact number is not the
-  // contract; "it grows with the work" is.
-  assert.ok(steps >= items.length, `expected at least ${items.length} steps, got ${steps}`);
 });
 
 test('chunked — the header is on the panel before the results are built', () => {

@@ -294,3 +294,30 @@ export function toggleHighlight<T>(current: T | readonly T[] | undefined, value:
 /** Names in a sentence: "A", "A and B", "A, B and C". */
 export const listInWords = (names: readonly string[]): string =>
   (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+
+/**
+ * Names cut to about `max` characters for a narrow axis, keeping different names different. A name is cut at its end;
+ * names that would then read the same are cut in the middle, so the end that tells them apart shows ("Fmax…0.65V"), and
+ * given more characters, up to `limit`, while any two still match.
+ */
+export function shortenDistinct(names: readonly string[], max: number, limit = 24): string[] {
+  const atEnd = (s: string) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
+  const inMiddle = (s: string, n: number) => {
+    if (s.length <= n) return s;
+    const tail = Math.ceil((n - 1) / 2);
+    return `${s.slice(0, n - 1 - tail)}…${s.slice(s.length - tail)}`;
+  };
+  const full = [...new Set(names)];
+  const short = new Map(full.map(s => [s, atEnd(s)]));
+  const alike = (): string[] => {
+    const count = new Map<string, number>();
+    for (const v of short.values()) count.set(v, (count.get(v) ?? 0) + 1);
+    return full.filter(s => count.get(short.get(s)!)! > 1);
+  };
+  let same = alike();
+  for (let n = max; same.length > 0 && n <= limit; n++) {
+    for (const s of same) short.set(s, inMiddle(s, n));
+    same = alike();
+  }
+  return names.map(s => short.get(s)!);
+}

@@ -508,7 +508,7 @@ export function createPlotEditor(o: PlotEditorOptions): PlotEditorHandle {
     const sel = makeListSelect(options, plot.colorBars ?? AUTO, key => choose('plot-color-bars', d => { if (key === AUTO) delete d.colorBars; else d.colorBars = key as 'value' | 'shortfall'; }),
       { maxWidth: '100%', ownerDocument: doc, ariaLabel: 'Colour bars', hook: 'plot-color-bars' });
     sel.style.width = '100%';
-    return row('Colour bars', sel, 'By their value: each bar coloured on a key, as a heatmap cell is (a yield or count is quiet when nothing is wrong and warmer the further from it). Short of the overall yield, for a yield or pass rate: bars keep their colour, and a bar 1, 2, or 4 or more points below the yield of all the bars together turns orange, stronger the further below.');
+    return row('Colour bars', sel, 'By their value: each bar coloured on a key, as a heatmap cell is (a yield or count is quiet when nothing is wrong and warmer the further from it). Short of the overall yield, for a yield or pass rate: bars keep their colour, and a bar 1, 2, or 4 or more points below the yield of all the bars together (or below the median or mean line, where the chart draws one) turns orange, stronger the further below.');
   }
 
   /** The gradient of that colour and which way it runs. */

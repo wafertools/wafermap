@@ -592,9 +592,9 @@ function buildGroupStatsTable(deps: DataSectionDeps, groups: ReadonlyArray<{ key
       const f = fmtRow(medians[Math.floor(medians.length / 2)], list[0].def.unit, list[0].def.name);
       for (const r of list) r.fmtValue = f;
       const among = shadesAmong(list.map(r => r.mean), f);
-      // The share inside limits is short when it falls a point or more below the best group's, by the report's rule.
+      // The share inside limits is short when it falls below the best group's, by the report's rule.
       const best = maxOf(list.map(r => r.limitYield ?? -Infinity));
-      list.forEach((r, i) => { r.meanShade = among[i]; r.yieldShade = r.limitYield === undefined || !Number.isFinite(best) ? undefined : shortfallShade(r.limitYield - best); });
+      list.forEach((r, i) => { r.meanShade = among[i]; r.yieldShade = r.limitYield === undefined || !Number.isFinite(best) ? undefined : shortfallShade(r.limitYield - best, { reference: best, dies: r.count }); });
     }
     const value = (pick: (r: GroupStatsRow) => number): Pick<VirtualColumn<GroupStatsRow>, 'get' | 'numeric' | 'sortKey'> => ({
       get: r => (r.fmtValue ?? (v => fmtValue(v, r.def.unit)))(pick(r)), numeric: true, sortKey: pick,
@@ -1049,7 +1049,7 @@ function buildWafersView(deps: DataSectionDeps): ViewResult {
     { header: 'Yield %', cell: r => r.yieldPercent === null ? '' : r.yieldPercent,
       show: r => r.yieldPercent === null ? '' : r.yieldPercent.toFixed(1), numeric: true,
       // A wafer short of the lot median is tinted, as in the panel and the report.
-      shade: r => (r.yieldPercent === null || lotMedian === undefined ? undefined : shortfallShade(r.yieldPercent - lotMedian)),
+      shade: r => (r.yieldPercent === null || lotMedian === undefined ? undefined : shortfallShade(r.yieldPercent - lotMedian, { reference: lotMedian, dies: judgedOf[at.get(r)!] || eligibleOf(r) })),
       opens: 'bins', field: { builtin: 'yield' } },
     // A wafer's mean among the wafers' means: blue below the lot's average, warm above.
     ...tests.map((td): WaferColumn => {

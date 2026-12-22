@@ -646,6 +646,14 @@ export function classifyPattern(
 const NULL_MIN_PERMUTATIONS = 99;
 const NULL_MAX_PERMUTATIONS = 999;
 const NULL_EXCEEDANCES_TO_STOP = 10;
+/**
+ * On a wafer of fewer dies than this, a shape must pass at the level divided by SMALL_WAFER_DIVISOR. The classifier
+ * names whichever of its shapes the fails come nearest to, so random fails have several chances to look like one; on a
+ * larger wafer they rarely come near any, and its rules alone keep that small. The shapes overlap, so the divisor is
+ * not their number: 2 is what holds 221-die wafers of random fails (10 to 40% failing) to about the level itself.
+ */
+const SMALL_WAFER_DIES = 500;
+const SMALL_WAFER_DIVISOR = 2;
 
 /**
  * How strongly the failing dies show `pattern`, in the classifier's own terms: the measure its rule for that shape
@@ -722,7 +730,7 @@ const PATTERN_NULLS = new Map<string, PatternNull>();
  */
 function patternPValue(dies: readonly PositionedDie[], wafer: Wafer, ringCount: number, failCount: number, features: PatternFeatures, pattern: PatternLabel, significanceLevel: number): number {
   // The smallest p-value is 1 / (1 + shuffles), so a stricter level needs more shuffles to be reachable at all.
-  const permutations = Math.min(NULL_MAX_PERMUTATIONS, Math.max(NULL_MIN_PERMUTATIONS, Math.ceil(1 / significanceLevel)));
+  const permutations = Math.min(NULL_MAX_PERMUTATIONS, Math.max(NULL_MIN_PERMUTATIONS, Math.ceil(2 / significanceLevel)));
   const layout = layoutKey(dies);
   const fails = failBand(failCount, dies.length);
   const key = `${layout}:${wafer.center.x},${wafer.center.y},${wafer.radius}:${ringCount}:${fails}`;
@@ -757,8 +765,9 @@ export function classifyFailingDies(
   const { pattern, confidence, note } = classify(features, t, dies.length);
 
   if (significanceLevel !== undefined && pattern !== 'random' && pattern !== 'none' && pattern !== 'near-full') {
-    const pValue = patternPValue(dies, wafer, ringCount, failing.length, features, pattern, significanceLevel);
-    if (pValue >= significanceLevel) return { pattern: 'random', confidence: 'low', features, resembles: pattern, pValue };
+    const level = dies.length < SMALL_WAFER_DIES ? significanceLevel / SMALL_WAFER_DIVISOR : significanceLevel;
+    const pValue = patternPValue(dies, wafer, ringCount, failing.length, features, pattern, level);
+    if (pValue >= level) return { pattern: 'random', confidence: 'low', features, resembles: pattern, pValue };
     return { pattern, confidence, features, pValue, ...(note ? { note } : {}) };
   }
   return { pattern, confidence, features, ...(note ? { note } : {}) };

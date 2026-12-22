@@ -241,12 +241,14 @@ test('the compact table shows Ppk and drops the columns that never fitted', () =
   }
 });
 
-test('Ppk is absent when no test has both limits', () => {
+test('a test with one limit has a Ppk; with no limits the column is absent', () => {
   const dies = specDies();
   const oneSided = [{ testNumber: 1050, name: 'Idsat', unit: 'A', limitHigh: 13 }];
   const section = buildTestSection(dies, oneSided, undefined, undefined, undefined, undefined, [{ dies }], undefined, 'compact');
   const headers = [...section.querySelectorAll('th')].map(th => th.textContent);
-  assert.ok(!headers.includes('Ppk'), 'a single-sided limit gives no capability index');
+  assert.ok(headers.includes('Ppk'));
+  const none = buildTestSection(dies, [{ testNumber: 1050, name: 'Idsat', unit: 'A' }], undefined, undefined, undefined, undefined, [{ dies }], undefined, 'compact');
+  assert.ok(![...none.querySelectorAll('th')].some(th => th.textContent === 'Ppk'));
 });
 
 test('Ppk column is absent entirely when no capability population is supplied', () => {

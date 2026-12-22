@@ -19,7 +19,16 @@ globalThis.Node = dom.window.Node;
 const { buildRegionYieldPanelSection } = await import('../dist/packages/canvas-adapter/summaryPanel.js');
 
 test('shortfall steps: tinted from one point below, never above', () => {
-  assert.deepEqual([0.5, 0, -0.9, -1, -1.9, -2, -3.9, -4, -20, 5].map(shortfallStep), [0, 0, 0, 1, 1, 2, 2, 3, 3, 0]);
+  assert.deepEqual([0.5, 0, -0.9, -1, -1.9, -2, -3.9, -4, -20, 5].map(p => shortfallStep(p)), [0, 0, 0, 1, 1, 2, 2, 3, 3, 0]);
+});
+
+test('a figure from few dies is tinted only when it is further below than its own chance', () => {
+  const of = dies => ({ reference: 90, dies });
+  // 90% of 25 dies varies by 6 points by chance alone, so 10 points below is not two of those.
+  assert.equal(shortfallStep(-10, of(25)), 0);
+  assert.equal(shortfallStep(-13, of(25)), 1);
+  assert.equal(shortfallStep(-10, of(5000)), 3, 'on many dies the points alone decide');
+  assert.equal(shortfallStep(-0.9, of(1e6)), 0, 'never under one point');
 });
 
 test('points are signed with a true minus sign', () => {

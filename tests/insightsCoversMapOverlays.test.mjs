@@ -108,6 +108,9 @@ for (const [name, results, text] of [
 // inside the hidden map view — must still be able to open in Insights. JSDOM
 // has no layout, so the row always "fits inline" and cannot be expanded by a
 // click here; this pins the visibility exemption that lets it show.
+// The panel's contents load when one is first shown; loaded here first, so a panel open at mount is drawn at once.
+await (await import('../dist/packages/canvas-adapter/summaryPanelLoader.js')).loadSummaryContent();
+
 test('Insights keeps the identity details panel openable', async () => {
   const root = dom.window.document.getElementById('root');
   root.innerHTML = '';

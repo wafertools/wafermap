@@ -501,3 +501,33 @@ export function mannKendall(values: readonly number[]): MannKendall | null {
   const intercept = offsets.length % 2 ? offsets[m] : (offsets[m - 1] + offsets[m]) / 2;
   return { n, s, z, pValue, slope, intercept };
 }
+
+/**
+ * The generalised extreme Studentised deviate test for up to `maxOutliers` outliers in roughly normal values (Rosner,
+ * Technometrics 25, 1983): the value furthest from the mean is tested by Grubbs' statistic and taken out, and so on; the
+ * outliers are every value taken out up to the last significant one, so two alike do not hide each other. Each comes with
+ * its signed deviation in standard deviations and whether it is significant at 1% (else at 5%). Null when the values do not vary.
+ */
+export function generalizedEsd(values: readonly number[], maxOutliers: number): Array<{ index: number; severity: 'notable' | 'unusual'; statistic: number }> | null {
+  const left = values.map((_, i) => i);
+  const taken: Array<{ index: number; statistic: number }> = [];
+  let at5 = 0, at1 = 0;
+  for (let i = 1; i <= maxOutliers && left.length > 2; i++) {
+    const m = left.length;
+    const mean = left.reduce((s, j) => s + values[j], 0) / m;
+    const sd = Math.sqrt(sampleVariance(left.map(j => values[j]), mean));
+    if (!(sd > 0)) { if (i === 1) return null; break; }
+    let far = 0;
+    for (let k = 1; k < m; k++) if (Math.abs(values[left[k]] - mean) > Math.abs(values[left[far]] - mean)) far = k;
+    const statistic = (values[left[far]] - mean) / sd;
+    const critical = (alpha: number): number => {
+      const t = tQuantileTwoSided(alpha / m, m - 2);
+      return ((m - 1) * t) / Math.sqrt((m - 2 + t * t) * m);
+    };
+    taken.push({ index: left[far], statistic });
+    if (Math.abs(statistic) > critical(0.05)) at5 = i;
+    if (Math.abs(statistic) > critical(0.01)) at1 = i;
+    left.splice(far, 1);
+  }
+  return taken.slice(0, at5).map((o, i) => ({ ...o, severity: i < at1 ? 'unusual' as const : 'notable' as const }));
+}

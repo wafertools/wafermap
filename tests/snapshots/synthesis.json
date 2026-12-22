@@ -143,8 +143,8 @@
   "lot": [
    "Yield 86.9% (4 wafers, 5,252 dies; pass bin 1), wafers 86.7–87.0%.",
    "1. (high, 11.3%) → hardBin @ Ring 4 (edge) | Edge-ring pattern on 4/4 wafers. Ring 4 (edge): pass rate 27.8 points below the rest of the wafer on 4/4 wafers; hard bin 6 (Speed) is 15.4 points higher, hard bin 5 (Leakage) 12.7 points higher. About 595 dies lost  [Edge-ring pattern → spatialPattern @ Edge-ring; Hard bin 6 (Speed) → hardBin @ Ring 4 (edge); Hard bin 5 (Leakage) → hardBin @ Ring 4 (edge)]",
-   "small (strength high, 1 finding) → softBin @ Ring 2 | Ring 2: soft bin 40 (Short) higher | 0.6 points",
-   "small (strength high, 1 finding) → softBin @ Sector NW | Sector NW: soft bin 31 (Open (alt)) higher | 0.6 points",
+   "small (strength medium, 1 finding) → softBin @ Ring 2 | Ring 2: soft bin 40 (Short) higher | 0.6 points",
+   "small (strength medium, 1 finding) → softBin @ Sector NW | Sector NW: soft bin 31 (Open (alt)) higher | 0.6 points",
    "Compared: 5 hard bins, the ring, quadrant and sector regions, wafer-to-wafer yield (no outlier wafers). Nothing else was found."
   ],
   "wafers": {
@@ -251,8 +251,8 @@
   "lot": [
    "Yield 92.8% (3 wafers, 3,939 dies; pass bin 1), wafers 92.2–93.1%.",
    "1. (medium, 2.9%) → hardBin @ Ring 2 | Donut pattern on 3/3 wafers. Ring 2: pass rate 14.5 points below the rest of the wafer on 3/3 wafers; hard bin 6 (Speed) is 15.6 points higher. About 113 dies lost  [Donut pattern → spatialPattern @ Donut; Hard bin 6 (Speed) → hardBin @ Ring 2]",
-   "small (strength high, 2 findings) → hardBin @ Ring 4 (edge) | Ring 4 (edge): hard bin 4 (Short) higher | 0.8 points",
-   "small (strength high, 1 finding) → softBin @ Sector NE | Sector NE: soft bin 41 (Short (alt)) higher | 1.0 points",
+   "small (strength medium, 2 findings) → hardBin @ Ring 4 (edge) | Ring 4 (edge): hard bin 4 (Short) higher | 0.8 points",
+   "small (strength medium, 1 finding) → softBin @ Sector NE | Sector NE: soft bin 41 (Short (alt)) higher | 1.0 points",
    "Compared: 4 hard bins, the ring, quadrant and sector regions, wafer-to-wafer yield (no outlier wafers). Nothing else was found."
   ],
   "wafers": {
@@ -598,7 +598,7 @@
   "lot": [
    "Yield 81.4% (4 wafers, 5,252 dies; pass bin 1), wafers 79.6–82.9%.",
    "1. (high, 16.7%) → hardBin @ Ring 4 (edge) | Edge-ring pattern on 4/4 wafers. Ring 4 (edge): pass rate 41.0 points below the rest of the wafer on 4/4 wafers; hard bin 6 (Speed) is 22.6 points higher, hard bin 5 (Leakage) 18.8 points higher. About 880 dies lost. VT is outside its limits (487 low, 1 high) on 488 dies, 485 of them in Ring 4 (edge). Ring 4 (edge) mean VT is 5.0% lower than the rest of the map, all wafers' data combined; lower on 4/4 wafers  [Edge-ring pattern → spatialPattern @ Edge-ring; Hard bin 6 (Speed) → hardBin @ Ring 4 (edge); Hard bin 5 (Leakage) → hardBin @ Ring 4 (edge); VT → test 101]",
-   "small (strength high, 2 findings) → softBin @ NE | NE quadrant: soft bin 30 (Open) higher | 0.6 points",
+   "small (strength medium, 2 findings) → softBin @ NE | NE quadrant: soft bin 30 (Open) higher | 0.6 points",
    "Compared: 4 tests, 5 hard bins, the ring, quadrant and sector regions, wafer-to-wafer yield (no outlier wafers). Nothing else was found."
   ],
   "wafers": {
@@ -849,7 +849,7 @@
  "two-wafers": {
   "lot": [
    "Yield 88.3% (2 wafers, 2,626 dies; pass bin 1), wafers 87.8–88.8%.",
-   "1. (high, 9.8%) → hardBin @ SW | SW quadrant: pass rate 39.3 points below the rest of the wafer on 2/2 wafers; hard bin 6 (Speed) is 39.6 points higher. About 258 dies lost (also seen as Sectors W–S)  [Hard bin 6 (Speed) → hardBin @ SW]",
+   "1. (high, 9.8%) → hardBin @ SW | Edge-local pattern on 2/2 wafers. SW quadrant: pass rate 39.3 points below the rest of the wafer on 2/2 wafers; hard bin 6 (Speed) is 39.6 points higher. About 258 dies lost (also seen as Sectors W–S)  [Edge-local pattern → spatialPattern @ Edge-local; Hard bin 6 (Speed) → hardBin @ SW]",
    "Compared: 4 hard bins, the ring, quadrant and sector regions. Nothing else was found."
   ],
   "wafers": {
@@ -1026,10 +1026,10 @@
   "lot": [
    "Yield 67.1% (4 wafers, 5,252 dies; pass bin 1), wafers 66.3–67.4%.",
    "1. (high, 30.8%) → hardBin @ Ring 4 (edge) | Edge-ring pattern on 4/4 wafers. Ring 4 (edge): pass rate 75.3 points below the rest of the wafer on 4/4 wafers; hard bin 6 (Speed) is 76.9 points higher. About 1,615 dies lost. P327 is outside its limits (640 low, 2 high) on 642 dies, 640 of them in Ring 4 (edge). P328 is below its low limit on 628 dies, 627 of them in Ring 4 (edge). Ring 4 (edge) mean P313 is 3.7% lower than the rest of the map, all wafers' data combined; lower on 4/4 wafers. Ring 4 (edge) mean P314 is 4.4% lower than the rest of the map, all wafers' data combined; lower on 4/4 wafers. Ring 4 (edge) mean P315 is 4.2% lower than the rest of the map, all wafers' data combined; lower on 4/4 wafers. Ring 4 (edge) mean P316 is 4.6% lower than the rest of the map, all wafers' data combined; lower on 4/4 wafers. Ring 4 (edge) mean P317 is 4.6% lower than the rest of the map, all wafers' data combined; lower on 4/4 wafers. Ring 4 (edge) mean P318 is 4.6% lower than the rest of the map, all wafers' data combined; lower on 4/4 wafers. Ring 4 (edge) mean P319 is 4.4% lower than the rest of the map, all wafers' data combined; lower on 4/4 wafers. Ring 4 (edge) mean P320 is 5.0% lower than the rest of the map, all wafers' data combined; lower on 4/4 wafers. Ring 4 (edge) mean P321 is 5.4% lower than the rest of the map, all wafers' data combined; lower on 4/4 wafers. Ring 4 (edge) mean P322 is 5.5% lower than the rest of the map, all wafers' data combined; lower on 4/4 wafers. Ring 4 (edge) mean P323 is 5.4% lower than the rest of the map, all wafers' data combined; lower on 4/4 wafers. Ring 4 (edge) mean P324 is 5.4% lower than the rest of the map, all wafers' data combined; lower on 4/4 wafers. Ring 4 (edge) mean P325 is 5.9% lower than the rest of the map, all wafers' data combined; lower on 4/4 wafers. Ring 4 (edge) mean P326 is 6.3% lower than the rest of the map, all wafers' data combined; lower on 4/4 wafers. Ring 4 (edge) mean P327 is 6.6% lower than the rest of the map, all wafers' data combined; lower on 4/4 wafers. Ring 4 (edge) mean P328 is 6.5% lower than the rest of the map, all wafers' data combined; lower on 4/4 wafers. Ring 4 (edge) mean P329 is 6.4% lower than the rest of the map, all wafers' data combined; lower on 4/4 wafers. Ring 4 (edge) mean P330 is 6.5% lower than the rest of the map, all wafers' data combined; lower on 4/4 wafers  [Edge-ring pattern → spatialPattern @ Edge-ring; Hard bin 6 (Speed) → hardBin @ Ring 4 (edge); P327 → test 327; P328 → test 328; P329 → test 329; P330 → test 330; P326 → test 326; +25 tests]",
-   "small (strength high, 4 findings) → softBin @ NW | NW quadrant: soft bin 41 (Short (alt)) higher | 0.5 points",
-   "small (strength high, 1 finding) → softBin @ Ring 2 | Ring 2: soft bin 40 (Short) higher | 0.5 points",
-   "small (strength high, 1 finding) → softBin @ Sector NE | Sector NE: soft bin 40 (Short) higher | 0.6 points",
+   "small (strength high, 4 findings) → hardBin @ Sector NW | Sector NW: hard bin 4 (Short) higher | 1.1 points",
    "small (strength high, 1 finding) → wafer #1 | W02: Ring 1 (core): P330 higher | 1.8 points",
+   "small (strength medium, 1 finding) → softBin @ Ring 2 | Ring 2: soft bin 40 (Short) higher | 0.5 points",
+   "small (strength medium, 1 finding) → softBin @ Sector NE | Sector NE: soft bin 40 (Short) higher | 0.6 points",
    "Compared: 33 tests, 4 hard bins, the ring, quadrant and sector regions, wafer-to-wafer yield (no outlier wafers). Nothing else was found."
   ],
   "wafers": {
@@ -1064,10 +1064,10 @@
    "3. (medium, 1.5%) → yield @ SW | SW quadrant: pass rate, 113 dies",
    "also (low, 1.2%) → hardBin @ Rings 1–2 | Rings 1–2: hard bin 7 (Memory BIST), 87 dies",
    "small (strength high, 1 finding) → softBin @ Ring 3 | Ring 3: soft bin 602 (Scan transition) higher | 0.8 points",
-   "small (strength high, 3 findings) → hardBin @ NW | NW quadrant: hard bin 8 (PLL) higher | 0.7 points",
-   "small (strength high, 1 finding) → softBin @ SE | SE quadrant: soft bin 501 (IDDQ high) higher | 0.3 points",
+   "small (strength high, 4 findings) → hardBin @ NW | NW quadrant: hard bin 8 (PLL) higher | 0.7 points",
+   "small (strength medium, 1 finding) → softBin @ SE | SE quadrant: soft bin 501 (IDDQ high) higher | 0.3 points",
    "small (strength medium, 1 finding) → wafer #1 | S02: Center cluster pattern | centroid at 12% of wafer radius from centre",
-   "Compared: 15 hard bins, the ring, quadrant and sector regions, wafer-to-wafer yield (no outlier wafers). 1 finding of low strength is not listed here."
+   "Compared: 15 hard bins, the ring, quadrant and sector regions, wafer-to-wafer yield (no outlier wafers). Nothing else was found."
   ],
   "wafers": {
    "S01": [
@@ -1223,7 +1223,7 @@
    "2. (high, 5.2%) → test 6 | NF_DB: 1,543 dies outside limits",
    "3. (medium, 3.6%) → softBin @ Ring 4 (edge) | Ring 4 (edge): pass rate, 1,065 dies",
    "also (medium, 3.3%) → test 5 | GAIN_DB: 997 dies outside limits",
-   "small (strength high, 1 finding) → test @ Sector W | Sector W: IDQ_MA higher | 0.1 points",
+   "small (strength medium, 1 finding) → test @ Sector W | Sector W: IDQ_MA higher | 0.1 points",
    "Compared: 4 tests, the ring, quadrant and sector regions, wafer-to-wafer yield (no outlier wafers). Nothing else was found."
   ],
   "wafers": {

@@ -7,6 +7,9 @@
 //
 // What is computed, for groups of wafer values:
 //   - Welch's ANOVA (Welch's t for two groups): are the group means different, without assuming equal spreads;
+//     With three groups or more and one of them under five wafers, the Brown–Forsythe F* takes its place: Welch's weights
+//     rest on each group's own spread, which two or three wafers estimate too poorly (twelve groups of two alike wafers
+//     would differ at 5% one time in three);
 //   - Kruskal–Wallis: the same question on ranks, which a single odd wafer cannot drive;
 //   - each group against a control group: Welch's t, Holm-adjusted over the comparisons;
 //   - the size of each difference: in the test's unit, in wafer-to-wafer standard deviations, and as a share of the
@@ -51,8 +54,8 @@ export interface GroupComparison {
   groups: GroupSummary[];
   /** Groups left out of the tests, each with fewer than two wafers. */
   tooSmall: string[];
-  /** Welch's ANOVA, or Welch's t for two groups. Absent when it cannot be computed (see `issue`). */
-  welch?: { method: 'welch-t' | 'welch-anova'; statistic: number; df1: number; df2: number; p: number };
+  /** Welch's ANOVA, or Welch's t for two groups; Brown–Forsythe's F* for three groups or more with one of under five wafers. Absent when it cannot be computed (see `issue`). */
+  welch?: { method: 'welch-t' | 'welch-anova' | 'brown-forsythe'; statistic: number; df1: number; df2: number; p: number };
   /** Kruskal–Wallis on the wafer values. `approximate` when a group has fewer than five wafers: its chi-square p is then rough. */
   kruskal?: { h: number; df: number; p: number; approximate: boolean };
   control?: string;
@@ -60,6 +63,9 @@ export interface GroupComparison {
   /** Why a test could not be computed, in the reader's words. */
   issue?: string;
 }
+
+/** Three groups or more with one of fewer wafers than this are compared by Brown–Forsythe's F* rather than Welch's ANOVA. */
+const WELCH_MIN_WAFERS = 5;
 
 /** Fewer wafers than this in a group, and Kruskal–Wallis's chi-square approximation is rough. */
 const KRUSKAL_SMALL = 5;
@@ -70,9 +76,23 @@ const summarise = (key: string, values: readonly number[]): GroupSummary => {
   return { key, n, mean, sd: n >= 2 ? Math.sqrt(sampleVariance(values, mean)) : NaN, median: n ? median([...values]) : NaN };
 };
 
-/** Welch's ANOVA of groups with at least two values each and some spread in every one. */
+/** Brown and Forsythe's F* (Technometrics 16, 1974): the means compared without assuming equal spreads, and without weighting a group by its own. */
+function brownForsythe(groups: readonly GroupSummary[]): GroupComparison['welch'] {
+  const n = groups.reduce((s, g) => s + g.n, 0);
+  const grand = groups.reduce((s, g) => s + g.n * g.mean, 0) / n;
+  const parts = groups.map(g => (1 - g.n / n) * g.sd ** 2);
+  const within = parts.reduce((s, x) => s + x, 0);
+  if (!(within > 0)) return undefined;
+  const f = groups.reduce((s, g) => s + g.n * (g.mean - grand) ** 2, 0) / within;
+  const df1 = groups.length - 1;
+  const df2 = 1 / groups.reduce((s, g, i) => s + (parts[i] / within) ** 2 / (g.n - 1), 0);
+  return { method: 'brown-forsythe', statistic: f, df1, df2, p: fUpperTail(f, df1, df2) };
+}
+
+/** The group means compared without assuming equal spreads, for groups with at least two values each. */
 function welchAnova(groups: readonly GroupSummary[]): GroupComparison['welch'] {
   const k = groups.length;
+  if (k > 2 && groups.some(g => g.n < WELCH_MIN_WAFERS)) return brownForsythe(groups);
   if (groups.some(g => !(g.sd > 0))) return undefined;
   if (k === 2) {
     const [a, b] = groups;
@@ -213,10 +233,12 @@ export function compareTestsByGroup(wafers: readonly CompareWafer[], testDefs: r
     const window = lim ? lim.usl - lim.lsl : undefined;
     const tested = comparison.groups.filter(s => !comparison.tooSmall.includes(s.key));
     let effect = NaN, delta = NaN;
-    if (comparison.contrasts?.length) {
-      const top = comparison.contrasts.reduce((a, b) => (Math.abs(b.deltaSd) > Math.abs(a.deltaSd) ? b : a));
+    // A contrast whose two groups do not vary has no size in standard deviations: it cannot be the largest.
+    const sized = comparison.contrasts?.filter(c => Number.isFinite(c.deltaSd));
+    if (sized?.length) {
+      const top = sized.reduce((a, b) => (Math.abs(b.deltaSd) > Math.abs(a.deltaSd) ? b : a));
       effect = top.deltaSd; delta = top.delta;
-    } else if (tested.length >= 2) {
+    } else if (!comparison.contrasts?.length && tested.length >= 2) {
       const means = tested.map(s => s.mean);
       delta = maxOf(means) - minOf(means);
       const pooledVar = tested.reduce((a, s) => a + (s.n - 1) * s.sd ** 2, 0) / tested.reduce((a, s) => a + s.n - 1, 0);

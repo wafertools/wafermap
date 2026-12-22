@@ -1,7 +1,10 @@
 import type { WaferMapInput, WaferMapResult } from '../renderer/buildWaferMap.js';
 import type { AnalyzeWaferMapOptions, LotStatsSummary, StatsSummary } from '../stats/index.js';
-import type { WorkerRequest, WorkerResponse } from './wafermap.worker.js';
+import type { WorkerRequest, WorkerResponse, WorkerProgress } from './wafermap.worker.js';
 import { attachTables } from '../core/dieTable.js';
+import { unpackDieKeys } from './dieKeyPack.js';
+
+export type { WorkerProgress } from './wafermap.worker.js';
 
 export interface WafermapWorker {
   /** Run buildWaferMap in the worker thread. Returns a promise that resolves with the result. */
@@ -17,12 +20,27 @@ export interface WafermapWorker {
    * in the worker for analysis instead of being sent out and cloned back in, so
    * the large result objects cross the worker boundary only once (out), not three
    * times. Prefer this over `run` + `runAnalysis` when you need both.
+   *
+   * `onProgress` is called after each wafer is built and after each is analysed.
    */
   runWithAnalysis(
     inputs: WaferMapInput[],
     options: AnalyzeWaferMapOptions,
     hasMultiWafer: boolean,
+    onProgress?: (progress: WorkerProgress) => void,
   ): Promise<{ results: WaferMapResult[]; waferSummaries: StatsSummary[]; lotSummary: LotStatsSummary | null }>;
+  /**
+   * `runWithAnalysis` without the maps: only the analysis is sent back. For a
+   * large lot, call this and build the same inputs on the page meanwhile. Every
+   * die sent back is an object the page must make again, in one block, which
+   * takes longer than building the maps there.
+   */
+  analyzeInputs(
+    inputs: WaferMapInput[],
+    options: AnalyzeWaferMapOptions,
+    hasMultiWafer: boolean,
+    onProgress?: (progress: WorkerProgress) => void,
+  ): Promise<{ waferSummaries: StatsSummary[]; lotSummary: LotStatsSummary | null }>;
   /** Terminate the underlying Worker. Call when the worker is no longer needed. */
   terminate(): void;
 }
@@ -48,13 +66,14 @@ export interface WafermapWorker {
 export function createWafermapWorker(worker: Worker): WafermapWorker {
   let nextId = 0;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const pending = new Map<number, { resolve: (r: any) => void; reject: (e: Error) => void }>();
+  const pending = new Map<number, { resolve: (r: any) => void; reject: (e: Error) => void; onProgress?: (progress: WorkerProgress) => void }>();
 
   worker.onmessage = (ev: MessageEvent<WorkerResponse>) => {
     const msg = ev.data;
     if (msg.type === 'pong') return;
     const entry = pending.get(msg.id);
     if (!entry) return;
+    if (msg.type === 'progress') { entry.onProgress?.(msg.progress); return; }
     pending.delete(msg.id);
     if (msg.type === 'error') {
       entry.reject(new Error(msg.message));
@@ -62,9 +81,11 @@ export function createWafermapWorker(worker: Worker): WafermapWorker {
       attachTables([msg.result.dies], msg.tables);
       entry.resolve(msg.result);
     } else if (msg.type === 'analyzed') {
+      unpackDieKeys(msg.dieKeys);
       entry.resolve({ waferSummaries: msg.waferSummaries, lotSummary: msg.lotSummary });
     } else if (msg.type === 'resultWithAnalysis') {
       attachTables(msg.results.map(r => r.dies), msg.tables);
+      unpackDieKeys(msg.dieKeys);
       entry.resolve({ results: msg.results, waferSummaries: msg.waferSummaries, lotSummary: msg.lotSummary });
     }
   };
@@ -98,11 +119,24 @@ export function createWafermapWorker(worker: Worker): WafermapWorker {
       inputs: WaferMapInput[],
       options: AnalyzeWaferMapOptions,
       hasMultiWafer: boolean,
+      onProgress?: (progress: WorkerProgress) => void,
     ): Promise<{ results: WaferMapResult[]; waferSummaries: StatsSummary[]; lotSummary: LotStatsSummary | null }> {
       return new Promise((resolve, reject) => {
         const id = nextId++;
-        pending.set(id, { resolve, reject });
-        worker.postMessage({ type: 'runWithAnalysis', id, inputs, options, hasMultiWafer } satisfies WorkerRequest);
+        pending.set(id, { resolve, reject, onProgress });
+        worker.postMessage({ type: 'runWithAnalysis', id, inputs, options, hasMultiWafer, ...(onProgress ? { progress: true } : {}) } satisfies WorkerRequest);
+      });
+    },
+    analyzeInputs(
+      inputs: WaferMapInput[],
+      options: AnalyzeWaferMapOptions,
+      hasMultiWafer: boolean,
+      onProgress?: (progress: WorkerProgress) => void,
+    ): Promise<{ waferSummaries: StatsSummary[]; lotSummary: LotStatsSummary | null }> {
+      return new Promise((resolve, reject) => {
+        const id = nextId++;
+        pending.set(id, { resolve, reject, onProgress });
+        worker.postMessage({ type: 'analyzeInputs', id, inputs, options, hasMultiWafer, ...(onProgress ? { progress: true } : {}) } satisfies WorkerRequest);
       });
     },
     terminate() {

@@ -86,14 +86,18 @@ export function binShiftSentence(shifts: Pick<TestShiftsByBin, 'field' | 'lead'>
     : 'No fail bin differs clearly from the passing dies on any test.' };
 }
 
-/** Where's sentence: its leading item, else that nothing stands out (when it has anything to show). */
-export function whereSentence(items: readonly SynthesisItem[], hasCharts: boolean): OverviewSentence | null {
-  return itemSentence(items, 'where') ?? (hasCharts ? { text: 'No region, pattern or test site stands out.' } : null);
+/**
+ * Where's sentence: its leading item, else that nothing stands out (when it has anything to show). `items` is undefined
+ * when there is no analysis of these dies: then it says so, since nothing has been looked for.
+ */
+export function whereSentence(items: readonly SynthesisItem[] | undefined, hasCharts: boolean): OverviewSentence | null {
+  return itemSentence(items ?? [], 'where')
+    ?? (hasCharts ? { text: items ? 'No region, pattern or test site stands out.' : 'Regions, patterns and test sites have not been analysed.' } : null);
 }
 
-/** Why's sentence: its leading item, else that no wafer field divides yield clearly. */
-export function whySentence(items: readonly SynthesisItem[]): OverviewSentence {
-  return itemSentence(items, 'why') ?? { text: 'No wafer field divides yield clearly.' };
+/** Why's sentence: its leading item, else that no wafer field divides yield clearly. None without an analysis (`items` undefined). */
+export function whySentence(items: readonly SynthesisItem[] | undefined): OverviewSentence | null {
+  return items ? itemSentence(items, 'why') ?? { text: 'No wafer field divides yield clearly.' } : null;
 }
 
 // ── Tables ─────────────────────────────────────────────────────────────────────

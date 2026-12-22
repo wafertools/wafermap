@@ -384,6 +384,7 @@ The gallery control bar applies to all cards simultaneously.
 | <img src="images/icons/mode.svg" width="20" height="20">     | Plot mode     | Switches the plot mode for all cards. Names the current mode beside the icon when the toolbar has room on one row.                                                                                                                                              |
 | <img src="images/icons/palette.svg" width="20" height="20"> | Colours       | Beside **Plot mode**. The data colour schemes for all cards and charts, with **Reverse gradient** and **Greyscale** when the cards show a measured value. |
 | <img src="images/icons/overlays.svg" width="20" height="20"> | View          | Menu for all cards at once. **Overlays**: the display layers. **Legend**: **Legend on each map** adds a legend to every card as well as the shared one above the grid (off by default); while it is on, in bin modes, you also choose where that legend sits on each card. **Orientation**: rotate and flip. **Columns**: **Auto**, or 1 to 5 (or press **1** to **5**, or **0** for Auto, while the pointer is over the gallery or focus is in it; it offers no more columns than there are cards). **Selection**: **Select the same dies on every wafer**. |
+| <img src="images/icons/arrange.svg" width="20" height="20"> | Arrange       | Menu for the order and size of the maps. **Sort by**: load order, yield (lowest or highest first) or name. **Group by**: a wafer attribute, such as split or tester, the same choice as **Group by** in Insights. **Maps**: **Small maps**. See [Arranging the maps](#arranging-the-maps). |
 | <img src="images/icons/export.svg" width="20" height="20"> | Reports       | **Summary report** and **Data tables** for the whole lot, and **Gallery image**, which saves the full grid of maps as a single PNG, with the lot legend above it. |
 | <img src="images/icons/aggr.svg" width="20" height="20"> | Aggregation method | Stacked modes only. Selects how values from multiple wafers are combined per die position: Mean, Median, Std Dev, Min, Max, or Count. |
 | <img src="images/icons/logScale.svg" width="20" height="20"> | Log scale     | Test value and Stacked test values modes only. Applies a log₁₀ scale to the colour mapping for all cards. |
@@ -406,6 +407,19 @@ becomes a placeholder whose own button reattaches it; closing the detached
 window does the same.
 
 <div data-wmap-demo="gallery" class="wmap-demo"></div>
+
+#### Arranging the maps
+
+**Arrange**, in the top row beside **View**, sets the order of the maps. It is shown when the gallery holds two wafers or more.
+
+- **Sort by** puts the lowest or the highest yield first, or sorts by name. A wafer with no yield goes last. **Load order** is the order the wafers came in.
+- **Group by** puts the wafers with the same value together, under a heading with the value, the number of wafers and their yield. The sort is used
+  inside each group. It is the same setting as **Group by** in Insights: when you change one, the other changes too.
+- **Small maps** shows the lot as small maps, each with its name and yield, so you can compare 25 wafers without scrolling. A small map has no
+  tools of its own and leaves out rings, quadrant lines, labels and axes. You can still point at a die, select dies and right-click for charts. Click the
+  wafer's name to open it in a larger window.
+
+The stacked modes show one map for each bin or test, not for each wafer, so **Arrange** is hidden there.
 
 ### Filtering wafers and dies
 
@@ -831,7 +845,7 @@ Ppk), the rings and quadrants, the group comparison and the details, then the fi
 in the same order. Each item links to its evidence: a finding to its row in the Findings table, a test
 to its row in the test tables. In the Findings table strength is drawn as three dots and a word, so it
 reads in a black-and-white print; yields carry a bar, and a wafer or region is tinted only when it is at
-least a point below the rest. In a report opened from the panel, clicking a finding's row shows it on
+least a point below the rest, and by more than chance would give for its number of dies. In a report opened from the panel, clicking a finding's row shows it on
 the map.
 
 ![Wafer summary report](images/report-wafer-summary.png)
@@ -933,6 +947,8 @@ cards every section of the tab uses. **Auto** fits as many as the width holds at
 and the choice stays while you move between the tabs. A tab uses the smaller of that number and the cards in its fullest section, so a tab
 of two cards is two columns even with 4 chosen. The Data tab holds tables, not cards, so it has no **Columns**.
 
+When a tab has several sections, buttons at the end of the same row (or under it, when the window is narrow) go to each one.
+
 Any chart mark that stands for one wafer — a bar in *Yield by wafer*, a box in
 *Test value distribution*, a point in *Test value by wafer order* — can be
 right-clicked for charts of that wafer on its own (see
@@ -998,6 +1014,10 @@ own charts and sweeps (see *Charts* and *Sweep cards* below):
   judged differently. More tests than fit the card scroll; with nothing to judge it is left out. The
   Summary panel's **Chart** link and **all in Insights ▸** open the section that holds the item. Under a
   filter the sections describe what the filter keeps.
+
+  If the wafers shown have not been analysed for regions, patterns and test sites, **Where** says so and has an
+  **Analyse** button. This happens when you pick one group under **Show**: the analysis then covers that group's
+  wafers alone, and the Summary panel still describes the whole lot.
 - **Distributions** — how values spread, in two parts. **Test by test** comes first and shows one test,
   the one the analysis points at when the tab opens (the test of the costliest item Worth a look lists,
   else the test with the lowest Ppk): the [value histogram](https://wafertools.github.io/wafermap/charts/#value-histogram) (all wafers, one wafer, or
@@ -1197,7 +1217,7 @@ which table you want.
 
 **Shading.** Where a table compares values, a pale colour sits behind the number and the number is always
 printed: a group's or wafer's mean is one colour below the average of its peers and another above (the signed scale's two colours, as in the
-correlation matrix), a yield (or a share inside limits) is tinted in the scheme's warning colour only when it falls a point or more short of its reference, as in the
+correlation matrix), a yield (or a share inside limits) is tinted in the scheme's warning colour only when it falls a point or more short of its reference, and by more than chance would give for its number of dies, as in the
 summary report: a wafer short of the lot's median wafer yield, a group short of the best group's share inside limits, and
 nothing at all on a lot with nothing wrong. A Ppk is tinted lighter when marginal and stronger when poor (nothing when capable), and in the Dies table a reading outside its
 test's limits is tinted from the bad side of the good-to-bad scale, the same tint as a short yield, so it is never a colour a pass could be mistaken for. The **Comparison by**
@@ -1442,7 +1462,7 @@ beforehand if a setting would be left out or the text is not a chart. Suggestion
 
 A heatmap, a scatter coloured by a number, or a bar chart coloured by its value also has **Colours** in Customise. **Automatic** picks by what the value is, from your data colour scheme: a yield or pass rate runs from its worst colour at 50% or less to its best at 100%, on a key that names its breakpoints; a count is quiet at none and stronger with more; a value rescaled around zero (a z-score) runs from one colour below to another above; any other value takes the scheme's value colours, with the Reverse gradient setting. You can choose a gradient for this chart instead (Viridis, Cividis, Greyscale, Plasma, Inferno, Mako, Traffic, Jet, and any the application adds), with **Reverse colours** to flip the direction. The automatic scales stay distinguishable for the common kinds of colour blindness; Traffic and Jet do not, so they are labelled so and never automatic.
 
-A bar chart also has **Colour bars**: **By their value** colours each bar on a colour key, as a heatmap cell; **Short of the overall yield**, for a yield or pass rate, keeps the bars their colour and turns a bar to the scheme's warning colour when it is 1, 2, or 4 or more points below the yield of all the bars together, stronger the further below. The built-in **Yield by wafer** chart does this, so a low wafer stands out. A gradient is stretched over the chart's own lowest and highest values, so it says "relative to this chart", not "above a target".
+A bar chart also has **Colour bars**: **By their value** colours each bar on a colour key, as a heatmap cell; **Short of the overall yield**, for a yield or pass rate, keeps the bars their colour and turns a bar to the scheme's warning colour when it is 1, 2, or 4 or more points below the yield of all the bars together, stronger the further below. A bar of few dies needs to be further below, because its yield varies more by chance. Where the chart draws a median or mean line, the bars are measured from that line instead. The built-in **Yield by wafer** chart does this, so a low wafer stands out. A gradient is stretched over the chart's own lowest and highest values, so it says "relative to this chart", not "above a target".
 
 In **Customise**, the **title** and each **axis title** are written for you until
 you type your own (the box shows what it would say, and clearing it brings that
@@ -1700,7 +1720,8 @@ the evidence, not a fault; more wafers are what settle it.
 ### 10.2 Comparing groups of wafers
 
 - **Welch p** answers: *if the groups had the same true mean, how often would wafer means differ at least this much by
-  chance?* It is Welch's t-test for two groups and Welch's ANOVA for more. It does not assume the groups have equal
+  chance?* It is Welch's t-test for two groups and Welch's ANOVA for more, or the Brown–Forsythe test when there are
+  three groups or more and one has fewer than five wafers, which are too few to weigh a group by its own spread. None of them assumes the groups have equal
   spreads, which is safer for splits. A small p (conventionally below 0.05) says the difference is unlikely to be
   chance; it does not say the difference matters.
 - **Rank p** asks the same on the ranks of the wafer values (Kruskal–Wallis, with a correction for tied values), so one
@@ -1776,7 +1797,7 @@ judges the later ones against it. It needs at least three points.
 ### 10.8 Capability, Ppk and the goal plot
 
 **Ppk** compares a test's spread with its limit window, penalising an off-centre mean: with mean μ, standard deviation
-σ and limits LSL and USL, Ppk = min(USL − μ, μ − LSL) / 3σ. A Ppk of 1 means the nearest limit is three σ from the
+σ and limits LSL and USL, Ppk = min(USL − μ, μ − LSL) / 3σ. A test with only one limit has the distance to that limit over 3σ. A Ppk of 1 means the nearest limit is three σ from the
 mean; 1.33 is a common target, though yours may differ. The σ here is the plain standard deviation over every die
 (Cp and Cpk, in the tables, use the within-wafer σ from all wafers). The **goal plot** puts each test at (offset of its mean from
 the centre of the window, σ), both as shares of the window, so points on one triangle share one Ppk. A test short of
@@ -1852,6 +1873,8 @@ requirements are met, so nothing here claims it. The differences:
   has limits that are too tight on one side and too loose on the other. The Overview card lists the tests whose middle
   half of values is lopsided (a quartile skewness of 0.2 or more either way, (Q3 + Q1 − 2 × median) ÷ (Q3 − Q1)) and on how many
   wafers; it does not change their limits, and it sees the body of the distribution, not a few heavy tails or two humps.
+- **The dies counted in the yield are the ones judged.** Partial and edge-excluded dies neither set the limits nor get a
+  verdict.
 - **Every test with both limits is judged.** The guideline considers PAT for tests whose distribution is suitable for
   outlier analysis, and lists tests that shall use PAT limits at test (pin leakage, standby supply current, IDDQ, output
   levels, propagation delays and others, in its Appendix 2). Nothing here checks a test's distribution or matches tests

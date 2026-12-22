@@ -3,7 +3,7 @@ import { type Synthesis, type SynthesisItem, type SynthesisTarget } from './synt
 import { formatFindingTooltip, findingMetricLabel, isProportionFinding } from './findingText.js';
 import { arrangeFindings } from './filterFindings.js';
 import { dataColorsFor, barOnWhite } from '../renderer/dataColors.js';
-import { SEVERITY_MARK, meterGlyphs, itemCostText, shortfallColor, shortfallStep, formatPoints, barPercent, LEVEL_WORD, type MeterTier } from './presentation.js';
+import { SEVERITY_MARK, meterGlyphs, itemCostText, shortfallColor, formatPoints, barPercent, LEVEL_WORD, type MeterTier } from './presentation.js';
 import { worthItems } from './worthItems.js';
 
 export type { MeterTier };
@@ -121,9 +121,8 @@ function barCell(percent: number, text: string, className = '', color?: string):
   return { html: `<span class="cellbar"><span class="cellbar-value">${escHtml(text)}</span><span class="cellbar-track" aria-hidden="true"><i style="width:${barPercent(percent).toFixed(1)}%${fill}"></i></span></span>`, className: ['barcell', className].filter(Boolean).join(' ') };
 }
 
-/** A signed difference in yield points, tinted by `shortfallStep` (only a shortfall of a point or more). */
-function deltaCell(points: number): TableCell {
-  const step = shortfallStep(points);
+/** A signed difference in yield points, tinted by its step (`shortfallStep`). */
+function deltaCell(points: number, step: 0 | 1 | 2 | 3): TableCell {
   return { html: escHtml(formatPoints(points)), className: ['numeric', step ? `low-${step}` : ''].filter(Boolean).join(' ') };
 }
 
@@ -131,7 +130,7 @@ function deltaCell(points: number): TableCell {
 
 function cellHtml(cell: ReportCell): TableCell {
   if (typeof cell === 'string') return escHtml(cell);
-  if ('delta' in cell) return deltaCell(cell.delta);
+  if ('delta' in cell) return deltaCell(cell.delta, cell.step);
   const muted = cell.muted ? 'muted-row' : '';
   if (cell.bar) return barCell(cell.bar.percent, cell.text, muted, cell.bar.color);
   const className = [cell.numeric ? 'numeric' : '', muted, cell.flag ? 'flagged' : ''].filter(Boolean).join(' ');

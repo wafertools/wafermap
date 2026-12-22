@@ -27,12 +27,12 @@
 // variance is computable); Pp/Ppk are null when the pooled data has zero
 // variance (division by zero).
 //
-// Tests missing one or both spec limits get no capability indices (there is
-// no LSL/USL to measure against) but are NOT dropped from the result — a
+// A test with one limit gets Cpk and Ppk to that limit (`oneSided`), and no Cp or Pp: there is no window to
+// set its spread against. A test with none gets no indices. Neither is dropped from the result — a
 // dataset where most tests lack full limits would otherwise render an
 // all-but-empty chart. Those rows (`hasSpec: false`) instead normalize their
-// box onto their own observed [min, max] range and follow in test number order:
-// without limits there is no scale on which tests in different units compare.
+// box onto their own observed [min, max] range. Tests with a Ppk come first, worst first; the rest follow in test
+// number order: without limits there is no scale on which tests in different units compare.
 
 import type { Die } from '../core/dies.js';
 import { isYieldEligibleDie } from '../core/dies.js';
@@ -53,13 +53,13 @@ export interface CapabilityDatum {
   /** The expression a `derived` test was computed from, for display. */
   expression?: string;
   /**
-   * Whether this test has both `limitLow` and `limitHigh` defined. When
-   * false, `lsl`/`usl`/`cp`/`cpk`/`pp`/`ppk` are all absent/null — there is
-   * no spec to measure capability against — and the five-number summary
-   * below is normalized onto the test's own observed [min, max] instead of
-   * [lsl, usl].
+   * Whether this test has both limits of a pair. When false, the five-number summary
+   * below is normalized onto the test's own observed [min, max] instead of [lsl, usl], and the
+   * indices are null, except `cpk`/`ppk` of a test with one limit (`oneSided`).
    */
   hasSpec: boolean;
+  /** See `TestCapability.oneSided`. */
+  oneSided?: 'low' | 'high';
   lsl?: number;
   usl?: number;
   /** Which limits `lsl`/`usl` are — see `TestCapability.limitBasis`. */
@@ -72,10 +72,10 @@ export interface CapabilityDatum {
   n: number;
   /** Dies whose value for this test the value filter excluded (not in `n`), and the limit set they were outside of. */
   excluded?: { count: number; limitSet: 'validity' | 'spec' | 'test' };
-  /** Cp/Cpk use `stdWithin`; null when stdWithin is NaN or 0, or when `hasSpec` is false. */
+  /** Cp/Cpk use `stdWithin`; null when stdWithin is NaN or 0, or with no limits (`cp`/`pp`: without both). */
   cp: number | null;
   cpk: number | null;
-  /** Pp/Ppk use `stdOverall`; null when stdOverall is 0, or when `hasSpec` is false. */
+  /** Pp/Ppk use `stdOverall`; null when stdOverall is 0, or with no limits (`cp`/`pp`: without both). */
   pp: number | null;
   ppk: number | null;
   /**
@@ -106,8 +106,12 @@ export interface CapabilityItem {
  */
 const VALUES_PER_STEP = 250_000;
 
-/** Running moments for one test: overall, plus the pooled within-subgroup variance. */
+/**
+ * Running moments for one test: overall, plus the pooled within-subgroup variance. The sums are of each value less
+ * `origin`, a value near them, so that the squares of a small spread are not lost in the squares of a large level.
+ */
 interface CapabilityMoments {
+  origin: number;
   n: number; sum: number; sumSq: number;
   withinNumerator: number; withinDenominator: number;
 }
@@ -115,10 +119,25 @@ interface CapabilityMoments {
 interface CapabilityDefs {
   defByTestNumber: Map<number, TestDef>;
   specByTest: Map<number, CapabilityLimits>;
+  /** Tests with one limit only. */
+  oneSidedByTest: Map<number, OneSidedLimit>;
 }
 
 /** The limits capability is judged against, and which kind they are. */
 interface CapabilityLimits { lsl: number; usl: number; basis: 'spec' | 'test' }
+
+/** The one limit of a test that has no pair of them: the spec limit when there is one, else the test limit. */
+interface OneSidedLimit { side: 'low' | 'high'; limit: number; basis: 'spec' | 'test' }
+
+function oneSidedLimit(def: TestDef): OneSidedLimit | undefined {
+  for (const [lo, hi, basis] of [[def.specLow, def.specHigh, 'spec'], [def.limitLow, def.limitHigh, 'test']] as const) {
+    // Two limits that are not a pair (low above high) are a mistake in the definition, not one limit.
+    if (lo !== undefined && hi !== undefined) return undefined;
+    if (lo !== undefined) return { side: 'low', limit: lo, basis };
+    if (hi !== undefined) return { side: 'high', limit: hi, basis };
+  }
+  return undefined;
+}
 
 /** Spec limits when both are given, else the test limits when both are, else none. The plot builder's
  *  normalisation to limits uses the same rule, so a plot and the capability chart place a test alike. */
@@ -135,15 +154,18 @@ export function capabilityLimits(def: TestDef): CapabilityLimits | undefined {
 /** Parametric defs by test number, and the full spec (both limits, usl > lsl) where one exists. */
 function capabilityDefs(testDefs: TestDef[]): CapabilityDefs {
   const specByTest = new Map<number, CapabilityLimits>();
+  const oneSidedByTest = new Map<number, OneSidedLimit>();
   const defByTestNumber = new Map<number, TestDef>();
   for (const def of testDefs) {
     const testNumber = def.testNumber;
     if (testNumber === undefined || !isParametricTest(def)) continue;
     defByTestNumber.set(testNumber, def);
     const limits = capabilityLimits(def);
-    if (limits) specByTest.set(testNumber, limits);
+    if (limits) { specByTest.set(testNumber, limits); continue; }
+    const one = oneSidedLimit(def);
+    if (one) oneSidedByTest.set(testNumber, one);
   }
-  return { defByTestNumber, specByTest };
+  return { defByTestNumber, specByTest, oneSidedByTest };
 }
 
 /**
@@ -166,6 +188,7 @@ function* accumulateMomentsSteps(
   const testNumbers = [...defByTestNumber.keys()];
   const T = testNumbers.length;
   const n = new Float64Array(T), sum = new Float64Array(T), sumSq = new Float64Array(T);
+  const origin = new Float64Array(T);
   const withinNum = new Float64Array(T), withinDen = new Float64Array(T);
   const wn = new Float64Array(T), wsum = new Float64Array(T), wsumSq = new Float64Array(T);
   // One typed array per test, sized for every die: values land in place, with
@@ -195,17 +218,17 @@ function* accumulateMomentsSteps(
       for (let slot = 0; slot < T; slot++) {
         const v = row[slot];
         if (!Number.isFinite(v)) continue;
-        n[slot]++; sum[slot] += v; sumSq[slot] += v * v;
-        wn[slot]++; wsum[slot] += v; wsumSq[slot] += v * v;
+        if (n[slot] === 0) origin[slot] = v;
+        const u = v - origin[slot];
+        n[slot]++; sum[slot] += u; sumSq[slot] += u * u;
+        wn[slot]++; wsum[slot] += u; wsumSq[slot] += u * u;
         if (values) lists[slot][n[slot] - 1] = v;
       }
     }
     for (let slot = 0; slot < T; slot++) {
       const c = wn[slot];
       if (c < 2) continue;
-      const wMean = wsum[slot] / c;
-      const wVar = (wsumSq[slot] - c * wMean * wMean) / (c - 1);
-      withinNum[slot] += (c - 1) * Math.max(0, wVar);
+      withinNum[slot] += Math.max(0, wsumSq[slot] - (wsum[slot] * wsum[slot]) / c);
       withinDen[slot] += c - 1;
     }
   }
@@ -214,7 +237,7 @@ function* accumulateMomentsSteps(
   for (let slot = 0; slot < T; slot++) {
     if (n[slot] === 0) continue;
     const tn = testNumbers[slot];
-    accs.set(tn, { n: n[slot], sum: sum[slot], sumSq: sumSq[slot], withinNumerator: withinNum[slot], withinDenominator: withinDen[slot] });
+    accs.set(tn, { origin: origin[slot], n: n[slot], sum: sum[slot], sumSq: sumSq[slot], withinNumerator: withinNum[slot], withinDenominator: withinDen[slot] });
     if (values) values.set(tn, lists[slot].subarray(0, n[slot]));
   }
   return accs;
@@ -234,11 +257,12 @@ function capabilityFromMoments(
   testNumber: number,
   def: TestDef,
   spec: CapabilityLimits | undefined,
+  one: OneSidedLimit | undefined,
   m: CapabilityMoments,
 ): TestCapability {
   const { n, sum, sumSq, withinNumerator, withinDenominator } = m;
-  const mean = sum / n;
-  const varOverall = n >= 2 ? Math.max(0, (sumSq - n * mean * mean) / (n - 1)) : 0;
+  const mean = m.origin + sum / n;
+  const varOverall = n >= 2 ? Math.max(0, (sumSq - (sum * sum) / n) / (n - 1)) : 0;
   const stdOverall = Math.sqrt(varOverall);
   const stdWithin = withinDenominator > 0 ? Math.sqrt(withinNumerator / withinDenominator) : NaN;
   let cp: number | null = null, cpk: number | null = null, pp: number | null = null, ppk: number | null = null;
@@ -249,12 +273,17 @@ function capabilityFromMoments(
     ppk = stdOverall > 0 ? Math.min((usl - mean) / (3 * stdOverall), (mean - lsl) / (3 * stdOverall)) : null;
     cp  = Number.isFinite(stdWithin) && stdWithin > 0 ? span / (6 * stdWithin) : null;
     cpk = Number.isFinite(stdWithin) && stdWithin > 0 ? Math.min((usl - mean) / (3 * stdWithin), (mean - lsl) / (3 * stdWithin)) : null;
+  } else if (one) {
+    const room = one.side === 'low' ? mean - one.limit : one.limit - mean;
+    ppk = stdOverall > 0 ? room / (3 * stdOverall) : null;
+    cpk = Number.isFinite(stdWithin) && stdWithin > 0 ? room / (3 * stdWithin) : null;
   }
   return {
     testNumber, label: testLabel(def, testNumber), unit: def.unit,
     ...derivedFields(def),
     hasSpec: spec !== undefined, lsl: spec?.lsl, usl: spec?.usl,
     ...(spec ? { limitBasis: spec.basis } : {}),
+    ...(one ? { oneSided: one.side, limitBasis: one.basis, ...(one.side === 'low' ? { lsl: one.limit } : { usl: one.limit }) } : {}),
     mean, stdOverall, stdWithin, n, cp, cpk, pp, ppk,
   };
 }
@@ -267,10 +296,11 @@ function capabilityFromMoments(
  * The unspec'd tier is in test number order: a spread in a test's own units does
  * not rank it against another's.
  */
-function sortCapability<T extends { testNumber: number; hasSpec: boolean; ppk: number | null }>(rows: T[]): T[] {
+function sortCapability<T extends { testNumber: number; hasSpec: boolean; oneSided?: 'low' | 'high'; ppk: number | null }>(rows: T[]): T[] {
+  const limited = (r: T): boolean => r.hasSpec || r.oneSided !== undefined;
   return rows.sort((a, b) => {
-    if (a.hasSpec !== b.hasSpec) return a.hasSpec ? -1 : 1;
-    if (!a.hasSpec) return a.testNumber - b.testNumber;
+    if (limited(a) !== limited(b)) return limited(a) ? -1 : 1;
+    if (!limited(a)) return a.testNumber - b.testNumber;
     if (a.ppk === null && b.ppk === null) return 0;
     if (a.ppk === null) return 1;
     if (b.ppk === null) return -1;
@@ -453,7 +483,7 @@ function* computePooledTestStats(
   key: string,
 ): Chunked<PooledTestStats> {
   const empty: PooledTestStats = { stats: new Map(), specTally: new Map(), capability: [] };
-  const { defByTestNumber, specByTest } = capabilityDefs(testDefs);
+  const { defByTestNumber, specByTest, oneSidedByTest } = capabilityDefs(testDefs);
   if (defByTestNumber.size === 0) return empty;
   const values = new Map<number, Float64Array>();
   const accs = yield* accumulateMomentsSteps(items, defByTestNumber, values);
@@ -492,7 +522,7 @@ function* computePooledTestStats(
     stats.set(testNumber, described);
 
     const spec = specByTest.get(testNumber);
-    const figures = capabilityFromMoments(testNumber, def, spec, acc);
+    const figures = capabilityFromMoments(testNumber, def, spec, oneSidedByTest.get(testNumber), acc);
 
     let norm: (v: number) => number;
     if (spec) {
@@ -506,9 +536,10 @@ function* computePooledTestStats(
     const lost = excluded.get(testNumber);
     // Out of the limits the plot draws, by the one rule every verdict follows (`classifySpec`): the test's own tally when
     // those are the test limits, else the same rule over the spec limits (which carry no inclusive flags).
-    const sides = !spec ? undefined
-      : spec.basis === 'test' && tally ? tally
-      : countOutOfSpecSides(allValues, { limitLow: spec.lsl, limitHigh: spec.usl });
+    const one = oneSidedByTest.get(testNumber);
+    const sides = !spec && !one ? undefined
+      : (spec ?? one)!.basis === 'test' && tally ? tally
+      : countOutOfSpecSides(allValues, spec ? { limitLow: spec.lsl, limitHigh: spec.usl } : { limitLow: figures.lsl, limitHigh: figures.usl });
     out.push({
       ...figures,
       ...(sides ? { below: sides.low, above: sides.high } : {}),
@@ -536,13 +567,13 @@ function* computePooledTestStats(
  * `buildCapabilityData`, without collecting and sorting every value.
  */
 export function buildCapabilityFigures(items: CapabilityItem[], testDefs: TestDef[]): TestCapability[] {
-  const { defByTestNumber, specByTest } = capabilityDefs(testDefs);
+  const { defByTestNumber, specByTest, oneSidedByTest } = capabilityDefs(testDefs);
   if (defByTestNumber.size === 0) return [];
   const accs = accumulateMoments(items, defByTestNumber, null);
   const out: TestCapability[] = [];
   for (const [testNumber, acc] of accs) {
     if (acc.n === 0) continue;
-    out.push(capabilityFromMoments(testNumber, defByTestNumber.get(testNumber)!, specByTest.get(testNumber), acc));
+    out.push(capabilityFromMoments(testNumber, defByTestNumber.get(testNumber)!, specByTest.get(testNumber), oneSidedByTest.get(testNumber), acc));
   }
   return sortCapability(out);
 }
@@ -555,16 +586,17 @@ export function buildCapabilityFigures(items: CapabilityItem[], testDefs: TestDe
  * from the lot's merged `testDefs`, as they would for a direct computation.
  */
 export function poolCapabilityFigures(perWafer: readonly TestCapability[][], testDefs: TestDef[]): TestCapability[] {
-  const { defByTestNumber, specByTest } = capabilityDefs(testDefs);
+  const { defByTestNumber, specByTest, oneSidedByTest } = capabilityDefs(testDefs);
   const accs = new Map<number, CapabilityMoments>();
   for (const rows of perWafer) for (const r of rows) {
     if (!defByTestNumber.has(r.testNumber) || r.n === 0) continue;
     let acc = accs.get(r.testNumber);
-    if (!acc) { acc = { n: 0, sum: 0, sumSq: 0, withinNumerator: 0, withinDenominator: 0 }; accs.set(r.testNumber, acc); }
+    if (!acc) { acc = { origin: r.mean, n: 0, sum: 0, sumSq: 0, withinNumerator: 0, withinDenominator: 0 }; accs.set(r.testNumber, acc); }
     const variance = r.stdOverall * r.stdOverall;
     acc.n += r.n;
-    acc.sum += r.n * r.mean;
-    acc.sumSq += (r.n - 1) * variance + r.n * r.mean * r.mean;
+    const mean = r.mean - acc.origin;
+    acc.sum += r.n * mean;
+    acc.sumSq += (r.n - 1) * variance + r.n * mean * mean;
     if (r.n >= 2) {
       acc.withinNumerator += (r.n - 1) * variance;
       acc.withinDenominator += r.n - 1;
@@ -572,7 +604,7 @@ export function poolCapabilityFigures(perWafer: readonly TestCapability[][], tes
   }
   const out: TestCapability[] = [];
   for (const [testNumber, acc] of accs) {
-    out.push(capabilityFromMoments(testNumber, defByTestNumber.get(testNumber)!, specByTest.get(testNumber), acc));
+    out.push(capabilityFromMoments(testNumber, defByTestNumber.get(testNumber)!, specByTest.get(testNumber), oneSidedByTest.get(testNumber), acc));
   }
   return sortCapability(out);
 }

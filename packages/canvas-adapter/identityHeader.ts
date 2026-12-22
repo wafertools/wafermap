@@ -8,7 +8,7 @@
 // metadata panel (`createMetaPanelEl`) so the two read identically.
 
 import type { WaferMetadata } from '../core/metadata.js';
-import { metadataEntries, buildCompactMetadataRows } from './summaryPanel.js';
+import { metadataEntries, buildCompactMetadataRows } from './summaryPanelFrame.js';
 import { attributeLabel, type FacetCuration } from '../stats/facets.js';
 import { wireTooltip, SHADOW, LEADING, SPACE, FONT, CLR, RADIUS, Z_ABOVE, wireExpandToggle, wireControlHover, type ExpandToggleHandle } from './toolbar.js';
 import { fmtAggregationMethod, fmtStackedLabel } from '../renderer/fmt.js';

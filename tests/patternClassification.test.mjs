@@ -264,11 +264,12 @@ test('chance: on small wafers of random fails a shape is set aside as random far
       resembles++;
       assert.equal(tested.pattern, 'random');
       assert.equal(tested.resembles, raw.pattern, 'resembles names the shape the rules gave');
-      assert.ok(tested.pValue >= 0.05);
+      // A small wafer's level is halved.
+      assert.ok(tested.pValue >= 0.05 / 2);
     }
   }
   assert.ok(shaped >= 10, `the rules alone shape ${shaped} of 60`);
-  assert.ok(reported <= 6, `${reported} of 60 random wafers still report a shape`);
+  assert.ok(reported <= 3, `${reported} of 60 random wafers still report a shape`);
   assert.equal(resembles, shaped - reported);
 });
 

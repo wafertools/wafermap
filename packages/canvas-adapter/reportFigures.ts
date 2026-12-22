@@ -3,6 +3,7 @@
 // in the app: the same orientation, axis flip, pass bins and bin colours. Always light: the canvas is not in the page, so
 // it reads none of the host's theme and takes the map's light defaults, on a white ground like a slide's.
 
+import { LotModel } from '../stats/lotModel.js';
 import { buildView } from '../renderer/buildView.js';
 import type { ReaderColors } from './charts/divergingScale.js';
 import { isPositionedDie } from '../core/dies.js';
@@ -13,7 +14,6 @@ import type { WaferMapResult } from '../renderer/buildWaferMap.js';
 import { captureInsightsCharts, capturePlotCharts, chartKey, type CaptureChartsOptions } from './reportCharts.js';
 import { drawDieSelection } from './selectionOverlay.js';
 import { getDieKey } from '../core/dies.js';
-import { mergeTestDefs } from '../stats/mergeTestDefs.js';
 
 /** CSS pixel sizes: a map on a slide of its own, and a map in a grid of wafers. A report writes the legend itself. */
 const LARGE = { width: 640, height: 640 };
@@ -106,7 +106,7 @@ export async function reportPictures(
   // The charts made for the report: the items' own, as the Summary panel draws them, and a group comparison's.
   const placed = report.parts.flatMap((p) => p.sections.flatMap((s) => s.blocks.flatMap((b) => (b.kind === 'evidence' && b.chart ? [b.chart] : b.kind === 'plots' ? b.plots : []).map((plot) => ({ plot, where: s.title })))));
   const plots = placed.map((x) => x.plot);
-  const testDefs = maps.some((m) => m.testDefs?.length) ? mergeTestDefs([...maps]).defs : [];
+  const testDefs = new LotModel(maps).testDefs ?? [];
   const plotPictures = await capturePlotCharts(maps, plots, { ...options, testDefs }, doc);
   return {
     figureSrc: (figure) => {

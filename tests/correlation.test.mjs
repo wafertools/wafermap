@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildCorrelationMatrix, filterCorrelationMatrix, CORRELATION_DIE_BUDGET, CORRELATION_TEST_BUDGET, CORRELATION_WORK_BUDGET, correlationSampleNote } from '../dist/packages/stats/correlation.js';
+import { shortenDistinct } from '../dist/packages/core/utils.js';
 
 const testDefs = [
   { testNumber: 1, name: 'T1' },
@@ -153,4 +154,14 @@ test('buildCorrelationMatrix — thins the dies to the work budget, and says so'
   assert.ok(budget < nDies, 'the case is over the work budget');
   assert.deepEqual(m.sample, { of: nDies, used: budget });
   assert.match(correlationSampleNote(m), new RegExp(`${budget.toLocaleString()}-die sample of ${nDies.toLocaleString()}`));
+});
+
+// ── Axis names ───────────────────────────────────────────────────────────────
+
+test('shortened names: cut at the end, but names that would read the same stay different', () => {
+  assert.deepEqual(shortenDistinct(['vth', 'leakage_total_uA'], 10), ['vth', 'leakage_t…']);
+  assert.deepEqual(shortenDistinct(['Fmax @ 0.65V', 'Fmax @ 0.70V', 'ioff_nA'], 10), ['Fmax…0.65V', 'Fmax…0.70V', 'ioff_nA']);
+  const middle = ['leak_core_a_hot_retest', 'leak_core_b_hot_retest'];
+  assert.equal(new Set(shortenDistinct(middle, 10)).size, 2, 'a difference in the middle is given more room');
+  assert.deepEqual(shortenDistinct(['Vth', 'Vth'], 10), ['Vth', 'Vth'], 'two tests of one name keep it');
 });

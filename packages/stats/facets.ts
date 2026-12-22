@@ -203,3 +203,23 @@ export function buildFacetTable(items: FacetItem[], options: BuildFacetTableOpti
 
   return table;
 }
+
+/**
+ * A number as a person writes one in a lot field: a sign, digits and an optional fraction. Not what `Number()` accepts:
+ * `1E3`, `0x10`, `0b11` and `Infinity` are names (a lot ID, a part number), not quantities, and reading them as numbers
+ * would turn a category into an axis.
+ */
+export const PLAIN_NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)$/;
+
+/** Values in number order when they are numbers, else naturally (W2 before W10). */
+export const orderValues = (seen: readonly string[], numeric: boolean): string[] =>
+  numeric ? [...seen].sort((a, b) => (Number(a) || 0) - (Number(b) || 0)) : [...seen].sort(compareNatural);
+
+/**
+ * The order a wafer field's values (a split, a lot) are listed in: by number when every value is one, else naturally
+ * (W2 before W10). A plot places and colours them in this order, and Insights' Group by lists its groups in it, so a
+ * group has one colour on every card.
+ */
+export function orderFieldValues(values: readonly string[]): string[] {
+  return orderValues(values, values.every(v => v === FACET_NONE_VALUE || PLAIN_NUMBER.test(v.trim())));
+}

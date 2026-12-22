@@ -446,16 +446,16 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
 
   /**
    * A bar's own colour when the plot colours its bars (`colorBars`), for a theme: by its value on the plot's colour key, or,
-   * for a yield short of the yield of all the bars (`shortfallFrom`), one of three strengths of the attention colour.
+   * for a yield short of its reference (`shortfallFrom`), one of three strengths of the attention colour.
    * Undefined keeps the bar's group colour (a bar that is not short, or no such setting).
    */
-  const barColouring = (theme: { bg: string; text: string }): ((v: number) => string | undefined) | undefined => {
+  const barColouring = (theme: { bg: string; text: string }): ((v: number, dies: number) => string | undefined) | undefined => {
     const r = resolved;
     if (!r || r.marks?.type !== 'bar' || ('stack' in r.marks && r.marks.stack)) return undefined;
     const quiet = { card: theme.bg, text: theme.text };
     if (r.shortfallFrom !== undefined) {
       const from = r.shortfallFrom;
-      return v => { const step = shortfallStep(v - from); return step ? shortfallBarColor(step, quiet, options.readerColors?.dataColors) : undefined; };
+      return (v, dies) => { const step = shortfallStep(v - from, { reference: from, dies }); return step ? shortfallBarColor(step, quiet, options.readerColors?.dataColors) : undefined; };
     }
     const scale = r.colorScale;
     if (r.spec.colorBars !== 'value' || !scale) return undefined;
@@ -1241,7 +1241,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
           const v = m.values[g][c];
           if (!Number.isFinite(v)) continue;
           const p = vp(v);
-          ctx.fillStyle = ownBar?.(v) ?? color;
+          ctx.fillStyle = ownBar?.(v, m.cellCount?.[g][c] ?? m.cells[g][c].length) ?? color;
           ctx.globalAlpha = 0.9;
           ctx.fillRect(...box(a0 + 1, a0 + gw - 1, base, p));
           ctx.globalAlpha = 1;
@@ -2356,8 +2356,9 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
       legend.dataset.wmapPlotShortfallKey = '1';
       Object.assign(legend.style, { display: 'flex', flexWrap: 'wrap', gap: SPACE.md, marginTop: SPACE.md, marginBottom: SPACE.xl, fontSize: FONT.body, color: CLR.text } as Partial<CSSStyleDeclaration>);
       const quiet = quietOf(card);
-      const all = `${r.shortfallFrom.toFixed(1)}%`;
-      for (const [step, words] of [[1, `1 to 2 points below ${all}`], [2, '2 to 4 points below'], [3, '4 or more points below']] as const) {
+      const from = `${r.shortfallFrom.toFixed(1)}%`;
+      const all = r.shortfallLine ? `the ${r.shortfallLine} (${from})` : from;
+      for (const [step, words] of [[1, `1 or more points below ${all}`], [2, '2 or more'], [3, '4 or more']] as const) {
         const item = doc.createElement('span');
         Object.assign(item.style, { display: 'inline-flex', alignItems: 'center', gap: SPACE.xs } as Partial<CSSStyleDeclaration>);
         const sw = doc.createElement('span');
@@ -2365,7 +2366,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
         item.append(sw, doc.createTextNode(words));
         legend.appendChild(item);
       }
-      attachChartTip(legend, `${all} is the yield of all the bars together: passing dies over judged dies.`);
+      attachChartTip(legend, (r.shortfallLine ? `${from} is the ${r.shortfallLine} of the bars, drawn as a line across them.` : `${from} is the yield of all the bars together: passing dies over judged dies.`) + ' A bar of few dies needs a larger gap, since its yield moves more by chance.');
       if (options.chrome?.legend !== false) above.appendChild(legend);
     }
 

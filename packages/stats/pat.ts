@@ -14,12 +14,13 @@
 // A die's verdict, over every test with PAT limits on its wafer: Fails when its bin fails or any of its values is outside
 // the test's own limits (PAT screens dies that pass; counting a failing die as a PAT outlier would overstate what PAT
 // rejects); else PAT outlier when any value is outside its PAT limits; else Within PAT limits. A die with no value for
-// any such test has no verdict.
+// any such test has no verdict. Partial dies, edge-excluded dies and dies a filter drops neither set the limits nor get a
+// verdict, as in the yield.
 //
 // Pure, no DOM.
 
 import type { Die } from '../core/dies.js';
-import { diePassStatus } from '../core/dies.js';
+import { diePassStatus, isYieldEligibleDie } from '../core/dies.js';
 import { testValuesReader } from '../core/dieTable.js';
 import { isParametricTest, type TestDef } from '../renderer/buildWaferMap.js';
 import { fiveNumberSummary, IQR_SIGMA } from './math.js';
@@ -90,7 +91,7 @@ function compute(dies: readonly Die[], testDefs: readonly TestDef[], passBins: r
   // Two reads of the dies rather than a copy of every value: the first gathers each test's passing values.
   const passingValues: number[][] = tests.map(() => []);
   for (const d of dies) {
-    if (diePassStatus(d, pass) !== true) continue;
+    if (!isYieldEligibleDie(d) || diePassStatus(d, pass) !== true) continue;
     read(d, buf);
     for (let k = 0; k < tests.length; k++) { const v = buf[k]; if (Number.isFinite(v) && v >= bounds[k].lsl && v <= bounds[k].usl) passingValues[k].push(v); }
   }
@@ -114,6 +115,7 @@ function compute(dies: readonly Die[], testDefs: readonly TestDef[], passBins: r
   // The second read judges each die against the limits.
   const lims = tests.map(t => limits.get(t.testNumber));
   const verdicts: DiePat[] = dies.map(d => {
+    if (!isYieldEligibleDie(d)) return { tests: [] };
     const binFails = diePassStatus(d, pass) === false;
     const row = read(d, buf);
     let assessed = false;

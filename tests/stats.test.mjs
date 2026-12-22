@@ -808,7 +808,7 @@ test('a repeated edge arc that is part of each wafer\'s edge ring is listed unde
   assert.deepEqual(lotPattern.relatedIds, [ese.id]);
 });
 
-test('outlier wafers: Dixon\'s Q below 8 wafers, Tukey\'s fences from 8', () => {
+test('outlier wafers: Dixon\'s Q below 8 wafers, the generalised ESD test from 8', () => {
   // Two wafers: no telling which is the odd one.
   assert.equal(outlierWafers([30, 90]), null);
   // Small lots are judged, not skipped: 30 against 90/91/92 is an outlier (Q = 60/62).
@@ -819,9 +819,9 @@ test('outlier wafers: Dixon\'s Q below 8 wafers, Tukey\'s fences from 8', () => 
   assert.deepEqual(outlierWafers([84.6, 82.7, 80.5, 78.8, 77.7, 74.0]).outliers, []);
   // A tight lot with even spacing: nothing.
   assert.deepEqual(outlierWafers([90.0, 90.2, 90.4, 90.6, 90.8]).outliers, []);
-  // From 8 wafers, Tukey — and a second low wafer does not mask the first.
+  // From 8 wafers, generalised ESD — and a second low wafer does not mask the first.
   const big = outlierWafers([90, 91, 92, 93, 94, 91, 92, 60, 62]);
-  assert.equal(big.method, 'tukey-fence');
+  assert.equal(big.method, 'generalized-esd');
   assert.deepEqual(big.outliers.map(o => o.index).sort(), [7, 8]);
   // No spread at all: nothing to call an outlier.
   assert.equal(outlierWafers([90, 90, 90]), null);

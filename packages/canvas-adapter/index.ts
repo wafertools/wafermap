@@ -19,8 +19,9 @@ export { WAFER_PREFERENCE_KEYS } from './renderWaferMap.js';
 
 export { renderWaferGallery } from './renderWaferGallery.js';
 export type { WaferMapDisplayItem, WaferMapDisplayItemFactory, GalleryOptions, GalleryController } from './renderWaferGallery.js';
+export type { GalleryArrangement, GallerySort } from './galleryArrange.js';
 
-export type { SummaryPanelOptions, FindingsNotice } from './summaryPanel.js';
+export type { SummaryPanelOptions, FindingsNotice } from './summaryPanelFrame.js';
 
 // The tests a reader has pinned to the top of the test pickers: a host keeps them between sessions.
 export { getPinnedTests, setPinnedTests, onPinnedTestsChange } from './pinnedTests.js';

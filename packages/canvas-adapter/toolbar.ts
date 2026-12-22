@@ -3706,13 +3706,16 @@ export function overlayMenuRows(
   apply: (patch: OverlayFlags) => void,
   /** The compact layout toggle, for a host that offers it (a single map). */
   compact?: { on: boolean; offered: boolean; onChange: (on: boolean) => void; onDiagnostics: () => void },
+  /** The gallery's small maps leave out what cannot be read at their size (`SMALL_MAP_OVERLAYS_OFF`). */
+  small = false,
 ): CheckMenuRow[] {
   // The compact layout draws no wafer, so the overlays that describe the wafer's geometry have
   // nothing to sit on: show them off rather than let a ticked row do nothing. The XY indicator
   // names the die-grid axes, not the wafer, so it stays.
   const physicalOnly = compact?.on
     ? { enabled: false, disabledHint: 'Not drawn in the compact layout' }
-    : undefined;
+    : small ? { enabled: false, disabledHint: 'Not drawn on small maps' } : undefined;
+  const smallOnly = small ? { enabled: false, disabledHint: 'Not drawn on small maps' } : undefined;
   return [
     ...(compact ? [
       { label: 'Compact layout', active: compact.on, enabled: compact.offered || compact.on,
@@ -3728,15 +3731,15 @@ export function overlayMenuRows(
       onClick: () => apply({ showRingBoundaries: !flags.showRingBoundaries }) },
     { label: 'Quadrant lines', active: !!flags.showQuadrantBoundaries, ...physicalOnly,
       onClick: () => apply({ showQuadrantBoundaries: !flags.showQuadrantBoundaries }) },
-    { label: 'Die labels', active: !!flags.showDieLabels,
+    { label: 'Die labels', active: !!flags.showDieLabels, ...smallOnly,
       onClick: () => apply({ showDieLabels: !flags.showDieLabels }) },
     { label: 'Reticle grid', active: !!flags.showReticle,
-      enabled: compact?.on ? false : reticleEnabled,
+      enabled: compact?.on || small ? false : reticleEnabled,
       ...(physicalOnly ? { disabledHint: physicalOnly.disabledHint } : {}),
       onClick: () => apply({ showReticle: !flags.showReticle }) },
-    { label: 'XY indicator', active: !!flags.showXYIndicator,
+    { label: 'XY indicator', active: !!flags.showXYIndicator, ...smallOnly,
       onClick: () => apply({ showXYIndicator: !flags.showXYIndicator }) },
-    { label: 'Axis labels', active: !!flags.showAxes,
+    { label: 'Axis labels', active: !!flags.showAxes, ...smallOnly,
       onClick: () => apply({ showAxes: !flags.showAxes }) },
     ...passFailMenuRows(
       { ...passFail, display: requestedPassFailDisplay(flags) },
@@ -3777,6 +3780,11 @@ export function overlayMenuRows(
     },
   ];
 }
+
+/** What a small map does not draw, whatever the reader's overlays: at its size the lines cover the dies. */
+export const SMALL_MAP_OVERLAYS_OFF = {
+  showRingBoundaries: false, showQuadrantBoundaries: false, showDieLabels: false, showReticle: false, showXYIndicator: false, showAxes: false,
+} as const;
 
 /** Whether any overlay is on — the Overlays button's "active" state. Shared for
  *  the same reason as the rows: it enumerates the same five flags. */

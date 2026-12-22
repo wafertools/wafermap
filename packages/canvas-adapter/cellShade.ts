@@ -61,11 +61,11 @@ export function shadesAmong(values: readonly number[], show?: (v: number) => str
 
 /**
  * A yield's shortfall below its reference, in points (yield minus reference, so negative is short), tinted by the summary
- * report's rule: a point or more short is light, two medium, four strong; nothing at or above the reference.
+ * report's rule (`shortfallStep`); nothing at or above the reference.
  */
-export function shortfallShade(points: number | null | undefined): string | undefined {
+export function shortfallShade(points: number | null | undefined, of?: { reference: number; dies: number }): string | undefined {
   if (points === null || points === undefined || !Number.isFinite(points)) return undefined;
-  const step = shortfallStep(points);
+  const step = shortfallStep(points, of);
   return step ? shortfallVar(step) : undefined;
 }
 

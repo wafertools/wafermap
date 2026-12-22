@@ -1,15 +1,19 @@
+import { CARD_CAP_FLOOR_PX, CARD_PADDING, MIN_CARD_PX, autoColumns, cardCapFor, cardPxForTargetDieSize, compactScreenCells, minCardFor, type CompactCells } from './gallerySizing.js';
+import { GalleryItems } from './galleryItems.js';
+import { buildStackedItems } from './galleryStacks.js';
+import { LotModel } from '../stats/lotModel.js';
 import { createViewSwitch, type ViewSwitch } from './viewSwitch.js';
-import { columnKeyChoice, keyBelongsToWindow, trackReader } from './charts/cardColumns.js';
+import { columnKeyChoice, keyBelongsToWindow, trackReader } from './charts/columnKeys.js';
 import { composeChartPng } from './composePng.js';
 import { waferOpenMode } from './openWaferMode.js';
 import type { ReaderColors } from './charts/divergingScale.js';
 import { createSummaryToggle, type SummaryToggle } from './summaryToggle.js';
 import type { PlotMode } from '../renderer/buildView.js';
-import { getUniqueTestNumbers, resolveTestNumber, findTestDef, collectMetadataValues } from '../renderer/buildView.js';
+import { resolveTestNumber, findTestDef, collectMetadataValues } from '../renderer/buildView.js';
 import { metadataCategoricalValue } from '../core/metadata.js';
-import { resolveBinColorsForMaps, mergeBinDefs, binColorWarning, mixedPassBinsWarning, binColorsEqual, type BinColors } from '../renderer/binColors.js';
-import { commonPassBins, itemPassBins } from '../core/passBins.js';
-import { PAT_MODE_FIELD, PAT_MODE_KEY, PAT_MODE_ORDER, isPatMode, patModeOffered, withPatField, withPatVerdicts } from './patMode.js';
+import { resolveBinColorsForMaps, binColorWarning, mixedPassBinsWarning, binColorsEqual, type BinColors } from '../renderer/binColors.js';
+import { itemPassBins } from '../core/passBins.js';
+import { PAT_MODE_FIELD, PAT_MODE_KEY, PAT_MODE_ORDER, isPatMode, patModeOffered } from './patMode.js';
 import { requireRingCount } from '../core/ringCount.js';
 import { NO_DATA_FILL } from '../renderer/colorMap.js';
 import { effectiveDataColors } from '../renderer/dataColors.js';
@@ -19,17 +23,16 @@ import { watchTheme } from './themeWatch.js';
 import { followBackdrop } from './backdrop.js';
 import { ICONS } from './icons.js';
 import { chromeButtonFrom, chromeSeparator, fitChromeRow, fitViewSwitch, labelChromeButton, styleChromeSurface, syncChromeSeparators, type ChromeFit } from './chromeRow.js';
-import { setHint, SHADOW, MOTION, LEADING, TRACKING, wireControlHover, SPACE, EDGE_GUTTER, MAP_CHROME_INSET, RADIUS, FONT, CLR, sevColor, MODE_LABELS, BIN_LEGEND_MODES, STACKED_MODES, applyOverlayZ, getTooltip, hideTooltip, createToolbarHelpers, buildModeMenuEl, openDetachWindow, openFloatingWindow, openModal, copyWmapThemeTokens, syncWmapPopupTheme, makePaletteBtn, setDataColorVars, makeLogScaleBtn, legendStyleRows, makeViewBtn, makeExportBtn, isReoriented, orientationRows, menuLayerFor, closeWithAnchor, saveImageBlob, markMenuTrigger, wireMenuA11y, wireTooltip, requestedPassFailDisplay, overlayMenuRows, anyOverlayActive, openCompactDiagnostics, roomForPanel, logWmapVersionOnce, type ModeEntry, type SaveImageHandler, type SaveTextHandler, type CheckMenuRow, type OverlayHandle , buildDataModeEntries, metadataKeyHasData, metadataModeEntry, plotModeName, wireModeButtonName, type ModeButtonName, type ExportAction } from './toolbar.js';
+import { setHint, SHADOW, MOTION, LEADING, TRACKING, wireControlHover, SPACE, EDGE_GUTTER, MAP_CHROME_INSET, RADIUS, FONT, CLR, sevColor, MODE_LABELS, BIN_LEGEND_MODES, STACKED_MODES, applyOverlayZ, getTooltip, hideTooltip, createToolbarHelpers, buildModeMenuEl, openDetachWindow, openFloatingWindow, openModal, copyWmapThemeTokens, syncWmapPopupTheme, makePaletteBtn, setDataColorVars, makeLogScaleBtn, legendStyleRows, makeViewBtn, makeExportBtn, isReoriented, orientationRows, menuLayerFor, closeWithAnchor, saveImageBlob, markMenuTrigger, wireMenuA11y, wireTooltip, requestedPassFailDisplay, overlayMenuRows, SMALL_MAP_OVERLAYS_OFF, anyOverlayActive, openCompactDiagnostics, roomForPanel, logWmapVersionOnce, type ModeEntry, type SaveImageHandler, type SaveTextHandler, type CheckMenuRow, type OverlayHandle , buildDataModeEntries, metadataKeyHasData, metadataModeEntry, plotModeName, wireModeButtonName, type ModeButtonName, type ExportAction } from './toolbar.js';
 import { openReportModal, openUserGuideWindow, registerGuideOpener, type UserGuideExtension } from './guideWindow.js';
 import { waferDisplayLabel, waferIdentityLabel } from '../core/waferLabel.js';
-import type { FilterSource, PageFilterController } from './pageFilter.js';
+import type { PageFilterController } from './pageFilter.js';
 import { bandButton, filterKeepsNothing } from './filterButton.js';
+import { arrangeCards, arrangeFields, GALLERY_SORTS, type ArrangeItem, type GalleryArrangement } from './galleryArrange.js';
 import { metadataDisplayValue } from '../core/metadata.js';
 import { withExportContext } from './exportName.js';
 import { sortBinsForDisplay } from '../stats/binPareto.js';
 import { diePassStatus, isYieldEligibleDie, type Die } from '../core/dies.js';
-import { aggregateBinCounts } from '../core/aggregates.js';
-import { stackFails, stackTestValues } from '../renderer/stacks.js';
 import type { AggregationMethod } from '../core/aggregates.js';
 import { renderWaferMap, renderWaferMapCard, toPublicViewOptions } from './renderWaferMap.js';
 import { findingPlace, waferPopulation, selectionPopulation, LOT_STACK_REASON, type DrilldownSource } from './chartPopulation.js';
@@ -39,31 +42,30 @@ import { plotStoreFor, type WithPlotStore } from './plotStore.js';
 import type { WaferViewOptions, CardViewOptions, CardController } from './renderWaferMap.js';
 import { classifyChanged, COLOR_KEYS, findingBin, findingPlotMode } from './renderWaferMap.js';
 import { findingDiesByWafer, findingsTally } from '../stats/filterFindings.js';
-import { synthesisKey, synthesisSource } from '../stats/synthesis.js';
+import { synthesisKey, synthesisSource } from '../stats/synthesisItems.js';
 import type { RenderableWaferMap } from './renderWaferMap.js';
-import { buildWaferMap, computeCoverage, computeYield, defaultBinMode, getTestPassStatus, isParametricTest, getDieTestValue, isBuiltMap } from '../renderer/buildWaferMap.js';
+import { buildWaferMap, defaultBinMode, getTestPassStatus, isParametricTest, getDieTestValue, isBuiltMap } from '../renderer/buildWaferMap.js';
 import type { WaferMapResult } from '../renderer/buildWaferMap.js';
 import type { LotStatsSummary, StatsFinding, StatsSummary } from '../stats/types.js';
 import { analyzeWaferMap } from '../stats/analyzeWaferMap.js';
+import type { AnalyzeWaferMapOptions } from '../stats/types.js';
 import { lotTestValueStatus } from '../stats/testValueBudget.js';
-import { testValueNotice } from './testValueOffer.js';
+import { reportAnalysisFailure, testValueNotice } from './testValueOffer.js';
 import { axisPrefsFromOptions, optionsFromAxisPrefs, CHART_PREF_KEYS } from './chartPrefs.js';
 import { collectWarnings, buildWarningsMenuEl, severityOf, type WarningsOptions, type WaferWarning } from './warnings.js';
 import { asList, compareNatural, arrayEqual, toggleHighlight } from '../core/utils.js';
 import { buildCompactMap, compactLayoutOffered, type CompactMap } from '../core/compact.js';
-import type { SummaryPanelOptions, FindingsNotice, DieSelection } from './summaryPanel.js';
+import type { SummaryPanelOptions, FindingsNotice, DieSelection } from './summaryPanelFrame.js';
+import type { renderLotSummaryContentSteps } from './summaryPanel.js';
+import { loadSummaryContent, summaryContent } from './summaryPanelLoader.js';
 import { attachExpandableMetadata } from './identityHeader.js';
-import { createSummaryPanelEl, buildMetadataStripRow, fitMetadataStrip, metadataEntries, renderLotSummaryContentSteps, reportMapsFromItems, lotExportActions, exportActionList, binRowFilter, savedView } from './summaryPanel.js';
-import { commonMetadata, prettyKey, type WaferAttributeDef } from '../stats/facets.js';
-import type { TestDef } from '../renderer/buildWaferMap.js';
-import { testLabel, markedTestLabel } from '../renderer/testLabel.js';
-import { mergeTestDefs } from '../stats/mergeTestDefs.js';
-import type { MergedTestDefs } from '../stats/mergeTestDefs.js';
+import { createSummaryPanelEl, buildMetadataStripRow, fitMetadataStrip, metadataEntries, reportMapsFromItems, lotExportActions, exportActionList, binRowFilter, savedView } from './summaryPanelFrame.js';
+import { prettyKey, type WaferAttributeDef } from '../stats/facets.js';
 // TYPE-ONLY — see renderWaferMap.ts's identical import for why. The chart
 // suite is fetched on first open, not shipped in the initial /render chunk.
 import type { InsightsOptions, InsightsTabHandle } from './insightsTab.js';
 import type { DieListDisplayOptions } from './dieList.js';
-import { getDieKey, hasPosition } from '../core/dies.js';
+import { getDieKey } from '../core/dies.js';
 import { testValue } from '../core/dieTable.js';
 import { runChunked, type ChunkedRun } from './chunked.js';
 import { markRoot } from './hostReset.js';
@@ -224,11 +226,17 @@ export interface GalleryOptions {
    * the default browser download behaviour is unchanged.
    */
   onSaveText?:           SaveTextHandler;
+  /**
+   * The host's own entries in the **Reports** menu, after wmap's: a presentation or an export the host makes. Read each
+   * time the menu opens. The menu is then shown even when wmap has nothing of its own to list.
+   */
+  reportActions?: ReadonlyArray<{ label: string; run: () => void }>;
   /** Precomputed lot-level stats summary. Enables the summary panel toggle button in the control bar. */
   lotStatsSummary?:        LotStatsSummary;
   /**
-   * Called after the gallery re-analyses the lot itself: when the reader asks, from the lot Findings section, for the
-   * test-value analysis the summaries record as not run (`stats.testValueAnalysis`). `summaries` holds each item's
+   * Called after the gallery analyses the lot itself: when the reader asks, from the lot Findings section, for the
+   * test-value analysis the summaries record as not run (`stats.testValueAnalysis`), or, from Insights, for the
+   * analysis of a lot given no stats. `summaries` holds each item's
    * new summary in item order, `lotStatsSummary` the lot's; the gallery already shows them. Keep them so the host's
    * own copies (reports, logs) match.
    */
@@ -271,6 +279,12 @@ export interface GalleryOptions {
    * Omit (default) to let the gallery auto-size cards based on die pitch.
    */
   columns?:                number;
+  /**
+   * How the cards are arranged to begin with: their order (`sort`), the wafer field they are grouped by (`groupBy`, the
+   * same choice as Insights' Group by) and whether they are small maps without controls (`small`). The reader changes it
+   * from **Arrange** in the toolbar. Default: as loaded, not grouped, full cards.
+   */
+  arrangement?:            GalleryArrangement;
   /**
    * Show a help button in the gallery control bar that opens the built-in end-user guide in a modal.
    * Default false. Enable in applications that want to surface the guide without linking externally.
@@ -318,8 +332,12 @@ export interface GalleryOptions {
 }
 
 export interface GalleryController {
-  /** Replace all items — destroys existing cards and rebuilds the grid. Accepts pre-built items, factory functions, or a mix. */
-  setItems(items: Array<WaferMapDisplayItem | WaferMapDisplayItemFactory>): void;
+  /**
+   * Replace all items — destroys existing cards and rebuilds the grid. Accepts pre-built items, factory functions, or a mix.
+   * The view stays as the reader left it: the plot mode, the Insights tab and its Group by, the arrangement, the columns and
+   * the filter. Pass the new `lotStatsSummary` in the second argument to replace the wafers and their analysis together.
+   */
+  setItems(items: Array<WaferMapDisplayItem | WaferMapDisplayItemFactory>, analysis?: { lotStatsSummary: LotStatsSummary | undefined }): void;
   /** Merge shared scene option overrides across all cards. */
   setOptions(opts: Partial<WaferViewOptions>): void;
   /** Return the current shared scene options. */
@@ -614,8 +632,9 @@ export function renderWaferGallery(
   options: GalleryOptions = {},
 ): GalleryController {
   logWmapVersionOnce();
-  const cardPadding          = 6;   // CSS px inside each card canvas
   let currentColumns         = normalizeColumns(options.columns);
+  /** The reader's Arrange choices (galleryArrange.ts). */
+  let arrangement: GalleryArrangement = { ...options.arrangement };
   const showHelpButton       = options.showHelpButton       ?? false;
   const userGuideExtension   = options.userGuideExtension;
   const insightsEnabled      = options.insights?.enabled ?? true;
@@ -637,7 +656,7 @@ export function renderWaferGallery(
   // panel, report, Insights) need one, and take the first wafer's; wafers built
   // with different ring counts are named by `ring-count-mixed` rather than pooled
   // silently under one wafer's definition of "Ring 2".
-  const itemRingCounts = (): number[] => originalItems.flatMap(it => it ? [requireRingCount(it, 'renderWaferGallery')] : []);
+  const itemRingCounts = (): number[] => galleryItems.source.flatMap(it => it ? [requireRingCount(it, 'renderWaferGallery')] : []);
   const lotRingCount = (): number | undefined => itemRingCounts()[0];
   function mixedRingCountWarning(counts: number[]): WaferWarning | null {
     const distinct = [...new Set(counts)].sort((a, b) => a - b);
@@ -653,7 +672,7 @@ export function renderWaferGallery(
   /** The lot analysed again over the wafers and dies the page filter keeps; unset until that analysis lands. */
   let filteredLot: typeof currentLotStats;
   /** What the Summary panel describes: the host's lot stats, or while the page filter narrows, the lot analysed over what it keeps. */
-  const lotStats = (): typeof currentLotStats => (filterNarrowing ? filteredLot : currentLotStats);
+  const lotStats = (): typeof currentLotStats => (galleryItems.narrowing ? filteredLot : currentLotStats);
   let currentLegendStyle     = options.viewOptions?.legendPosition ?? 'default' as 'default' | 'compact' | 'bottom' | 'top' | 'left' | 'floating';
 
   // Whether each card draws its own legend. Off by default: the lot legend
@@ -727,6 +746,10 @@ export function renderWaferGallery(
   let cardContainers: HTMLDivElement[] = [];      // canvasWrapper per card
   let cardExpandBtns: HTMLButtonElement[] = [];   // per-card header button — toggles expand/reattach
   let currentItems:  WaferMapDisplayItem[] = [];
+  /** Each card's element, by its place in the lot: Arrange moves the cards about the grid, so their order there is not it. */
+  let cardEls: HTMLElement[] = [];
+  /** The wafers were replaced and are still arriving: Insights draws them once they are all in. */
+  let insightsStale = false;
 
   // Every gallery-level file — the composite PNG, the lot Summary panel's and
   // die list's CSVs, the lot Insights charts — is named for the lots and wafers
@@ -748,94 +771,19 @@ export function renderWaferGallery(
   // this function's own setup — e.g. the Lot Summary button/panel's "any item
   // carries per-wafer findings" check below — sees real data for plain (non-factory)
   // items instead of an empty array that hasn't been filled in yet.
-  let originalItems: (WaferMapDisplayItem | null)[] =
-    items.map(it => (typeof it === 'function' ? null : it) as WaferMapDisplayItem);
+  const galleryItems = new GalleryItems(
+    items.map(it => (typeof it === 'function' ? null : it)), () => pageFilter, () => isPatMode(sharedOpts));
 
   // ── Page filter ─────────────────────────────────────────────────────────────
-  // `originalItems` is the source as the host gave it and is never narrowed. What the cards, the Summary panel, the
-  // legend and the report read is `activeItems()`: the same items with the dies the page filter drops flagged
+  // `galleryItems.source` is the source as the host gave it and is never narrowed. What the cards, the Summary panel, the
+  // legend and the report read is `galleryItems.active()`: the same items with the dies the page filter drops flagged
   // `filteredOut` (drawn dimmed, counted nowhere), and a wafer it drops whole hidden. Insights reads the source and
   // applies the filter itself, through the same controller. The controller loads on demand.
   let pageFilter: PageFilterController | null = null;
   let pageFilterLoad: Promise<PageFilterController> | null = null;
   let galleryDestroyed = false;
-  /** Bumped when the filter changes, so each item's view is derived again. */
-  let filterVersion = 0;
-  /** Whether the filter narrows anything right now: lot stats from the host then describe dies that are not shown. */
-  let filterNarrowing = false;
   /** A filter change that arrived while factories were still resolving: applied once the lot is in. */
   let filterDirty = false;
-  const hiddenItems = new WeakSet<WaferMapDisplayItem>();
-  const viewMemo = new WeakMap<WaferMapDisplayItem, { v: number; item: WaferMapDisplayItem }>();
-  const filterIsOn = (): boolean => { const f = pageFilter?.get(); return !!f && !f.off; };
-
-  function filterSource(it: WaferMapDisplayItem, index: number): FilterSource {
-    return {
-      dies: it.dies, wafer: it.wafer, label: waferDisplayLabel(it, index), identity: waferIdentityLabel(it), waferIndex: index,
-      passBins: itemPassBins(it), testDefs: it.testDefs, statsSummary: it.statsSummary,
-    };
-  }
-  /** Each wafer's analysis over what the filter keeps, by source item: what its card and the Summary panel show. */
-  const filteredSummaries = new Map<WaferMapDisplayItem, StatsSummary>();
-  /**
-   * One source item as the filter leaves it, for drawing: itself when nothing of it is dropped, else its dies with the
-   * dropped ones flagged (a card draws them dimmed), its yield and coverage over the dies kept, and its summary the
-   * analysis of those dies once that has run.
-   */
-  function filterView(it: WaferMapDisplayItem, index: number): WaferMapDisplayItem {
-    if (!pageFilter || !filterIsOn()) return it;
-    const memo = viewMemo.get(it);
-    if (memo && memo.v === filterVersion) return memo.item;
-    const m = pageFilter.mark([filterSource(it, index)]);
-    let out = it;
-    if (m.narrowing) {
-      const dies = m.items[0].dies;
-      const kept = dies.filter(d => !d.filteredOut);
-      out = {
-        ...it, dies, statsSummary: filteredSummaries.get(it),
-        ...(it.yield ? { yield: computeYield(dies, [...itemPassBins(it)], it.yield.yieldPercentGross != null ? 'denominator-only' : 'exclude') } : {}),
-        ...(it.dataCoverage ? { dataCoverage: computeCoverage(kept) } : {}),
-      };
-      if (m.hidden.size) hiddenItems.add(out);
-    }
-    viewMemo.set(it, { v: filterVersion, item: out });
-    return out;
-  }
-  const patMemo = new WeakMap<WaferMapDisplayItem, WaferMapDisplayItem>();
-  /**
-   * One source item as a card draws it: as the filter leaves it, and in the PAT verdict mode with each die carrying its
-   * verdict, judged over the dies the filter keeps. A copy; the host's dies are never changed.
-   */
-  function viewItem(it: WaferMapDisplayItem, index: number): WaferMapDisplayItem {
-    const f = filterView(it, index);
-    if (!isPatMode(sharedOpts)) return f;
-    const memo = patMemo.get(f);
-    if (memo) return memo;
-    const out: WaferMapDisplayItem = { ...f, dies: withPatVerdicts(f.dies, f.testDefs, itemPassBins(f)), metadataFields: withPatField(f.metadataFields) };
-    if (hiddenItems.has(f)) hiddenItems.add(out);
-    patMemo.set(f, out);
-    return out;
-  }
-  const dataMemo = new WeakMap<WaferMapDisplayItem, { v: number; item: WaferMapDisplayItem | null }>();
-  /**
-   * One source item as everything but a card reads it (the Summary panel, the report, the tables, a stack): the dies the
-   * filter drops are gone, and a wafer it drops whole is `null`, as one whose factory has not resolved is, so every
-   * position still means the same wafer.
-   */
-  function dataItem(it: WaferMapDisplayItem, index: number): WaferMapDisplayItem | null {
-    if (!pageFilter || !filterIsOn()) return it;
-    const memo = dataMemo.get(it);
-    if (memo && memo.v === filterVersion) return memo.item;
-    const view = filterView(it, index);
-    const out = view === it ? it : hiddenItems.has(view) ? null : { ...view, dies: view.dies.filter(d => !d.filteredOut) };
-    dataMemo.set(it, { v: filterVersion, item: out });
-    return out;
-  }
-  /** The items every surface but the cards and Insights reads: `originalItems` itself when no filter is in force. */
-  function activeItems(): (WaferMapDisplayItem | null)[] {
-    if (!pageFilter || !filterIsOn()) return originalItems;
-    return originalItems.map((it, i) => (it ? dataItem(it, i) : null));
-  }
   let filterAnalysisRun = 0;
   let filterAnalysisPending = false;
   /**
@@ -847,16 +795,16 @@ export function renderWaferGallery(
   function analyseFiltered(): void {
     const run = ++filterAnalysisRun;
     filteredLot = undefined;
-    filteredSummaries.clear();
+    galleryItems.clearSummaries();
     const settle = (): void => {
       filterAnalysisPending = false; renderGallerySummaryPanel(); refreshLotSummaryButton();
       // Worth a look draws What stands out's list, which has just changed.
       if (insightsOpen) insightsTab?.render();
     };
-    if (!filterNarrowing) { settle(); return; }
+    if (!galleryItems.narrowing) { settle(); return; }
     const raw = analysableItems();
     if (!raw || !(currentLotStats || raw.some(it => it.statsSummary))) { settle(); return; }
-    const kept = activeItems().flatMap((it, i) => (it ? [{ it, i }] : []));
+    const kept = galleryItems.active().flatMap((it, i) => (it ? [{ it, i }] : []));
     if (kept.length === 0) { settle(); return; }
     filterAnalysisPending = true;
     const options0 = currentLotStats?.analysisOptions ?? raw.find(it => it.statsSummary)?.statsSummary?.analysisOptions ?? {};
@@ -865,12 +813,11 @@ export function renderWaferGallery(
       if (run !== filterAnalysisRun || galleryDestroyed) return;
       const positions = kept.map(k => k.i);
       filteredLot = remapLotWaferIndices(lot, positions);
-      lot.perWafer.forEach((w, k) => filteredSummaries.set(originalItems[positions[k]]!, w.summary));
       // Every item's view is derived again, now carrying its summary; the cards take it in place.
-      filterVersion++;
-      originalItems.forEach((it, i) => {
+      galleryItems.setSummaries(new Map(lot.perWafer.map((w, k) => [positions[k], w.summary])));
+      galleryItems.source.forEach((it, i) => {
         if (!it || STACKED_MODES.has(sharedOpts.plotMode!)) return;
-        const v = viewItem(it, i);
+        const v = galleryItems.drawn(it, i);
         currentItems[i] = v;
         cardControllers[i]?.setStatsSummary(v.statsSummary);
       });
@@ -880,7 +827,7 @@ export function renderWaferGallery(
   }
   /** Items about to become cards: pre-built ones seen through the filter, factories left to resolve first. */
   const throughFilter = (list: Array<WaferMapDisplayItem | WaferMapDisplayItemFactory>): Array<WaferMapDisplayItem | WaferMapDisplayItemFactory> =>
-    ((pageFilter && filterIsOn()) || isPatMode(sharedOpts) ? list.map((e, i) => (typeof e === 'function' ? e : viewItem(e, i))) : list);
+    list.map((e, i) => (typeof e === 'function' ? e : galleryItems.drawn(e, i)));
 
   /** Load the filter (once) and start from the host's: resolves with the controller the maps and Insights share. */
   function ensurePageFilter(): Promise<PageFilterController> {
@@ -893,7 +840,7 @@ export function renderWaferGallery(
       });
       if (galleryDestroyed) return ctl;
       pageFilter = ctl;
-      filterBand = ctl.createBand(() => originalSources(), { marginLeft: EDGE_GUTTER, marginRight: EDGE_GUTTER, marginBottom: SPACE.lg });
+      filterBand = ctl.createBand(() => galleryItems.filterSources(), { marginLeft: EDGE_GUTTER, marginRight: EDGE_GUTTER, marginBottom: SPACE.lg });
       markRoot(filterBand.el);
       container.insertBefore(filterBand.el, bodyEl);
       ctl.subscribe(applyPageFilter);
@@ -907,19 +854,18 @@ export function renderWaferGallery(
   /** Shown above the grid while the filter keeps no wafer. */
   let filterEmptyEl: HTMLDivElement | null = null;
   let bandTimer: ReturnType<typeof setTimeout> | undefined;
-  const originalSources = (): FilterSource[] => originalItems.flatMap((it, i) => (it ? [filterSource(it, i)] : []));
 
   /** State the filter above the cards, with what it keeps. Coalesced: a lot resolving item by item does it once. */
   function refreshFilterBand(): void {
     clearTimeout(bandTimer);
     bandTimer = setTimeout(() => {
       if (!pageFilter || !filterBand) return;
-      const sources = originalSources();
+      const sources = galleryItems.filterSources();
       const kept = pageFilter.keep(sources);
       filterBand.refresh(kept.result, sources);
       filterBand.el.style.display = pageFilter.get() && !insightsOpen ? '' : 'none';
       // Every card hidden: say why where the maps would be.
-      const none = filterIsOn() && sources.length > 0 && kept.items.length === 0;
+      const none = galleryItems.filterIsOn() && sources.length > 0 && kept.items.length === 0;
       filterEmptyEl ??= filterKeepsNothing(container.ownerDocument, 'wmapGalleryFilterEmpty');
       filterEmptyEl.style.gridColumn = '1 / -1';
       // A card rebuild empties the grid, so it is put back each time.
@@ -935,31 +881,28 @@ export function renderWaferGallery(
    */
   function reanalyseFiltered(): void {
     if (!pageFilter) return;
-    if (pendingFactoryCount > 0) { if (filterIsOn()) filterDirty = true; return; }
-    filterVersion++;
-    filterNarrowing = filterIsOn() && originalItems.some((it, i) => it !== null && filterView(it, i) !== it);
+    if (pendingFactoryCount > 0) { if (galleryItems.filterIsOn()) filterDirty = true; return; }
+    galleryItems.filterChanged();
     filteredLot = undefined;
-    filterAnalysisPending = filterNarrowing && !!currentLotStats;
+    filterAnalysisPending = galleryItems.narrowing && !!currentLotStats;
     analyseFiltered();
   }
 
   /** The filter changed (or just loaded): derive every item's view again and rebuild the cards from it. */
   function applyPageFilter(): void {
-    filterVersion++;
-    filterNarrowing = false;
+    galleryItems.filterChanged();
     if (pendingFactoryCount > 0) { filterDirty = true; refreshFilterBand(); return; }
     filterDirty = false;
     const mode = sharedOpts.plotMode!;
-    filterNarrowing = filterIsOn() && originalItems.some((it, i) => it !== null && filterView(it, i) !== it);
     // Until the analysis lands the old lot figures are not the filtered ones, so none stand.
     filteredLot = undefined;
-    filterAnalysisPending = filterNarrowing && !!currentLotStats;
-    if (originalItems.length > 0) {
+    filterAnalysisPending = galleryItems.narrowing && !!currentLotStats;
+    if (galleryItems.source.length > 0) {
       if (STACKED_MODES.has(mode)) {
         sharedOpts = { ...sharedOpts, ...stackedSharedOpts(mode) };
-        buildCards(buildStackedItems(mode));
+        buildCards(stackedItems(mode));
       } else {
-        buildCards(throughFilter(originalItems.filter((it): it is WaferMapDisplayItem => it !== null)));
+        buildCards(throughFilter(galleryItems.source.filter((it): it is WaferMapDisplayItem => it !== null)));
       }
     }
     refreshFilterBand();
@@ -967,41 +910,11 @@ export function renderWaferGallery(
   }
 
   /**
-   * The population's ONE test namespace — see `stats/mergeTestDefs.ts`.
-   *
-   * Every site below used to write `originalItems.find(it => it?.testDefs?.length)`,
-   * i.e. borrow one arbitrary wafer's list and apply its names, units and limits
-   * to every other wafer's values. `TestDef.testNumber` identifies a test within
-   * a test program, so across a multi-program load that pooled unrelated
-   * measurements under one number and normalised them against the wrong limits.
-   *
-   * Deliberately recomputed on each call rather than cached: `originalItems` is
-   * filled in lazily by card factories, so any cache key cheap enough to be worth
-   * keeping would be stale exactly when a late-arriving wafer introduces the
-   * collision. The merge is a linear pass over defs the caller already holds.
+   * The lot as every surface but the cards and Insights reads it (`stats/lotModel.ts`): one set of test and bin
+   * definitions, pass bins and dies. Made on each call, not kept: `galleryItems.source` fills in as wafers arrive, and one
+   * arriving late can bring a test whose definition disagrees with the others.
    */
-  function mergedTestDefs(): MergedTestDefs {
-    return mergeTestDefs(activeItems());
-  }
-
-  /**
-   * The reconciled lot-wide test list, or `undefined` when NO item supplied any
-   * test definitions at all.
-   *
-   * The distinction matters and used to be lost. Returning `undefined` for an
-   * empty list conflated "nobody described any tests" with "every test was
-   * withheld because the files disagree" — and the two consumers that fall back
-   * to discovering raw test numbers from the dies (`buildDataModeEntries` and
-   * the stacked-value builder) then did exactly that in the second case,
-   * reintroducing every withheld number as "Test 1001" and pooling one lot's
-   * nanoamps with another's millivolts under it. The withholding was undone by
-   * its own success. An empty array now means "reconciled to nothing", which no
-   * fallback may override.
-   */
-  function lotTestDefs(): TestDef[] | undefined {
-    if (!activeItems().some(it => it?.testDefs?.length)) return undefined;
-    return mergedTestDefs().defs;
-  }
+  const lot = (): LotModel<WaferMapDisplayItem> => new LotModel(galleryItems.active());
   // The Plot mode button's name for the mode (wireModeButtonName); set once the lot toolbar is built.
   let modeButtonName: ModeButtonName | null = null;
   let buildGeneration = 0;  // incremented on each buildCards call; stale factory callbacks check this
@@ -1078,13 +991,13 @@ export function renderWaferGallery(
   // Falls back to lotStatsSummary.perWafer so a single analyzeWaferLot call
   // is sufficient — no separate analyzeWaferMap per item required.
   function perWaferSummary(index: number): StatsSummary | undefined {
-    return activeItems()[index]?.statsSummary
+    return galleryItems.active()[index]?.statsSummary
       ?? lotStats()?.perWafer.find(pw => pw.waferIndex === index)?.summary;
   }
 
   // True when any wafer has per-wafer findings, either on the item or in the lot summary.
   function hasAnyPerWaferFindings(): boolean {
-    if (activeItems().some(it => it?.statsSummary?.findings.length)) return true;
+    if (galleryItems.active().some(it => it?.statsSummary?.findings.length)) return true;
     if (lotStats()?.perWafer.some(pw => pw.summary.findings.length)) return true;
     return false;
   }
@@ -1113,37 +1026,48 @@ export function renderWaferGallery(
   let analysingTestValues: AbortController | null = null;
   /** The items as built maps, when every item is one: only those can be analysed again. */
   function analysableItems(): WaferMapDisplayItem[] | null {
-    const items = originalItems;
+    const items = galleryItems.source;
     return items.length > 0 && items.every(it => it != null && isBuiltMap(it)) ? items : null;
   }
   function lotTestValueStatusNow() {
     return currentLotStats?.stats.testValueAnalysis
-      ?? lotTestValueStatus(activeItems().flatMap(it => (it?.statsSummary ? [it.statsSummary] : [])));
+      ?? lotTestValueStatus(galleryItems.active().flatMap(it => (it?.statsSummary ? [it.statsSummary] : [])));
   }
   const findingsNotice = (): FindingsNotice | undefined => hostFindingsNotice
-    ?? (analysableItems() ? testValueNotice(lotTestValueStatusNow(), activeItems().length, analysingTestValues !== null, analyseTestValues) : undefined);
-  function analyseTestValues(): void {
+    ?? (analysableItems() ? testValueNotice(lotTestValueStatusNow(), galleryItems.active().length, analysingTestValues !== null, analyseTestValues) : undefined);
+  /** The options the lot was analysed with, so a later analysis is made the same way. */
+  const lotAnalysisOptions = (): AnalyzeWaferMapOptions => currentLotStats?.analysisOptions
+    ?? galleryItems.source.find(it => it?.statsSummary)?.statsSummary?.analysisOptions ?? {};
+  const analyseTestValues = (): void => { analyseLot().catch(reportAnalysisFailure); };
+  /**
+   * Analyses the whole lot and shows the result everywhere: for the skipped test values, or for a lot given no stats.
+   * The reader asked, so test values are read whatever the size.
+   */
+  function analyseLot(onProgress?: (done: number, total: number) => void): Promise<void> {
     const items = analysableItems();
-    if (analysingTestValues || !items) return;
+    if (analysingTestValues || !items) return Promise.resolve();
     const run = new AbortController();
     analysingTestValues = run;
     renderGallerySummaryPanel();
-    const analysisOptions = currentLotStats?.analysisOptions ?? items[0].statsSummary?.analysisOptions ?? {};
+    const analysisOptions = lotAnalysisOptions();
     // Loaded when asked for: the lot analysis is not part of the gallery's first download.
-    void import('../stats/analyzeWaferLot.js')
+    return import('../stats/analyzeWaferLot.js')
       .then(({ analyzeWaferLotAsync }) =>
-        analyzeWaferLotAsync(items as WaferMapResult[], { ...analysisOptions, enableTestValueAnalysis: true, signal: run.signal }))
+        analyzeWaferLotAsync(items as WaferMapResult[], { ...analysisOptions, enableTestValueAnalysis: true, onProgress, signal: run.signal }))
       .then((lot) => {
         if (run.signal.aborted) return;
         analysingTestValues = null;
         const summaries = lot.perWafer.map(w => w.summary);
         // In place: each item and its card take the new summary, so nothing is rebuilt.
-        originalItems = originalItems.map((it, i) => (it ? { ...it, statsSummary: summaries[i] } : it));
-        if (!STACKED_MODES.has(sharedOpts.plotMode!)) {
+        galleryItems.source = galleryItems.source.map((it, i) => (it ? { ...it, statsSummary: summaries[i] } : it));
+        if (!STACKED_MODES.has(sharedOpts.plotMode!) && !galleryItems.narrowing) {
           currentItems = currentItems.map((it, i) => (it ? { ...it, statsSummary: summaries[i] } : it));
           cardControllers.forEach((ctrl, i) => ctrl?.setStatsSummary(summaries[i]));
         }
         currentLotStats = lot;
+        if (!gallerySummaryPanelEl) mountLateSummaryPanel();
+        // While a filter narrows, what is shown is the analysis of what it keeps: made again from this one.
+        if (galleryItems.narrowing) reanalyseFiltered();
         refreshGalleryWarnings();
         renderGallerySummaryPanel();
         refreshLotSummaryButton();
@@ -1164,11 +1088,10 @@ export function renderWaferGallery(
 
   function applyFindingHighlight(indices: number[]): void {
     findingHighlightIndices = new Set(indices);
-    const cards = [...gridEl.querySelectorAll<HTMLElement>('.wmap-gallery-card')];
     let firstHighlighted: HTMLElement | undefined;
     // While some cards are outlined, the others are dimmed, so the outlined ones are what the eye finds.
     const some = findingHighlightIndices.size > 0;
-    cards.forEach((card, i) => {
+    cardEls.forEach((card, i) => {
       const active = findingHighlightIndices.has(i);
       card.style.outline       = active ? `3px solid ${CLR.findingHighlight}` : '';
       card.style.outlineOffset = active ? '-3px' : '';
@@ -1190,8 +1113,7 @@ export function renderWaferGallery(
    */
   function markWafers(indices: readonly number[]): void {
     const unique = [...new Set(indices)];
-    const cards = gridEl.querySelectorAll('.wmap-gallery-card').length;
-    if (unique.length > 0 && unique.length < cards) applyFindingHighlight(unique);
+    if (unique.length > 0 && unique.length < cardEls.length) applyFindingHighlight(unique);
     else clearFindingHighlight();
   }
 
@@ -1226,7 +1148,7 @@ export function renderWaferGallery(
    * describes what opened it (openWaferMode.ts).
    */
   function openWaferWindow(waferIndex: number, title: string, testNumber?: number, view?: 'bins'): CardController | null {
-    const item = activeItems()[waferIndex];
+    const item = galleryItems.active()[waferIndex];
     if (!item) return null;
     let ctrl: CardController | null = null;
     const handle = openModal({ title, onClose: () => ctrl?.destroy(), anchor: container });
@@ -1243,7 +1165,7 @@ export function renderWaferGallery(
     // A stacked mode's cards are not wafers, so only a wafer's own card takes the test.
     if (testNumber !== undefined && !STACKED_MODES.has(sharedOpts.plotMode ?? 'hardBin')) cardControllers[waferIndex]?.setOptions({ plotMode: 'value', activeTest: testNumber });
     cardControllers[waferIndex]?.locateDie(die);
-    gridEl.querySelectorAll<HTMLElement>('.wmap-gallery-card')[waferIndex]?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    cardEls[waferIndex]?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
   }
 
   // ── Select the same dies on every wafer ──────────────────────────────────
@@ -1300,7 +1222,7 @@ export function renderWaferGallery(
       picked.push({ label: waferIdentityLabel(it) ?? it.label ?? `Wafer ${i + 1}`, dies, waferIndex: i, wafer: it.wafer, passBins: passBinsOf(it), ringCount: requireRingCount(it, 'renderWaferGallery') });
     });
     if (picked.length === 0) return undefined;
-    const merged = mergedTestDefs();
+    const merged = lot().tests;
     const view = sharedOpts;
     return {
       source: {
@@ -1334,7 +1256,7 @@ export function renderWaferGallery(
       source: {
         items: picked,
         population: `selected on ${picked.length} wafers`,
-        testDefs: mergedTestDefs().defs,
+        testDefs: lot().tests.defs,
         activeTest: view.plotMode === 'value' ? view.activeTest : undefined,
         notMeasuredReason: stacked ? LOT_STACK_REASON : undefined,
       },
@@ -1389,7 +1311,7 @@ export function renderWaferGallery(
       if (it.isLotStack) stacked = true;
       shares.push({ label: waferIdentityLabel(it) ?? it.label ?? `Wafer ${i + 1}`, dies: it.dies, waferIndex: i, wafer: it.wafer, passBins: passBinsOf(it), ringCount: requireRingCount(it, 'renderWaferGallery') });
     });
-    const defs = mergedTestDefs().defs;
+    const defs = lot().tests.defs;
     const source = sourceFromBins(shares, kind, bins, defs, undefined, stacked);
     const edit = options.onEditBinColor;
     const changeColour = edit ? () => edit(bin, kind) : undefined;
@@ -1421,7 +1343,7 @@ export function renderWaferGallery(
       source: {
         items: picked,
         population: picked.length === 1 ? `on ${picked[0].label}` : `on ${picked.length} ${kind}wafers`,
-        testDefs: mergedTestDefs().defs,
+        testDefs: lot().tests.defs,
         activeTest: view.plotMode === 'value' ? view.activeTest : undefined,
         notMeasuredReason: stacked ? LOT_STACK_REASON : undefined,
       },
@@ -1479,8 +1401,7 @@ export function renderWaferGallery(
   const cardSelectionCounts = new Map<WaferMapDisplayItem, number>();
 
   function syncPickedCards(): void {
-    const cards = [...gridEl.querySelectorAll<HTMLElement>('.wmap-gallery-card')];
-    cards.forEach((el, i) => {
+    cardEls.forEach((el, i) => {
       el.style.outline = pickedCards.has(i) ? `2px solid ${CLR.iconActive}` : '';
       el.style.outlineOffset = pickedCards.has(i) ? '-2px' : '';
     });
@@ -1517,8 +1438,8 @@ export function renderWaferGallery(
   /** Wafers that have at least one per-wafer finding, with their severity tallies. */
   function wafersWithFindings(): Array<{ index: number; item: WaferMapDisplayItem; unusualCount: number; notableCount: number; totalCount: number }> {
     const out: Array<{ index: number; item: WaferMapDisplayItem; unusualCount: number; notableCount: number; totalCount: number }> = [];
-    for (let i = 0; i < activeItems().length; i++) {
-      const item = activeItems()[i];
+    for (let i = 0; i < galleryItems.active().length; i++) {
+      const item = galleryItems.active()[i];
       if (!item) continue;
       const findings = perWaferSummary(i)?.findings ?? [];
       if (!findings.length) continue;
@@ -1535,7 +1456,7 @@ export function renderWaferGallery(
    * item, never its card, which a stacked mode has turned into a stack.
    */
   function openYieldWindow(waferIndex: number): void {
-    const item = activeItems()[waferIndex];
+    const item = galleryItems.active()[waferIndex];
     if (item) openWaferWindow(waferIndex, `Wafer ${item.label ?? waferIndex + 1}`, undefined, 'bins');
   }
 
@@ -1545,7 +1466,7 @@ export function renderWaferGallery(
   function openLotSummaryReport(): void {
     // Loaded when opened, not with the gallery.
     void import('../stats/renderSummaryReport.js').then(({ renderLotReportHtml }) => {
-      openReportModal(renderLotReportHtml(reportMapsFromItems(activeItems(), lotRingCount()), { dataColors: drawColors() }), { anchor: container });
+      openReportModal(renderLotReportHtml(reportMapsFromItems(galleryItems.active(), lotRingCount()), { dataColors: drawColors() }), { anchor: container });
     });
   }
 
@@ -1557,7 +1478,7 @@ export function renderWaferGallery(
 
     // State the denominator. The list is a subset by design; saying so is what
     // stops it reading as the full wafer list.
-    const total = activeItems().filter(Boolean).length;
+    const total = galleryItems.active().filter(Boolean).length;
     if (total > 0) {
       const heading = container.ownerDocument.createElement('div');
       const withCount = wafers.length;
@@ -1577,7 +1498,7 @@ export function renderWaferGallery(
       if (total === 0) {
         const empty = container.ownerDocument.createElement('div');
         Object.assign(empty.style, { color: CLR.icon, fontSize: FONT.body, padding: '4px 0' });
-        empty.textContent = filterIsOn() ? 'The filter keeps no wafer.' : 'No findings on any wafer.';
+        empty.textContent = galleryItems.filterIsOn() ? 'The filter keeps no wafer.' : 'No findings on any wafer.';
         gallerySummaryPanelEl.appendChild(empty);
       }
     } else {
@@ -1649,6 +1570,8 @@ export function renderWaferGallery(
 
   /** The lot panel render in flight, if any — see `renderGallerySummaryPanel`. */
   let lotPanelRun: ChunkedRun | null = null;
+  /** The panel is shown and waits for its contents to load (`summaryPanelLoader.ts`). */
+  let lotPanelLoading = false;
 
   /**
    * Set while a build is waiting on the lot panel before telling the host the
@@ -1663,15 +1586,19 @@ export function renderWaferGallery(
    */
   let panelSettleEmit: (() => void) | null = null;
 
+  const settlePanel = (): void => { const emit = panelSettleEmit; panelSettleEmit = null; emit?.(); };
+
   function renderGallerySummaryPanel(): void {
     if (!gallerySummaryPanelEl) return;
     // The filter's analysis is still running: the panel keeps what it shows until the filtered figures land.
-    if (filterNarrowing && currentLotStats && !filteredLot && filterAnalysisPending) return;
+    if (galleryItems.narrowing && currentLotStats && !filteredLot && filterAnalysisPending) return;
     // A render already staging is now describing a lot, a filter or a
     // highlight that is no longer current, and it would keep appending
     // sections to a panel this one is about to clear. Abandon it first.
     lotPanelRun?.cancel();
     lotPanelRun = null;
+    // A closed panel is drawn when it is opened (`setLotSummaryOpen`): on a large lot it is work nobody sees.
+    if (!lotSummaryOpen()) return;
 
     // One panel, no tabs. The old Lot/Findings tab pair put a findings list in
     // BOTH tabs (lot-level in "Lot", none at all in "Findings" — which listed
@@ -1680,6 +1607,18 @@ export function renderWaferGallery(
     // Wafer Yield rows.
     const lotNow = lotStats();
     if (lotNow) {
+      const content = summaryContent();
+      if (!content) {
+        if (lotPanelLoading) return;
+        lotPanelLoading = true;
+        void loadSummaryContent().finally(() => {
+          lotPanelLoading = false;
+          if (galleryDestroyed) return;
+          if (summaryContent()) renderGallerySummaryPanel();
+          if (!lotPanelRun) settlePanel();
+        });
+        return;
+      }
       // Lot-level view — full stats (metadata/yield/bin/ring/quadrant/test
       // values) plus findings and a combined Report button. Bin/ring/
       // quadrant/test numbers here and in the Insights tab's Overview
@@ -1687,17 +1626,12 @@ export function renderWaferGallery(
       // (`buildRegionYieldData`, `StatsSummary.stats.*` — see
       // summaryPanel.ts's header comment), so the two surfaces can overlap
       // without ever disagreeing.
-      // Staged across tasks rather than rendered in one: pooling every die of
-      // every wafer and deriving the bin, region and per-test sections from
-      // that pool is the longest single piece of work this library does — 15.3 s
-      // on a 50-wafer lot of 4,000 dies x 100 tests, which is where the browser
-      // starts offering to kill the page. `runChunked`'s first slice is long
-      // enough that an ordinary lot still renders in one synchronous pass and
-      // looks exactly as it did.
-      lotPanelRun = runChunked(renderLotSummaryContentSteps(gallerySummaryPanelEl, lotPanelParams(lotNow)), {
+      // Staged across tasks rather than drawn in one, so a large lot's panel never holds the page for all of it.
+      // `runChunked`'s first slice is long enough that an ordinary lot is still drawn in one pass.
+      lotPanelRun = runChunked(content.renderLotSummaryContentSteps(gallerySummaryPanelEl, lotPanelParams(lotNow)), {
         // The panel is the last lot-wide surface to settle, so finishing it is
         // what makes `onItemsResolved` true — see `panelSettleEmit`.
-        onDone: () => { const emit = panelSettleEmit; panelSettleEmit = null; emit?.(); },
+        onDone: settlePanel,
       });
     } else {
       renderPerWaferIndexFallback();
@@ -1706,14 +1640,11 @@ export function renderWaferGallery(
 
   /** What the lot Summary panel shows and acts on; Export ▾ reads the same. */
   function lotPanelParams(lotNow: LotStatsSummary): Parameters<typeof renderLotSummaryContentSteps>[1] {
-      const lotHbinDefs = mergeBinDefs(activeItems().map(it => it?.hbinDefs));
-      const lotSbinDefs = mergeBinDefs(activeItems().map(it => it?.sbinDefs));
+      const { hbinDefs, sbinDefs, testDefs } = lot();
       return {
         lotSummary: lotNow,
-        items:      activeItems(),
-        hbinDefs:   lotHbinDefs.length ? lotHbinDefs : undefined,
-        sbinDefs:   lotSbinDefs.length ? lotSbinDefs : undefined,
-        testDefs:   lotTestDefs(),
+        items:      galleryItems.active(),
+        hbinDefs, sbinDefs, testDefs,
         ringCount:      lotRingCount(),
         // Resolved from the wafers loaded now: `sharedOpts.binColors` is refreshed a frame after the item set
         // changes, so while a lot loads it can lag behind the wafers this panel counts.
@@ -1843,12 +1774,12 @@ export function renderWaferGallery(
     // about this test (it survived `mergeTestDefs`). Otherwise switch only the
     // wafers named — they come from files that do agree, so the test is
     // unambiguous for them — and leave everything else alone.
-    // `lotTestDefs()` (not `mergedTestDefs()`) so "nobody supplied any test
+    // `testDefs` (not `tests.defs`) so "nobody supplied any test
     // definitions" reads as agreement, not disagreement: with nothing to
     // reconcile there is nothing to contradict, and treating that as a
     // collision would silently downgrade every finding click to per-card
     // scoping for the many hosts that pass no `testDefs` at all.
-    const reconciled = lotTestDefs();
+    const reconciled = lot().testDefs;
     const agreed = reconciled === undefined || reconciled.some(d => d.testNumber === testNumber);
     if (agreed) {
       updateShared({ plotMode: 'value', activeTest: testNumber, highlightBin: undefined }, { fireCallback: false });
@@ -1942,7 +1873,7 @@ export function renderWaferGallery(
       showTestOnCards(index ?? 0, findingWaferIndices(finding));
     } else {
       const hasHardBins = currentItems.some(it => it?.dies?.some(d => d.hbin != null));
-      const lotPassBins = commonPassBins(currentItems.map(it => (it ? itemPassBins(it) : undefined)));
+      const lotPassBins = new LotModel(currentItems).passBins;
       updateShared({ plotMode: findingPlotMode(finding, sharedOpts.plotMode, hasHardBins), highlightBin: findingBin(finding, lotPassBins, hasHardBins) }, { fireCallback: false });
     }
 
@@ -1968,15 +1899,31 @@ export function renderWaferGallery(
   /** The one way the lot panel opens or closes: the Summary button and the panel's own close button. */
   function setLotSummaryOpen(open: boolean): void {
     if (!gallerySummaryPanelEl || open === lotSummaryOpen()) return;
-    // Re-render on open so the index reflects all items resolved so far.
-    if (open) renderGallerySummaryPanel();
     gallerySummaryPanelEl.style.display = open ? 'flex' : 'none';
+    // Drawn on opening: nothing is drawn into a closed panel.
+    if (open) renderGallerySummaryPanel();
     refreshLotSummaryButton();
   }
 
   /** Fits the chrome row to its width, step by step (chromeRow.ts). */
   let chromeFit: ChromeFit | null = null;
   let syncExportBtn: (() => void) | null = null;
+
+  /** The lot's Summary panel, closed, for a gallery whose first analysis arrives after it was drawn. */
+  function mountLateSummaryPanel(): void {
+    gallerySummaryPanelEl = createSummaryPanelEl('right', EDGE_GUTTER, container.ownerDocument, onFindingMenu);
+    gallerySummaryPanelEl.style.maxHeight = 'calc(100vh - 80px)';
+    gallerySummaryPanelEl.style.position  = 'sticky';
+    gallerySummaryPanelEl.style.top       = '8px';
+    gallerySummaryPanelEl.style.flexDirection = 'column';
+    gallerySummaryPanelEl.style.display   = 'none';
+    const placement = summaryPanelOpts?.placement ?? 'right';
+    if (placement === 'left') {
+      bodyEl.insertBefore(gallerySummaryPanelEl, gridEl);
+    } else {
+      bodyEl.appendChild(gallerySummaryPanelEl);
+    }
+  }
 
   function refreshLotSummaryButton(): void {
     syncExportBtn?.();
@@ -1989,7 +1936,7 @@ export function renderWaferGallery(
     lotSummaryToggle.sync({
       visible: !!(currentLotStats || lotStats() || hasAnyPerWaferFindings()) && !!gallerySummaryPanelEl && !insightsOpen,
       open: lotSummaryOpen(),
-      notable: !!(lotStats()?.hasNotableFindings || activeItems().some(it => it?.statsSummary?.hasNotableFindings)),
+      notable: !!(lotStats()?.hasNotableFindings || galleryItems.active().some(it => it?.statsSummary?.hasNotableFindings)),
     });
     // The Summary and Export buttons come and go with the lot's summary: fit the row to what it now holds.
     chromeFit?.refit();
@@ -2003,8 +1950,9 @@ export function renderWaferGallery(
     const lotNow = lotStats();
     const list: ExportAction[] = lotNow
       ? exportActionList(lotExportActions(gallerySummaryPanelEl ?? container, lotPanelParams(lotNow)))
-      : activeItems().some(it => it?.wafer) ? [{ label: 'Summary report', run: openLotSummaryReport }] : [];
+      : galleryItems.active().some(it => it?.wafer) ? [{ label: 'Summary report', run: openLotSummaryReport }] : [];
     if (!insightsOpen) list.push({ label: 'Gallery image', run: downloadGalleryPng });
+    list.push(...(options.reportActions ?? []));
     return list;
   }
 
@@ -2060,15 +2008,14 @@ export function renderWaferGallery(
   };
   // Names what the cards are coloured by beside the icon, when the lot toolbar has room (wireModeButtonName).
   function syncModeButtonName(): void {
-    modeButtonName?.update(plotModeName(sharedOpts, lotTestDefs(), activeItems().flatMap(it => it?.metadataFields ?? [])));
+    modeButtonName?.update(plotModeName(sharedOpts, lot().testDefs, galleryItems.active().flatMap(it => it?.metadataFields ?? [])));
   }
   const btnMode = makeBtn('mode', 'Plot mode', () => {
     if (getOpenMenu()) { closeModeMenu(); return; }
 
-    // Use originalItems (per-wafer source) — currentItems may be aggregated cards
+    // Use galleryItems.source (per-wafer source) — currentItems may be aggregated cards
     // in stacked modes, which don't accurately reflect the full data availability.
-    const dies      = activeItems().flatMap(it => it?.dies ?? []);
-    const testDefs  = lotTestDefs();
+    const { dies, testDefs } = lot();
     // Value mode is available for any per-test data — numeric values or recorded
     // pass/fail verdicts (functional tests). Stacked values need numeric values.
     // Gallery aggregates across its own items, so stacked modes are always offered.
@@ -2085,11 +2032,11 @@ export function renderWaferGallery(
     // lots SHARE, leaving the menu offering the ones unique to a single lot.
     // Naming the coverage turns "why is everything blank" into a fact stated
     // before the click rather than a puzzle after it.
-    const waferCount = activeItems().filter(Boolean).length;
+    const waferCount = galleryItems.active().filter(Boolean).length;
     const coverageOf = (testNumber: number | undefined): number => {
       if (testNumber === undefined) return waferCount;
       let n = 0;
-      for (const it of activeItems()) {
+      for (const it of galleryItems.active()) {
         if (it?.dies?.some(d => getTestPassStatus(d, testNumber) !== undefined || testValue(d, testNumber) !== undefined)) n++;
       }
       return n;
@@ -2130,13 +2077,13 @@ export function renderWaferGallery(
     // key, first item's def wins, mirroring the hbinDefs/sbinDefs dedup pattern
     // used elsewhere in this file (e.g. itemsHaveCustomColors's neighbours).
     const seenMetadataKeys = new Set<string>();
-    const metadataModeEntries: ModeEntry[] = activeItems()
+    const metadataModeEntries: ModeEntry[] = galleryItems.active()
       .flatMap(it => it?.metadataFields ?? [])
       .filter(f => !seenMetadataKeys.has(f.key) && seenMetadataKeys.add(f.key))
       .filter(f => metadataKeyHasData(dies, f.key))
       .map(metadataModeEntry);
     // The PAT verdict, once the lot is in: judged per wafer, over the dies the filter keeps.
-    if (pendingFactoryCount === 0 && patModeOffered(activeItems())) metadataModeEntries.push(metadataModeEntry(PAT_MODE_FIELD));
+    if (pendingFactoryCount === 0 && patModeOffered(galleryItems.active())) metadataModeEntries.push(metadataModeEntry(PAT_MODE_FIELD));
 
     const menu = buildModeMenuEl(
       btnMode.getBoundingClientRect(),
@@ -2172,7 +2119,7 @@ export function renderWaferGallery(
   // pass/fail display entries, the "Colour bar range" button, and the log-scale button,
   // mirroring single-map.
   function activeTestDefShared(): { testNumber: number; td: import('../renderer/buildWaferMap.js').TestDef | undefined } {
-    const testDefs = lotTestDefs();
+    const testDefs = lot().testDefs;
     const { testNumber } = resolveTestNumber(sharedOpts.activeTest ?? 0, testDefs);
     return { testNumber, td: findTestDef(testDefs, testNumber) };
   }
@@ -2189,7 +2136,7 @@ export function renderWaferGallery(
   function activeTestHasRecordedStatus(): boolean {
     if ((sharedOpts.plotMode ?? 'hardBin') !== 'value') return false;
     const { testNumber, td } = activeTestDefShared();
-    return activeItems().some(it => it?.dies?.some(d => getTestPassStatus(d, testNumber, td) !== undefined));
+    return galleryItems.active().some(it => it?.dies?.some(d => getTestPassStatus(d, testNumber, td) !== undefined));
   }
 
   /**
@@ -2209,7 +2156,7 @@ export function renderWaferGallery(
     const colorbarRangeMode = effectiveSpecDisplay ? 'spec' : (sharedOpts.colorbarRangeMode ?? 'spec');
     if (colorbarRangeMode === 'spec' && hasLimits) return undefined;
     let lo = Infinity, hi = -Infinity;
-    for (const item of activeItems()) {
+    for (const item of galleryItems.active()) {
       if (!item) continue;
       for (const die of item.dies) {
         const v = getDieTestValue(die, testNumber);
@@ -2274,7 +2221,7 @@ export function renderWaferGallery(
     if (!key) return undefined;
     if (isPatMode(sharedOpts)) return { key, values: [...PAT_MODE_ORDER] };
     const distinct = new Set<string>();
-    for (const item of activeItems()) {
+    for (const item of galleryItems.active()) {
       if (!item) continue;
       for (const value of collectMetadataValues(item.dies, key)) distinct.add(value);
     }
@@ -2386,7 +2333,7 @@ export function renderWaferGallery(
     // The same rule binColorsForMaps gives a host, so the colours a host reads
     // for its own surfaces are the ones these cards draw.
     const { colors, mixedHardBins } = resolveBinColorsForMaps(
-      activeItems().filter((it): it is WaferMapDisplayItem => it != null),
+      galleryItems.active().filter((it): it is WaferMapDisplayItem => it != null),
       { dataColors: drawColors(), useDefinedBinColors: sharedOpts.useDefinedBinColors });
     lotMixedPassBins = mixedHardBins;
     return colors;
@@ -2440,6 +2387,7 @@ export function renderWaferGallery(
       patch => updateShared(patch),
       { on: !!sharedOpts.compact, offered: compactOffered(), onChange: on => updateShared({ compact: on }),
         onDiagnostics: () => openCompactDiagnostics(shownDies(), currentItems.filter(it => it != null).map(it => it.reticleConfig), { anchor: container, onSaveText: exportHooks.onSaveText }) },
+      smallCards(),
     );
 
   const galleryLegendRows = (): CheckMenuRow[] => legendStyleRows(
@@ -2549,7 +2497,7 @@ export function renderWaferGallery(
 
   /** How many columns the Columns control offers: 1 up to the cards on show (at most 5), and the current count if it is more. */
   const columnChoices = (): number[] => {
-    const shown = currentItems.filter(it => it != null && !hiddenItems.has(it)).length;
+    const shown = currentItems.filter(it => it != null && !galleryItems.isHidden(it)).length;
     const most = Math.min(5, Math.max(1, shown));
     const choices = Array.from({ length: most }, (_, k) => k + 1);
     if (currentColumns != null && !choices.includes(currentColumns)) choices.push(currentColumns);
@@ -2578,6 +2526,45 @@ export function renderWaferGallery(
   ], galleryViewChanged, 'Change overlays, legends, columns and selection');
   labelChromeButton(btnView, 'View', { menu: true });
   btnView.style.order = '8';
+  // Arrange ▾: the order of the cards, their groups, and small maps (galleryArrange.ts).
+  const arrangeItems = (): Array<ArrangeItem | null> => currentItems.map((it, i) => (it == null || galleryItems.isHidden(it) ? null : {
+    metadata: it.wafer.metadata ?? undefined, name: waferDisplayLabel(it, i), ...(it.yield ? { yield: it.yield } : {}),
+  }));
+  const setArrangement = (patch: GalleryArrangement): void => {
+    const wasSmall = smallCards();
+    arrangement = { ...arrangement, ...patch };
+    // Small maps start as many to a row as fit; a count chosen for full cards would make them large.
+    if (patch.small) currentColumns = undefined;
+    if ('groupBy' in patch) insightsTab?.setGroupBy(arrangement.groupBy);
+    // A small card is built without its controls, so a change of size builds the cards again.
+    if (smallCards() !== wasSmall && pendingFactoryCount === 0) buildCards(currentItems);
+    else applyArrangement();
+    setActive(btnArrange, arrangeChanged());
+  };
+  const arrangeChanged = (): boolean => (arrangement.sort ?? 'load') !== 'load' || arrangement.groupBy !== undefined || !!arrangement.small;
+  const btnArrange = tbHelpers.makeCheckMenuBtn('arrange', 'Arrange', () => {
+    const fields = arrangeFields(arrangeItems(), options.attributes);
+    return [
+      { section: 'Sort by' },
+      ...GALLERY_SORTS.map(s => ({ label: s.label, active: (arrangement.sort ?? 'load') === s.key, onClick: () => setArrangement({ sort: s.key }) })),
+      ...(fields.length > 0 ? [
+        { section: 'Group by' },
+        { label: 'None', active: arrangement.groupBy === undefined, onClick: () => setArrangement({ groupBy: undefined }) },
+        ...fields.map(f => ({ label: `${f.label} (${f.count})`, active: arrangement.groupBy === f.key, onClick: () => setArrangement({ groupBy: f.key }) })),
+      ] : []),
+      { section: 'Maps' },
+      { label: 'Small maps', active: !!arrangement.small, onClick: () => setArrangement({ small: !arrangement.small }) },
+    ];
+  }, b => setActive(b, arrangeChanged()));
+  btnArrange.dataset.wmapArrangeButton = '1';
+  setHint(btnArrange, 'Sort or group the maps, or show them small');
+  labelChromeButton(btnArrange, 'Arrange', { menu: true });
+  btnArrange.style.order = '9';
+  setActive(btnArrange, arrangeChanged());
+  /** Arrange is about wafers: a stacked mode's cards are bins or tests, and one card has no order. */
+  const syncArrangeBtn = (): void => {
+    btnArrange.style.display = insightsOpen || STACKED_MODES.has(sharedOpts.plotMode!) || currentItemCount < 2 ? 'none' : 'flex';
+  };
   const syncLegendStyleBtn = (): void => setActive(btnView, galleryViewChanged());
 
   // Grid-view-specific controls (mode, palette, overlays, columns, download,
@@ -2626,8 +2613,8 @@ export function renderWaferGallery(
       // here, and collectWarnings de-duplicates and severity-orders them with
       // the geometry advisories exactly as it does everything else.
       result: { warnings: [
-        ...activeItems().flatMap(it => it?.warnings ?? []),
-        ...mergedTestDefs().warnings,
+        ...galleryItems.active().flatMap(it => it?.warnings ?? []),
+        ...lot().tests.warnings,
       ] },
       // Stated once for the whole gallery, from the same assignment every card draws.
       extra: [
@@ -2856,9 +2843,23 @@ export function renderWaferGallery(
         options.onViewOptionsChange?.(toPublicViewOptions(sharedOpts), changed, classifyChanged(changed));
       },
       attributes: options.attributes,
-      getItems: () => originalItems,
+      // One Group by for the maps and the charts: set in either, it is set in both.
+      groupBy: arrangement.groupBy,
+      onGroupByChange: (key) => { arrangement = { ...arrangement, groupBy: key }; setActive(btnArrange, arrangeChanged()); applyArrangement(); },
+      getItems: () => galleryItems.source,
       getLotStats: () => currentLotStats,
       getSynthesisSummary: () => lotStats(),
+      analysis: {
+        possible: () => analysableItems() !== null,
+        pending: () => filterAnalysisPending || analysingTestValues !== null,
+        all: onProgress => analyseLot(onProgress),
+        some: async (positions, onProgress, signal) => {
+          const shown = galleryItems.active();
+          const wafers = positions.map(i => shown[i]).filter((it): it is WaferMapDisplayItem => !!it);
+          const { analyzeWaferLotAsync, remapLotWaferIndices } = await import('../stats/analyzeWaferLot.js');
+          return remapLotWaferIndices(await analyzeWaferLotAsync(wafers as WaferMapResult[], { ...lotAnalysisOptions(), enableTestValueAnalysis: true, onProgress, signal }), positions);
+        },
+      },
       getBinColors: () => sharedOpts.binColors ?? lotBinColors(), getReaderColors: readerColors,
       getRingCount: () => requireRingCount({ ringCount: lotRingCount() }, 'the Insights tab'),
       defaultView: options.insights?.defaultView,
@@ -2928,7 +2929,7 @@ export function renderWaferGallery(
       // A die row in a table: back to the grid, with that die ringed on its card.
       // A die row in a table: its wafer, on the test whose column was clicked, with the die ringed.
       locateDie: (die, waferIndex, testNumber) => {
-        const item = waferIndex === undefined ? null : activeItems()[waferIndex];
+        const item = waferIndex === undefined ? null : galleryItems.active()[waferIndex];
         if (!item) return;
         openWaferWindow(waferIndex!, `Wafer ${item.label ?? waferIndex! + 1}`, testNumber)?.locateDie(die);
       },
@@ -2967,6 +2968,7 @@ export function renderWaferGallery(
     lotToolsHidden = open;
     syncLotTools();
     btnView.style.display = open ? 'none' : 'flex';
+    syncArrangeBtn();
     if (!open) modeButtonName?.refit();
     syncSeparators(barEl);
     syncToolbarVisible(barEl, 'inline-flex');
@@ -3013,63 +3015,8 @@ export function renderWaferGallery(
 
   // ── Grid container ─────────────────────────────────────────────────────────
 
-  const TARGET_DIE_PX = 6;   // smallest die, in CSS px, a card is sized for: readable, and wide enough to aim a pointer at
-  const COMPACT_CELL_PX = 4; // smallest cell of the compact layout, which has far fewer cells than the wafer it replaces
-  const MIN_CARD_PX   = 240; // absolute floor
-  // Bounds for the card size cap. The cap is derived from die pitch rather than fixed, because a single
-  // number can't serve both ends of the DPW range: 480px keeps an ordinary
-  // wafer compact instead of monopolising a wide screen, but at high DPW it
-  // silently starves the TARGET_DIE_PX readability target (a 3mm pitch / ~7.8k
-  // DPW wafer needs 692px for 6px dies). So the cap
-  // grows with density up to the ceiling, then dies shrink rather than the card
-  // growing without bound — past this point the map is a density overview and
-  // reading individual dies is the expand/zoom view's job.
-  const CARD_CAP_FLOOR_PX   = 480;
-  const CARD_CAP_CEILING_PX = 720;
-  // A card at the bare MIN floor is legible but cramped. When the container is
-  // wide enough, auto packs more columns rather than inflating a few cards past
-  // this comfortable width — using the available width instead of wasting it.
-  const COMFORTABLE_CARD_FACTOR = 1.25;
-
   // Derived per-density in refreshCardSizeCap().
   let currentMaxCardPx = CARD_CAP_FLOOR_PX;
-
-  /**
-   * Card width (px) at which each die renders at TARGET_DIE_PX, before any
-   * clamping — the single source of truth for both the readability floor
-   * (computeMinCardPx) and the density-derived cap (refreshCardSizeCap).
-   * Returns null when no item has die data to measure.
-   *
-   * Measures the *densest* wafer, not the first one carrying dies: every card
-   * is sized alike, so sizing off an arbitrary item would silently starve a
-   * finer-pitch wafer elsewhere in the lot. Lots are usually uniform, but
-   * "usually" is not something the library can lean on.
-   */
-  function cardPxForTargetDieSize(its: (WaferMapDisplayItem | null)[]): number | null {
-    // card chrome: cardPadding on each side + bin legend reserve + 2px border
-    const chrome = cardPadding * 2 + 110 + 2;
-    // The compact layout is far smaller than the wafer it replaces, so its cards need only the
-    // width its own cells call for: every wafer shares the one grid, so one answer serves all.
-    const compact = compactScreenCells();
-    if (compact) return Math.ceil(compact.across * COMPACT_CELL_PX + chrome);
-    let needed: number | null = null;
-    for (const it of its) {
-      if (it == null || !it.dies?.length) continue;
-      const diePitchMm = it.dies[0].width;
-      if (!(diePitchMm > 0)) continue; // nothing to measure against — never divide by zero
-      const minCanvasPx = it.wafer.radius * 2 * (TARGET_DIE_PX / diePitchMm);
-      const px = Math.ceil(minCanvasPx + chrome);
-      if (needed == null || px > needed) needed = px;
-    }
-    return needed;
-  }
-
-  // Compute the minimum card width (px) so that each die is at least TARGET_DIE_PX wide.
-  function computeMinCardPx(its: (WaferMapDisplayItem | null)[]): number {
-    const needed = cardPxForTargetDieSize(its);
-    if (needed == null) return MIN_CARD_PX;
-    return Math.min(currentMaxCardPx, Math.max(MIN_CARD_PX, needed));
-  }
 
   /**
    * Widen the default cap toward what this item's die density needs. Grow-only,
@@ -3079,32 +3026,17 @@ export function renderWaferGallery(
    * Returns true when the cap changed, so callers can re-apply it to live cards.
    */
   function refreshCardSizeCap(its: (WaferMapDisplayItem | null)[]): boolean {
-    const needed = cardPxForTargetDieSize(its);
+    const needed = cardPxForTargetDieSize(its, compactCells());
     if (needed == null) return false;
-    const next = Math.min(CARD_CAP_CEILING_PX, Math.max(CARD_CAP_FLOOR_PX, needed));
+    const next = cardCapFor(needed);
     if (next <= currentMaxCardPx) return false;
     currentMaxCardPx = next;
     return true;
   }
 
-  /**
-   * The compact layout as it appears on screen: cells across and down after rotation, with the
-   * extra margin the XY indicator takes, and the width:height of one cell. Undefined while the
-   * layout is off. The single place the gallery asks "how big is the content", for both the
-   * width a card needs and the shape it takes.
-   */
-  function compactScreenCells(): { across: number; down: number; cellAspect: number } | undefined {
-    const map = sharedOpts.compact ? sharedOpts.compactMap : undefined;
-    const die = currentItems.find(it => it?.dies?.length)?.dies[0];
-    if (!map || !die || map.columns.length === 0 || map.rows.length === 0 || !(die.width > 0) || !(die.height > 0)) return undefined;
-    const turned = (sharedOpts.rotation ?? 0) % 180 !== 0;
-    const margin = sharedOpts.showXYIndicator ? 2.5 : 0;
-    return {
-      across: (turned ? map.rows.length : map.columns.length) + margin,
-      down:   (turned ? map.columns.length : map.rows.length) + margin,
-      cellAspect: turned ? die.height / die.width : die.width / die.height,
-    };
-  }
+  /** The size of the compact layout on the cards now, or `undefined` while it is off. */
+  const compactCells = (): CompactCells | undefined =>
+    compactScreenCells(sharedOpts.compact ? sharedOpts.compactMap : undefined, currentItems, sharedOpts);
 
   /**
    * Give a card the shape of what it shows. A wafer fills a square, so cards stay square (the
@@ -3112,7 +3044,7 @@ export function renderWaferGallery(
    * as wide as it is wide: the card is as tall as its map needs, with no empty bands above and below.
    */
   function shapeCard(card: HTMLElement, wrapper: HTMLElement): void {
-    const compact = compactScreenCells();
+    const compact = compactCells();
     if (!compact) {
       card.style.aspectRatio = '1';
       wrapper.style.flex = '1';
@@ -3168,7 +3100,7 @@ export function renderWaferGallery(
 
   /** Whether the density cap bounds the cards: auto layout with every card in one row. */
   function capApplies(): boolean {
-    return currentColumns == null && !fillRows;
+    return currentColumns == null && !fillRows && !smallCards();
   }
   /** Auto layout put more cards than columns, so its columns share the row. Set by `applyGridTemplate`. */
   let fillRows = false;
@@ -3189,14 +3121,14 @@ export function renderWaferGallery(
   function applyGridColumns(its: (WaferMapDisplayItem | null)[]): void {
     // The size cap is derived from die density alone, so it is refreshed even
     // under a fixed column count (which only overrides the auto column maths
-    // below) — and before computeMinCardPx, which clamps to the current cap.
+    // below) — and before minCardFor, which clamps to the current cap.
     const capChanged = refreshCardSizeCap(its);
     if (capChanged) applyCardSizeCap();
     // Always written, fixed count or not: this is also the first call after
     // mount, and gating the fixed-count write on `capChanged` meant a
     // `columns` option was never applied — the grid kept its initial one track.
     if (currentColumns == null) {
-      const newMin = computeMinCardPx(its);
+      const newMin = minCardFor(cardPxForTargetDieSize(its, compactCells()), currentMaxCardPx);
       if (newMin > currentMinCardPx) currentMinCardPx = newMin;
     }
     applyGridTemplate();
@@ -3252,52 +3184,71 @@ export function renderWaferGallery(
   }
 
   function applyGridTemplate(): void {
+    if (smallCards() && currentColumns == null) {
+      setGridTemplate(`repeat(auto-fill, minmax(${SMALL_CARD_PX}px, 1fr))`);
+      return;
+    }
     if (currentColumns != null) {
       setGridTemplate(trackTemplate(currentColumns));
       return;
     }
-    const N = Math.max(1, currentItemCount);
-    const gap = 12;
-    const containerW = gridEl.clientWidth || 0;
-
-    // Pack in as many columns as the container can hold at a *comfortable* card
-    // size, falling back to the hard readability floor only when it cannot
-    // manage even one column at that size.
-    //
-    // This used to enforce the hard floor first and treat "comfortable" as a
-    // bonus pass that could only ADD columns. That maximised column count
-    // subject to the hard floor, which by construction makes cards as small as
-    // the floor allows — and produced a genuinely confusing result: widening
-    // the window could SHRINK the cards. Measured on a 13-wafer lot, a 900px
-    // window gave a 299px canvas (2 columns) and a 1171px window gave 285px
-    // (3 columns), so 271px of extra width bought a smaller wafer.
-    //
-    // Integer column counts mean card width can never be strictly monotonic in
-    // container width — crossing into another column always costs some size.
-    // What can be guaranteed is the size never drops below `comfortablePx`,
-    // which is the guarantee worth having, and it is a far better floor than
-    // the bare readability minimum.
-    const cardWidthAt = (c: number) => (containerW - gap * (c - 1)) / c;
-    let cols = Math.max(1, Math.ceil(Math.sqrt(N)));
-    if (containerW > 0) {
-      const comfortablePx = Math.min(currentMaxCardPx, currentMinCardPx * COMFORTABLE_CARD_FACTOR);
-      const largestColsAtLeast = (px: number): number => {
-        let c = 0;
-        while (c < N && cardWidthAt(c + 1) >= px) c++;
-        return c;
-      };
-      // Comfortable if it fits at all; otherwise the most columns that still
-      // clear the hard floor; otherwise a single column, which the card's own
-      // max-size and the container's scrolling handle from there.
-      cols = largestColsAtLeast(comfortablePx) || largestColsAtLeast(currentMinCardPx) || 1;
-    }
-    // Before layout (no width yet) the column count is a guess, not a measured fit: keep the cap.
-    const fill = containerW > 0 && cols < N;
+    const { cols, fill } = autoColumns(currentItemCount, gridEl.clientWidth || 0, currentMinCardPx, currentMaxCardPx);
     if (fill !== fillRows) {
       fillRows = fill;
       applyCardSizeCap();
     }
     setGridTemplate(trackTemplate(cols));
+  }
+
+  /** The narrowest small map: wide enough to see a pattern, and to fit 25 wafers on a laptop's screen. */
+  const SMALL_CARD_PX = 140;
+  /** Whether the cards are small maps now. Never in a stacked mode, whose few cards are not wafers. */
+  function smallCards(): boolean { return !!arrangement.small && !STACKED_MODES.has(sharedOpts.plotMode!); }
+
+  /** Put the cards in the reader's order, each group under a heading. The elements move, so reading and Tab order follow the screen. */
+  function applyArrangement(): void {
+    syncArrangeBtn();
+    // A lot still arriving is put in order once it is in; a stacked mode's cards keep the mode's own order.
+    if (pendingFactoryCount > 0) return;
+    for (const h of gridEl.querySelectorAll('[data-wmap-gallery-group]')) h.remove();
+    const plain = STACKED_MODES.has(sharedOpts.plotMode!);
+    const items = arrangeItems();
+    // A field these wafers no longer differ by groups nothing.
+    const field = plain || arrangement.groupBy === undefined ? undefined : arrangeFields(items, options.attributes).find(f => f.key === arrangement.groupBy);
+    const groups = arrangeCards(items, plain ? {} : { ...arrangement, groupBy: field?.key }, options.attributes);
+    const next: HTMLElement[] = [];
+    for (const g of groups) {
+      if (field && g.value !== undefined) next.push(groupHeading(field.label, g.value, g.indices.length, g.yieldPercent));
+      for (const i of g.indices) if (cardEls[i]) next.push(cardEls[i]);
+    }
+    // Cards the filter drops keep their place after the rest, out of sight.
+    const placed = new Set(next);
+    for (const el of cardEls) if (!placed.has(el)) next.push(el);
+    // Untouched when nothing moves: moving an element drops the focus inside it.
+    const now = [...gridEl.children].filter(el => el !== filterEmptyEl);
+    if (now.length !== next.length || now.some((el, i) => el !== next[i])) {
+      for (const el of next) gridEl.appendChild(el);
+      // A moved canvas can lose what it showed (see `redraw`).
+      for (const ctrl of cardControllers) ctrl?.redraw();
+    }
+  }
+
+  function groupHeading(field: string, value: string, wafers: number, yieldPercent: number | null): HTMLElement {
+    const h = container.ownerDocument.createElement('div');
+    h.dataset.wmapGalleryGroup = value;
+    h.setAttribute('role', 'heading');
+    h.setAttribute('aria-level', '3');
+    Object.assign(h.style, {
+      gridColumn: '1 / -1', display: 'flex', alignItems: 'baseline', gap: SPACE.md, color: CLR.text, fontSize: FONT.sub,
+      fontWeight: '600', paddingTop: SPACE.xs, borderBottom: `1px solid ${CLR.menuBorder}`, paddingBottom: SPACE.xs,
+    } as Partial<CSSStyleDeclaration>);
+    const name = container.ownerDocument.createElement('span');
+    name.textContent = `${field}: ${value}`;
+    const facts = container.ownerDocument.createElement('span');
+    facts.textContent = `${wafers} wafer${wafers === 1 ? '' : 's'}${yieldPercent === null ? '' : ` · yield ${yieldPercent.toFixed(1)}%`}`;
+    Object.assign(facts.style, { color: CLR.label, fontSize: FONT.body, fontWeight: '400' } as Partial<CSSStyleDeclaration>);
+    h.append(name, facts);
+    return h;
   }
 
   const gridEl = container.ownerDocument.createElement('div');
@@ -3461,11 +3412,12 @@ export function renderWaferGallery(
   btnPalette.style.order = '7';
   chromeRowEl.appendChild(btnPalette);
   chromeRowEl.appendChild(btnView);
+  chromeRowEl.appendChild(btnArrange);
   // Filter…: the page filter's editor. Its band appears above the view once a filter exists.
   if (insightsEnabled) {
     filterButtonEl = bandButton(container.ownerDocument, 'Filter…', 'wmapGalleryFilterOpen',
       'Show only the wafers and dies that meet conditions you set, on the maps, the gallery and every Insights tab',
-      () => { void ensurePageFilter().then(ctl => ctl.openEditor(filterButtonEl ?? container, originalSources())); });
+      () => { void ensurePageFilter().then(ctl => ctl.openEditor(filterButtonEl ?? container, galleryItems.filterSources())); });
     filterButtonEl.style.order = '13';
     chromeButtonFrom(filterButtonEl, 'filter', 'Filter…');
     chromeRowEl.appendChild(filterButtonEl);
@@ -3542,7 +3494,7 @@ export function renderWaferGallery(
   function lotLegend(): LotLegend | undefined {
     const mode = sharedOpts.plotMode ?? 'hardBin';
     if (!BIN_LEGEND_MODES.has(mode)) return undefined;
-    const resolvedItems = currentItems.filter((it): it is WaferMapDisplayItem => it != null && !hiddenItems.has(it));
+    const resolvedItems = currentItems.filter((it): it is WaferMapDisplayItem => it != null && !galleryItems.isHidden(it));
 
     if (mode === 'metadata') {
       const key = sharedOpts.activeMetadataKey;
@@ -3613,10 +3565,10 @@ export function renderWaferGallery(
     // `lotIdentity`: a field that varies across wafers must show every
     // distinct value it takes, not just the first wafer's, and never be
     // silently dropped just because it isn't common to every visible wafer.
-    const resolvedItems = currentItems.filter((it): it is WaferMapDisplayItem => it != null && !hiddenItems.has(it));
+    const resolvedItems = currentItems.filter((it): it is WaferMapDisplayItem => it != null && !galleryItems.isHidden(it));
     const stackedItem = resolvedItems.find(it => it.isLotStack);
     // A stacked mode's cards are bins or tests, not wafers: the fields are the stacked wafers'.
-    const stripWafers = stackedItem ? activeItems().filter((it): it is WaferMapDisplayItem => it !== null && !hiddenItems.has(it)) : resolvedItems;
+    const stripWafers = stackedItem ? galleryItems.shown() : resolvedItems;
     const metaRow = buildMetadataStripRow(
       stripWafers.map(it => ({ metadata: it.wafer.metadata ?? undefined })),
       stackedItem
@@ -3748,173 +3700,13 @@ export function renderWaferGallery(
 
   // ── Stacked-mode aggregation helpers ──────────────────────────────────────
 
-  // Build lot-aggregated WaferMapDisplayItems from originalItems for a stacked mode.
-  // One card per bin (stackedBins/stackedSoftBins) or per test parameter (stackedValues).
-  function buildStackedItems(mode: PlotMode): WaferMapDisplayItem[] {
-    const resolvedItems = activeItems().filter((it): it is WaferMapDisplayItem => it !== null && !hiddenItems.has(it));
-    if (!resolvedItems.length) return [];
-    // Stacking combines wafers' values at "the same physical die" — a
-    // position-only concept. Unpositioned dies have no cross-wafer position
-    // identity to stack by, so they're excluded from these cards.
-    const allDies   = resolvedItems.map(item => item.dies.filter(hasPosition).filter(d => !d.filteredOut));
-    const baseWafer = resolvedItems[0].wafer;
-    const lotSize   = resolvedItems.length;
-    // A stack's rings are the wafers' rings, so wafers built with different ring counts are not stacked.
-    const ringCounts = new Set(resolvedItems.map(it => requireRingCount(it, 'renderWaferGallery')));
-    if (ringCounts.size !== 1) return [];
-    const stackRingCount = [...ringCounts][0];
-
-    // Wafer object for stacked analysis: only the fields every stacked wafer shares (the lot, the product), and never a
-    // wafer's own identity, so neither the header nor the Summary panel names one wafer's split, temperature or ID as the
-    // stack's.
-    const stackedWafer = baseWafer.metadata
-      ? { ...baseWafer, metadata: (({ wafer: _w, waferId: _id, ...rest }) => rest)(commonMetadata(resolvedItems.map(it => ({ metadata: it.wafer.metadata ?? undefined }))) as Record<string, unknown>) as typeof baseWafer.metadata }
-      : baseWafer;
-
-    // Fails: each wafer judged by its OWN pass bins, so wafers built with different pass bins still stack (a die fails
-    // on each or it does not). One card. Analysed on its count, like a bin-count card (see analyzeCountStack below).
-    if (mode === 'stackedFails') {
-      const stack = stackFails(resolvedItems.map((it, i) => ({ dies: allDies[i], passBins: itemPassBins(it) })));
-      const passBins = [...itemPassBins(resolvedItems[0])];
-      const summary = analyzeWaferMap({ wafer: stackedWafer, dies: stack.dies, passBins, ringCount: stackRingCount, testDefs: [stack.testDef] }, { testNumbers: [0] });
-      return [{
-        wafer: stackedWafer, dies: stack.dies, passBins, ringCount: stackRingCount, testDefs: [stack.testDef],
-        label: `Wafers failing · ${lotSize} wafers`, isLotStack: true, aggrMethod: 'countBin', lotSize,
-        statsSummary: { ...summary, stats: { ...summary.stats, isLotStack: true, aggregationMethod: 'countBin', lotSize } },
-      }];
-    }
-
-    // The other stacks are judged by the pass bins their wafers share. Wafers built with different pass bins have no one
-    // verdict to stack by (bin 1 can pass on one and fail on another), so nothing is stacked rather than judged by a guess.
-    const stackPassBins = commonPassBins(resolvedItems.map(it => itemPassBins(it)));
-    if (!stackPassBins) return [];
-
-    // Patch isLotStack / aggregationMethod / lotSize onto a summary produced from
-    // aggregated dies — analyzeWaferMap can't infer these from the die data alone.
-    function asLotStackSummary(
-      summary: import('../stats/types.js').StatsSummary,
-      aggregationMethod: string,
-    ): import('../stats/types.js').StatsSummary {
-      return {
-        ...summary,
-        stats: { ...summary.stats, isLotStack: true, aggregationMethod, lotSize } };
-    }
-
-    // A bin-count card is analysed on its count, the scalar the card draws (test 0),
-    // not on the bin every die carries so the hover can name it (stackBinsAreData).
-    // The card is not a built map, so the analysis rebuilds it and would not know it
-    // is a stack: the stamped bins are left out of its input instead. Read as bins,
-    // a bin on 5% of the dies would be every die failing, a near-full pattern.
-    function analyzeCountStack(dies: Die[], countName: string): import('../stats/types.js').StatsSummary {
-      const counted = dies.map(d => ({ ...d, hbin: undefined, sbin: undefined }));
-      return analyzeWaferMap(
-        { wafer: stackedWafer, dies: counted, passBins: [...stackPassBins!], ringCount: stackRingCount,
-          testDefs: [{ testNumber: 0, name: countName }] },
-        { testNumbers: [0] });
-    }
-
-    if (mode === 'stackedValues') {
-      // Collect testDefs from items (now on WaferMapResult, not sharedOpts).
-      // Functional tests are excluded: mean/median/σ of a pass/fail outcome is
-      // meaningless. (A dedicated stacked functional representation — per-position
-      // fail count across the lot, countBin-style — is a deferred enhancement.)
-      const itemDefs = lotTestDefs();
-      let defs = itemDefs?.filter(isParametricTest);
-      // `undefined` (nobody supplied defs) may fall through to discovery below;
-      // an empty ARRAY means reconciliation withheld everything, and stacking
-      // discovered numbers would pool the very measurements it withheld.
-      if (itemDefs !== undefined && defs?.length === 0) return [];
-
-      // If no testDefs on items at all, discover unique test numbers from the actual
-      // data (untyped keys default to parametric). Never falls back when defs exist
-      // but are all functional — that would resurrect legacy 0/1-encoded functional
-      // values as parametric stacks.
-      if (!itemDefs?.length) {
-        const uniqueNums = getUniqueTestNumbers(resolvedItems.flatMap(it => it.dies));
-
-        defs = uniqueNums.map(tn => ({ testNumber: tn, name: testLabel(undefined, tn) }));
-      }
-      if (!defs?.length) return [];
-
-      const method = (sharedOpts.aggregationMethod ?? 'mean') as AggregationMethod;
-      return defs.map(def => {
-        // The stack and the definition its card shows (`stackTestValues`, shared with a presentation's stacked maps).
-        const { dies, testDef: cardTestDef } = stackTestValues(allDies, method, def);
-        return {
-          wafer: stackedWafer,
-          dies,
-          passBins: [...stackPassBins],
-          ringCount: stackRingCount,
-          testDefs: [cardTestDef],
-          label: `${markedTestLabel(def, def.testNumber)} · ${method}`,
-          isLotStack: true,
-          aggrMethod: method,
-          lotSize,
-          statsSummary: asLotStackSummary(
-            analyzeWaferMap({ wafer: stackedWafer, dies, passBins: [...stackPassBins], ringCount: stackRingCount, testDefs: [cardTestDef] }, { testNumbers: [0] }),
-            method,
-          ) };
-      });
-    }
-
-    if (mode === 'stackedBins') {
-      let defs = mergeBinDefs(resolvedItems.map(it => it?.hbinDefs));
-      if (!defs || defs.length === 0) {
-        const uniqueBins = [...new Set(resolvedItems.flatMap(it =>
-          it.dies.map(d => d.hbin).filter((b): b is number => b != null)
-        ))].sort((a, b) => a - b);
-        defs = uniqueBins.map(b => ({ bin: b, name: `Bin ${b}` }));
-      }
-
-      return defs.map(def => {
-        const dies = aggregateBinCounts(allDies, def.bin, 'hard') as Die[];
-        const itemHbinDefs = [{ bin: def.bin, name: def.name }];
-        return {
-          wafer: stackedWafer,
-          dies,
-          passBins: [...stackPassBins],
-          ringCount: stackRingCount,
-          hbinDefs: itemHbinDefs,
-          label: `${def.bin} · ${def.name}`,
-          isLotStack: true,
-          aggrMethod: 'countBin',
-          lotSize,
-          statsSummary: asLotStackSummary(analyzeCountStack(dies, `Wafers in hard bin ${def.bin}`), 'countBin') };
-      });
-    }
-
-    if (mode === 'stackedSoftBins') {
-      let defs = mergeBinDefs(resolvedItems.map(it => it?.sbinDefs));
-      if (!defs || defs.length === 0) {
-        const uniqueBins = [...new Set(resolvedItems.flatMap(it =>
-          it.dies.map(d => d.sbin).filter((b): b is number => b != null)
-        ))].sort((a, b) => a - b);
-        defs = uniqueBins.map(b => ({ bin: b, name: `Bin ${b}` }));
-      }
-
-      return defs.map(def => {
-        const dies = aggregateBinCounts(allDies, def.bin, 'soft') as Die[];
-        const itemSbinDefs = [{ bin: def.bin, name: def.name }];
-        return {
-          wafer: stackedWafer,
-          dies,
-          passBins: [...stackPassBins],
-          ringCount: stackRingCount,
-          sbinDefs: itemSbinDefs,
-          label: `${def.bin} · ${def.name}`,
-          isLotStack: true,
-          aggrMethod: 'countBin',
-          lotSize,
-          statsSummary: asLotStackSummary(analyzeCountStack(dies, `Wafers in soft bin ${def.bin}`), 'countBin') };
-      });
-    }
-
-    return resolvedItems;
-  }
+  /** The cards of a stacked mode, from the wafers the filter keeps. */
+  const stackedItems = (mode: PlotMode): WaferMapDisplayItem[] =>
+    buildStackedItems(mode, galleryItems.shown(), (sharedOpts.aggregationMethod ?? 'mean') as AggregationMethod);
 
   // Extra shared options required for stacked modes (colour scale / lot size metadata).
   function stackedSharedOpts(mode: PlotMode): Partial<CardViewOptions> {
-    const lotSize = activeItems().length;
+    const lotSize = galleryItems.shown().length;
     if (mode === 'stackedBins' || mode === 'stackedSoftBins' || mode === 'stackedFails')
       return { valueRange: [0, lotSize] as [number, number], lotSize };
     if (mode === 'stackedValues')
@@ -3928,6 +3720,12 @@ export function renderWaferGallery(
   // propagates to cards, fires callback.
   // fireCallback=true (default) fires onViewOptionsChange — used for toolbar interactions.
   // fireCallback=false is used by the public setOptions API to avoid re-entrant callbacks.
+  /** Pass a change on to every card; a small map keeps its overlays off. */
+  function pushToCards(partial: Partial<CardViewOptions>): void {
+    const opts = smallCards() ? { ...partial, ...SMALL_MAP_OVERLAYS_OFF } : partial;
+    for (const ctrl of cardControllers) if (ctrl) ctrl.setOptions(opts);
+  }
+
   function updateShared(partial: Partial<CardViewOptions>, { fireCallback = true } = {}): void {
     if ('dataColors' in partial || 'binColorScheme' in partial || 'valueColorScheme' in partial) queueMicrotask(applyDataVars);
     // What the caller asked to change — reported to onViewOptionsChange as-is,
@@ -3981,35 +3779,34 @@ export function renderWaferGallery(
         const extra = stackedSharedOpts(newMode);
         sharedOpts = { ...sharedOpts, ...extra };
         if (hasPendingFactories) {
-          for (const ctrl of cardControllers) if (ctrl) ctrl.setOptions(partial);
+          pushToCards(partial);
         } else {
-          buildCards(buildStackedItems(newMode));
+          buildCards(stackedItems(newMode));
         }
       } else if (wasStacked) {
         // Clear stacked-specific options when leaving stacked mode
         const { valueRange, lotSize, aggregationMethod, ...cleanOpts } = sharedOpts;
         sharedOpts = cleanOpts;
         if (hasPendingFactories) {
-          for (const ctrl of cardControllers) if (ctrl) ctrl.setOptions(partial);
+          pushToCards(partial);
         } else {
-          buildCards(nowPat ? throughFilter(originalItems.filter((it): it is WaferMapDisplayItem => it !== null))
-            : activeItems().filter((it): it is WaferMapDisplayItem => it !== null));
+          buildCards(throughFilter(galleryItems.source.filter((it): it is WaferMapDisplayItem => it !== null)));
         }
       } else if (wasPat !== nowPat && !hasPendingFactories) {
         // Into or out of the PAT verdict mode: each card is given its dies with (or without) the verdict.
-        buildCards(throughFilter(originalItems.filter((it): it is WaferMapDisplayItem => it !== null)));
+        buildCards(throughFilter(galleryItems.source.filter((it): it is WaferMapDisplayItem => it !== null)));
       } else {
-        for (const ctrl of cardControllers) if (ctrl) ctrl.setOptions(partial);
+        pushToCards(partial);
       }
     } else if (partial.aggregationMethod !== undefined && newMode === 'stackedValues') {
       // Aggregation method changed while in stackedValues — re-aggregate.
       if (hasPendingFactories) {
-        for (const ctrl of cardControllers) if (ctrl) ctrl.setOptions(partial);
+        pushToCards(partial);
       } else {
-        buildCards(buildStackedItems('stackedValues'));
+        buildCards(stackedItems('stackedValues'));
       }
     } else {
-      for (const ctrl of cardControllers) if (ctrl) ctrl.setOptions(partial);
+      pushToCards(partial);
     }
 
     // Whether the per-card-legend toggle can apply is derived from plot mode
@@ -4105,7 +3902,30 @@ export function renderWaferGallery(
     handle.contentWrap.appendChild(metaPanel);
   }
 
+  /** A small map's name and yield: a button that opens the wafer, since the card has no controls of its own. */
+  function smallCardName(label: string, yieldPercent: number | null, open: () => void): HTMLElement {
+    const b = container.ownerDocument.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    if (yieldPercent !== null) {
+      const figure = container.ownerDocument.createElement('span');
+      figure.textContent = ` ${yieldPercent.toFixed(1)}%`;
+      Object.assign(figure.style, { color: CLR.label, fontWeight: '400' } as Partial<CSSStyleDeclaration>);
+      b.appendChild(figure);
+    }
+    b.dataset.wmapSmallCardName = '1';
+    Object.assign(b.style, {
+      border: 'none', background: 'transparent', color: CLR.text, font: 'inherit', fontSize: FONT.body, fontWeight: '600', cursor: 'pointer',
+      padding: '0', minHeight: '24px', flex: '1', minWidth: '0', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textAlign: 'left',
+    } as Partial<CSSStyleDeclaration>);
+    wireControlHover(b, 'bare');
+    wireTooltip(b, `Open ${label} in a larger window`);
+    b.addEventListener('click', open);
+    return b;
+  }
+
   function buildCard(item: WaferMapDisplayItem, cardIndex: number, _totalItems: number): { card: HTMLDivElement; ctrl: CardController; canvasWrapper: HTMLDivElement; expandBtn: HTMLButtonElement } {
+    const small = smallCards();
     const card = container.ownerDocument.createElement('div');
     card.className = 'wmap-gallery-card';
     Object.assign(card.style, {
@@ -4132,11 +3952,13 @@ export function renderWaferGallery(
     Object.assign(header.style, {
       display:        'flex',
       alignItems:     'center',
-      padding: `${SPACE.md} ${SPACE.lg} ${SPACE.sm}`,
+      padding: small ? `${SPACE.xxs} ${SPACE.xs}` : `${SPACE.md} ${SPACE.lg} ${SPACE.sm}`,
       borderBottom:   `1px solid ${CLR.menuBorder}`,
       flexShrink:     '0',
       gap: SPACE.sm });
-    const { wrap: identityWrap, metaPanel } = buildIdentityHeaderRow(document, waferDisplayLabel(item, cardIndex), item.wafer.metadata ?? undefined);
+    const { wrap: identityWrap, metaPanel } = small
+      ? { wrap: smallCardName(waferDisplayLabel(item, cardIndex), item.yield?.yieldPercent ?? null, () => openWindowForCard(cardIndex, item)), metaPanel: null }
+      : buildIdentityHeaderRow(document, waferDisplayLabel(item, cardIndex), item.wafer.metadata ?? undefined);
     header.appendChild(identityWrap);
 
     // Expand button — toggles between "detach into its own window" and, once
@@ -4163,7 +3985,7 @@ export function renderWaferGallery(
       width:           '22px',
       height:          '22px' });
     wireControlHover(expandBtn);
-    header.appendChild(expandBtn);
+    if (!small) header.appendChild(expandBtn);
     // Ctrl/Cmd+click picks the wafer instead of what a click on the header does (opening its details).
     header.addEventListener('click', (e) => {
       if (!(e.ctrlKey || e.metaKey)) return;
@@ -4224,14 +4046,17 @@ export function renderWaferGallery(
     // Grid cards take the current per-card-legend state at mount, so a card
     // rendered lazily (or after a re-layout) matches the ones already on screen
     // instead of flashing a legend until the next applyPerCardLegend.
-    const cardShowLegend = perCardLegend || perCardLegendBlockedReason() !== null;
+    const cardShowLegend = !small && (perCardLegend || perCardLegendBlockedReason() !== null);
     const cardBaseOptions = item.viewOptions ? { ...sharedOpts, ...item.viewOptions } : sharedOpts;
     const ctrl = renderWaferMapCard(canvasWrapper, item, {
-      viewOptions:    { ...cardBaseOptions, showLegend: cardShowLegend, legendPosition: currentLegendStyle },
+      viewOptions:    { ...cardBaseOptions, ...(small ? SMALL_MAP_OVERLAYS_OFF : {}), showLegend: cardShowLegend, legendPosition: currentLegendStyle },
       legendInSavedImage: true,
       canvasTheme:    gridTheme,
       showTooltip:     true,
-      padding:         cardPadding,
+      padding:         small ? 2 : CARD_PADDING,
+      showToolbar:     !small,
+      // A map without a toolbar opens its Summary panel; a small card has no room for one.
+      ...(small ? { summaryPanel: { defaultOpen: false } } : {}),
       statsSummary:    item.statsSummary,
       testValueOffer:  findingsNotice,
       onSaveImage:     options.onSaveImage,
@@ -4266,7 +4091,7 @@ export function renderWaferGallery(
     expandBtn.onclick = () => openWindowForCard(cardIndex, item);
 
     // A wafer the page filter drops whole has no card; its slot stays so card indexes keep matching the source.
-    if (hiddenItems.has(item)) card.style.display = 'none';
+    if (galleryItems.isHidden(item)) card.style.display = 'none';
     return { card, ctrl, canvasWrapper, expandBtn };
   }
 
@@ -4316,6 +4141,7 @@ export function renderWaferGallery(
     cardControllers = [];
     cardContainers = [];
     cardExpandBtns = [];
+    cardEls = [];
     pendingFactoryCount = 0;
     gridEl.innerHTML = '';
 
@@ -4345,6 +4171,7 @@ export function renderWaferGallery(
         Object.assign(spinner.style, { color: CLR.label, fontSize: '18px' });
         placeholder.appendChild(spinner);
         gridEl.appendChild(placeholder);
+        cardEls.push(placeholder);
         currentItems.push(null as unknown as WaferMapDisplayItem); // slot reserved
         cardControllers.push(null as unknown as CardController);
         cardContainers.push(null as unknown as HTMLDivElement);
@@ -4352,8 +4179,9 @@ export function renderWaferGallery(
         factories.push({ index: i, factory: entry, placeholder });
         pendingFactoryCount++;
       } else {
-        const { ctrl, canvasWrapper, expandBtn } = buildCard(entry, i, newItems.length);
+        const { card, ctrl, canvasWrapper, expandBtn } = buildCard(entry, i, newItems.length);
         currentItems.push(entry);
+        cardEls.push(card);
         cardControllers.push(ctrl);
         cardContainers.push(canvasWrapper);
         cardExpandBtns.push(expandBtn);
@@ -4364,10 +4192,11 @@ export function renderWaferGallery(
     // palette honours (`useDefinedBinColors`), not a scheme to select.
     syncSharedBinColors();
 
+    applyArrangement();
     // All sync items are now in currentItems — legend can be built from them.
     rebuildLegend();
     // Refresh the lot-wide 'value'-mode range now that the item set has changed
-    // (buildCards may have just replaced originalItems' dies entirely).
+    // (buildCards may have just replaced every wafer's dies).
     syncSharedValueRange();
     syncSharedMetadataOrder();
     syncSharedCompactMap();
@@ -4416,11 +4245,12 @@ export function renderWaferGallery(
           const mode = sharedOpts.plotMode!;
           // That rebuild renders the panel and emits for itself, under its own
           // generation — emitting here as well would report the same settle twice.
-          buildCards(buildStackedItems(mode));
+          buildCards(stackedItems(mode));
           return;
         }
         // A filter changed while the lot was still arriving: build the cards from it now the lot is in.
         if (filterDirty) { applyPageFilter(); return; }
+        if (insightsStale) { insightsStale = false; if (insightsOpen) insightsTab?.render(); }
         // The lot is in. This is where the summary panel settles — see the
         // comment on its call site below for why it does not follow each
         // resolution.
@@ -4442,14 +4272,13 @@ export function renderWaferGallery(
         // signal this branch exists to fix. A panel that finished inside
         // `runChunked`'s synchronous first slice — every ordinary lot — has
         // already emitted through `onDone` and cleared the flag by here.
-        if (!lotPanelRun) { panelSettleEmit = null; emitItemsResolved(); }
+        if (!lotPanelRun && !lotPanelLoading) settlePanel();
         return;
       }
       const { index, factory, placeholder } = factories[fi++];
       const raw = factory();
-      originalItems[index] = raw;
-      const item = viewItem(raw, index);
-      if (filterView(raw, index) !== raw) filterNarrowing = true;
+      galleryItems.source[index] = raw;
+      const item = galleryItems.drawn(raw, index);
       currentItems[index] = item;
       applyGridColumns([item]);
       const { card, ctrl, canvasWrapper, expandBtn } = buildCard(item, index, newItems.length);
@@ -4458,29 +4287,18 @@ export function renderWaferGallery(
       cardExpandBtns[index] = expandBtn;
       pendingFactoryCount--;
       placeholder.replaceWith(card);
+      cardEls[index] = card;
+      if (pendingFactoryCount === 0) applyArrangement();
       emitItemResolved(++resolvedCount);
       // Coalesced, not per resolution — see scheduleLegendRebuild.
       scheduleLegendRebuild();
-      // This factory's dies just joined originalItems — refresh the lot-wide
+      // This factory's dies just joined galleryItems.source — refresh the lot-wide
       // 'value'-mode range so cards already on screen widen to include it too.
       // Coalesced: a burst of factories resolving together does one pass.
       scheduleSharedValueRangeSync();
       // If this item introduced per-wafer findings and no panel exists yet, create it now.
       if (!gallerySummaryPanelEl && !summaryPanelOpts?.placement && item.statsSummary?.findings.length) {
-        gallerySummaryPanelEl = createSummaryPanelEl('right', EDGE_GUTTER, container.ownerDocument, onFindingMenu);
-        gallerySummaryPanelEl.style.maxHeight = 'calc(100vh - 80px)';
-        gallerySummaryPanelEl.style.position  = 'sticky';
-        gallerySummaryPanelEl.style.top       = '8px';
-        gallerySummaryPanelEl.style.flexDirection = 'column';
-        gallerySummaryPanelEl.style.display   = 'none';
-        const placement = summaryPanelOpts?.placement ?? 'right';
-        if (placement === 'left') {
-          bodyEl.insertBefore(gallerySummaryPanelEl, gridEl);
-        } else {
-          bodyEl.appendChild(gallerySummaryPanelEl);
-        }
-        // Initial render into the hidden panel so content is ready when opened.
-        renderGallerySummaryPanel();
+        mountLateSummaryPanel();
         refreshLotSummaryButton();
       }
       // NOT refreshed per resolution, even while open. renderLotSummaryContent
@@ -4505,13 +4323,13 @@ export function renderWaferGallery(
     else emitItemsResolved(); // nothing to resolve — already settled
   }
 
-  // originalItems is already populated (see its declaration) — factories fill their
+  // galleryItems.source is already populated (see its declaration) — factories fill their
   // slots in as they resolve via resolveNext.
   // If the initial plotMode is already a stacked mode, aggregate immediately.
-  if (STACKED_MODES.has(sharedOpts.plotMode!) && activeItems().length > 0) {
+  if (STACKED_MODES.has(sharedOpts.plotMode!) && galleryItems.active().length > 0) {
     const extra = stackedSharedOpts(sharedOpts.plotMode!);
     sharedOpts = { ...sharedOpts, ...extra };
-    buildCards(buildStackedItems(sharedOpts.plotMode!));
+    buildCards(stackedItems(sharedOpts.plotMode!));
   } else {
     buildCards(throughFilter(items));
   }
@@ -4772,7 +4590,7 @@ export function renderWaferGallery(
     const ctrl = renderWaferMapCard(container, item, {
       viewOptions,
       showTooltip:     true,
-      padding:         cardPadding,
+      padding:         CARD_PADDING,
       statsSummary:    item.statsSummary,
       testValueOffer:  findingsNotice,
       onSaveImage:     options.onSaveImage,
@@ -4829,6 +4647,7 @@ export function renderWaferGallery(
     if (!item) return; // defensive — shouldn't happen while linked
     const { card, ctrl, canvasWrapper, expandBtn } = buildCard(item, cardIndex, currentItems.length);
     cardContainers[cardIndex]?.parentElement?.replaceWith(card);
+    cardEls[cardIndex] = card;
     cardControllers[cardIndex] = ctrl;
     cardContainers[cardIndex] = canvasWrapper;
     cardExpandBtns[cardIndex] = expandBtn;
@@ -4939,10 +4758,11 @@ export function renderWaferGallery(
   // ── Controller ─────────────────────────────────────────────────────────────
 
   return {
-    setItems(newItems: Array<WaferMapDisplayItem | WaferMapDisplayItemFactory>): void {
+    setItems(newItems: Array<WaferMapDisplayItem | WaferMapDisplayItemFactory>, analysis?: { lotStatsSummary: LotStatsSummary | undefined }): void {
       // A test-value run in progress analyses the items being replaced.
       cancelTestValueRun();
-      originalItems = newItems.map(it => (typeof it === 'function' ? null : it) as WaferMapDisplayItem);
+      if (analysis) currentLotStats = analysis.lotStatsSummary;
+      galleryItems.source = newItems.map(it => (typeof it === 'function' ? null : it) as WaferMapDisplayItem);
       const mode = sharedOpts.plotMode!;
       if (STACKED_MODES.has(mode)) {
         // If factories are still pending, keep the raw gallery build alive and let
@@ -4954,12 +4774,22 @@ export function renderWaferGallery(
           // Refresh lotSize and valueRange in case the wafer count changed.
           const extra = stackedSharedOpts(mode);
           sharedOpts = { ...sharedOpts, ...extra };
-          buildCards(buildStackedItems(mode));
+          buildCards(stackedItems(mode));
         }
       } else {
         buildCards(throughFilter(newItems));
       }
       reanalyseFiltered();
+      if (analysis) {
+        // A panel row kept from before may name a finding the new analysis does not have.
+        panelView.forget();
+        refreshGalleryWarnings();
+        // A lot still arriving draws its panel when it is in.
+        if (pendingFactoryCount === 0 && gallerySummaryPanelEl) renderGallerySummaryPanel();
+        refreshLotSummaryButton();
+      }
+      // The charts read the whole lot, so one still arriving redraws them once it is in (`resolveNext`).
+      if (pendingFactoryCount === 0) { if (insightsOpen) insightsTab?.render(); } else insightsStale = true;
     },
 
     setOptions(partial: Partial<WaferViewOptions>): void {

@@ -167,9 +167,17 @@ const dist = resolve(root, 'dist');
 //   2026-12-02: render (initial) raised 540,000 -> 546,000 (measured about 540,700): the shared Columns choice
 //   (cardColumns.ts), and tooltips that say what a control does, show on keyboard focus, can be hovered and close
 //   with Escape. No new heavy module reaches the initial chunk.
+//   2026-12-22: root raised 312,000 -> 318,000 (measured 314,367; 109.0 KB gzipped): the analysis's t-distribution tests, the
+//   outlier test for larger lots and the comparisons that allow for chance.
+//   render (initial) raised 546,000 -> 556,000 (measured 551,400; 187.9 KB gzipped): Arrange (galleryArrange.ts), the small maps
+//   and the same analysis changes.
+//   2026-12-22 (later): render (initial) lowered 556,000 -> 472,000 (measured 457,744; 551,400 at the entry above): the Summary
+//   panel's contents, the synthesis behind them and the chart shell load when first used (summaryPanelLoader.ts,
+//   stats/synthesisItems.ts, charts/columnKeys.ts). root raised 318,000 -> 326,000 (measured 316,891): the lot model and the
+//   die sets.
 const THRESHOLDS = {
-  'wafermap (root)':            312_000,  // minified bytes — measured 308,514 (106.8 KB gzipped)
-  'wafermap/render (initial)':  546_000,  // minified bytes — measured 540,700 (184 KB gzipped); plot store, the cards' caption, print support and the chrome row (chromeRow.ts, View ▾, Export ▾) included; guide, Insights, drilldown, data tab and report builders excluded
+  'wafermap (root)':            326_000,  // minified bytes — measured 316,891
+  'wafermap/render (initial)':  472_000,  // minified bytes — measured 457,744 (156.8 KB gzipped); plot store, the cards' caption, print support and the chrome row (chromeRow.ts, View ▾, Export ▾) included; guide, Insights, drilldown, data tab, report builders and the Summary panel's contents excluded
 };
 
 async function bundleSize(entryPoint, plugins = []) {
@@ -307,6 +315,18 @@ const stubGuide = {
   },
 };
 
+// The Summary panel's contents (summaryPanel.ts, with the synthesis behind them) load when a panel is first shown.
+const stubSummaryPanel = {
+  name: 'stub-summarypanel',
+  setup(b) {
+    b.onResolve({ filter: /\/summaryPanel\.js$/ }, () => ({ path: 'summarypanel', namespace: 'summarypanel' }));
+    b.onLoad({ filter: /.*/, namespace: 'summarypanel' }, () => ({
+      contents: 'export function* renderWaferSummaryContentSteps() {} export function* renderLotSummaryContentSteps() {}',
+      loader: 'js',
+    }));
+  },
+};
+
 test('wafermap (root) bundle size is within threshold', async () => {
   const { bytes, gzipped } = await bundleSize(resolve(dist, 'index.js'));
   assert.ok(
@@ -316,11 +336,30 @@ test('wafermap (root) bundle size is within threshold', async () => {
 });
 
 test('wafermap/render initial chunk size is within threshold', async () => {
-  const { bytes, gzipped } = await bundleSize(resolve(dist, 'packages/canvas-adapter/index.js'), [stubGuide, stubInsights, stubDrilldown, stubDataTab, stubReport, stubPageFilter, stubLotAnalysisOnDemand, stubPanelChart]);
+  const { bytes, gzipped } = await bundleSize(resolve(dist, 'packages/canvas-adapter/index.js'), [stubGuide, stubInsights, stubDrilldown, stubDataTab, stubReport, stubPageFilter, stubLotAnalysisOnDemand, stubPanelChart, stubSummaryPanel]);
   assert.ok(
     bytes <= THRESHOLDS['wafermap/render (initial)'],
     `wafermap/render initial chunk too large: ${bytes} minified bytes, ${gzipped} gzipped (threshold ${THRESHOLDS['wafermap/render (initial)']} minified). Check for new static imports of heavy modules.`,
   );
+});
+
+test('what loads later is not reached by a static import, through any module', async () => {
+  const result = await build({
+    entryPoints: [resolve(dist, 'packages/canvas-adapter/index.js')], bundle: true, format: 'esm', write: false, metafile: true, splitting: true, outdir: 'out',
+  });
+  const inputs = result.metafile.inputs;
+  const from = new Map([[Object.keys(inputs).find(k => k.endsWith('dist/packages/canvas-adapter/index.js')), null]]);
+  for (const k of from.keys()) for (const i of inputs[k].imports) if (i.kind === 'import-statement' && !from.has(i.path)) from.set(i.path, k);
+  for (const late of ['canvas-adapter/summaryPanel.js', 'canvas-adapter/charts/chartShell.js', 'canvas-adapter/insightsTab.js']) {
+    const hit = [...from.keys()].find(k => k.endsWith(late));
+    assert.ok(!hit, `${late} is imported by ${from.get(hit)}, which loads with every map.`);
+  }
+  // The synthesis is also behind the public report builders; what a map or a gallery loads must not reach it.
+  for (const f of ['renderWaferMap', 'renderWaferGallery']) {
+    const seen = new Set([Object.keys(inputs).find(k => k.endsWith(`canvas-adapter/${f}.js`))]);
+    for (const k of seen) for (const i of inputs[k].imports) if (i.kind === 'import-statement') seen.add(i.path);
+    assert.ok(![...seen].some(k => k.endsWith('stats/synthesis.js')), `${f}.js reaches the synthesis, which loads with the Summary panel.`);
+  }
 });
 
 test('insightsTab is not statically imported by renderWaferMap or renderWaferGallery', async () => {

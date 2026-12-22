@@ -23,7 +23,8 @@ import { excludedBy, excludedValue, testValue, testsPresent } from '../core/dieT
 import { limitSetName } from '../renderer/valueFilter.js';
 import { NEGLIGIBLE_SPREAD, compareNatural, listInWords, minOf, maxOf } from '../core/utils.js';
 import { isParametricTest, getTestPassStatus, type TestDef } from '../renderer/buildWaferMap.js';
-import { attributeLabel, facetValueOf, buildFacetTable, mixedFieldLabels, mixedFieldsWarning, FACET_NONE_VALUE } from './facets.js';
+import { attributeLabel, facetValueOf, buildFacetTable, mixedFieldLabels, mixedFieldsWarning, orderValues, PLAIN_NUMBER, FACET_NONE_VALUE } from './facets.js';
+export { orderFieldValues } from './facets.js';
 import type { FacetCuration } from './facets.js';
 import { yieldCounts } from './yield.js';
 import { sameTestName, sweepRuns, type SweepRun } from './sweep.js';
@@ -262,9 +263,12 @@ export interface ResolvedPlot {
   groups: string[];
   /**
    * The yield of every bar together, when the bars are coloured by their shortfall from it (`colorBars: 'shortfall'`): a
-   * bar 1, 2, or 4 or more points below takes the attention colour's three strengths.
+   * bar 1, 2, or 4 or more points below takes the attention colour's three strengths. Where the chart draws a median or
+   * mean line along its values, that line's value instead, so the colours and the line say the same thing.
    */
   shortfallFrom?: number;
+  /** The line `shortfallFrom` was taken from; absent = the yield of every bar together. */
+  shortfallLine?: 'median' | 'mean';
   /** Set when a scatter is coloured by a continuous field, or bars by their value (`colorBars`): the range its colourbar covers. */
   colorScale?: {
     label: string; unit?: string; lo: number; hi: number;
@@ -443,18 +447,6 @@ function categoryOrder(field: PlotField, seen: readonly string[], numeric: boole
   return orderValues(seen, numeric);
 }
 
-const orderValues = (seen: readonly string[], numeric: boolean): string[] =>
-  numeric ? [...seen].sort((a, b) => (Number(a) || 0) - (Number(b) || 0)) : [...seen].sort(compareNatural);
-
-/**
- * The order a wafer field's values (a split, a lot) are listed in: by number when every value is one, else naturally
- * (W2 before W10). A plot places and colours them in this order, and Insights' Group by lists its groups in it, so a
- * group has one colour on every card.
- */
-export function orderFieldValues(values: readonly string[]): string[] {
-  return orderValues(values, values.every(v => v === FACET_NONE_VALUE || PLAIN_NUMBER.test(v.trim())));
-}
-
 /** The place of each group's colour in the Group by palette (`ResolvedPlot.groupColorIndex`), when the lot decides it. */
 function groupColorIndexOf(field: PlotField, groups: readonly string[], items: readonly PlotItem[], ctx: PlotContext): { groupColorIndex?: number[]; groupColorOwn?: Array<string | undefined> } | undefined {
   if ('builtin' in field && field.builtin === 'wafer') {
@@ -548,7 +540,6 @@ export function withTestSetNames(set: PlotTestSet, testDefs: readonly TestDef[])
  */
 export const TEST_SET_VALUE_LIMIT = 4_000_000;
 
-
 interface Resolver {
   items: readonly PlotItem[];
   rows: Rows;
@@ -562,12 +553,6 @@ interface Resolver {
   melt?: { realOf: Int32Array; testOf: Int32Array; tests: number[]; labels: string[] };
 }
 
-/**
- * A number as a person writes one in a lot field: a sign, digits and an optional fraction. Not what `Number()` accepts:
- * `1E3`, `0x10`, `0b11` and `Infinity` are names (a lot ID, a part number), not quantities, and reading them as numbers
- * would turn a category into an axis.
- */
-const PLAIN_NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)$/;
 
 /**
  * The edges between a binned field's ranges, ascending, interior only (`bins - 1` of them at most; fewer where values
@@ -1335,9 +1320,14 @@ function withReferences(r: ResolvedPlot): ResolvedPlot {
   const x = resolveAxis('x'), y = resolveAxis('y');
   const cx = clipAxis('x'), cy = clipAxis('y');
   if (!x && !y && !cx && !cy) return r;
+  // Bars coloured by how far they fall short are read against the line the chart draws, when it draws one.
+  const refs = r.spec.axes?.y?.references ?? [];
+  const i = r.shortfallFrom !== undefined && y?.length === refs.length ? refs.findIndex(isStatReference) : -1;
+  const line = refs[i];
+  const short = line && isStatReference(line) ? { shortfallFrom: y![i].at, shortfallLine: line.stat } : {};
   const one = (a: ResolvedAxis | undefined, refs: PlotValueReference[] | undefined, clip: ResolvedAxis['clip']) =>
     a && (refs || clip) ? { ...a, ...(refs ? { references: refs } : {}), ...(clip ? { clip } : {}) } : a;
-  const axes = <T extends ResolvedPlot>(p: T): T => ({ ...p, x: one(p.x, x, cx), y: one(p.y, y, cy) });
+  const axes = <T extends ResolvedPlot>(p: T): T => ({ ...p, x: one(p.x, x, cx), y: one(p.y, y, cy), ...short });
   const out = axes(r);
   if (out.facets) out.facets = out.facets.map(f => ({ ...f, plot: axes(f.plot) }));
   for (const c of [cx, cy]) if (c?.outside) notes.push(`Axis clipped to the robust range: ${c.outside.toLocaleString('en-GB')} value${c.outside === 1 ? '' : 's'} outside it, still counted in every statistic`);
@@ -2544,7 +2534,7 @@ function comparisonSentence(by: string, c: GroupComparison): string {
   const sizes = c.groups.map(g => `${g.key} ${g.n}`).join(', ');
   const head = `by ${by.toLowerCase()}, wafer means (wafers: ${sizes})`;
   if (!c.welch && !c.kruskal) return `${head}: ${c.issue?.toLowerCase() ?? 'not comparable'}`;
-  const welch = c.welch ? `${c.welch.method === 'welch-t' ? 'Welch t' : 'Welch ANOVA'} p ${formatP(c.welch.p)}` : undefined;
+  const welch = c.welch ? `${c.welch.method === 'welch-t' ? 'Welch t' : c.welch.method === 'brown-forsythe' ? 'Brown–Forsythe' : 'Welch ANOVA'} p ${formatP(c.welch.p)}` : undefined;
   const rank = c.kruskal ? `rank p ${formatP(c.kruskal.p)}${c.kruskal.approximate ? ' (approximate)' : ''}` : undefined;
   return `${head}: ${[welch, rank].filter(Boolean).join(', ')}`;
 }
@@ -2768,13 +2758,24 @@ export function fieldsForRole(catalogue: readonly FieldOption[], mark: PlotSpec[
   return catalogue.filter(f => f.categorical);
 }
 
+/** The most wafers a new scatter gives a colour each. */
+const MAX_WAFER_COLOURS = 10;
+
 /**
  * A first plot for this population: the scatter of the first two tests, a histogram when there is one, a bar of
  * yield by wafer when there are none. Never an empty editor.
+ *
+ * A scatter with no colour set takes one colour per wafer (or per Group by value). Over more than
+ * `MAX_WAFER_COLOURS` wafers the colours repeat and the legend is longer than it is useful, so with no Group by in force
+ * the first plot is coloured by bin, or by nothing where the dies have no bins.
  */
-export function defaultPlot(catalogue: readonly FieldOption[], id: string): PlotSpec {
+export function defaultPlot(catalogue: readonly FieldOption[], id: string, over: { wafers?: number; groupBy?: string } = {}): PlotSpec {
   const tests = catalogue.filter(f => f.group === 'Tests' && 'test' in f.field);
-  if (tests.length >= 2) return { id, chart: 'scatter', fields: { x: tests[0].field, y: tests[1].field } };
+  if (tests.length >= 2) {
+    const bin = (['hbin', 'sbin'] as const).find(b => catalogue.some(f => 'builtin' in f.field && f.field.builtin === b));
+    const color = !over.groupBy && (over.wafers ?? 0) > MAX_WAFER_COLOURS ? { color: bin ? { builtin: bin } : { none: true as const } } : {};
+    return { id, chart: 'scatter', fields: { x: tests[0].field, y: tests[1].field, ...color } };
+  }
   if (tests.length === 1) return { id, chart: 'histogram', fields: { y: tests[0].field } };
   return { id, chart: 'scatter', fields: { x: { builtin: 'waferOrder' }, y: { builtin: 'yield' } } };
 }

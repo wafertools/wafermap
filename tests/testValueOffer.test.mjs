@@ -28,6 +28,9 @@ const off = { enableTestValueAnalysis: false };
 const analyseButton = (root) => [...root.querySelectorAll('button')].find(b => b.textContent === 'Analyse');
 const settle = (ms = 200) => new Promise(r => setTimeout(r, ms));
 
+// The panel's contents load when one is first shown; loaded here first, so a panel open at mount is drawn at once.
+await (await import('../dist/packages/canvas-adapter/summaryPanelLoader.js')).loadSummaryContent();
+
 test('single map: Analyse runs the test-value analysis and reports it', async () => {
   const { root, cleanup } = setupDom();
   try {

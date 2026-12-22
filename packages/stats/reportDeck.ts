@@ -9,7 +9,7 @@
 
 import type { ReportBadge, ReportBlock, ReportCell, ReportDocument, ReportFigure, ReportMetric, ReportSection, ReportSwatch } from './reportBlocks.js';
 import { findingRows, synthesisRows, synthesisLowStrengthLine } from './reportHtml.js';
-import { SEVERITY_MARK, SHORTFALL_ALPHA, barPercent, formatPoints, shortfallColor, shortfallStep } from './presentation.js';
+import { SEVERITY_MARK, SHORTFALL_ALPHA, barPercent, formatPoints, shortfallColor } from './presentation.js';
 import { barOnWhite, dataColorsFor, shortfallRgb } from '../renderer/dataColors.js';
 import { escHtml } from '../core/utils.js';
 
@@ -210,8 +210,7 @@ const textCost = (text: string, style: 'legend' | 'note' | 'headline' = 'note'):
 function slideCell(cell: ReportCell): SlideCell {
   if (typeof cell === 'string') return { text: cell };
   if ('delta' in cell) {
-    const step = shortfallStep(cell.delta);
-    return { text: formatPoints(cell.delta), numeric: true, ...(step ? { shortfall: step as 1 | 2 | 3 } : {}) };
+    return { text: formatPoints(cell.delta), numeric: true, ...(cell.step ? { shortfall: cell.step } : {}) };
   }
   return {
     text: cell.text,
@@ -386,7 +385,7 @@ function cellNumber(cell: ReportCell | undefined): number {
 }
 const cellText = (cell: ReportCell | undefined): string => (cell === undefined ? '' : typeof cell === 'string' ? cell : 'delta' in cell ? formatPoints(cell.delta) : cell.text);
 /** A row the table marks as bad news: a shortfall's tint, or a flagged cell. Never left out of a slide. */
-const warns = (row: readonly ReportCell[]): boolean => row.some((c) => typeof c !== 'string' && ('delta' in c ? shortfallStep(c.delta) > 0 : !!c.flag));
+const warns = (row: readonly ReportCell[]): boolean => row.some((c) => typeof c !== 'string' && ('delta' in c ? c.step > 0 : !!c.flag));
 
 /**
  * A table as a slide shows it (`SlideTable`): its slide columns; at most MAX_ROWS rows, the rows it marks as bad news

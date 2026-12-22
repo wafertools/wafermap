@@ -31,7 +31,14 @@ test('Kruskal–Wallis matches R’s kruskal.test on the airway example (χ² 0.
   assert.equal(c.kruskal.df, 2);
   near(c.kruskal.p, 0.6799648, 1e-6);
   assert.equal(c.kruskal.approximate, true, 'four values in a group');
-  assert.equal(c.welch.method, 'welch-anova');
+  assert.equal(c.welch.method, 'brown-forsythe', 'a group of fewer than five');
+  // F* worked by hand from the group means and variances: Σn(m − M)² / Σ(1 − n/N)s².
+  const groups = [[2.9, 3.0, 2.5, 2.6, 3.2], [3.8, 2.7, 4.0, 2.4], [2.8, 3.4, 3.7, 2.2, 2.0]];
+  const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
+  const grand = mean(groups.flat());
+  const top = groups.reduce((s, g) => s + g.length * (mean(g) - grand) ** 2, 0);
+  const bottom = groups.reduce((s, g) => s + (1 - g.length / 14) * g.reduce((t, x) => t + (x - mean(g)) ** 2, 0) / (g.length - 1), 0);
+  near(c.welch.statistic, top / bottom, 1e-9);
 });
 
 test('Welch’s t matches R’s t.test on the sleep data (t −1.8608, df 17.776, p 0.07939), and the control contrast agrees', () => {

@@ -5,8 +5,8 @@ import { isPositionedDie } from '../core/dies.js';
 import {
   analyzeWaferMapDecided, candidatesOf, describeRegional, resolveOptions, adjustPValues,
   testValueSize, recordedOptions,
-  twoProportionZ, welchOfSums, rateRelativeEffect, passesRateGate,
-  severityForFinding, severityForScore, collapseRedundantFindings,
+  twoProportionZ, welchOfSums, meanRelativeDelta, rateRelativeEffect, passesRateGate,
+  severityForScore, collapseRedundantFindings,
   findContiguousRuns, mergedRegionLabel, type MeanStats,
   type RegionCandidate, type ResolvedOptions, type RedundancyFacts, type WaferComparisons,
 } from './analyzeWaferMap.js';
@@ -17,7 +17,7 @@ import { mergeTestDefs } from './mergeTestDefs.js';
 import { findingPatternKey } from './filterFindings.js';
 import type { WaferMapResult } from '../renderer/buildWaferMap.js';
 import { median } from '../core/utils.js';
-import { robustFence, zPValue } from './math.js';
+import { binomialUpperTail, generalizedEsd, zPValue } from './math.js';
 import { findLotPattern, type LotPattern } from './lotPattern.js';
 import { buildDriftFindings } from './lotDrift.js';
 import { claimForPattern, confirmRegionalFindings, weakestMultiplier, type RegionRetest } from './analyzeWaferMap.js';
@@ -34,12 +34,11 @@ import type {
   TestValueAnalysisStatus,
 } from './types.js';
 
-/** From this many wafers, Tukey's fences; below it, Dixon's Q test. With few
- *  values the quartiles sit almost on the extremes, so a fence can flag nothing
- *  (30/90/91: lower fence ≈ 14%) — Dixon's Q is the test built for small samples.
- *  Tukey takes over because Dixon tests only the most extreme wafer on each side,
- *  and on a large lot a second low wafer would mask the first. */
-const TUKEY_MIN_WAFERS = 8;
+/** From this many wafers, the generalised ESD test; below it, Dixon's Q, the test built for small samples. Dixon
+ *  tests only the most extreme wafer on each side, and on a large lot a second low wafer would mask the first. */
+const ESD_MIN_WAFERS = 8;
+/** The ESD test looks for up to this share of the wafers as outliers: more than that is not a few odd wafers. */
+const ESD_MAX_SHARE = 0.25;
 
 /** Dixon's Q (r10) critical values at 95% and 99%, by wafer count 3–7
  *  (Rorabacher, Anal. Chem. 63, 1991). */
@@ -56,7 +55,8 @@ export interface WaferOutlier {
   /** Position in the `yields` array passed in. */
   index: number;
   severity: 'notable' | 'unusual';
-  /** The test's own statistic: Dixon's Q, or the distance from the median in IQR units. */
+  /** The test's own statistic: Dixon's Q, or the distance from the mean of the wafers not taken out before it, in their
+   *  standard deviations (signed). */
   statistic: number;
 }
 
@@ -68,8 +68,10 @@ export interface WaferOutlier {
  * - 3–7 wafers: Dixon's Q test on the lowest and highest wafer — gap to its
  *   nearest neighbour over the range. Beyond the 95% critical value is
  *   `notable`, beyond 99% `unusual`.
- * - 8 or more: Tukey's fences — beyond 1.5 × IQR from the quartiles is
- *   `notable`, beyond 3 × IQR `unusual`.
+ * - 8 or more: the generalised extreme Studentised deviate test (Rosner 1983,
+ *   Grubbs' test repeated with the wafer furthest out removed each time), for up
+ *   to a quarter of the wafers. Significant at 5% is `notable`, at 1% `unusual`:
+ *   a lot of normal wafers has an outlier about one time in twenty.
  * - Fewer than 3 wafers, or no spread: none — with two wafers there is no
  *   telling which is the odd one.
  *
@@ -77,23 +79,15 @@ export interface WaferOutlier {
  * flag a trivially small difference in a tight lot; a wafer is an outlier only
  * when it is also at least `OUTLIER_MIN_POINTS` yield points from the median.
  */
-export function outlierWafers(yields: readonly number[]): { method: 'dixon-q' | 'tukey-fence'; outliers: WaferOutlier[] } | null {
+export function outlierWafers(yields: readonly number[]): { method: 'dixon-q' | 'generalized-esd'; outliers: WaferOutlier[] } | null {
   const n = yields.length;
   if (n < 3) return null;
   const center = median([...yields]);
   const bigEnough = (y: number) => Math.abs(y - center) >= OUTLIER_MIN_POINTS;
-  if (n >= TUKEY_MIN_WAFERS) {
-    const notable = robustFence(yields, 1.5, TUKEY_MIN_WAFERS);
-    const unusual = robustFence(yields, 3, TUKEY_MIN_WAFERS);
-    if (!notable || !unusual) return null;
-    const iqr = (notable.hi - notable.lo) / 4;  // the 1.5·IQR fences are 4·IQR apart
-    const outliers: WaferOutlier[] = [];
-    yields.forEach((y, index) => {
-      if ((y >= notable.lo && y <= notable.hi) || !bigEnough(y)) return;
-      const severity = y < unusual.lo || y > unusual.hi ? 'unusual' : 'notable';
-      outliers.push({ index, severity, statistic: (y - center) / iqr });
-    });
-    return { method: 'tukey-fence', outliers };
+  if (n >= ESD_MIN_WAFERS) {
+    const tested = generalizedEsd(yields, Math.floor(n * ESD_MAX_SHARE));
+    if (!tested) return null;
+    return { method: 'generalized-esd', outliers: tested.filter(o => bigEnough(yields[o.index])) };
   }
   const order = yields.map((_, i) => i).sort((a, b) => yields[a] - yields[b]);
   const range = yields[order[n - 1]] - yields[order[0]];
@@ -109,6 +103,23 @@ export function outlierWafers(yields: readonly number[]): { method: 'dixon-q' | 
   return { method: 'dixon-q', outliers };
 }
 const REPEATED_PATTERN_MIN_WAFERS = 2;
+/** A repeated pattern is reported when random wafers would show it on this many of the lot less often than this. */
+const REPEATED_PATTERN_LEVEL = 0.05;
+
+/**
+ * Whether a finding seen on some of `wafers` wafers is on more of them than chance would put it. `pValues` holds each
+ * showing wafer's own p, the chance that a random wafer shows as much. For every count k, the chance that k random wafers
+ * reach the k-th smallest p is a binomial tail; the best of them, adjusted for the counts tried, decides. Two scratches
+ * no random wafer would show are a repeat on a lot of any size, while two faint shapes among 25 wafers are what chance gives.
+ */
+function repeatsBeyondChance(pValues: readonly number[], wafers: number): boolean {
+  const sorted = [...pValues].sort((a, b) => a - b);
+  const tried = sorted.length - REPEATED_PATTERN_MIN_WAFERS + 1;
+  for (let k = REPEATED_PATTERN_MIN_WAFERS; k <= sorted.length; k++) {
+    if (binomialUpperTail(k, wafers, sorted[k - 1]) * tried <= REPEATED_PATTERN_LEVEL) return true;
+  }
+  return false;
+}
 
 function maxSeverity(left: StatsSeverity, right: StatsSeverity): StatsSeverity {
   const rank: Record<StatsSeverity, number> = { info: 0, notable: 1, unusual: 2 };
@@ -207,11 +218,31 @@ const LOT_MIN_RATE_DELTA = 0.05;
  *  consistent from wafer to wafer, a chance one in the pooled counts is not. */
 const LOT_CONSISTENT_SHARE = 0.6;
 
+/** The share of the wafers whose own region goes the way `sign` says. */
+const directionShare = (entries: readonly { c: RegionCandidate }[], sign: number): number =>
+  entries.filter(e => Math.sign(e.c.delta) === sign).length / entries.length;
+
+/** A lot region's difference in a rate is large from this many points, or when its fail rate is at least double the rest's. */
+const LOT_LARGE_RATE_DELTA = 0.10;
+const LOT_LARGE_RELATIVE = 1;
+
+/**
+ * How strong a lot's regional finding is, from its size and its certainty. A rate that has passed the lot's gates is real
+ * and at least {@link LOT_MIN_RATE_DELTA}, so it is `notable`; it is `unusual` when it is also large, beyond chance at 1%
+ * and the same way on most wafers, so that a few bad wafers do not make a strong finding of the whole lot. Test values are
+ * graded as one wafer's are, by the size of the shift in standard deviations, with the same limit on consistency.
+ */
+function lotRegionSeverity(c: RegionCandidate, adjustedP: number, combined: Combined, consistent: number): StatsSeverity {
+  const severity = !c.rate ? severityForScore(adjustedP, combined.size)
+    : adjustedP <= 0.01 && (Math.abs(combined.delta) >= LOT_LARGE_RATE_DELTA || combined.size >= LOT_LARGE_RELATIVE) ? 'unusual' : 'notable';
+  return severity === 'unusual' && consistent < LOT_CONSISTENT_SHARE ? 'notable' : severity;
+}
+
 function passesCombinedGate(c: RegionCandidate, adjustedP: number, combined: Combined, options: ResolvedOptions,
   entries?: readonly { c: RegionCandidate }[]): boolean {
   if (c.rate && Math.abs(combined.delta) < options.minimumEffectSize && combined.size < options.minimumRelativeEffect) {
     const sign = Math.sign(combined.delta);
-    const consistent = entries ? entries.filter(e => Math.sign(e.c.delta) === sign).length / entries.length : 0;
+    const consistent = entries ? directionShare(entries, sign) : 0;
     if (consistent < LOT_CONSISTENT_SHARE) return false;
   }
   return c.rate
@@ -318,10 +349,7 @@ function buildPooledRegionFindings(
     const m = positioned;
     const t = a.entries[0].c;
     const adjusted = a.finding.stats.adjustedPValue ?? rawP;
-    const statSeverity = t.rate
-      ? severityForFinding(adjusted, a.combined.delta, a.combined.size)
-      : severityForScore(adjusted, a.combined.size);
-    const severity = maxSeverity(statSeverity, shown.length / m >= 0.6 ? 'unusual' : 'info');
+    const severity = lotRegionSeverity(t, adjusted, a.combined, directionShare(a.entries, sign));
     const dieKeysByWafer: Record<number, string[]> = {};
     for (const e of shown) dieKeysByWafer[e.waferIndex] = [...e.c.region.dieKeys];
     const finding: StatsFinding = {
@@ -428,7 +456,7 @@ function mergeRun(
       const mean: MeanStats = { n, sum, sq, restN, restSum, restSq, shift: b.shift };
       const t = welchOfSums(mean, restN, restSum, restSq);
       const restMean = restSum / restN + b.shift;
-      union = { ...base, mean, relativeDelta: restMean !== 0 ? t.delta / Math.abs(restMean) : undefined };
+      union = { ...base, mean, relativeDelta: meanRelativeDelta(t.delta, restMean, t.sd) };
       z = t.z;
     }
     const dieKeys = [...new Set(cs.flatMap(c => [...c.region.dieKeys]))];
@@ -442,14 +470,12 @@ function mergeRun(
   const multiplier = weakestMultiplier(run.map(r => r.finding));
   const adjusted = Math.min(1, rawP * multiplier);
   // Each wafer's direction for the consistency check: the union's own z, since a union keeps its first part's delta.
-  if (!passesCombinedGate(first, adjusted, combined, options, unions.map(u => ({ c: { ...u.c, delta: u.z } })))) return undefined;
+  const byDirection = unions.map(u => ({ c: { ...u.c, delta: u.z } }));
+  if (!passesCombinedGate(first, adjusted, combined, options, byDirection)) return undefined;
 
   const shown = unions.filter(u => Math.sign(u.z) === sign && zPValue(u.z) <= options.significanceLevel);
   if (!shown.length) return undefined;
-  const statSeverity = first.rate
-    ? severityForFinding(adjusted, combined.delta, combined.size)
-    : severityForScore(adjusted, combined.size);
-  const severity = maxSeverity(statSeverity, shown.length / waferCount >= 0.6 ? 'unusual' : 'info');
+  const severity = lotRegionSeverity(first, adjusted, combined, directionShare(byDirection, sign));
   const dieKeysByWafer: Record<number, string[]> = {};
   for (const u of shown) dieKeysByWafer[u.waferIndex] = u.dieKeys;
 
@@ -488,6 +514,8 @@ function buildRepeatedPatternFindings(perWafer: LotStatsSummary['perWafer'], lot
   const buckets = new Map<string, {
     finding: StatsFinding;
     waferIndices: number[];
+    /** Each showing wafer's own p-value. */
+    pValues: number[];
     severity: StatsSeverity;
     /** Spatial patterns: each wafer's label, and its failing dies to highlight. */
     labels: Map<string, number>;
@@ -529,12 +557,15 @@ function buildRepeatedPatternFindings(perWafer: LotStatsSummary['perWafer'], lot
       const bucket = buckets.get(key) ?? {
         finding,
         waferIndices: [],
+        pValues: [],
         severity: finding.severity,
         labels: new Map<string, number>(),
         dieKeysByWafer: {},
         explainedBy: new Map<string, number>(),
       };
       bucket.waferIndices.push(entry.waferIndex);
+      // No p: a near-full wafer, which is not tested against chance because chance does not give one.
+      bucket.pValues.push(finding.stats.adjustedPValue ?? finding.stats.pValue ?? 0);
       const claimer = claimedBy.get(finding.id);
       if (claimer) bucket.explainedBy.set(claimer, (bucket.explainedBy.get(claimer) ?? 0) + 1);
       if (finding.variable.kind === 'spatialPattern') {
@@ -552,7 +583,7 @@ function buildRepeatedPatternFindings(perWafer: LotStatsSummary['perWafer'], lot
   const findings: StatsFinding[] = [];
 
   for (const [key, bucket] of buckets) {
-    if (bucket.waferIndices.length < REPEATED_PATTERN_MIN_WAFERS) continue;
+    if (bucket.waferIndices.length < REPEATED_PATTERN_MIN_WAFERS || !repeatsBeyondChance(bucket.pValues, perWafer.length)) continue;
     const coverage = bucket.waferIndices.length / Math.max(1, perWafer.length);
     const severity: StatsSeverity = coverage >= 0.6 || bucket.severity === 'unusual' ? 'unusual' : 'notable';
     const finding = bucket.finding;

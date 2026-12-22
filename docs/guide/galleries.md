@@ -122,6 +122,9 @@ const items = waferResults.map((r, i) => ({
 // Rebuild after the user changes wafer selection:
 ctrl.setItems(newItems);
 
+// The same wafers built again under another setting (an edge exclusion, say): the view stays as the reader left it.
+ctrl.setItems(rebuiltItems, { lotStatsSummary: newLotStats });
+
 // Sync display mode from an external control:
 ctrl.setOptions({ plotMode: 'value', activeTest: 1050 });
 
@@ -215,13 +218,14 @@ See also: [Demo: Lot-level findings with stacked modes](../examples/statistics.h
   wafer, all wafers' data combined; higher on 8/8 wafers": the figure is the lot's, and *N/M*
   counts the wafers whose region differs in that direction.
 - **Repeated patterns** — clusters, edge arcs and spatial-pattern labels reported on ≥ 2
-  wafers, counted by the wafers that report them. A finding of strength High on a single
+  wafers, and on more of the lot's wafers than chance would give for findings of that
+  certainty, counted by the wafers that report them. A finding of strength High on a single
   wafer is listed for the lot by its wafer ("W03: Cluster at (−1, 1)"), unless the lot already
   has a finding of the same kind there.
 - **Inter-wafer yield outliers** — wafers whose yield stands apart from the rest, reported
   against the median of the wafers analysed. 3–7 wafers: Dixon's Q test on the lowest and
-  highest wafer (95%: notable; 99%: unusual). 8 or more: Tukey's fences over the wafers'
-  yields (beyond 1.5 × IQR: notable; beyond 3 × IQR: unusual). Either way the wafer must also
+  highest wafer (95%: notable; 99%: unusual). 8 or more: the generalised ESD test
+  (Grubbs' test repeated, for up to a quarter of the wafers; 5%: notable, 1%: unusual). Either way the wafer must also
   be at least 3 yield points from the median. The finding calls it the "lot median" only when every wafer records the
   same lot ID; a set combining several lots, or with no lot IDs, reads "median of all wafers".
 

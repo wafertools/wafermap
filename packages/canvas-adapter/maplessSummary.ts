@@ -16,7 +16,7 @@ import type { TestDef, BinDef } from '../renderer/buildWaferMap.js';
 import { getDieTestValue } from '../renderer/buildWaferMap.js';
 import type { PlotMode } from '../renderer/buildView.js';
 import { resolveTestNumber, findTestDef } from '../renderer/buildView.js';
-import { buildBinSection } from './summaryPanel.js';
+import { buildBinSection } from './summaryPanelFrame.js';
 import { buildTestHistogramData, type HistogramBucket } from '../stats/histogram.js';
 import { valueColorFn } from '../renderer/dataColors.js';
 import type { BinColors } from '../renderer/binColors.js';
@@ -238,7 +238,7 @@ export function buildMaplessSummary(
     if (section) return section;
   } else if (plotMode === 'value') {
     const { testNumber } = resolveTestNumber(activeTest ?? 0, testDefs);
-    const testDef = findTestDef(testDefs, activeTest ?? 0);
+    const testDef = findTestDef(testDefs, testNumber);
     const buckets = buildTestHistogramData([{ dies }], testNumber, 12, testDef?.limitLow, testDef?.limitHigh);
     if (buckets.length) {
       return buildMiniHistogram(

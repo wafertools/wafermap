@@ -174,8 +174,10 @@
       "DetachWindowOpener",
       "DieListDisplayOptions",
       "FindingsNotice",
+      "GalleryArrangement",
       "GalleryController",
       "GalleryOptions",
+      "GallerySort",
       "InsightsOptions",
       "InsightsView",
       "OverlayHandle",
@@ -212,7 +214,8 @@
       "WarningsOptions"
     ],
     "./worker": [
-      "WafermapWorker"
+      "WafermapWorker",
+      "WorkerProgress"
     ],
     "./experimental/charts": [
       "ChartsChrome",
@@ -409,6 +412,7 @@
       "onStatsSummaryChange",
       "onViewOptionsChange",
       "padding",
+      "reportActions",
       "showAxes",
       "showColorbar",
       "showExpandButton",
@@ -425,6 +429,7 @@
       "zIndex"
     ],
     "GalleryOptions": [
+      "arrangement",
       "attributes",
       "columns",
       "dieList",
@@ -440,6 +445,7 @@
       "onStatsSummaryChange",
       "onViewOptionsChange",
       "perCardLegend",
+      "reportActions",
       "showHelpButton",
       "summaryPanel",
       "userGuideExtension",

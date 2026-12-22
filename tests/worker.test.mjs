@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 
 import { buildWaferMap } from '../dist/index.js';
 import { createWafermapWorker } from '../dist/packages/worker/index.js';
+import { packDieKeys } from '../dist/packages/worker/dieKeyPack.js';
+import { analyzeWaferLot } from '../dist/packages/stats/index.js';
 import { detachTables, dieLink, testValue, recordedVerdict } from '../dist/packages/core/dieTable.js';
 
 /** What the worker posts for a built result, through a real structured clone with its transfer list. */
@@ -135,4 +137,47 @@ test('a result crosses the worker boundary with its columns moved, not its value
     assert.deepEqual(d.testPass, want.testPass);
   });
   assert.deepEqual(got.dataAxisFlip, reference.dataAxisFlip);
+});
+
+test('runWithAnalysis reports its progress before it resolves', async () => {
+  const worker = new FakeWorker();
+  const wrapper = createWafermapWorker(worker);
+  const seen = [];
+  const promise = wrapper.runWithAnalysis([], {}, true, p => seen.push(p));
+  assert.equal(worker.messages[0].progress, true);
+  assert.equal(typeof worker.messages[0].onProgress, 'undefined', 'a function cannot be posted');
+  worker.onmessage({ data: { type: 'progress', id: 0, progress: { phase: 'building', done: 1, total: 2 } } });
+  worker.onmessage({ data: { type: 'resultWithAnalysis', id: 0, results: [], waferSummaries: [], lotSummary: null, dieKeys: packDieKeys([]).packed, tables: { tables: [], links: new Int32Array(0) } } });
+  assert.deepEqual(await promise, { results: [], waferSummaries: [], lotSummary: null });
+  assert.deepEqual(seen, [{ phase: 'building', done: 1, total: 2 }]);
+});
+
+test('analyzeInputs returns the analysis alone, equal to the one made on the page', async () => {
+  // An edge ring of fails on every wafer: findings on each wafer, and repeated ones on the lot.
+  const lot = () => [0, 1, 2, 3].map(w => {
+    const results = [];
+    for (let x = -10; x <= 10; x++) for (let y = -10; y <= 10; y++) {
+      const r = Math.hypot(x, y);
+      if (r <= 10) results.push({ x, y, hbin: r > 8 ? 2 : 1 });
+    }
+    return buildWaferMap({ results, waferConfig: { diameter: 220, metadata: { waferId: `W${w}` } }, dieConfig: { width: 10, height: 10 }, passBins: [1] });
+  });
+  const expected = analyzeWaferLot(lot());
+  assert.ok(expected.findings.some(f => f.highlight.dieKeysByWafer), 'the lot has findings that list dies by wafer');
+  assert.ok(expected.perWafer[0].summary.findings.some(f => f.highlight.dieKeys?.length));
+
+  const worker = new FakeWorker();
+  const wrapper = createWafermapWorker(worker);
+  const promise = wrapper.analyzeInputs([], {}, true);
+  assert.equal(worker.messages[0].type, 'analyzeInputs');
+
+  const lotSummary = analyzeWaferLot(lot());
+  const waferSummaries = lotSummary.perWafer.map(w => w.summary);
+  const { packed: dieKeys, transfer } = packDieKeys([waferSummaries, lotSummary]);
+  assert.ok(dieKeys.keys.length <= lot()[0].dies.length, 'each key is sent once');
+  worker.onmessage({ data: structuredClone({ type: 'analyzed', id: 0, waferSummaries, lotSummary, dieKeys }, { transfer }) });
+  const got = await promise;
+  assert.deepEqual(got.lotSummary, expected);
+  assert.equal(got.waferSummaries[1], got.lotSummary.perWafer[1].summary, 'one object, as on the page');
+  assert.equal('results' in got, false);
 });

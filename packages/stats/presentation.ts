@@ -5,7 +5,8 @@
 
 import type { StatsSeverity } from './types.js';
 import { dataColorsFor, shortfallTint } from '../renderer/dataColors.js';
-import { strengthOf, type ImpactTier, type Synthesis, type SynthesisCategory, type SynthesisItem } from './synthesis.js';
+import type { ImpactTier, Synthesis, SynthesisCategory, SynthesisItem } from './synthesis.js';
+import { strengthOf } from './synthesisItems.js';
 
 /** The three steps severity and impact are drawn in. */
 export type MeterTier = ImpactTier;
@@ -47,18 +48,27 @@ export const impactWord = (tier: MeterTier): string => `Impact: ${LEVEL_WORD[tie
 /** The level alone, for a compact list row under a heading that already says what it measures. */
 export const impactShortWord = (tier: MeterTier): string => LEVEL_WORD[tier];
 
-/** Points below the reference at which a figure is tinted, strongest first. Above the reference nothing is tinted. */
-const SHORTFALL_STEPS: ReadonlyArray<{ points: number; step: 1 | 2 | 3 }> = [
-  { points: 4, step: 3 }, { points: 2, step: 2 }, { points: 1, step: 1 },
+/**
+ * Points below the reference at which a figure is tinted, strongest first, and how many standard deviations of the
+ * figure's own chance it must also be. Above the reference nothing is tinted.
+ */
+const SHORTFALL_STEPS: ReadonlyArray<{ points: number; sigma: number; step: 1 | 2 | 3 }> = [
+  { points: 4, sigma: 4, step: 3 }, { points: 2, sigma: 3, step: 2 }, { points: 1, sigma: 2, step: 1 },
 ];
 
 /**
  * How strongly a yield difference is tinted: 0 for none, 1–3 light to strong. Only a shortfall of a
  * point or more is tinted — a lot with nothing wrong has no tint at all, which is how a good lot is
  * recognised. `points` is signed: yield minus its reference.
+ *
+ * `of` is what the yield rests on: the reference it is read against and its number of dies. With it, a shortfall that
+ * so few dies would show by chance is not tinted: 221 dies at 85% move by 2.4 points (one standard deviation) with
+ * nothing wrong, 5,000 dies by 0.5.
  */
-export function shortfallStep(points: number): 0 | 1 | 2 | 3 {
-  return SHORTFALL_STEPS.find((s) => -points >= s.points)?.step ?? 0;
+export function shortfallStep(points: number, of?: { reference: number; dies: number }): 0 | 1 | 2 | 3 {
+  const p = of ? Math.max(0, Math.min(1, of.reference / 100)) : 0;
+  const chance = of && of.dies > 0 ? 100 * Math.sqrt((p * (1 - p)) / of.dies) : 0;
+  return SHORTFALL_STEPS.find((s) => -points >= Math.max(s.points, s.sigma * chance))?.step ?? 0;
 }
 
 /**
@@ -81,7 +91,7 @@ export const barPercent = (percent: number): number => Math.max(0, Math.min(100,
 
 /** The legend sentence for a column of shortfall tints, naming its reference ("the lot", "the wafer"). */
 export const shortfallLegend = (reference: string): string =>
-  `Bars run 0–100%. A figure is tinted when it is 1, 2 or 4 or more points below ${reference}; nothing above it is.`;
+  `Bars run 0–100%. A figure is tinted when it is 1, 2 or 4 or more points below ${reference} and by more than chance gives for its number of dies; nothing above it is.`;
 
 /**
  * The categories items are listed under, in the order every surface lists them (panel, Insights, report): fixed, so a

@@ -76,6 +76,20 @@ test('a die condition keeps every card and flags the dies it drops', async () =>
   g.destroy();
 });
 
+test('leaving a stacked mode under a filter gives every wafer its own card again', async () => {
+  const { root, g } = mount({ conditions: [{ field: { meta: 'split' }, values: ['B'] }] });
+  assert.ok(await until(() => /1 of 3 wafers/.test(root.querySelector('[data-wmap-insights-filter]')?.textContent ?? '')), 'the filter has loaded');
+  g.setOptions({ plotMode: 'stackedFails' });
+  assert.equal(cards(root).length, 1);
+  assert.deepEqual(g.getOptions().valueRange, [0, 1], 'the scale counts the wafers stacked, not those the filter drops');
+  g.setOptions({ plotMode: 'hardBin' });
+  assert.equal(cards(root).length, 3, 'a dropped wafer keeps its slot, so card and wafer keep matching');
+  const shown = cards(root).filter(c => c.style.display !== 'none');
+  assert.equal(shown.length, 1);
+  assert.match(shown[0].textContent, /W02/);
+  g.destroy();
+});
+
 test('Remove restores every card, and the host is told', async () => {
   const changes = [];
   const { root, g } = mount({ conditions: [{ field: { meta: 'split' }, values: ['A'] }] }, f => changes.push(f));

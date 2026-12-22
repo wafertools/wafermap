@@ -20,7 +20,7 @@ export type WaferRead<T> = ReadAgainst<T> & { outlier?: 'low' | 'high' };
  * one the findings name, and the other way round. It is said in words ("low outlier"), never by tint
  * alone: the tint follows the size of the shortfall, the word follows the statistics.
  */
-export function waferYieldRows<T extends { yieldPercent: number }>(wafers: readonly T[]): { rows: WaferRead<T>[]; median: number } {
+export function waferYieldRows<T extends { yieldPercent: number; /** The dies the yield counts. */ n?: number }>(wafers: readonly T[]): { rows: WaferRead<T>[]; median: number } {
   const yields = wafers.map((w) => w.yieldPercent);
   const sorted = [...yields].sort((a, b) => a - b);
   const median = sorted.length === 0 ? 0 : medianOfSorted(sorted);
@@ -30,7 +30,7 @@ export function waferYieldRows<T extends { yieldPercent: number }>(wafers: reado
     rows: wafers.map((w, i) => ({
       ...w,
       delta: w.yieldPercent - median,
-      step: shortfallStep(w.yieldPercent - median),
+      step: shortfallStep(w.yieldPercent - median, w.n === undefined ? undefined : { reference: median, dies: w.n }),
       ...(outliers.has(i) ? { outlier: w.yieldPercent < median ? 'low' as const : 'high' as const } : {}),
     })),
   };
@@ -45,6 +45,6 @@ export function regionYieldRows(data: readonly RegionYieldDatum[]): { rows: Read
   const overall = total === 0 ? 0 : (data.reduce((n, d) => n + d.passDies, 0) / total) * 100;
   return {
     overall,
-    rows: data.map((d) => ({ ...d, delta: d.yieldPercent - overall, step: shortfallStep(d.yieldPercent - overall) })),
+    rows: data.map((d) => ({ ...d, delta: d.yieldPercent - overall, step: shortfallStep(d.yieldPercent - overall, { reference: overall, dies: d.n }) })),
   };
 }

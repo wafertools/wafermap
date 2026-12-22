@@ -32,13 +32,13 @@ export function styleChromeSurface(row: HTMLElement): void {
   } as Partial<CSSStyleDeclaration>);
 }
 
-/** A divider between zones. Hidden by `syncChromeSeparators` when it would sit at an edge or beside another. */
+/** A divider between zones. Hidden until `syncChromeSeparators` finds a visible control on each side of it. */
 export function chromeSeparator(doc: Document, order: number): HTMLDivElement {
   const sep = doc.createElement('div');
   sep.dataset.wmapChromeSep = '1';
   Object.assign(sep.style, {
     width: '1px', height: '18px', background: CLR.separator, margin: `0 ${SPACE.xs}`, flexShrink: '0',
-    order: String(order),
+    order: String(order), display: 'none',
   } as Partial<CSSStyleDeclaration>);
   return sep;
 }

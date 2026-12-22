@@ -383,7 +383,7 @@ export interface StatsSummary {
     }>;
     /**
      * Cp/Cpk/Pp/Ppk for each parametric test with values, worst first: tests with
-     * both limits by Ppk, then tests without by variability. Populated under the
+     * limits by Ppk, then tests without in test number order. Populated under the
      * same conditions as `perTestStats` and over the same tests.
      */
     capability?: TestCapability[];
@@ -439,9 +439,14 @@ export interface TestCapability {
   /**
    * Limits to judge capability against exist: both spec limits (`specLow`/
    * `specHigh`), or failing that both test limits (`limitLow`/`limitHigh`). When
-   * false, `lsl`/`usl` are absent and every index is null.
+   * false, every index is null and `lsl`/`usl` are absent, except on a test with one limit (`oneSided`).
    */
   hasSpec:    boolean;
+  /**
+   * Set on a test with no pair of limits but one limit of its own, to say which: `cpk` and `ppk` are then the distance
+   * from the mean to that limit (in `lsl` or `usl`) over 3σ, and `cp` and `pp` are null. `hasSpec` is false.
+   */
+  oneSided?:  'low' | 'high';
   lsl?:       number;
   usl?:       number;
   /** `'spec'` when `lsl`/`usl` are the spec limits, `'test'` when they are the test limits. */
@@ -453,10 +458,10 @@ export interface TestCapability {
   stdWithin:  number;
   /** Values counted. */
   n:          number;
-  /** Null when `hasSpec` is false or `stdWithin` is NaN or 0. */
+  /** Null with no limits (`cp`: without both) or when `stdWithin` is NaN or 0. */
   cp:  number | null;
   cpk: number | null;
-  /** Null when `hasSpec` is false or `stdOverall` is 0. */
+  /** Null with no limits (`pp`: without both) or when `stdOverall` is 0. */
   pp:  number | null;
   ppk: number | null;
 }

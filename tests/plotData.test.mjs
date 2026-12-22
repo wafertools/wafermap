@@ -387,6 +387,16 @@ test('a first chart is never empty: two tests, one test, or neither', () => {
   assert.deepEqual(none.fields, { x: { builtin: 'waferOrder' }, y: { builtin: 'yield' } });
 });
 
+test('a first scatter over many wafers is coloured by bin, unless a Group by gives the colours', () => {
+  const cat = fieldCatalogue(lot(), ctx);
+  const colour = over => defaultPlot(cat, 'a', over).fields.color;
+  assert.equal(colour({ wafers: 10 }), undefined);
+  assert.deepEqual(colour({ wafers: 11 }), { builtin: 'hbin' });
+  assert.equal(colour({ wafers: 25, groupBy: 'split' }), undefined);
+  const noBins = cat.filter(f => !['hbin', 'sbin'].includes(f.field.builtin));
+  assert.deepEqual(defaultPlot(noBins, 'a', { wafers: 25 }).fields.color, { none: true });
+});
+
 // ── a continuous colour ──
 
 test('a scatter can be coloured on a gradient by a measured value, and says what the colours span', () => {

@@ -19,11 +19,13 @@ import { openUserGuideWindow, registerGuideOpener, type UserGuideExtension } fro
 import { waferIdentityLabel } from '../core/waferLabel.js';
 import { metadataDisplayValue } from '../core/metadata.js';
 import { withExportContext } from './exportName.js';
-import type { SummaryPanelOptions, FindingsNotice, DieSelection } from './summaryPanel.js';
-import { testValueNotice } from './testValueOffer.js';
+import type { SummaryPanelOptions, FindingsNotice, DieSelection } from './summaryPanelFrame.js';
+import type { renderWaferSummaryContentSteps } from './summaryPanel.js';
+import { loadSummaryContent, summaryContent } from './summaryPanelLoader.js';
+import { reportAnalysisFailure, testValueNotice } from './testValueOffer.js';
 import { axisPrefsFromOptions, optionsFromAxisPrefs, CHART_PREF_KEYS } from './chartPrefs.js';
 import {
-  createSummaryPanelEl, wrapWithSummaryPanel, renderWaferSummaryContentSteps, waferExportActions, exportActionList, binRowFilter, savedView } from './summaryPanel.js';
+  createSummaryPanelEl, wrapWithSummaryPanel, waferExportActions, exportActionList, binRowFilter, savedView } from './summaryPanelFrame.js';
 import { runChunked, type ChunkedRun } from './chunked.js';
 import { collectWarnings, buildWarningsMenuEl, severityOf, type WarningsOptions, type WaferWarning } from './warnings.js';
 // TYPE-ONLY. A value import here would pull the whole Insights chart suite
@@ -321,8 +323,9 @@ export interface RenderOptions extends ForwardedDrawOptions {
   /** Optional precomputed wafer-level stats summary. Enables the summary panel toggle button in the toolbar. */
   statsSummary?: StatsSummary;
   /**
-   * Called with the new summary after the map re-analyses its wafer itself: when the reader asks, from the Findings
-   * section, for the test-value analysis the summary records as not run (`stats.testValueAnalysis`). The map already
+   * Called with the new summary after the map analyses its wafer itself: when the reader asks, from the Findings
+   * section, for the test-value analysis the summary records as not run (`stats.testValueAnalysis`), or, from Insights,
+   * for the analysis of a map given no stats. The map already
    * shows the new summary; keep it so the host's own copies (a report, a lot view, a log) match.
    */
   onStatsSummaryChange?: (summary: StatsSummary) => void;
@@ -349,6 +352,11 @@ export interface RenderOptions extends ForwardedDrawOptions {
    * the default browser download behaviour is unchanged.
    */
   onSaveText?: SaveTextHandler;
+  /**
+   * The host's own entries in the **Reports** menu, after wmap's: a presentation or an export the host makes. Read each
+   * time the menu opens. The menu is then shown even when wmap has nothing of its own to list.
+   */
+  reportActions?: ReadonlyArray<{ label: string; run: () => void }>;
   /**
    * Options for the always-available Summary panel — a docked panel
    * (metadata, yield, bin breakdown, ring/quadrant yield, test values, and
@@ -662,6 +670,8 @@ export interface CardController extends WaferMapController {
   getSaveTextHook(): SaveTextHandler;
   /** Draw now if a `drawWhenVisible` card skipped drawing while off screen. */
   drawPendingNow(): void;
+  /** Draw again on the next frame. For a host that moves the map's element: WebKitGTK shows a moved canvas blank until it is drawn on again. */
+  redraw(): void;
   /** The picture Save image saves: the canvas, or a copy with the legend beside it when the card shows none. */
   getSavedImage(): HTMLCanvasElement;
   /** Ring one die — a row clicked in a table — and bring it into view; `null` removes the ring. */
@@ -949,7 +959,7 @@ export function renderWaferMapCard(
       // Effective log scale: same resolution buildView.ts uses internally
       // (explicit toggle, falling back to the test's own default; never on
       // for a functional/pass-fail test, which has no continuous value axis).
-      const activeTestDef = findTestDef(result.testDefs, viewOpts.activeTest ?? 0);
+      const activeTestDef = findTestDef(result.testDefs, resolveTestNumber(viewOpts.activeTest ?? 0, result.testDefs).testNumber);
       const effectiveLogScale = isParametricTest(activeTestDef)
         ? (viewOpts.logScale ?? activeTestDef?.logScale ?? false)
         : false;
@@ -1223,16 +1233,26 @@ export function renderWaferMapCard(
     // The analysis is rerun over the dies kept, with the options the host's own ran with, so the findings, stats and
     // warnings all describe what is shown. Only where there was an analysis to begin with and the map is a built one.
     if (filterNarrowing && currentStatsSummary && isBuiltMap(currentResult)) {
-      const kept = dies.filter(d => !d.filteredOut);
-      try {
-        filteredSummary = kept.length === 0 ? undefined : analyzeWaferMap({
-          ...currentResult, dies: kept,
-          yield: computeYield(dies, passBins, currentResult.yield?.yieldPercentGross != null ? 'denominator-only' : 'exclude'),
-          dataCoverage: computeCoverage(kept),
-        }, currentStatsSummary.analysisOptions);
-      } catch { filteredSummary = undefined; }
+      filteredSummary = analyseKept(dies, currentStatsSummary.analysisOptions);
     }
     return dies;
+  }
+  /** The analysis over the dies the filter keeps; undefined when it keeps none. */
+  function analyseKept(dies: Die[], analysisOptions?: StatsSummary['analysisOptions']): StatsSummary | undefined {
+    const kept = dies.filter(d => !d.filteredOut);
+    if (kept.length === 0) return undefined;
+    try {
+      return analyzeWaferMap({
+        ...(currentResult as WaferMapResult), dies: kept,
+        yield: computeYield(dies, passBins, currentResult.yield?.yieldPercentGross != null ? 'denominator-only' : 'exclude'),
+        dataCoverage: computeCoverage(kept),
+      }, analysisOptions);
+    } catch { return undefined; }
+  }
+  /** The report's analysis when the map was given no stats: made when a report is opened, as a gallery's is. */
+  function analyseForReport(): StatsSummary | undefined {
+    if (!isBuiltMap(currentResult)) return undefined;
+    return filterNarrowing ? analyseKept(currentDies) : analyzeWaferMap(currentResult);
   }
   function refreshFilterBand(): void {
     if (!pageFilter || !filterBand) return;
@@ -1476,6 +1496,11 @@ export function renderWaferMapCard(
         ringCount: requireRingCount(currentResult, 'renderWaferMap'),
         statsSummary: currentStatsSummary }],
       getSynthesisSummary: () => statsNow(),
+      analysis: {
+        possible: () => isBuiltMap(currentResult),
+        pending: () => analysingTestValues,
+        all: () => analyseWafer(),
+      },
       getBinColors: () => currentView.binColors,
       getReaderColors: readerColors,
       getRingCount: () => requireRingCount(currentResult, 'renderWaferMap'),
@@ -1959,23 +1984,28 @@ export function renderWaferMapCard(
     ?? (options.testValueOffer ? options.testValueOffer() : undefined)
     ?? (!options.testValueOffer && isBuiltMap(currentResult) ? testValueNotice(statsNow()?.stats.testValueAnalysis, 1, analysingTestValues, analyseTestValues) : undefined);
   function analyseTestValues(): void {
+    if (currentStatsSummary) analyseWafer().catch(reportAnalysisFailure);
+  }
+  /**
+   * Analyses the wafer and shows the result everywhere: for the skipped test values, or for a map given no stats.
+   * The reader asked, so test values are read whatever the size.
+   */
+  function analyseWafer(): Promise<void> {
     const summary = currentStatsSummary;
     const built = currentResult;
-    if (analysingTestValues || !summary || !isBuiltMap(built)) return;
+    if (analysingTestValues || !isBuiltMap(built)) return Promise.resolve();
     analysingTestValues = true;
     refreshSummaryPanels();
-    // Two frames, so "Analysing test values…" is painted before the work blocks,
+    // Two frames, so the message that it is analysing is painted before the work blocks,
     // or a short timer, whichever comes first: a hidden or covered window runs no
     // frames, and the work must not wait for it to be shown again.
     const frame = ownerDocument.defaultView?.requestAnimationFrame?.bind(ownerDocument.defaultView)
       ?? ((cb: () => void) => setTimeout(cb, 16));
-    let started = false;
-    const run = (): void => {
-      if (started || destroyed) return;
-      started = true;
+    return new Promise<void>(resolve => { frame(() => frame(() => resolve())); setTimeout(resolve, 120); }).then(() => {
+      if (destroyed) return;
       let next: StatsSummary;
       try {
-        next = analyzeWaferMap(built, { ...summary.analysisOptions, enableTestValueAnalysis: true });
+        next = analyzeWaferMap(built, { ...summary?.analysisOptions, enableTestValueAnalysis: true });
       } catch (err) {
         // A failed run puts the offer back, so it can be tried again.
         analysingTestValues = false;
@@ -1987,9 +2017,7 @@ export function renderWaferMapCard(
       if (currentResult !== built || currentStatsSummary !== summary) { refreshSummaryPanels(); return; }
       applyStatsSummary(next);
       options.onStatsSummaryChange?.(next);
-    };
-    frame(() => frame(run));
-    setTimeout(run, 120);
+    });
   }
   // Auto-mounted panel: created when statsSummary is provided but no explicit summaryPanel option.
   let autoSummaryPanelEl: HTMLDivElement | null = null;
@@ -2026,8 +2054,14 @@ export function renderWaferMapCard(
     panelRuns.get(el)?.cancel();
     panelRuns.delete(el);
     if (el.style.display === 'none') { stalePanels.add(el); return; }
+    const content = summaryContent();
+    if (!content) {
+      stalePanels.add(el);
+      void loadSummaryContent().then(() => { if (!destroyed && stalePanels.has(el)) renderSummaryPanelInto(el); });
+      return;
+    }
     stalePanels.delete(el);
-    const run = runChunked(renderWaferSummaryContentSteps(el, waferPanelParams()));
+    const run = runChunked(content.renderWaferSummaryContentSteps(el, waferPanelParams()));
     // Small wafers finish inside `runChunked`'s first slice and never stage, so
     // there is nothing to hold on to or cancel.
     if (!run.done) panelRuns.set(el, run);
@@ -2266,7 +2300,7 @@ export function renderWaferMapCard(
   /** What Export ▾ lists: the Summary report and the Data tables of the wafer as it is shown. */
   function exportActions(): ExportAction[] {
     if (!showToolbar) return [];
-    return exportActionList(waferExportActions(summaryPanelEl ?? autoSummaryPanelEl ?? canvasWrap, waferPanelParams()));
+    return [...exportActionList(waferExportActions(summaryPanelEl ?? autoSummaryPanelEl ?? canvasWrap, waferPanelParams(), analyseForReport)), ...(options.reportActions ?? [])];
   }
 
   /** The map tools' box: boxed as a card's when it stands alone, plain inside the chrome row's surface. */
@@ -3993,6 +4027,8 @@ export function renderWaferMapCard(
     setResult(newResult: WaferMapResult): void {
       currentResult = newResult;
       wafer         = newResult.wafer;
+      // In place: the drilldown and Insights hold this list.
+      passBins.splice(0, passBins.length, ...requirePassBins(newResult, 'setResult'));
       sourceDies    = newResult.dies;
       currentDies   = deriveDies();
       hbinDefs      = newResult.hbinDefs;
@@ -4010,6 +4046,7 @@ export function renderWaferMapCard(
       render();
       refreshFilterBand();
       if (summaryPanelEl) renderSummaryPanel();
+      if (insightsOpen) insightsTab?.render();
     },
 
     setOptions(partial: Partial<CardViewOptions>): void {
@@ -4065,6 +4102,7 @@ export function renderWaferMapCard(
     },
 
     drawPendingNow,
+    redraw: scheduleRender,
     getSavedImage: savedImage,
 
     getBinColors(): BinColors {

@@ -293,7 +293,7 @@ function plotTargets(source: DrilldownSource, ctx: DrilldownContext, anchor: Ele
   saved.push({
     section: 'Charts', label: 'New chart…',
     unavailable: none ?? (hasTests ? null : 'These dies have no parametric test values'),
-    open: open(defaultPlot(catalogue, newPlotId()), true),
+    open: open(defaultPlot(catalogue, newPlotId(), { wafers: items.length }), true),
   });
   // A sweep is one of New chart's chart types, as in My charts: choosing Sweep in its editor starts one on the lot's
   // sweep tests (`defaultSweep`).

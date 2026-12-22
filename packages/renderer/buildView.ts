@@ -1769,7 +1769,7 @@ export function buildView(
   }
 
   const texts: ViewText[] = showDieLabels ? generateTextOverlay(dies, txCoords, {
-    plotMode, colorFns, normalize, activeTest,
+    plotMode, colorFns, normalize, activeTest: activeTestNumber,
     valueRange: [vMin, vMax], testDefs, fallbackFormat, passFailDisplay,
     activeMetadataKey, metadataColorMap, allIntegerValues,
   }) : [];
@@ -1819,7 +1819,7 @@ export function buildView(
     valueRange: [vMin, vMax],
     allIntegerValues,
     testDefs,
-    activeTest,
+    activeTest: activeTestNumber,
     logScale,
     logScaleRequested: wantsLogScale,
     aggrMethod: aggregationMethod,

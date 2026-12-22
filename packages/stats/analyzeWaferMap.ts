@@ -29,7 +29,7 @@ import {
   type PatternClassification, type PatternLabel } from './patternClassification.js';
 import { requirePassBins } from '../core/passBins.js';
 import { requireRingCount } from '../core/ringCount.js';
-import { benjaminiHochberg, fisherExact, fiveNumberSummary, sampleVariance, zPValue } from './math.js';
+import { benjaminiHochberg, fisherExact, fiveNumberSummary, normalQuantile, sampleVariance, tTwoSided, zPValue } from './math.js';
 import { mean, maxOf } from '../core/utils.js';
 import { classifySpec, isOutOfSpec } from '../renderer/spec.js';
 import { ringOf } from '../core/classify.js';
@@ -1275,7 +1275,7 @@ function buildFunctionalPassFindings(
 export function welchFromStats(
   leftN: number, leftMean: number, leftVar: number,
   rightN: number, rightMean: number, rightVar: number,
-): { pValue: number; effectSize: number; delta: number; z: number } {
+): { pValue: number; effectSize: number; delta: number; z: number; sd: number } {
   const standardError = Math.sqrt((leftVar / leftN) + (rightVar / rightN));
   const delta = leftMean - rightMean;
 
@@ -1286,17 +1286,32 @@ export function welchFromStats(
   // rather than awarding p = 0 / infinite effect, which previously fired spurious
   // "unusual" findings on uniform or coarsely-quantised test data.
   if (!Number.isFinite(standardError) || standardError === 0) {
-    return { pValue: 1, effectSize: 0, delta, z: 0 };
+    return { pValue: 1, effectSize: 0, delta, z: 0, sd: 0 };
   }
 
-  const z = delta / standardError;
-  const pooledSd = Math.sqrt(Math.max(0, ((leftVar + rightVar) / 2)));
-  const effectSize = pooledSd === 0 ? delta : delta / pooledSd;
-  return {
-    pValue: zPValue(z),
-    effectSize,
-    delta,
-    z };
+  // Student's t with Welch–Satterthwaite degrees of freedom: a region of a few dies estimates its own spread poorly, and
+  // the normal curve would take that luck for certainty. `z` is the normal deviate of the same p, which is what a lot
+  // combines across its wafers.
+  const t = delta / standardError;
+  const a = leftVar / leftN, b = rightVar / rightN;
+  const df = (a + b) ** 2 / ((leftN > 1 ? a * a / (leftN - 1) : 0) + (rightN > 1 ? b * b / (rightN - 1) : 0));
+  const pValue = tTwoSided(t, df);
+  const z = delta === 0 ? 0 : Math.sign(delta) * Math.min(Math.abs(t), pValue > 1e-300 ? -normalQuantile(pValue / 2) : MAX_Z);
+  const sd = Math.sqrt(Math.max(0, ((leftVar + rightVar) / 2)));
+  const effectSize = sd === 0 ? delta : delta / sd;
+  return { pValue, effectSize, delta, z, sd };
+}
+
+/** The normal deviate of a p-value too small to hold in a number. */
+const MAX_Z = 37;
+
+/**
+ * A difference between means as a fraction of the mean it is measured from, or `undefined` when that mean is within one
+ * standard deviation of zero: the values then lie either side of zero, or nearly, and a percentage of it says nothing
+ * about the size of the difference ("736% lower" for a shift of half a standard deviation).
+ */
+export function meanRelativeDelta(delta: number, restMean: number, sd: number): number | undefined {
+  return restMean !== 0 && Math.abs(restMean) >= sd ? delta / Math.abs(restMean) : undefined;
 }
 
 /**
@@ -1304,7 +1319,7 @@ export function welchFromStats(
  * cold merge/re-aggregation path, which works on arbitrary merged die sets rather
  * than the per-region running sums the columnar findings pass maintains.
  */
-function welchPValue(leftValues: number[], rightValues: number[]): { pValue: number; effectSize: number; delta: number } {
+function welchPValue(leftValues: number[], rightValues: number[]): ReturnType<typeof welchFromStats> {
   const leftMean = mean(leftValues);
   const rightMean = mean(rightValues);
   return welchFromStats(
@@ -1449,10 +1464,10 @@ function buildTestValueFindings(
       const leftVar  = leftN  > 1 ? Math.max(0, (sq[r]          - leftN  * leftMeanS  * leftMeanS )) / (leftN  - 1) : 0;
       const rightVar = rightN > 1 ? Math.max(0, ((totSq - sq[r]) - rightN * rightMeanS * rightMeanS)) / (rightN - 1) : 0;
 
-      const { pValue, effectSize, delta, z } = welchFromStats(leftN, leftMean, leftVar, rightN, rightMean, rightVar);
+      const { pValue, effectSize, delta, z, sd } = welchFromStats(leftN, leftMean, leftVar, rightN, rightMean, rightVar);
       const region = regionFamily[r];
       const { label, unit, ...derivation } = labelForTest(testNumber, defs);
-      const relativeDelta = rightMean !== 0 ? delta / Math.abs(rightMean) : undefined;
+      const relativeDelta = meanRelativeDelta(delta, rightMean, sd);
 
       const finding: RawFinding = ofRegion(region, {
         id: `test:${testNumber}:${region.key}`,
@@ -1475,7 +1490,7 @@ function buildTestValueFindings(
           relativeDelta,
           effectSize },
         stats: {
-          method: 'welch-z-approx',
+          method: 'welch-t',
           pValue,
           sampleSizeLeft: leftN,
           sampleSizeRight: rightN },
@@ -1915,15 +1930,15 @@ function buildMergedFinding(run: RawFinding[], ctx: MergeContext): RawFinding {
     const read = (d: Die) => testValue(d, testNumber);
     const leftValues = leftDies.map(read).filter((v): v is number => v !== undefined);
     const rightValues = rightDies.map(read).filter((v): v is number => v !== undefined);
-    const { pValue, effectSize, delta } = welchPValue(leftValues, rightValues);
+    const { pValue, effectSize, delta, sd } = welchPValue(leftValues, rightValues);
     const rightMean = mean(rightValues);
-    const relativeDelta = rightMean !== 0 ? delta / Math.abs(rightMean) : undefined;
+    const relativeDelta = meanRelativeDelta(delta, rightMean, sd);
     effect = {
       direction: delta === 0 ? 'different' : delta > 0 ? 'higher' : 'lower',
       absoluteDelta: delta,
       relativeDelta,
       effectSize };
-    stats = { method: 'welch-z-approx', pValue, sampleSizeLeft: leftValues.length, sampleSizeRight: rightValues.length };
+    stats = { method: 'welch-t', pValue, sampleSizeLeft: leftValues.length, sampleSizeRight: rightValues.length };
     const graded = gradedP(pValue, multiplier);
     severity = severityForScore(graded, effectSize);
     summary = summarizeTestFinding(label, template.variable.label, delta, relativeDelta, family, template.variable.unit);

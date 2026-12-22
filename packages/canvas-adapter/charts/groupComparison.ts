@@ -95,7 +95,7 @@ export function renderGroupComparisonPanel(o: GroupComparisonPanelOptions): { ca
   const note = doc.createElement('div');
   const sizes = keys.map(k => `${k} ${wafers.filter(w => w.group === k).length}`).join(', ');
   note.textContent = `Each wafer is one value, the mean of its dies, so n is wafers (${sizes}). `
-    + `Welch: Welch's ANOVA (Welch's t for two groups). Rank: Kruskal–Wallis${rows.some(r => r.comparison.kruskal?.approximate) ? ', approximate with fewer than five wafers in a group' : ''}. `
+    + `Welch: Welch's ANOVA (Welch's t for two groups${rows.some(r => r.comparison.welch?.method === 'brown-forsythe') ? '; the Brown–Forsythe test here, for three groups or more with fewer than five wafers in one' : ''}). Rank: Kruskal–Wallis${rows.some(r => r.comparison.kruskal?.approximate) ? ', approximate with fewer than five wafers in a group' : ''}. `
     + `q: Benjamini–Hochberg across the ${rows.length} tests, which the table is ranked by.`
     + (control ? ` Each group's difference from ${control} has a Holm-adjusted p.` : '') + ' ';
   note.append(guideCite(doc, GUIDE_SECTIONS.groups), '.');
@@ -118,7 +118,7 @@ export function renderGroupComparisonPanel(o: GroupComparisonPanelOptions): { ca
   };
   th('Test', undefined, 'left');
   for (const k of shownGroups) th(k === control ? `${k} (control)` : k, control && k !== control ? `Mean of the wafer means, and the difference from ${control}` : 'Mean of the wafer means');
-  th('Welch p', 'Do the group means differ? Welch’s ANOVA on wafer means, not assuming equal spreads');
+  th('Welch p', 'Do the group means differ? Welch’s ANOVA on wafer means, or the Brown–Forsythe test when a group has few wafers; neither assumes equal spreads');
   th('Rank p', 'The same question on ranks (Kruskal–Wallis): one odd wafer cannot drive it');
   th('q', 'Welch p adjusted for the number of tests compared (Benjamini–Hochberg); the table is ranked by it');
   th('Largest shift', 'The largest difference between group means: in wafer-to-wafer standard deviations, and as a share of the limit window where the test has both limits');

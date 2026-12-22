@@ -6,7 +6,7 @@ function dies(values) {
   return values.map((v, i) => ({ x: i, y: 0, testValues: { 1: v } }));
 }
 
-test('buildCapabilityData — tests missing either limit still appear, marked hasSpec:false', () => {
+test('buildCapabilityData — tests missing a limit still appear, marked hasSpec:false, and one limit gives Ppk to that limit', () => {
   const items = [{ dies: [{ x: 0, y: 0, testValues: { 1: 5, 2: 5, 3: 5 } }] }];
   const testDefs = [
     { testNumber: 1, name: 'Both', limitLow: 0, limitHigh: 10 },
@@ -19,12 +19,39 @@ test('buildCapabilityData — tests missing either limit still appear, marked ha
   assert.equal(byTest.get(1).hasSpec, true);
   assert.equal(byTest.get(2).hasSpec, false);
   assert.equal(byTest.get(3).hasSpec, false);
-  assert.equal(byTest.get(2).lsl, undefined);
+  assert.equal(byTest.get(2).lsl, 0);
+  assert.equal(byTest.get(2).oneSided, 'low');
+  assert.equal(byTest.get(3).oneSided, undefined);
   assert.equal(byTest.get(2).usl, undefined);
   assert.equal(byTest.get(2).cp, null);
   assert.equal(byTest.get(2).cpk, null);
   assert.equal(byTest.get(2).pp, null);
-  assert.equal(byTest.get(2).ppk, null);
+  assert.equal(byTest.get(2).ppk, null, 'one value has no spread');
+});
+
+test('buildCapabilityData — a test with one limit has Cpk and Ppk to it, no Cp or Pp, and ranks with the limited tests', () => {
+  const values = [8, 9, 10, 11, 12];
+  const items = [{ dies: values.map((v, i) => ({ x: i, y: 0, testValues: { 1: v, 2: v, 3: v } })) }];
+  const out = buildCapabilityData(items, [
+    { testNumber: 1, name: 'None' },
+    { testNumber: 2, name: 'Hi', limitHigh: 13 },
+    { testNumber: 3, name: 'Both', limitLow: 0, limitHigh: 20 },
+  ]);
+  assert.deepEqual(out.map(d => d.testNumber), [2, 3, 1], 'lowest Ppk first, then the test without limits');
+  const hi = out[0];
+  assert.ok(Math.abs(hi.ppk - 3 / (3 * Math.sqrt(2.5))) < 1e-12);
+  assert.equal(hi.oneSided, 'high');
+  assert.equal(hi.usl, 13);
+  assert.equal(hi.lsl, undefined);
+  assert.equal(hi.pp, null);
+  assert.equal(hi.cp, null);
+});
+
+test('buildCapabilityData — a small spread on a large level keeps its Ppk', () => {
+  const at = (level) => buildCapabilityData(
+    [{ dies: [8, 9, 10, 11, 12].map((v, i) => ({ x: i, y: 0, testValues: { 1: level + v } })) }],
+    [{ testNumber: 1, name: 'T', limitLow: level, limitHigh: level + 20 }])[0].ppk;
+  assert.ok(Math.abs(at(1e9) - at(0)) < 1e-6);
 });
 
 test('buildCapabilityData — unspec\'d tests normalize onto their own [min, max]', () => {

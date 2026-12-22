@@ -28,11 +28,48 @@ under `### Breaking`.
 
 - Every record is numbered by its place in its wafer's input, counting from 1 (`Die.dieNumber`; `DieResult.dieNumber` keeps a number a host supplies). The number is set before retests are merged, so it does not change with `retestPolicy`.
 - The die list, the Dies table and their CSV exports have a **Die #** column. The screen shows it, beside Part ID, when a listed die has no position; the CSV always has it, after the fixed columns.
+- **Arrange** in the gallery's top row: sort the maps by yield or name, group them by a wafer attribute, or show the lot as **Small maps**. Group by is one setting for the maps and Insights. `GalleryOptions.arrangement` sets the start (`GalleryArrangement`, `GallerySort`).
+- `GalleryController.setItems` takes the new lot analysis as its second argument (`{ lotStatsSummary }`), so a host that rebuilds the same wafers under another setting keeps the reader's view: the plot mode, the Insights tab, Group by, the arrangement, the columns and the filter.
+- `reportActions` on `renderWaferMap` and `renderWaferGallery` adds a host's own entries to the **Reports** menu.
+- `WafermapWorker.runWithAnalysis` takes an `onProgress` callback, called after each wafer is built and after each is analysed.
+- `WafermapWorker.analyzeInputs` builds and analyses in the worker and returns the analysis alone, for a page that builds the maps itself. The worker's analyses are sent with each die key once.
+- An `arrange` icon in `ICONS`.
 
 ### Changed
 
+- A page that draws maps loads about a fifth less code up front. The Summary panel's contents load when a panel is first shown, so a panel open on mount (`summaryPanel.defaultOpen`, or a `placement`) fills just after the map is drawn rather than with it.
+- The gallery draws its Summary panel when it is opened; a closed panel is not drawn, so `onItemsResolved` does not wait for it.
+- The Summary panel's findings are grouped without rebuilding each finding's list of dies, so a large lot opens sooner: 0.08 s of work instead of 9 s for 25 wafers of 10,700 dies. The items and figures are the same.
 - The CSV exports of the die list and the Dies table always have a **Part ID** column, empty when no die has a part ID, so the file's columns do not depend on the data. The screen shows it as before, only when a part ID is present.
 - A die with no position is keyed by its record number (`unpositioned_<dieNumber>`), so its key is the same under every retest policy and when other records are merged.
+- **Yield by wafer** colours a low wafer by its distance below the median line the chart draws, the reference the tables, the findings and the Summary report use, and the key names that median. Any bar chart set to **Short of the overall yield** does the same when it draws a median or mean line; without one it uses the yield of all the bars together. Which bars are coloured can change.
+- The correlation matrix keeps shortened test names distinct: names that would read the same are cut in the middle ("Fmax…0.65V") and given more room where that is not enough.
+- **New chart** over more than ten wafers colours its scatter by bin instead of by wafer when no Group by is set.
+- Outlier wafers in a lot of eight or more are found by the generalised ESD test (`stats.method: 'generalized-esd'`), which reports one in about 5% of lots with ordinary scatter. Smaller lots keep Dixon's Q, and the 3-point minimum stays. Fewer wafers are listed as outliers.
+- A test value that differs in a region is judged by Welch's t-test (`stats.method: 'welch-t'`), so a region of a few dies needs a clearer difference to be a finding.
+- A pattern, cluster or edge arc is reported as repeated across a lot when it is on more wafers than chance would give, whatever the lot's size.
+- The strength of a lot's regional finding comes from its size and certainty: High needs a difference of 10 points or a doubled fail rate (for a test, half a standard deviation), significant at 1%.
+- **What divides yield** and **Comparison by group** use the Brown–Forsythe test for three groups or more when one has fewer than five wafers.
+- A test with one limit has a Cpk and a Ppk to that limit (`TestCapability.oneSided`), in the capability chart, the test tables and the report.
+- PAT limits and verdicts use the dies the yield counts, so partial and edge-excluded dies are left out.
+- The correlation matrix counts a pair as strong or moderate when its r is also beyond chance for its number of dies or wafers, and counts the others apart.
+- A finding about a test's mean states the difference in the test's unit, not as a percentage, when the mean is within one standard deviation of zero.
+- A yield is tinted as low only when it is also further below its reference than chance would give for its number of dies: 2, 3 or 4 standard deviations for the three strengths, beside 1, 2 or 4 points. This applies to the tables, the Summary panel, the report and the bars coloured by their shortfall.
+- On a wafer of fewer than 500 dies a spatial pattern needs stronger evidence, because random fails there can come near one of several shapes.
+- `WafermapWorker.runWithAnalysis` analyses a lot as `analyzeWaferLotAsync` does, with one test-value decision for every wafer.
+- `WaferMapController.setResult` takes the new result's pass bins and redraws an open Insights tab.
+- The Insights section buttons are at the end of the tab row when they fit there.
+- Capability and correlation keep full precision for values with a very small spread on a very large level, and **Largest shift** ignores a comparison between two groups that do not vary.
+
+- Insights offers **Analyse** where regions, patterns and test sites have not been analysed. For a map or a gallery given no stats it analyses the whole wafer or lot, adds the **Summary** button and calls `onStatsSummaryChange`. For one group picked under **Show** it analyses that group's wafers, and the result is kept until the data or the filter changes.
+
+### Fixed
+
+- Leaving a stacked plot mode while a filter is on draws each wafer's card as the filter leaves it, with the dies it drops dimmed, and a stacked map's colour scale counts the wafers the filter keeps.
+- The Insights Overview says that regions, patterns and test sites have not been analysed when there is no analysis of the wafers shown: no stats were given, or Insights shows one group of the lot. The sentence about what divides yield is left out then.
+- A single map given no `statsSummary` is analysed when its Summary report is opened, as a gallery's lot is.
+- A single map with `showToolbar: false` draws no divider lines in the row above it.
+- In value mode with no `activeTest`, or one the data does not have, the colour bar, titles and labels name the test that is drawn, and `View.activeTest` is its number.
 
 ### Fixed
 

@@ -64,6 +64,9 @@ async function waitForInsights(root, timeoutMs = 2000) {
   return false;
 }
 
+// The panel's contents load when one is first shown; loaded here first, so a panel open at mount is drawn at once.
+await (await import('../dist/packages/canvas-adapter/summaryPanelLoader.js')).loadSummaryContent();
+
 test('renderWaferMap mounts toolbar controls and supports option/controller updates', () => {
   const { window, root, cleanup } = setupDom();
   try {

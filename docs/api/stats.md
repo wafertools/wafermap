@@ -211,7 +211,7 @@ Test-value findings use Cohen's d (the difference over the two groups' combined 
 **Tests implemented:**
 
 - Yield / bin / functional pass rates and limit fail rates: two-proportion z-test (per region vs. the rest of the wafer; a sector vs. the other sectors), or Fisher's exact test when any expected count of the 2×2 table is under 5 (a rare bin, a small region, a nearly clean wafer), where the z-test overstates significance. `stats.method` names the test used: `'two-proportion-z'` or `'fisher-exact'`.
-- Test-value comparisons: Welch-style t (z-approx) with the combined SD → Cohen's d effect size
+- Test-value comparisons: Welch's t-test (Student's t with Welch–Satterthwaite degrees of freedom) → Cohen's d effect size, with the combined SD. `stats.method` is `'welch-t'`. `effect.relativeDelta` is given only when the rest's mean is at least one standard deviation from zero; nearer than that a percentage says nothing about the difference, and the summary states it in the test's unit
 - Contiguous cluster / edge-arc: a permutation test of its size. A group is found because its dies fail, so its own fail rate is no evidence; instead the wafer's fails are scattered at random over the same dies up to 99 times, and the p-value is how often the largest group so made is at least as large: (1 + exceedances) / (1 + shuffles), or 10 / shuffles once ten shuffles have reached it (Besag–Clifford sequential stopping). The smallest p-value is 0.01. The shuffles are seeded from the die layout and the fail count (taken up to the top of a 5% band, which only makes the test stricter), so the same wafer always gives the same p-value, and the wafers of a lot share the work. Comparing each group with the largest makes a wafer's groups one family, so `adjustedPValue` equals `pValue`. `stats.method` is `'permutation'`.
 - Normal tails (every z-based p-value) come from W. J. Cody's rational approximation of erfc, accurate to about 1e-15 relative, so a very small p-value is a number and not rounding noise.
 
@@ -352,7 +352,8 @@ These are computed by the same code the Insights charts and Summary panel use, s
   testNumber: number
   label:      string
   unit?:      string
-  hasSpec:    boolean        // both limits of one pair defined; when false lsl/usl are absent and every index is null
+  hasSpec:    boolean        // both limits of one pair defined; when false every index is null, except cpk/ppk with oneSided
+  oneSided?:  'low' | 'high' // the test has one limit only: cpk and ppk are the distance to it (lsl or usl) over 3σ, cp and pp are null
   lsl?:       number
   usl?:       number
   limitBasis?: 'spec' | 'test' // which pair lsl/usl are: specLow/specHigh when both are given, else limitLow/limitHigh

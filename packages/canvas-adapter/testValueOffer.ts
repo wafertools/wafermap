@@ -2,7 +2,7 @@
 // records (`stats.testValueAnalysis`). One copy for the single map and the gallery, so both say the same thing.
 
 import type { TestValueAnalysisStatus } from '../stats/types.js';
-import type { FindingsNotice } from './summaryPanel.js';
+import type { FindingsNotice } from './summaryPanelFrame.js';
 
 /**
  * "about 400 ms" / "about 2.5 s" / "about 10 s" — a duration the reader can act on. Deliberately coarse and
@@ -13,6 +13,9 @@ export function describeDuration(ms: number): string {
   if (ms < 10_000) return `about ${(ms / 1000).toFixed(ms < 3000 ? 1 : 0)} s`;
   return `about ${Math.round(ms / 5000) * 5} s`;
 }
+
+/** An analysis the reader asked for failed: its offer is back, and the reason is in the console. */
+export const reportAnalysisFailure = (err: unknown): void => { console.error('[wafermap] The analysis did not finish.', err); };
 
 const count = (n: number): string => n.toLocaleString('en-GB');
 

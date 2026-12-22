@@ -8,9 +8,10 @@ setupDom({ canvasSize: { width: 600, height: 400 } });
 const { buildWaferMap, analyzeWaferLot } = await import('../dist/index.js');
 const { renderLotSummaryContent } = await import('../dist/packages/canvas-adapter/summaryPanel.js');
 
-const wafer = (id, pass) => buildWaferMap({
-  results: Array.from({ length: 100 }, (_, k) => ({ x: k % 10, y: Math.floor(k / 10), hbin: k < pass ? 1 : 3 })),
-  waferConfig: { diameter: 60, metadata: { waferId: id } }, dieConfig: { width: 4, height: 4 }, passBins: [1],
+/** A square of `side` × `side` dies, `pass` percent of them passing. */
+const wafer = (id, pass, side = 50) => buildWaferMap({
+  results: Array.from({ length: side * side }, (_, k) => ({ x: k % side, y: Math.floor(k / side), hbin: k % 100 < pass ? 1 : 3 })),
+  waferConfig: { diameter: side * 6, metadata: { waferId: id } }, dieConfig: { width: 4, height: 4 }, passBins: [1],
 });
 
 test('only a wafer a point or more under the mean is marked low; the bars take the quantity colour', () => {
@@ -28,6 +29,16 @@ test('only a wafer a point or more under the mean is marked low; the bars take t
   assert.equal(rects.length - bars.length, 1, 'one low mark');
   assert.match(strip.textContent, /Below the mean:\s*W4 88\.0%/);
   assert.doesNotMatch(strip.textContent, /W3 90/);
+  panel.remove();
+});
+
+test('on wafers of few dies a shortfall chance would give is not marked, and the strip says so', () => {
+  // The same yields on 100 dies: one standard deviation is 3 points, so 2.5 under is nothing.
+  const maps = [wafer('W1', 93, 10), wafer('W2', 91, 10), wafer('W3', 90, 10), wafer('W4', 88, 10)];
+  const panel = document.createElement('div');
+  document.body.appendChild(panel);
+  renderLotSummaryContent(panel, { lotSummary: analyzeWaferLot(maps), items: maps.map((m, i) => ({ ...m, label: `W${i + 1}` })), plotMode: 'hardBin' });
+  assert.match(panel.querySelector('[data-wmap-wafer-strip]').textContent, /No wafer below the mean by more than chance/);
   panel.remove();
 });
 

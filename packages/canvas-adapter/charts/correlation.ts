@@ -16,7 +16,7 @@
 
 import { buildCoFailureMatrix } from '../../stats/coFailure.js';
 import { buildCorrelationMatrix, demeanWithinGroups, groupMeans, filterCorrelationMatrix, correlationSampleNote, type CorrelationMatrix, type CorrelationTestInfo } from '../../stats/correlation.js';
-import { maxOf } from '../../core/utils.js';
+import { maxOf, shortenDistinct } from '../../core/utils.js';
 import { parseCssColor } from '../../renderer/colorMap.js';
 import { signedEnds } from './palette.js';
 import type { ReaderColors } from './divergingScale.js';
@@ -249,7 +249,7 @@ export function renderCorrelationPanel(options: CorrelationPanelOptions): Correl
 
   let draw: () => void = () => {};
 
-  function renderSummary(strongPairs: number, moderatePairs: number, hiddenWeakPairs: number, strongestPair: { xLabel: string; yLabel: string; r: number } | null, mixedFields: string[], pairN: number | null, sampled: Pick<CorrelationMatrix, 'sample' | 'testSample'>, anyDerived: boolean): void {
+  function renderSummary(strongPairs: number, moderatePairs: number, uncertainPairs: number, hiddenWeakPairs: number, strongestPair: { xLabel: string; yLabel: string; r: number } | null, mixedFields: string[], pairN: number | null, sampled: Pick<CorrelationMatrix, 'sample' | 'testSample'>, anyDerived: boolean): void {
     hintRow.innerHTML = '';
 
     // A sampled matrix must say so where the reader cannot miss it. Above
@@ -283,7 +283,7 @@ export function renderCorrelationPanel(options: CorrelationPanelOptions): Correl
     const hintText = card.ownerDocument.createElement('span');
     hintText.dataset.wmapCaption = '1';
     // Population stated up front: the summary line below counts "strong pairs"
-    // by |r| alone, and |r| ≥ 0.7 over 6 dies is not the same claim as over 6,000.
+    // by |r|, and |r| over 6 dies is not the same claim as over 6,000.
     // `n` is the median across displayed pairs because tests can have different
     // coverage — a single number would otherwise silently be one pair's.
     // The derived-test key rides on this line whenever a marked name is on the
@@ -312,6 +312,8 @@ export function renderCorrelationPanel(options: CorrelationPanelOptions): Correl
     const summaryLine = card.ownerDocument.createElement('span');
 
     summaryLine.dataset.wmapCaption = '1';
+    // Pairs strong or moderate by |r| that this many points often give by chance: counted apart, so they do not read as found.
+    const tooFew = `${uncertainPairs} more pair${uncertainPairs !== 1 ? 's' : ''} with |r| ≥ 0.4 could be chance: too few ${shownMode === 'between' ? 'wafers' : 'dies'} to tell`;
     Object.assign(summaryLine.style, { color: CLR.value, fontSize: FONT.body, fontWeight: '500' } as Partial<CSSStyleDeclaration>);
     if (fails) {
       summaryLine.textContent = strongestPair && strongestPair.r > 0
@@ -321,12 +323,14 @@ export function renderCorrelationPanel(options: CorrelationPanelOptions): Correl
       summaryLine.textContent = strongestPair
         ? `No significant correlations found — strongest pair: ${strongestPair.xLabel} ↔ ${strongestPair.yLabel} (r = ${strongestPair.r.toFixed(2)})`
         : 'No significant correlations found';
+      if (uncertainPairs > 0) summaryLine.textContent += ` · ${tooFew}`;
     } else {
       const parts: string[] = [];
       if (strongPairs > 0) parts.push(`${strongPairs} strong (|r| ≥ 0.7)`);
       if (moderatePairs > 0) parts.push(`${moderatePairs} moderate (0.4–0.7)`);
       const total = strongPairs + moderatePairs;
       let text = parts.join(', ') + ` pair${total !== 1 ? 's' : ''} found`;
+      if (uncertainPairs > 0) text += ` · ${tooFew}`;
       if (hiddenWeakPairs > 0) text += ` · ${hiddenWeakPairs} weak pair${hiddenWeakPairs !== 1 ? 's' : ''} not shown`;
       summaryLine.textContent = text;
     }
@@ -349,11 +353,11 @@ export function renderCorrelationPanel(options: CorrelationPanelOptions): Correl
     const n = matrix.tests.length;
 
     const shortLabel = (t: CorrelationTestInfo) => t.label.split(' (#')[0];
-    const maxLabelChars = Math.min(14, maxOf(matrix.tests.map(t => shortLabel(t).length)));
-    const LABEL_W = maxLabelChars * 6.5 + 8;
-
-    const MAX_HEADER_LBL = 10;
-    const LABEL_H = Math.round(MAX_HEADER_LBL * 6.5 * Math.sin(Math.PI / 4)) + 14;
+    // Cut to fit, but never so that two tests read the same.
+    const rowNames = shortenDistinct(matrix.tests.map(shortLabel), 14);
+    const headerNames = shortenDistinct(matrix.tests.map(shortLabel), 10);
+    const LABEL_W = maxOf(rowNames.map(l => l.length)) * 6.5 + 8;
+    const LABEL_H = Math.round(Math.max(10, maxOf(headerNames.map(l => l.length))) * 6.5 * Math.sin(Math.PI / 4)) + 14;
 
     const MIN_CELL = 14;
     // Cell size at or above which the r value is printed inside the cell.
@@ -398,7 +402,8 @@ export function renderCorrelationPanel(options: CorrelationPanelOptions): Correl
       const cs = cellSize(availW);
       const plotW = cs * n;
       const totalH = LABEL_H + cs * n + 4;
-      const totalW = LABEL_W + plotW;
+      // The last slanted name runs past its column: into the room beside the matrix, where there is any.
+      const totalW = Math.max(LABEL_W + plotW, Math.min(availW, LABEL_W + plotW + LABEL_H - cs / 2));
 
       const prep = prepareCanvas(canvas, card, totalW, totalH);
       if (!prep) return;
@@ -407,8 +412,6 @@ export function renderCorrelationPanel(options: CorrelationPanelOptions): Correl
       ctx.font = `${fontPx(-1)}px system-ui, sans-serif`;
       ctx.fillStyle = theme.text;
       matrix.tests.forEach((t, xi) => {
-        const lbl = shortLabel(t);
-        const truncated = lbl.length > MAX_HEADER_LBL ? `${lbl.slice(0, MAX_HEADER_LBL - 1)}…` : lbl;
         const cx = LABEL_W + xi * cs + cs / 2;
         ctx.save();
         ctx.translate(cx, LABEL_H - 4);
@@ -416,12 +419,11 @@ export function renderCorrelationPanel(options: CorrelationPanelOptions): Correl
         ctx.textAlign = 'left';
         ctx.textBaseline = 'bottom';
         ctx.fillStyle = xi === selectedXi ? theme.text : theme.textMuted;
-        ctx.fillText(truncated, 0, 0);
+        ctx.fillText(headerNames[xi], 0, 0);
         ctx.restore();
       });
 
       matrix.tests.forEach((t, yi) => {
-        const lbl = shortLabel(t);
         const cy = LABEL_H + yi * cs;
         const midY = cy + cs / 2;
 
@@ -429,7 +431,7 @@ export function renderCorrelationPanel(options: CorrelationPanelOptions): Correl
         ctx.textAlign = 'right';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = yi === selectedYi ? theme.text : theme.textMuted;
-        ctx.fillText(lbl.length > maxLabelChars ? `${lbl.slice(0, maxLabelChars - 1)}…` : lbl, LABEL_W - 4, midY);
+        ctx.fillText(rowNames[yi], LABEL_W - 4, midY);
 
         (cellsByRow.get(yi) ?? []).forEach(cell => {
           const xi = cell.xIndex;
@@ -547,7 +549,7 @@ export function renderCorrelationPanel(options: CorrelationPanelOptions): Correl
       : waferDies.flat();
     shownMode = perWafer;
     const fullMatrix = fails ? buildCoFailureMatrix(dies, testDefs) : buildCorrelationMatrix(dies, testDefs);
-    const { matrix, strongPairs, moderatePairs, hiddenWeakPairs, strongestPair } = filterCorrelationMatrix(fullMatrix, { minTests: 6, maxTests: limit });
+    const { matrix, strongPairs, moderatePairs, uncertainPairs, hiddenWeakPairs, strongestPair } = filterCorrelationMatrix(fullMatrix, { minTests: 6, maxTests: limit, correlated: !fails });
     // Within wafers, what mixes the wafers is what was taken out: no warning. Between wafers the points are wafers, so a
     // difference between lots or splits is exactly what the matrix measures, and the warning stays.
     const mixedFields = perWafer === 'within' || fails ? [] : mixedFieldLabels(scopedItems, { curation: options.attributes });
@@ -561,7 +563,7 @@ export function renderCorrelationPanel(options: CorrelationPanelOptions): Correl
     // which tests are shown, and does not carry the sampling forward.
     // Kept, so a change of the reader's colours draws the same matrix again without working it out again.
     paintMatrix = () => {
-      renderSummary(strongPairs, moderatePairs, hiddenWeakPairs, strongestPair, mixedFields, pairN, fullMatrix, matrix.tests.some(t => t.derived));
+      renderSummary(strongPairs, moderatePairs, uncertainPairs, hiddenWeakPairs, strongestPair, mixedFields, pairN, fullMatrix, matrix.tests.some(t => t.derived));
       draw = buildMatrixView(matrix);
       draw();
     };

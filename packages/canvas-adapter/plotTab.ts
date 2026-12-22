@@ -257,8 +257,8 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
           at, anchor, selection, targets: d.targets ?? [], items, ctx, words: d.words ?? WAFER_WORDS,
           charts: {
             plots: store.get(),
-            newPlot: () => (d.starter ? d.starter(catalogue, newPlotId()) : defaultPlot(catalogue, newPlotId())),
-            newPlotOf: () => (d.starter ? d.starter(catalogue, newPlotId(), true) : defaultPlot(catalogue, newPlotId())),
+            newPlot: () => (d.starter ? d.starter(catalogue, newPlotId()) : firstPlot()),
+            newPlotOf: () => (d.starter ? d.starter(catalogue, newPlotId(), true) : firstPlot()),
             openChart: (plot, subset, population, draft) => openPlotEditor({ doc, anchor: root, store, plot, draft, items: subset, ctx, groupLabel: d.groupLabel, chart: chartHooks(subset), onSelectLevel: selectLevel, charts: d.charts, plain: true, words: d.words, population }),
           },
         });
@@ -280,9 +280,10 @@ export function createPlotSection(d: PlotSectionDeps): { card: HTMLElement; dest
     const source = sourceFromDies(items, `measured at ${sel.label}`, die => isYieldEligibleDie(die) && measured(die), d.testDefs, sel.testNumbers[0]);
     if (source) openDrilldownMenu({ x: e.clientX, y: e.clientY }, e.target as HTMLElement, source, menuContext());
   }
+  const firstPlot = (): PlotSpec => defaultPlot(catalogue, newPlotId(), { wafers: items.length, groupBy: ctx.groupBy });
   function newPlot(): void {
     setView('plots');
-    const plot = d.starter ? d.starter(catalogue, newPlotId()) : defaultPlot(catalogue, newPlotId());
+    const plot = d.starter ? d.starter(catalogue, newPlotId()) : firstPlot();
     store.upsert(plot);
     edit(plot);
   }

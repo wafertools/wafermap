@@ -16,7 +16,7 @@ hover — wafermap-specific controls always in the same place.
 renderWaferMap(container: HTMLElement, result: RenderableWaferMap, options?: RenderOptions): WaferMapController
 ```
 
-> **`options` is optional, and mostly stays that way.** `RenderOptions` has 25
+> **`options` is optional, and mostly stays that way.** `RenderOptions` has 26
 > top-level fields and this section documents all of them, but the call above
 > works with none: you get the toolbar, plot modes, colour schemes, zoom and pan,
 > tooltips, die selection and PNG export by default.
@@ -247,9 +247,9 @@ Plus:
   statsSummary?:           StatsSummary  // precomputed wafer-level stats — adds a Summary toggle button to the toolbar
   summaryPanel?:           SummaryPanelOptions  // Summary panel placement and open/closed initial state
   onStatsSummaryChange?:   (summary: StatsSummary) => void
-                                            // called after the map re-analyses its wafer because the reader asked, from the
+                                            // called after the map analyses its wafer because the reader asked: from
                                             // Worth a look, for the test-value analysis the summary records as skipped or off
-                                            // (stats.testValueAnalysis). The map already shows it; keep it so your copies match
+                                            // (stats.testValueAnalysis), or from Insights, for a map given no stats. The map already shows it; keep it so your copies match
   findingsNotice?:         FindingsNotice  // DEPRECATED (0.36.0): a row at the top of Worth a look,
                                             // { message, detail?, actionLabel?, onAction? }; while set it replaces the built-in
                                             // offer of the skipped test-value analysis. setFindingsNotice likewise.
@@ -275,6 +275,8 @@ Plus:
                                             // embedded hosts (Tauri, Electron, WebView2) route the image through a native
                                             // dialog. When omitted, the default download behaviour is unchanged.
                                             // suggestedName is the generated name, with extension (§5.4.5)
+  reportActions?:          ReadonlyArray<{ label: string; run: () => void }>
+                                            // your own entries in the Reports menu, after the library's
   onSaveText?:             (text: string | Blob, suggestedName: string, mimeType: string) => void | Promise<void>
                                             // host hook for every built-in "Export CSV" button — the Data tables (Statistics, Dies,
                                             // Wafers; from the Summary panel's Data tables button, drilldown and Insights' Data tab)
@@ -506,6 +508,8 @@ Every one of these matters: the six tokens that used to be left unset here — `
 }
 ```
 
+The panel's contents are a separate chunk (size in [Performance → Download size](../performance.md#download-size)), loaded when a panel is first shown: a panel open on mount is filled just after the map is drawn.
+
 The Summary panel is a docked panel that reads in the order an engineer checks a wafer or a lot: its title names the population, then the yield and one line on the fail bins; the lot at a glance (a strip of every wafer's yield for a lot, **Where the dies go**, **Failing tests**, **On the wafer** for one wafer, **Test sites** with several sites), each heading opening its full table in the panel's place; **Worth a look** (`StatsSummary.findings` as items, the costliest first, each with its importance High, Medium or Low); and **Wafer details** or **Lot details**. With a toolbar, **Summary report** (`renderWaferReportHtml`/`renderLotReportHtml`, §7) and **Data tables** are in the **Reports** menu; without one the panel shows them as buttons of its own.
 
 
@@ -675,6 +679,8 @@ added as a copy.
 **Charts in drilldown.** Each saved chart, sweeps included, is a row in the **Charts** section of the right-click menu, between the dies' own charts and
 the tables, drawn over the selected dies; **New chart…** opens a draft on the selection (a sweep is one of its chart types) that is kept only if the
 reader adds it. The My charts tab, its editor and the chart are loaded the first time they are opened.
+
+**Findings in the Overview** come from the stats the map was given (`statsSummary`, or `lotStatsSummary` for a gallery). The charts need none: without stats, the Overview says that regions, patterns and test sites have not been analysed, and offers **Analyse**, which analyses the wafer or lot, adds the Summary button and calls `onStatsSummaryChange`. The same offer appears for one group picked under **Show**; that analysis covers the group's wafers only and is not reported to the host.
 
 **The page filter.** `filter` is one filter for the map, the gallery and every Insights tab: `{ conditions, off? }`, each
 condition a `field` with `values` to keep (a category) or `min` / `max` (a number, either end open), and `not: true` to keep

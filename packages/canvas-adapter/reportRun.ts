@@ -1,6 +1,7 @@
 // The work behind reportExport.ts, loaded on first use: builds the report document, draws its pictures and writes the
 // slides.
 
+import { LotModel } from '../stats/lotModel.js';
 import type { WaferMapResult } from '../renderer/buildWaferMap.js';
 import { binColorsForMaps } from '../renderer/binColors.js';
 import type { PlotSpec } from '../stats/plotSpec.js';
@@ -10,7 +11,6 @@ import { REPORT_CHARTS, REPORT_SECTIONS, reportChartsFor, reportSectionsOf, type
 import { layoutReportSlides, slidesHtml, type ReportSlides } from '../stats/reportDeck.js';
 import type { ReportDocument } from '../stats/reportBlocks.js';
 import { MAX_REPORT_TESTS, testHeading } from '../stats/reportMaps.js';
-import { mergeTestDefs } from '../stats/mergeTestDefs.js';
 import { OVERVIEW_GROUPS, OVERVIEW_GROUP_LABELS } from '../stats/overview.js';
 import { isParametricTest } from '../renderer/buildWaferMap.js';
 import { reportPictures } from './reportFigures.js';
@@ -43,7 +43,7 @@ export function contentsOf(maps: readonly WaferMapResult[], scope: ReportScope, 
   return {
     title: report.title,
     sections: reportSectionsOf(report, scope),
-    tests: (maps.some((m) => m.testDefs?.length) ? mergeTestDefs([...maps]).defs : [])
+    tests: (new LotModel(maps).testDefs ?? [])
       .map((d) => ({ testNumber: d.testNumber, name: d.name, label: testHeading(d), ...(d.unit ? { unit: d.unit } : {}), functional: !isParametricTest(d) }))
       .sort((a, b) => a.testNumber - b.testNumber),
     maxTests: MAX_REPORT_TESTS,

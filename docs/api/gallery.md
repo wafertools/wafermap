@@ -16,7 +16,7 @@ colour, rotate, or flip in the gallery bar applies to every card instantly.
 renderWaferGallery(container: HTMLElement, items: Array<WaferMapDisplayItem | WaferMapDisplayItemFactory>, options?: GalleryOptions): GalleryController
 ```
 
-> **As with `renderWaferMap`, `options` is optional.** `GalleryOptions` has 21
+> **As with `renderWaferMap`, `options` is optional.** `GalleryOptions` has 23
 > top-level fields; tsmap passes the same six it passes to `renderWaferMap`. The
 > two option types deliberately overlap, so what you learned there mostly carries
 > over — this section documents the gallery-only additions (`columns`,
@@ -129,10 +129,9 @@ to be pre-built.
                                             // host holding a progress indicator over a large lot needs no polling and
                                             // no knowledge of which path the gallery took. Fires again on a rebuild
                                             // (setItems, or switching into a stacked mode).
-                                            // It waits for the Summary panel's own render, which on a big lot finishes
-                                            // seconds after the last card: 50 wafers x 8,000 dies x 50 tests in Chrome
-                                            // are carded at 3.6 s and settled at 8.2 s. Hold your indicator to here —
-                                            // clearing it when the cards land leaves the rest of the wait unexplained
+                                            // With the Summary panel open it waits for the panel, which on a big lot is
+                                            // drawn after the last card: hold your indicator to here. A closed panel is
+                                            // drawn when it is opened, and is not waited for
   onItemResolved?:         (resolved: number, total: number) => void
                                             // fires as each card is built, with how many of the expected items exist
                                             // now and how many there will be. `total` is the count you passed, so it
@@ -141,9 +140,8 @@ to be pre-built.
                                             // Fires on the pre-built path too — a fully synchronous mount is one call
                                             // with resolved === total — so you never branch on which form you passed;
                                             // a mixed set reports its pre-built items in one call, then one per factory.
-                                            // It covers the cards only: after resolved === total the Summary panel is
-                                            // still filling in with no card activity, and onItemsResolved marks the end
-                                            // of that. Not called for an empty item list
+                                            // It covers the cards only: after resolved === total an open Summary panel
+                                            // may still be filling in, and onItemsResolved marks the end of that. Not called for an empty item list
   downloadFilename?:       string             // prefix for every file the gallery, its cards and detached windows
                                             // save; the lots, wafer count and content follow it (§5.4.5)
   onSaveImage?:            (blob: Blob, suggestedName: string) => void | Promise<void>
@@ -161,9 +159,9 @@ to be pre-built.
   lotStatsSummary?:        LotStatsSummary   // lot-level stats from analyzeWaferLot — adds a Summary button to the toolbar; per-wafer findings are drawn from the lot analysis automatically and badged onto the Wafer Yield rows
   summaryPanel?:           SummaryPanelOptions  // Summary panel placement and open/closed initial state (§5.4.2)
   onStatsSummaryChange?:   (change: { summaries: StatsSummary[]; lotStatsSummary: LotStatsSummary }) => void
-                                            // called after the gallery re-analyses the lot because the reader asked, from the lot
+                                            // called after the gallery analyses the lot because the reader asked: from the lot
                                             // Worth a look, for the test-value analysis the summaries record as skipped
-                                            // (stats.testValueAnalysis). summaries are in item order. The gallery already shows
+                                            // (stats.testValueAnalysis), or from Insights, for a lot given no stats. summaries are in item order. The gallery already shows
                                             // them; keep them so your own copies (reports, logs) match
   findingsNotice?:         FindingsNotice  // DEPRECATED (0.36.0): a row at the top of Worth a look; while set it replaces
                                             // the built-in offer of the skipped test-value analysis. setFindingsNotice likewise.
@@ -180,6 +178,12 @@ to be pre-built.
                                             // Collected across every card and de-duplicated, so a problem affecting
                                             // the whole lot is stated once, not per wafer.
   columns?:                number            // fix the number of grid columns; omit to let the gallery auto-size based on die pitch
+  arrangement?:            { sort?: 'load' | 'yieldLow' | 'yieldHigh' | 'name'; groupBy?: string; small?: boolean }
+                                            // how the cards are arranged to begin with: their order, the wafer attribute they are
+                                            // grouped by (shared with Insights' Group by), and small maps without controls. The
+                                            // reader changes it from Arrange. Default: as loaded, not grouped, full cards
+  reportActions?:          ReadonlyArray<{ label: string; run: () => void }>
+                                            // your own entries in the Reports menu, after the library's
   zIndex?:                 number            // base z-index for wmap's transient overlays (menus, tooltip, modals); omit for a
                                             // safe high default, or set it to embed the gallery inside your own modal/overlay
                                             // (same semantics as renderWaferMap — see "Overlay z-index" in §5.4)
@@ -190,7 +194,11 @@ to be pre-built.
 
 ```ts
 {
-  setItems(items: Array<WaferMapDisplayItem | WaferMapDisplayItemFactory>): void  // rebuild all cards; factories resolved progressively
+  setItems(items: Array<WaferMapDisplayItem | WaferMapDisplayItemFactory>,
+           analysis?: { lotStatsSummary: LotStatsSummary | undefined }): void
+                                  // rebuild all cards; factories resolved progressively. The view stays as the reader left it: the
+                                  // plot mode, the Insights tab and Group by, the arrangement, columns and filter. Pass the new
+                                  // lot analysis to replace the wafers and their analysis together
   setOptions(opts: Partial<WaferViewOptions>): void // sync shared options to all cards
   getOptions(): WaferViewOptions
   setLotStatsSummary(summary: LotStatsSummary | undefined): void  // update the lot summary panel at runtime

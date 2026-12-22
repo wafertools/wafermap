@@ -2,6 +2,8 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { buildWaferMap } from '../dist/index.js';
+import { resolvePlot } from '../dist/packages/stats/plotData.js';
 import { parseReferences, formatReferences } from '../dist/packages/stats/plotReferences.js';
 import { readPlotsFile, writePlotsFile, PLOTS_FORMAT, PLOTS_VERSION, PLOT_REFERENCES_MAX } from '../dist/packages/stats/plotSpec.js';
 
@@ -92,4 +94,18 @@ test('a clipped axis draws the robust range over the whole chart, counts what li
   const back = readPlotsFile(writePlotsFile([{ ...spec, axes: { x: { clip: true, includeLimits: false } } }, { ...spec, axes: { x: { clip: 'yes' } } }]));
   assert.deepEqual(back.plots[0].axes.x, { clip: true, includeLimits: false });
   assert.equal(back.plots[1].axes.x.clip, undefined);
+});
+
+test('bars coloured by their shortfall are measured from the median line the chart draws, else from the overall yield', () => {
+  const wafer = (label, pass) => {
+    const r = buildWaferMap({ results: Array.from({ length: 10 }, (_, k) => ({ x: k % 5, y: Math.floor(k / 5), hbin: k < pass ? 1 : 2 })), passBins: [1] });
+    return { label, dies: r.dies, metadata: r.metadata, passBins: [1], ringCount: r.ringCount, wafer: r.wafer };
+  };
+  const items = [wafer('W1', 9), wafer('W2', 5), wafer('W3', 5)];
+  const plot = refs => ({ id: 'p', chart: 'bar', fields: { x: { builtin: 'wafer' }, y: { builtin: 'yield' }, color: { none: true } }, colorBars: 'shortfall', ...(refs ? { axes: { y: { references: refs } } } : {}) });
+  const from = refs => { const r = resolvePlot(plot(refs), items, {}); return [Math.round(r.shortfallFrom * 10) / 10, r.shortfallLine]; };
+  assert.deepEqual(from(), [63.3, undefined]);
+  assert.deepEqual(from([{ at: 80, label: 'Target' }]), [63.3, undefined], 'a typed line is not the reference');
+  assert.deepEqual(from([{ at: 80, label: 'Target' }, { stat: 'median' }]), [50, 'median']);
+  assert.deepEqual(from([{ stat: 'mean', label: 'Lot mean' }]), [63.3, 'mean']);
 });

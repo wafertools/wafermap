@@ -55,7 +55,7 @@ test('deck — a long table shows its worst rows on one slide and says what the 
   assert.match(yieldSlides[0], /17 more wafers: yield [\d.]+% to [\d.]+%/, 'the wafers left out described');
   // The lowest first; a marked row (a shortfall) never left out.
   const rows = [['A', '90.0%'], ['B', '50.0%'], ['C', '80.0%'], ['D', '95.0%'], ['E', '70.0%'], ['F', '99.0%'], ['G', '60.0%'], ['H', '85.0%'], ['I', '97.0%'], ['J', '98.0%']]
-    .map(([w, y]) => [w, { text: y, numeric: true }, w === 'J' ? { delta: -6 } : { delta: 0 }]);
+    .map(([w, y]) => [w, { text: y, numeric: true }, w === 'J' ? { delta: -6, step: 3 } : { delta: 0, step: 0 }]);
   const fit = fitTable({ kind: 'table', headers: ['Wafer', 'Yield', 'vs median'], rows, slide: { rank: { column: 1, worst: 'low' }, noun: 'wafers', describe: 1 } });
   assert.equal(fit.rows.length, 8);
   assert.equal(fit.rows[0][0], 'J', 'the marked row first');

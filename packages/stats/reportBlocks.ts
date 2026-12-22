@@ -52,8 +52,8 @@ export type ReportCell =
       /** Stands out from the rest of its row (a site failing a test far more than the others): drawn as a warning. */
       flag?: true;
     }
-  /** A signed difference in yield points, tinted when it is a shortfall. */
-  | { delta: number };
+  /** A signed difference in yield points, tinted by its step (`shortfallStep`). */
+  | { delta: number; step: 0 | 1 | 2 | 3 };
 
 /**
  * A picture the report asks for. The report builders (stats, no DOM) only say what to draw; a writer that shows

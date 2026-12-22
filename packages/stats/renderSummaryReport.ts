@@ -1,8 +1,9 @@
+import { LotModel } from './lotModel.js';
 import type { Die } from '../core/dies.js';
 import type { Wafer } from '../core/wafer.js';
 import { waferDisplayLabel } from '../core/waferLabel.js';
 import type { WaferMetadata } from '../core/metadata.js';
-import { binPassSets, binPassSetsByWafer, mergeBinDefs, resolveBinColors, resolveBinColorsByWafer, type BinColors, type BinPassGroup } from '../renderer/binColors.js';
+import { binPassSets, binPassSetsByWafer, resolveBinColors, resolveBinColorsByWafer, type BinColors, type BinPassGroup } from '../renderer/binColors.js';
 import { commonPassBins, itemPassBins, passBinsLabel } from '../core/passBins.js';
 import { itemRingCount } from '../core/ringCount.js';
 import { stackBinsAreData } from '../core/aggregates.js';
@@ -12,7 +13,6 @@ import type { StatsFinding, StatsSummary, LotStatsSummary, AnalyzeWaferMapOption
 import { openHtmlReport } from './renderFindingsReport.js';
 import { analyzeWaferLot } from './analyzeWaferLot.js';
 import { computeFunctionalYield, analyzeWaferMap } from './analyzeWaferMap.js';
-import { mergeTestDefs } from './mergeTestDefs.js';
 import { attributeLabel, buildFacetTable, facetValueOf, FACET_NONE_VALUE, type FacetCuration, type FacetItem } from './facets.js';
 import { visibleFindings } from './filterFindings.js';
 import { buildYieldDataCombined } from './yield.js';
@@ -166,7 +166,7 @@ function regionYieldSection(
     key: r.label, label: r.label, n: r.total, passDies: r.pass, yieldPercent: (r.pass / r.total) * 100,
   })));
   const rows: ReportCell[][] = read.map((r) => [
-    r.label, String(r.passDies), String(r.n), { text: pct(r.passDies, r.n), bar: { percent: r.yieldPercent } }, { delta: r.delta },
+    r.label, String(r.passDies), String(r.n), { text: pct(r.passDies, r.n), bar: { percent: r.yieldPercent } }, { delta: r.delta, step: r.step },
   ]);
   return { id: 'regions', title, blocks: [
     { kind: 'table', headers: ['Region', 'Pass', 'Total', 'Yield', 'vs wafer'], rows },
@@ -294,21 +294,22 @@ function functionalSection(
   return { id: 'functional-tests', title: 'Functional tests', anchor: anchorId, blocks: [{ kind: 'table', headers: ['Test', 'N', 'Pass', 'Fail', 'Pass Rate'], slide: { columns: [0, 3, 4], rank: { column: 4, worst: 'low' }, noun: 'functional tests', describe: 4 }, rows }] };
 }
 
-/** Cp/Cpk/Pp/Ppk for every parametric test with both limits and recorded values.
- *  A test without both limits has no index to show: it is counted in a note under
+/** Cp/Cpk/Pp/Ppk for every parametric test with limits and recorded values (Cpk and Ppk alone with one limit).
+ *  A test without limits has no index to show: it is counted in a note under
  *  the table (its values are in Test values). Omitted only when there are no
  *  parametric tests with data at all. */
 function capabilitySection(items: Array<{ dies?: Die[] }>, testDefs: TestDef[]): MaybeSection {
   const all = buildCapabilityData(items, testDefs);
   if (!all.length) return undefined;
-  const data = all.filter((d) => d.hasSpec);
+  const data = all.filter((d) => d.hasSpec || d.oneSided);
   const unlimited = all.length - data.length;
-  const untold: ReportBlock[] = unlimited ? [{ kind: 'text', style: 'note', text: `${unlimited} test${unlimited === 1 ? '' : 's'} without both limits ${unlimited === 1 ? 'is' : 'are'} not shown: capability needs both limits.` }] : [];
+  const untold: ReportBlock[] = unlimited ? [{ kind: 'text', style: 'note', text: `${unlimited} test${unlimited === 1 ? '' : 's'} without limits ${unlimited === 1 ? 'is' : 'are'} not shown: capability needs a limit.` }] : [];
   if (!data.length) return { id: 'capability', title: 'Process capability', blocks: untold };
   const fmtIndex = (v: number | null) => v === null ? '—' : v.toFixed(2);
   const rows = data.map(d => [
     d.label,
-    d.limitBasis === 'spec' ? `LSL ${fmt(d.lsl!, d.unit)} – USL ${fmt(d.usl!, d.unit)}` : `Lo limit ${fmt(d.lsl!, d.unit)} – Hi limit ${fmt(d.usl!, d.unit)}`,
+    [d.lsl === undefined ? '' : `${d.limitBasis === 'spec' ? 'LSL' : 'Lo limit'} ${fmt(d.lsl, d.unit)}`,
+      d.usl === undefined ? '' : `${d.limitBasis === 'spec' ? 'USL' : 'Hi limit'} ${fmt(d.usl, d.unit)}`].filter(Boolean).join(' – '),
     fmt(d.mean, d.unit),
     fmtIndex(d.cp), fmtIndex(d.cpk), fmtIndex(d.pp), fmtIndex(d.ppk),
   ]);
@@ -565,7 +566,7 @@ export function buildWaferReport(
     title, live: !!params.live, parts: [{ title, scope: '', sections: finishSections(
       chosen(withCharts(sections, params.charts, 'wafer', valueTests.map((d) => d.testNumber)), params.sections, 'wafer'),
       (s) => sectionGroup(s.id, 'wafer'),
-      { items: shownSynthesis ? worthItems(shownSynthesis) : [], wafers: waferDies, specYield: statsSummary?.stats.testSpecYield },
+      { items: shownSynthesis ? worthItems(shownSynthesis) : undefined, wafers: waferDies, specYield: statsSummary?.stats.testSpecYield },
     ) }],
     facts: titleFacts([{ metadata: wafer.metadata }]),
     details: [
@@ -627,14 +628,14 @@ export interface LotSummaryReportParams {
 function lotWaferYieldSection(lotSummary: LotStatsSummary, items: LotSummaryReportParams['items'], chartInstead = false, presentation = false): ReportSection {
   const yielded = lotSummary.perWafer.flatMap((pw) => {
     const y = pw.summary.stats.yieldPercent;
-    return y === null ? [] : [{ waferIndex: pw.waferIndex, yieldPercent: y }];
+    return y === null ? [] : [{ waferIndex: pw.waferIndex, yieldPercent: y, n: pw.summary.stats.totalDies }];
   });
   const readBy = new Map(waferYieldRows(yielded).rows.map((r) => [r.waferIndex, r]));
   const rows = lotSummary.perWafer.map((pw): ReportCell[] => {
     const label = waferDisplayLabel(items[pw.waferIndex], pw.waferIndex);
     const r = readBy.get(pw.waferIndex);
     return r
-      ? [r.outlier ? `${label} · ${r.outlier} outlier` : label, { text: `${r.yieldPercent.toFixed(1)}%`, bar: { percent: r.yieldPercent } }, { delta: r.delta }]
+      ? [r.outlier ? `${label} · ${r.outlier} outlier` : label, { text: `${r.yieldPercent.toFixed(1)}%`, bar: { percent: r.yieldPercent } }, { delta: r.delta, step: r.step }]
       : [label, 'N/A', ''];
   });
   // On a slide, a chart shows every wafer and the outliers are named: Insights' Yield by wafer chart when the presentation
@@ -973,7 +974,7 @@ function lotRegionYieldTable(
   if (!data.length) return undefined;
   // The regions partition the lot's wafers, so each is read against the lot's own yield.
   const rows = regionYieldRows(data).rows.map((d): ReportCell[] => [
-    d.label, { text: `${d.yieldPercent.toFixed(1)}%`, bar: { percent: d.yieldPercent } }, { delta: d.delta },
+    d.label, { text: `${d.yieldPercent.toFixed(1)}%`, bar: { percent: d.yieldPercent } }, { delta: d.delta, step: d.step },
   ]);
   return { id: 'regions', title, blocks: [
     { kind: 'table', headers: ['Region', 'Yield', 'vs lot'], rows },
@@ -1436,9 +1437,7 @@ export function lotReportOf(
   maps: readonly ReportMap[],
   options: ReportContentOptions & { analyzeOptions?: AnalyzeWaferMapOptions; /** @internal */ binColors?: BinColors; /** @internal */ live?: boolean; /** @internal */ attributes?: Record<string, FacetCuration>; /** @internal */ presentation?: boolean; /** @internal */ dataColors?: string } = {},
 ): ReportDocument {
-  const hbinDefs = mergeBinDefs(maps.map(m => m.hbinDefs));
-  const sbinDefs = mergeBinDefs(maps.map(m => m.sbinDefs));
-  const testDefs = maps.some(m => m.testDefs?.length) ? mergeTestDefs([...maps]).defs : undefined;
+  const { hbinDefs, sbinDefs, testDefs } = new LotModel(maps);
   return { ...buildLotReport({
     items: maps.map((m, i) => ({
       label:        waferDisplayLabel(m, i),
@@ -1449,9 +1448,7 @@ export function lotReportOf(
       // A hand-assembled ReportMap is analysed from its pieces.
       source:       isBuiltMap(m) ? m : undefined,
     })),
-    hbinDefs: hbinDefs.length ? hbinDefs : undefined,
-    sbinDefs: sbinDefs.length ? sbinDefs : undefined,
-    testDefs,
+    hbinDefs, sbinDefs, testDefs,
     ringCount: maps[0]?.ringCount,
     analyzeOptions: options.analyzeOptions,
     binColors: options.binColors,

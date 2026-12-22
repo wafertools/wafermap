@@ -84,7 +84,14 @@ Returns a `WafermapWorker`:
     inputs: WaferMapInput[],
     options: AnalyzeWaferMapOptions,
     hasMultiWafer: boolean,
+    onProgress?: (progress: WorkerProgress) => void,
   ): Promise<{ results: WaferMapResult[]; waferSummaries: StatsSummary[]; lotSummary: LotStatsSummary | null }>
+  analyzeInputs(
+    inputs: WaferMapInput[],
+    options: AnalyzeWaferMapOptions,
+    hasMultiWafer: boolean,
+    onProgress?: (progress: WorkerProgress) => void,
+  ): Promise<{ waferSummaries: StatsSummary[]; lotSummary: LotStatsSummary | null }>
   terminate(): void
 }
 ```
@@ -120,13 +127,14 @@ const waferResults = await Promise.all(
 );
 ```
 
-### 8.4 `worker.runWithAnalysis(inputs, options, hasMultiWafer)`
+### 8.4 `worker.runWithAnalysis(inputs, options, hasMultiWafer, onProgress?)`
 
 ```ts
 worker.runWithAnalysis(
   inputs: WaferMapInput[],
   options: AnalyzeWaferMapOptions,
   hasMultiWafer: boolean,
+  onProgress?: (progress: { phase: 'building' | 'analysing'; done: number; total: number }) => void,
 ): Promise<{ results: WaferMapResult[]; waferSummaries: StatsSummary[]; lotSummary: LotStatsSummary | null }>
 ```
 
@@ -134,7 +142,10 @@ Builds **and** analyses in a single round-trip. The built `WaferMapResult`s are
 analysed inside the worker and never sent out just to be sent back, so the large
 result objects cross the worker boundary only once. Prefer this whenever you need
 both the maps and their statistics — it avoids two extra structured-clone copies
-per wafer compared with `run` + `runAnalysis`.
+per wafer compared with `run` + `runAnalysis`. A lot is analysed as `analyzeWaferLotAsync`
+analyses it: one test-value decision for every wafer.
+
+`onProgress` is called after each wafer is built, then after each is analysed, for a progress bar.
 
 ```ts
 const { results, waferSummaries, lotSummary } = await worker.runWithAnalysis(
@@ -148,7 +159,27 @@ results.forEach((result, i) =>
 
 `AnalyzeWaferMapOptions` → §7.3 · `StatsSummary` → §7.4 · `LotStatsSummary` → §7.5
 
-### 8.5 `worker.terminate()`
+### 8.5 `worker.analyzeInputs(inputs, options, hasMultiWafer, onProgress?)`
+
+`runWithAnalysis` without the maps: the worker builds and analyses the wafers, and sends back the analysis only.
+
+**Use it for a large lot, and build the same inputs on the page meanwhile.** Every die the worker sends back is an object
+the page must make again, in one block. For a lot of 266,000 dies that froze the page for several seconds, longer than
+building the maps there takes.
+
+```ts
+const analysis = worker.analyzeInputs(inputs, {}, true);
+const maps = [];
+for (const input of inputs) {
+  maps.push(buildWaferMap(input));
+  await new Promise(requestAnimationFrame);   // let the page paint between wafers
+}
+const { waferSummaries, lotSummary } = await analysis;
+```
+
+The findings name dies by position, so they apply to the maps the page built from the same inputs.
+
+### 8.6 `worker.terminate()`
 
 ```ts
 worker.terminate(): void

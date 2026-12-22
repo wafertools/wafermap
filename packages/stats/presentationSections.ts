@@ -98,7 +98,8 @@ export function sitesSection(wafers: readonly WaferDies[], defs: readonly TestDe
 
 /** What each group's opening sentence is worked out from. */
 export interface GroupSentenceInputs {
-  items: readonly SynthesisItem[];
+  /** Worth a look's items; undefined when there is no analysis. */
+  items: readonly SynthesisItem[] | undefined;
   wafers: readonly WaferDies[];
   /** Each wafer's label and yield (a lot only). */
   yields?: ReadonlyArray<{ label: string; yieldPercent: number }>;
@@ -108,7 +109,7 @@ export interface GroupSentenceInputs {
 /** The sentence each Overview group opens with, as the Overview says it. */
 export function groupSentence(group: OverviewGroup, input: GroupSentenceInputs): OverviewSentence | null {
   switch (group) {
-    case 'yield': return yieldSentence(input.items, input.yields ?? []);
+    case 'yield': return yieldSentence(input.items ?? [], input.yields ?? []);
     case 'bins': return binsSentence(input.wafers);
     case 'tests': return testsSentence(input.specYield);
     case 'where': return whereSentence(input.items, true);

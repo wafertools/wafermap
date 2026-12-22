@@ -21,6 +21,7 @@
 // three can no longer be describing different populations at once, which they
 // were by default, from the first render, whenever "Group by" was set.
 
+import { LotModel } from '../stats/lotModel.js';
 import type { Die, PositionedDie } from '../core/dies.js';
 import { divergingColor, type ReaderColors } from './charts/divergingScale.js';
 import type { Wafer } from '../core/wafer.js';
@@ -33,15 +34,15 @@ import { dieFailsTest, hasJudgeableTests, testsForPassKind, buildTestPassRateDat
 import { fmt } from '../renderer/fmt.js';
 import { testLabel } from '../renderer/testLabel.js';
 import type { WaferMapDisplayItem } from './renderWaferGallery.js';
-import { waferDisplayLabel, waferIdentityLabel } from '../core/waferLabel.js';
 import { waferPopulation } from './chartPopulation.js';
 import { openDrilldownMenu, openPlotOver } from './drilldown.js';
 import { plotStoreFor, type PlotStore } from './plotStore.js';
 import { type PlotFilter, type PlotSpec } from '../stats/plotSpec.js';
 import type { SavedFilter } from '../stats/filterFile.js';
 import { createPageFilter, type PageFilterController } from './pageFilter.js';
+import { reportAnalysisFailure } from './testValueOffer.js';
 import { bandButton as makeBandButton, filterKeepsNothing } from './filterButton.js';
-import { itemPassBins, passBinsLabel as describePassBins } from '../core/passBins.js';
+import { passBinsLabel as describePassBins } from '../core/passBins.js';
 import type { BinColors } from '../renderer/binColors.js';
 import { describeWaferPopulation, populationStat } from '../stats/population.js';
 import { LEADING, ALPHA, SPACE, EDGE_GUTTER, FONT, CLR, RADIUS, SHADOW, controlStyle, wireControlHover, wireTooltip, importanceMark, type SaveImageHandler, type SaveTextHandler } from './toolbar.js';
@@ -57,7 +58,7 @@ import type { RenderableWaferMap } from './renderWaferMap.js';
 import type { SweepSpec } from '../stats/sweep.js';
 import { renderCorrelationPanel } from './charts/correlation.js';
 import { createCardColumns } from './charts/cardColumns.js';
-import { chartSwatchCss, cardFrameStyle, pairCards, setCardReportHook, type CardReportHook, makeChartGridWrap, makeLabeledSelect, makeLinkedGroupSelect, makeLinkedTestSelect, makeWaferSelect, makeTestSelect, isExpandedCard, makeLinkedAxisPrefs, onRepaint, repaintCards, quietOf, makeToggle, limitLines, limitExtent, shouldIncludeLimitsByDefault, hasBothLimitKinds, type AxisPrefs, type WaferContextMenuHandler } from './charts/chartShell.js';
+import { observeResize, chartSwatchCss, cardFrameStyle, pairCards, setCardReportHook, type CardReportHook, makeChartGridWrap, makeLabeledSelect, makeLinkedGroupSelect, makeLinkedTestSelect, makeWaferSelect, makeTestSelect, isExpandedCard, makeLinkedAxisPrefs, onRepaint, repaintCards, quietOf, makeToggle, limitLines, limitExtent, shouldIncludeLimitsByDefault, hasBothLimitKinds, type AxisPrefs, type WaferContextMenuHandler } from './charts/chartShell.js';
 import { maxOf, minOf } from '../core/utils.js';
 import { buildYieldData, buildYieldDataCombined } from '../stats/yield.js';
 import { buildLotTestSectionSteps, buildLotFunctionalSection, buildMetadataStripBox } from './summaryPanel.js';
@@ -200,6 +201,9 @@ export interface InsightsTabDeps {
   onAxisPrefsChange?: (prefs: AxisPrefs) => void;
   /** The host's own wafer attributes (`attributes` on the render options): what Group by offers and calls each, the plot fields, the Wafers table's columns and the strip. Over the defaults. */
   attributes?: Record<string, FacetCuration>;
+  /** The wafer field the charts are grouped by to begin with, and the reader's change of it: shared with the gallery's Arrange. */
+  groupBy?: string;
+  onGroupByChange?: (key: string | undefined) => void;
   /** Current gallery/single-wafer items — read fresh each render (a gallery's list can still be building). `null` entries (not-yet-built cards) are skipped. */
   getItems: () => Array<WaferMapDisplayItem | null>;
   /** Precomputed lot-level yield, when the host has one — reused directly instead of recomputing (see stats/yield.ts). Omit when there is no lot (e.g. a single wafer). */
@@ -209,6 +213,17 @@ export interface InsightsTabDeps {
    * the one over what it keeps (undefined while that is being worked out). Worth a look draws the same list from it.
    */
   getSynthesisSummary?: () => StatsSummary | LotStatsSummary | undefined;
+  /** How the wafers shown are analysed when they have not been. Omitted: the Overview says so and offers nothing. */
+  analysis?: {
+    /** Whether every wafer is loaded and can be analysed. */
+    possible: () => boolean;
+    /** The host is analysing already, after a filter change or because the reader asked elsewhere. */
+    pending: () => boolean;
+    /** Analyses everything loaded. The host keeps the result, and `getSynthesisSummary` gives it from then on. */
+    all: (onProgress: (done: number, total: number) => void) => Promise<void>;
+    /** Analyses the wafers at these positions only, for a picked group. */
+    some?: (positions: readonly number[], onProgress: (done: number, total: number) => void, signal: AbortSignal) => Promise<LotStatsSummary>;
+  };
   /**
    * The host map's resolved bin colours (`View.binColors`, or the gallery's
    * gallery-wide assignment) — read fresh each render so a live palette change is
@@ -325,6 +340,8 @@ export interface InsightsTabHandle {
   el: HTMLElement;
   /** (Re)builds the tab's content from the current items — call whenever the tab is opened. */
   render: () => void;
+  /** Adopt a Group by chosen outside the tab (the gallery's Arrange); drawn the next time the tab is, or now when it is open. */
+  setGroupBy: (key: string | undefined) => void;
   /** Tears down every live panel's observers and removes `el`. */
   destroy: () => void;
   /** Adopt axis settings set from outside (the host's `setOptions`), in every chart. */
@@ -542,6 +559,30 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     return tabStickyEl.getBoundingClientRect().bottom;
   }
 
+  /** The section links on the tab row's free end when they fit there, so the band is one row; else on their own line under it. */
+  function placeSectionNav(): void {
+    tabStickyEl.appendChild(sectionNavEl);
+    Object.assign(sectionNavEl.style, { paddingTop: SPACE.sm, marginLeft: '0' } as Partial<CSSStyleDeclaration>);
+    if (sectionNavEl.style.display === 'none') return;
+    const last = tabBar.lastElementChild, links = sectionNavEl.children;
+    if (!last || links.length === 0) return;
+    const need = links[links.length - 1].getBoundingClientRect().right - links[0].getBoundingClientRect().left;
+    // The guide's button sits at the far end already; its own place is not free.
+    const free = [...tabBar.children].reduce((room, c) => room - c.getBoundingClientRect().width, tabBar.clientWidth);
+    // Room for the row's own padding and gaps, and a clear space before the links.
+    if (need === 0 || free < need + 96) return;
+    Object.assign(sectionNavEl.style, { paddingTop: '0', marginLeft: 'auto' } as Partial<CSSStyleDeclaration>);
+    tabBar.insertBefore(sectionNavEl, tabBar.querySelector(':scope > [aria-label="User guide"]'));
+  }
+  let navWidth = 0;
+  const stopNavResize = observeResize(tabStickyEl, () => {
+    const w = tabStickyEl.clientWidth;
+    // Its own height changes with where the links are; only a new width can change what fits.
+    if (w === navWidth || w === 0) return;
+    navWidth = w;
+    placeSectionNav();
+  });
+
   /**
    * Fills the section line from the open tab's sections (`data-wmap-nav-section`, its label), or hides it when the tab
    * has fewer than two. Marks the section in view while the reader scrolls: the last one whose top has reached the band.
@@ -551,7 +592,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     stopSectionSpy = null;
     sectionNavEl.innerHTML = '';
     const targets = [...bodyEl.querySelectorAll<HTMLElement>('[data-wmap-nav-section]')];
-    if (targets.length < 2) { sectionNavEl.style.display = 'none'; return; }
+    if (targets.length < 2) { sectionNavEl.style.display = 'none'; placeSectionNav(); return; }
     sectionNavEl.style.display = 'flex';
     const buttons = targets.map(target => {
       const b = doc.createElement('button');
@@ -572,6 +613,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       sectionNavEl.appendChild(b);
       return b;
     });
+    placeSectionNav();
     let current = -1;
     function mark(i: number): void {
       if (i === current) return;
@@ -701,7 +743,14 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
   };
   // Sweeps are plots now: the old Sweeps tab opens the Plot tab, where they are.
   let activeView: InsightsView = deps.defaultView === 'sweeps' ? 'plot' : deps.defaultView ?? 'overview';
-  let analysisGroupKey: string | undefined;
+  let analysisGroupKey: string | undefined = deps.groupBy;
+  /** The reader's choice of Group by, made here: the gallery's cards follow it. */
+  const setGroupKey = (key: string | undefined): void => {
+    if (key === analysisGroupKey) return;
+    analysisGroupKey = key;
+    activeSectionGroup = null;
+    deps.onGroupByChange?.(key);
+  };
   /** Whether the filter is narrowing what the tabs show right now: the host's lot stats describe every die, so not then. */
   let filtering = false;
   pageFilter.subscribe(() => render());
@@ -727,6 +776,17 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
   /** The Worth a look items drawn in What divides yield rather than as cards: where the Summary panel's Chart link lands for them. */
   let groupYieldKeys = new Set<string>();
   let activeSectionGroup: string | null = null;
+  /** What is in view, as a key: every wafer, or one group of the Group by field. */
+  const scopeKey = (): string => (activeSectionGroup === null ? '' : `${analysisGroupKey}\0${activeSectionGroup}`);
+  /** The analyses the reader asked for, by scope: those running, and each group's result. Both go when the dies do. */
+  const analysisRuns = new Map<string, { done: number; total: number; stop: AbortController }>();
+  const groupAnalyses = new Map<string, LotStatsSummary>();
+  let analysedDies: readonly unknown[] = [];
+  const dropAnalyses = (): void => {
+    for (const run of analysisRuns.values()) run.stop.abort();
+    analysisRuns.clear();
+    groupAnalyses.clear();
+  };
   // The shared axis toggles, here for the same reason: `render()` rebuilds every
   // panel, so section-local state is discarded by a scope change — and, less
   // obviously, by the host merely closing and reopening Insights, which silently
@@ -794,6 +854,12 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
   function dropSectionCache(): void {
     for (const cached of sectionCache.values()) cached.destroy();
     sectionCache = new Map();
+  }
+
+  /** One view's cached section only; the other tabs are unchanged. */
+  function dropSection(view: InsightsView): void {
+    sectionCache.get(view)?.destroy();
+    sectionCache.delete(view);
   }
 
   /**
@@ -921,17 +987,12 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
   };
 
   function facetItems(): Item[] {
-    // Map before filtering so `waferIndex` stays the same index a host's
-    // `lotYieldSeries` was computed against (filtering-then-mapping would
-    // shift indices whenever any item is still null/not-yet-built).
-    return getItems()
-      .map((it, waferIndex): Item | null => it == null ? null : {
-        metadata: it.wafer.metadata ?? undefined, dies: it.dies, wafer: it.wafer,
-        label: waferDisplayLabel(it, waferIndex), identity: waferIdentityLabel(it), waferIndex,
-        passBins: itemPassBins(it),
-        statsSummary: it.statsSummary, testDefs: it.testDefs, source: it,
-      })
-      .filter((it): it is Item => it != null);
+    // The model's index counts the wafers still missing, so it is the one a host's `lotYieldSeries` was computed against.
+    return new LotModel(getItems()).wafers.map(w => ({
+      metadata: w.source.wafer.metadata ?? undefined, dies: w.dies, wafer: w.source.wafer,
+      label: w.label, identity: w.identity, waferIndex: w.index, passBins: w.passBins,
+      statsSummary: w.source.statsSummary, testDefs: w.source.testDefs, source: w.source,
+    }));
   }
 
   function styleTabButton(btn: HTMLButtonElement, isActive: boolean): void {
@@ -1982,8 +2043,10 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       // With nothing of its own to show, the section shows the other region charts directly rather than dropping them.
       const shown = where.length ? where : more;
       const rest = where.length ? more : [];
-      const facts = whereSentence(listed, shown.length > 0);
+      const facts = whereSentence(summary && listed, shown.length > 0);
       const sec = section('where', facts, shown);
+      const line = summary ? null : sec?.querySelector<HTMLElement>('[data-wmap-overview-sentence]');
+      if (line) offerAnalysis(line, items);
       if (sec && rest.length) {
         const grid = makeChartGridWrap(doc);
         for (const c of rest) grid.appendChild(c);
@@ -2010,11 +2073,11 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     if (items.length >= 4 && dividingFields.length) {
       const commonality = renderCommonalityPanel({
         wafers: items, fields: dividingFields, curation, groupedBy: analysisGroupKey,
-        onGroupBy: key => { analysisGroupKey = key; activeSectionGroup = null; render(); },
+        onGroupBy: key => { setGroupKey(key); render(); },
         ownerDocument: doc,
       });
       for (const it of itemsOf('why')) groupYieldKeys.add(synthesisKey(it));
-      sections.push(section('why', whySentence(listed), [commonality.card], true));
+      sections.push(section('why', whySentence(summary && listed), [commonality.card], true));
     }
 
     // The sections are linked from the line under the tabs (`updateSectionNav`), which stays in reach while they scroll.
@@ -2102,9 +2165,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
   ): { card: HTMLElement; destroy: () => void } {
     const lotStats = filtering ? undefined : getLotStats?.();
     const rebuild = () => {
-      // Only this view's cached section is stale; the other tabs are unchanged.
-      sectionCache.get('data')?.destroy();
-      sectionCache.delete('data');
+      dropSection('data');
       render({ keepSections: true });
     };
     return renderDataSection({
@@ -2153,12 +2214,63 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
   /**
    * What the analysis says about the population in view: its summary and the items Worth a look lists, costliest first.
    * A filter narrows the population to one the analysis was not made from: then there is none, unless the host gives one.
+   * A picked group has the one the reader asked for (`offerAnalysis`), if any.
    */
   function analysisOf(items: Item[]): { summary?: StatsSummary | LotStatsSummary; listed: SynthesisItem[] } {
-    const summary = activeSectionGroup !== null ? undefined
+    const summary = activeSectionGroup !== null ? groupAnalyses.get(scopeKey())
       : deps.getSynthesisSummary?.() ?? (filtering ? undefined : getLotStats?.() ?? (items.length === 1 ? items[0].statsSummary : undefined));
     const synthesis = summary ? buildSynthesis(summary, { passBins: commonPassBins(items.map(it => it.passBins)), attributes: deps.attributes }) : undefined;
     return { summary, listed: synthesis ? worthItems(synthesis) : [] };
+  }
+
+  /** Puts an Analyse button beside the sentence that says these wafers have not been analysed, or how far a run has got. */
+  function offerAnalysis(line: HTMLElement, items: Item[]): void {
+    const { analysis } = deps;
+    if (!analysis) return;
+    const key = scopeKey();
+    const group = activeSectionGroup !== null;
+    const text = line.lastElementChild as HTMLElement;
+    const showRunning = (): void => {
+      line.setAttribute('role', 'status');
+      line.dataset.wmapAnalysing = '1';
+      const run = analysisRuns.get(key);
+      text.textContent = `Analysing regions, patterns and test sites…${run && run.total > 1 ? ` ${run.done} of ${run.total} wafers` : ''}`;
+    };
+    if (analysisRuns.has(key) || (!group && analysis.pending())) { showRunning(); return; }
+    if (!analysis.possible() || (group && !analysis.some)) return;
+    const btn = bandButton('Analyse', 'wmapOverviewAnalyse',
+      group ? 'Look for regions, patterns and test sites that stand out in this group’s wafers' : 'Look for regions, patterns and test sites that stand out', () => {
+        const run = { done: 0, total: items.length, stop: new AbortController() };
+        analysisRuns.set(key, run);
+        btn.remove();
+        showRunning();
+        // The button had the focus: its line keeps the reader's place.
+        line.tabIndex = -1;
+        line.focus({ preventScroll: true });
+        const onProgress = (done: number, total: number): void => {
+          Object.assign(run, { done, total });
+          const now = bodyEl.querySelector<HTMLElement>('[data-wmap-analysing]')?.lastElementChild;
+          if (now && scopeKey() === key && analysisRuns.get(key) === run && total > 1) now.textContent = `Analysing regions, patterns and test sites… ${done} of ${total} wafers`;
+        };
+        const work = group
+          ? analysis.some!(items.map(it => it.waferIndex), onProgress, run.stop.signal).then(lot => { if (analysisRuns.get(key) === run) groupAnalyses.set(key, lot); })
+          : analysis.all(onProgress);
+        const finish = (): void => {
+          if (analysisRuns.get(key) !== run) return;
+          analysisRuns.delete(key);
+          if (scopeKey() !== key) return;
+          // Behind the maps or on another tab, the Overview is drawn again when it is next opened.
+          if (!rootEl.isConnected || rootEl.style.display === 'none' || activeView !== 'overview') { dropSection('overview'); return; }
+          const focused = bodyEl.contains(doc.activeElement) || doc.activeElement === doc.body;
+          render();
+          if (!focused) return;
+          const next = bodyEl.querySelector<HTMLElement>('[data-wmap-overview-sentence="where"]');
+          if (next) { next.tabIndex = -1; next.focus(); }
+        };
+        void work.then(finish, (err: unknown) => { if (!run.stop.signal.aborted) reportAnalysisFailure(err); finish(); });
+      });
+    line.style.alignItems = 'center';
+    line.appendChild(btn);
   }
 
   /** The wafer field that divides yield most clearly (q below 0.05), for a chart to colour its wafers by. */
@@ -2671,6 +2783,8 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     for (const v of views) tabBar.appendChild(makeTabButton(v.key, v.label));
 
     const loadedItems = facetItems();
+    const dies = [pageFilter.get(), ...loadedItems.map(it => it.dies)];
+    if (dies.length !== analysedDies.length || dies.some((d, i) => d !== analysedDies[i])) { dropAnalyses(); analysedDies = dies; }
     const filtered = pageFilter.keep(loadedItems);
     const allItems = filtered.items;
     filtering = filtered.narrowing;
@@ -2697,7 +2811,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
         'Group by:',
         [{ value: '', label: 'None' }, ...facetTable.map(f => ({ value: f.key, label: `${f.label} (${f.values.length})` }))],
         analysisGroupKey ?? '',
-        v => { analysisGroupKey = v || undefined; activeSectionGroup = null; render(); },
+        v => { setGroupKey(v || undefined); render(); },
         { hook: 'group-by', ownerDocument: doc, hint: 'Split every chart by a wafer attribute, such as lot or tester' },
       ));
       groupLabelText = facetTable.find(f => f.key === analysisGroupKey)?.label;
@@ -2880,11 +2994,19 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     destroy: () => {
       cardColumns.destroy();
       stopFollowingBackdrop();
+      stopNavResize.disconnect();
       stopSectionSpy?.();
       stopWatchingTheme();
+      dropAnalyses();
       dropSectionCache();
       plotStore.flush();
       rootEl.remove();
+    },
+    setGroupBy: (key) => {
+      if (key === analysisGroupKey) return;
+      analysisGroupKey = key;
+      activeSectionGroup = null;
+      if (rootEl.isConnected && rootEl.style.display !== 'none') render();
     },
     setAxisPrefs: (prefs) => broadcastAxisPrefs(prefs, null, true),
     repaintColours: repaintInPlace,
