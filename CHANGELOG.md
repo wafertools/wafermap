@@ -40,6 +40,7 @@ under `### Breaking`.
 
 - A page that draws maps loads about a fifth less code up front. The Summary panel's contents load when a panel is first shown, so a panel open on mount (`summaryPanel.defaultOpen`, or a `placement`) fills just after the map is drawn rather than with it.
 - A gallery card is built with only the controls it shows, so its cards appear in less than half the time: in WebKitGTK, 0.17 s instead of 0.39 s for 25 wafers.
+- A bar, box or heatmap set to one mark per wafer with a die field (a bin, a ring) as its categories says why it cannot be drawn, and the chart editor greys those fields with the reason.
 - A chart coloured by Pass / fail shows dies that have no bin as their own **(none)** group, in the no-data grey. This can lower the Pass count of a chart of a lot with unbinned dies.
 - Insights keeps its charts while it is closed: opened again with nothing they show changed, it appears in about 0.1 s instead of over 2 s for 25 wafers and 266,000 dies in WebKitGTK. Other data, a filter, a grouping, colours, an axis setting, the theme or the text size builds them again.
 - A chart or a map that is hidden and shown again at the same size keeps its picture, and a map its zoom. Going from Insights back to the maps takes about 0.13 s instead of 0.8 s for the same lot.

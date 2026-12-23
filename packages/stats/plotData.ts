@@ -1026,6 +1026,14 @@ export function combinationIssue(
   const used = [f.x, f.y].filter((c): c is FieldFacts => !!c);
   let level: 'die' | 'wafer' = o.level ?? (used.some(c => c.level === 'die') ? 'die' : 'wafer');
   if (mark === 'bar' && !f.y && dieOnly.length) level = 'die';   // counting dies per wafer and ring is a count of dies
+  // A bar, a box or a heatmap cell is one X category, and a wafer's one value belongs to no single ring or bin.
+  if (f.x?.level === 'die' && f.x.kind === 'categorical' && level === 'wafer' && (mark === 'bar' || mark === 'box' || mark === 'heatmap') && !yieldY && !countY) {
+    return {
+      long: `${f.x.label} is per ${item.one}, so it cannot divide a chart with one mark per ${w.row.one}. `
+        + `Set One mark per to Automatic, or choose a field with one value for each ${w.row.one}`,
+      short: `${f.x.label} is per ${item.one}: this chart has one mark per ${w.row.one}`,
+    };
+  }
   if (f.color?.level === 'die' && level === 'wafer' && !o.continuousColor && !((yieldY || countY) && (mark === 'bar' || mark === 'line'))) {
     return {
       long: `${f.color.label} is per ${item.one}, so it cannot colour a chart with one mark per ${w.row.one}. `

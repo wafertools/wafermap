@@ -183,3 +183,18 @@ test('dies with no bin are a group of their own beside Pass and Fail, never coun
   assert.deepEqual(r.groups, ['Pass', 'Fail', '(none)']);
   assert.deepEqual(r.marks.units.map(u => u.length), [70, 10, 20]);
 });
+
+test('one mark per wafer with a die field on X says why it cannot be drawn, and draws at every other level', () => {
+  for (const [chart, fields] of [
+    ['bar', { x: { builtin: 'hbin' }, y: { test: 1 } }],
+    ['bar', { x: [{ meta: 'split' }, { builtin: 'hbin' }], y: { test: 1 } }],
+    ['box', { x: { builtin: 'hbin' }, y: { test: 1 } }],
+    ['heatmap', { x: { builtin: 'wafer' }, rows: { builtin: 'hbin' }, y: { test: 1 } }],
+  ]) {
+    const f = { color: { none: true }, ...fields };
+    assert.match(resolvePlot(plot(chart, f, { level: 'wafer' }), lot(), ctx).issues.join(), /^Hard bin is per die, so it cannot divide a chart with one mark per wafer\. Set One mark per to Automatic/, chart);
+    assert.deepEqual(resolvePlot(plot(chart, f), lot(), ctx).issues, [], chart);
+  }
+  assert.deepEqual(resolvePlot(plot('bar', { x: { meta: 'split' }, y: { test: 1 }, color: { none: true } }, { level: 'wafer' }), lot(), ctx).issues, [], 'a wafer field');
+  assert.deepEqual(resolvePlot(plot('bar', { x: { builtin: 'hbin' }, y: { builtin: 'yield' }, color: { none: true } }, { level: 'wafer' }), lot(), ctx).issues, [], 'a yield is split by die');
+});

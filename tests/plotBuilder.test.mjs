@@ -247,6 +247,21 @@ test('"One mark per" sets the level, and wafer level shows how values are combin
   assert.ok(e.el.querySelector('[data-wmap-select="plot-aggregate"]'));
 });
 
+test('with one mark per wafer, the X list greys a die field and says why', () => {
+  const bar = level => editor({ ...SCATTER, chart: 'bar', fields: { x: { builtin: 'wafer' }, y: SCATTER.fields.y, color: { none: true } }, ...(level ? { level } : {}) }).e.el;
+  const bins = el => {
+    click(el.querySelector('[data-wmap-select="plot-x"]'));
+    const row = [...document.querySelectorAll('[role="option"]')].find(o => o.textContent.startsWith('Hard bin'));
+    const state = { off: row.getAttribute('aria-disabled') === 'true', text: row.textContent };
+    document.body.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    return state;
+  };
+  assert.equal(bins(bar()).off, false);
+  const greyed = bins(bar('wafer'));
+  assert.equal(greyed.off, true);
+  assert.match(greyed.text, /per die: this chart has one mark per wafer/);
+});
+
 test('reference lines are offered only on an axis the chart draws them on', () => {
   const refs = (plot) => {
     const { e } = editor(plot);
