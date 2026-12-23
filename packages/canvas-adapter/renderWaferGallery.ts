@@ -1,6 +1,9 @@
 import { CARD_CAP_FLOOR_PX, CARD_PADDING, MIN_CARD_PX, autoColumns, cardCapFor, cardPxForTargetDieSize, compactScreenCells, minCardFor, type CompactCells } from './gallerySizing.js';
 import { GalleryItems } from './galleryItems.js';
 import { buildStackedItems } from './galleryStacks.js';
+import { addWaferDetails, buildIdentityHeaderRow, createCardWindows, type CardWindows } from './galleryWindows.js';
+import { createCardHighlight, findingWaferIndices, type CardHighlight } from './galleryHighlight.js';
+import { drawLegendStrip, fmtLegendPercent, lotLegend, yieldPopulationText, yieldText, type LotLegend } from './galleryLegend.js';
 import { LotModel } from '../stats/lotModel.js';
 import { createViewSwitch, type ViewSwitch } from './viewSwitch.js';
 import { columnKeyChoice, keyBelongsToWindow, trackReader } from './charts/columnKeys.js';
@@ -10,29 +13,27 @@ import type { ReaderColors } from './charts/divergingScale.js';
 import { createSummaryToggle, type SummaryToggle } from './summaryToggle.js';
 import type { PlotMode } from '../renderer/buildView.js';
 import { resolveTestNumber, findTestDef, collectMetadataValues } from '../renderer/buildView.js';
-import { metadataCategoricalValue } from '../core/metadata.js';
 import { resolveBinColorsForMaps, binColorWarning, mixedPassBinsWarning, binColorsEqual, type BinColors } from '../renderer/binColors.js';
 import { itemPassBins } from '../core/passBins.js';
 import { PAT_MODE_FIELD, PAT_MODE_KEY, PAT_MODE_ORDER, isPatMode, patModeOffered } from './patMode.js';
 import { requireRingCount } from '../core/ringCount.js';
-import { NO_DATA_FILL } from '../renderer/colorMap.js';
 import { effectiveDataColors } from '../renderer/dataColors.js';
-import { metadataValueColor } from '../renderer/colorMap.js';
 import { isDarkCanvas, resolveCanvasTheme, sharedCanvasTheme } from './canvasTheme.js';
 import { watchTheme } from './themeWatch.js';
 import { followBackdrop } from './backdrop.js';
 import { ICONS } from './icons.js';
 import { chromeButtonFrom, chromeSeparator, fitChromeRow, fitViewSwitch, labelChromeButton, styleChromeSurface, syncChromeSeparators, type ChromeFit } from './chromeRow.js';
-import { setHint, SHADOW, MOTION, LEADING, TRACKING, wireControlHover, SPACE, EDGE_GUTTER, MAP_CHROME_INSET, RADIUS, FONT, CLR, sevColor, MODE_LABELS, BIN_LEGEND_MODES, STACKED_MODES, applyOverlayZ, getTooltip, hideTooltip, createToolbarHelpers, buildModeMenuEl, openDetachWindow, openFloatingWindow, openModal, copyWmapThemeTokens, syncWmapPopupTheme, makePaletteBtn, setDataColorVars, makeLogScaleBtn, legendStyleRows, makeViewBtn, makeExportBtn, isReoriented, orientationRows, menuLayerFor, closeWithAnchor, saveImageBlob, markMenuTrigger, wireMenuA11y, wireTooltip, requestedPassFailDisplay, overlayMenuRows, SMALL_MAP_OVERLAYS_OFF, anyOverlayActive, openCompactDiagnostics, roomForPanel, logWmapVersionOnce, type ModeEntry, type SaveImageHandler, type SaveTextHandler, type CheckMenuRow, type OverlayHandle , buildDataModeEntries, metadataKeyHasData, metadataModeEntry, plotModeName, wireModeButtonName, type ModeButtonName, type ExportAction } from './toolbar.js';
+import { setHint, SHADOW, LEADING, wireControlHover, SPACE, EDGE_GUTTER, MAP_CHROME_INSET, RADIUS, FONT, CLR, sevColor, BIN_LEGEND_MODES, STACKED_MODES, applyOverlayZ, getTooltip, hideTooltip, createToolbarHelpers, buildModeMenuEl, openModal, makePaletteBtn, setDataColorVars, makeLogScaleBtn, legendStyleRows, makeViewBtn, makeExportBtn, isReoriented, orientationRows, menuLayerFor, closeWithAnchor, saveImageBlob, markMenuTrigger, wireMenuA11y, wireTooltip, requestedPassFailDisplay, overlayMenuRows, SMALL_MAP_OVERLAYS_OFF, anyOverlayActive, openCompactDiagnostics, roomForPanel, logWmapVersionOnce, type ModeEntry, type SaveImageHandler, type SaveTextHandler, type CheckMenuRow, buildDataModeEntries, metadataKeyHasData, metadataModeEntry, plotModeName, wireModeButtonName, type ModeButtonName, type ExportAction } from './toolbar.js';
 import { openReportModal, openUserGuideWindow, registerGuideOpener, type UserGuideExtension } from './guideWindow.js';
 import { waferDisplayLabel, waferIdentityLabel } from '../core/waferLabel.js';
 import type { PageFilterController } from './pageFilter.js';
+import { pageFilterLoader } from './loadPageFilter.js';
+import { stackPanelWhenNarrow } from './panelLayout.js';
 import { bandButton, filterKeepsNothing } from './filterButton.js';
 import { arrangeCards, arrangeFields, GALLERY_SORTS, type ArrangeItem, type GalleryArrangement } from './galleryArrange.js';
 import { metadataDisplayValue } from '../core/metadata.js';
 import { withExportContext } from './exportName.js';
-import { sortBinsForDisplay } from '../stats/binPareto.js';
-import { diePassStatus, isYieldEligibleDie, type Die } from '../core/dies.js';
+import { type Die } from '../core/dies.js';
 import type { AggregationMethod } from '../core/aggregates.js';
 import { renderWaferMap, renderWaferMapCard, toPublicViewOptions } from './renderWaferMap.js';
 import { findingPlace, waferPopulation, selectionPopulation, LOT_STACK_REASON, type DrilldownSource } from './chartPopulation.js';
@@ -40,27 +41,26 @@ import { sourceFromBins } from './plotItems.js';
 import type { DrilldownContext } from './drilldown.js';
 import { plotStoreFor, type WithPlotStore } from './plotStore.js';
 import type { WaferViewOptions, CardViewOptions, CardController } from './renderWaferMap.js';
-import { classifyChanged, COLOR_KEYS, findingBin, findingPlotMode } from './renderWaferMap.js';
-import { findingDiesByWafer, findingsTally } from '../stats/filterFindings.js';
+import { classifyChanged, COLOR_KEYS } from './renderWaferMap.js';
+import { findingsTally } from '../stats/filterFindings.js';
 import { synthesisKey, synthesisSource } from '../stats/synthesisItems.js';
 import type { RenderableWaferMap } from './renderWaferMap.js';
 import { buildWaferMap, defaultBinMode, getTestPassStatus, isParametricTest, getDieTestValue, isBuiltMap } from '../renderer/buildWaferMap.js';
 import type { WaferMapResult } from '../renderer/buildWaferMap.js';
-import type { LotStatsSummary, StatsFinding, StatsSummary } from '../stats/types.js';
+import type { LotStatsSummary, StatsSummary } from '../stats/types.js';
 import { analyzeWaferMap } from '../stats/analyzeWaferMap.js';
 import type { AnalyzeWaferMapOptions } from '../stats/types.js';
 import { lotTestValueStatus } from '../stats/testValueBudget.js';
 import { reportAnalysisFailure, testValueNotice } from './testValueOffer.js';
 import { axisPrefsFromOptions, optionsFromAxisPrefs, CHART_PREF_KEYS } from './chartPrefs.js';
 import { collectWarnings, buildWarningsMenuEl, severityOf, type WarningsOptions, type WaferWarning } from './warnings.js';
-import { asList, compareNatural, arrayEqual, toggleHighlight } from '../core/utils.js';
+import { asList, compareNatural, arrayEqual } from '../core/utils.js';
 import { buildCompactMap, compactLayoutOffered, type CompactMap } from '../core/compact.js';
-import type { SummaryPanelOptions, FindingsNotice, DieSelection } from './summaryPanelFrame.js';
+import type { SummaryPanelOptions, FindingsNotice } from './summaryPanelFrame.js';
 import type { renderLotSummaryContentSteps } from './summaryPanel.js';
 import { loadSummaryContent, summaryContent } from './summaryPanelLoader.js';
-import { attachExpandableMetadata } from './identityHeader.js';
-import { createSummaryPanelEl, buildMetadataStripRow, fitMetadataStrip, metadataEntries, reportMapsFromItems, lotExportActions, exportActionList, binRowFilter, savedView } from './summaryPanelFrame.js';
-import { prettyKey, type WaferAttributeDef } from '../stats/facets.js';
+import { createSummaryPanelEl, buildMetadataStripRow, fitMetadataStrip, reportMapsFromItems, lotExportActions, exportActionList } from './summaryPanelFrame.js';
+import { type WaferAttributeDef } from '../stats/facets.js';
 // TYPE-ONLY — see renderWaferMap.ts's identical import for why. The chart
 // suite is fetched on first open, not shipped in the initial /render chunk.
 import type { InsightsOptions, InsightsTabHandle } from './insightsTab.js';
@@ -392,238 +392,6 @@ function normalizeColumns(cols: unknown): number | undefined {
 }
 
 
-/**
- * A single stacked proportional bar — the population split at a glance.
- *
- * Chosen over one bar per bin because this legend is a horizontal strip: per-bin
- * bars would cost a row each and turn a two-line strip into a small chart, which
- * is the Insights bin pareto's job. One bar adds a single row and answers the
- * only question the strip is missing — "how is the population divided" — while
- * leaving the swatch order alone.
- *
- * Segments are ordered by descending count, so the bar reads as a pareto even
- * though the swatches above stay in bin order. Every segment gets a themed
- * tooltip; a segment too thin to see still carries its own, so a rare bin is
- * findable rather than merely present.
- */
-/** Segments drawn individually before the tail is rolled into "Other". Past a
- *  dozen the bar stops being readable — every extra segment is a sliver — and
- *  the rolled-up tail says more than a row of invisible slices. Every bin still
- *  appears with its own count in the swatch rows above, so nothing is hidden. */
-const SHARE_BAR_MAX_SEGMENTS = 12;
-
-function buildShareBar(
-  doc: Document,
-  allSegments: Array<{ color: string; count: number; label: string }>,
-  total: number,
-): HTMLElement {
-  // Caller sorts descending, so the tail is genuinely the smallest.
-  let segments = allSegments;
-  if (allSegments.length > SHARE_BAR_MAX_SEGMENTS) {
-    const head = allSegments.slice(0, SHARE_BAR_MAX_SEGMENTS - 1);
-    const tail = allSegments.slice(SHARE_BAR_MAX_SEGMENTS - 1);
-    const tailCount = tail.reduce((sum, sg) => sum + sg.count, 0);
-    segments = [...head, {
-      // Neutral, so it can't be mistaken for a bin colour on the map.
-      color: CLR.label,
-      count: tailCount,
-      label: `Other (${tail.length} bins)`,
-    }];
-  }
-  const bar = doc.createElement('div');
-  Object.assign(bar.style, {
-    // A 1px gap marks where each segment ends. Segments sit in die-count order,
-    // not palette order, so any two palette colours can end up side by side, and
-    // at 8px tall the dark ones (black, indigo #332288, teal #225555, brown
-    // #663333) run together without a divider, as do the pass greens. The
-    // gap is transparent rather than a token-coloured border, so it is always
-    // the strip's own ground in either theme. It adds to the 2px segment floor
-    // below rather than eating into it, so a sliver bin stays visible.
-    display: 'flex', columnGap: '1px', width: '100%', height: '8px', borderRadius: RADIUS.control,
-    overflow: 'hidden', border: `1px solid ${CLR.menuBorder}`, boxSizing: 'border-box',
-    marginTop: SPACE.xs, flexShrink: '0' } as Partial<CSSStyleDeclaration>);
-  bar.setAttribute('role', 'img');
-  bar.setAttribute('aria-label',
-    `Population split: ${segments.map(sg => `${sg.label} ${fmtLegendPercent((sg.count / total) * 100)}`).join(', ')}`);
-
-  for (const seg of segments) {
-    const pct = (seg.count / total) * 100;
-    const cell = doc.createElement('div');
-    Object.assign(cell.style, {
-      // Proportional grow, NOT `flex: 0 0 <pct>%`. With a fixed percentage
-      // basis the min-width below is additive on top of a basis already summing
-      // to 100%, so a long tail of tiny segments overflows the bar and
-      // `overflow: hidden` silently clips the rarest bins — the exact ones
-      // worth seeing. Growing from a zero basis lets flexbox honour every
-      // min-width and take the difference out of the largest segment instead.
-      flex: `${pct} 1 0`,
-      // A floor so a sub-pixel share stays visible and hoverable: a bin holding
-      // three dies out of 200k is what someone scans a yield strip to find.
-      minWidth: pct > 0 ? '2px' : '0',
-      background: seg.color } as Partial<CSSStyleDeclaration>);
-    wireTooltip(cell, `${seg.label} · ${seg.count.toLocaleString()} dies · ${fmtLegendPercent(pct)}`);
-    bar.appendChild(cell);
-  }
-  return bar;
-}
-
-/**
- * Percentage for a legend row. Two decimals below 0.01% would be noise, but a
- * bin holding a handful of dies out of 100k must not read as "0.0%" — a rare
- * failure mode is exactly what someone scans this strip for — so anything
- * non-zero that would round to zero is shown as "<0.1%".
- */
-function fmtLegendPercent(pct: number): string {
-  if (pct > 0 && pct < 0.1) return '<0.1%';
-  return `${pct.toFixed(1)}%`;
-}
-
-function yieldText(y: { passing: number; judged: number }): string {
-  return `Yield ${fmtLegendPercent((y.passing / y.judged) * 100)}`;
-}
-
-function yieldPopulationText(y: { passing: number; judged: number }): string {
-  return `${y.passing.toLocaleString()} / ${y.judged.toLocaleString()} dies`;
-}
-
-/**
- * Tally dies per legend category across the visible cards.
- *
- * The population rule is NOT a local choice: `partial` and `edgeExcluded` dies
- * are painted as no-data/excluded grey rather than their bin colour
- * (buildView.ts's `EDGE_EXCLUDED_FILL`), so counting them would make this strip
- * disagree both with what is on the map and with the Summary panel, which
- * scopes bin counts to `isYieldEligibleDie`. It is the same rule buildView
- * already applies to its own per-card legend tallies, stated in one place there
- * and matched here.
- *
- * Deliberately recomputed from the visible items rather than read from
- * `lotStatsSummary`: the gallery can be showing a filtered subset of the
- * analysed lot, and a pooled precomputed total would then describe a
- * population that isn't on screen.
- */
-function countLegendPopulation<K>(
-  items: readonly WaferMapDisplayItem[],
-  keyOf: (die: Die) => K | undefined,
-  /**
-   * When given, also counts the dies in this population that pass, each judged
-   * by its OWN item's pass bins (`diePassStatus`, the rule yield uses) — so the
-   * strip's yield shares the swatches' exact denominator.
-   */
-  passBinsOf?: (item: WaferMapDisplayItem) => readonly number[],
-): { counts: Map<K, number>; total: number; pass: number } {
-  const counts = new Map<K, number>();
-  let total = 0, pass = 0;
-  for (const item of items) {
-    const passSet = passBinsOf ? new Set(passBinsOf(item)) : undefined;
-    for (const die of item.dies) {
-      if (!isYieldEligibleDie(die)) continue;
-      const k = keyOf(die);
-      if (k === undefined) continue;
-      counts.set(k, (counts.get(k) ?? 0) + 1);
-      total++;
-      if (passSet && diePassStatus(die, passSet)) pass++;
-    }
-  }
-  return { counts, total, pass };
-}
-
-/**
- * One clickable swatch+label row in the gallery's DOM legend strip — shared by the bin
- * (hardBin/softBin) and metadata legend branches in `rebuildLegend()` so the two can never
- * drift apart in markup/styling.
- */
-function renderLegendSwatchRow(
-  container: HTMLElement,
-  opts: {
-    color: string; label: string; isActive: boolean;
-    /** `additive` is a Ctrl/Cmd click (or Ctrl/Cmd+Enter/Space): add or remove, not replace. */
-    onClick: (additive: boolean) => void;
-    /** Dies in this category, over the same population the map paints — see
-     *  `countLegendPopulation`. Omitted only when there is genuinely nothing to
-     *  count. */
-    count?: number;
-    /** Share of the legend population, 0–100. Shown beside the count. */
-    percent?: number;
-    /** Right-click, or the Menu key / Shift+F10, on the entry: where, and the element to anchor to. */
-    onMenu?: (at: { x: number; y: number }, anchor: HTMLElement) => void;
-    /** A tooltip for the entry: where its right-click menu changes the bin's colour, it says so. */
-    hint?: string;
-  },
-): void {
-  const entry = container.ownerDocument.createElement('div');
-  Object.assign(entry.style, {
-    display: 'flex', alignItems: 'center', gap: '5px', cursor: 'pointer',
-    userSelect: 'none', padding: `${SPACE.xxs} ${SPACE.xs}`, borderRadius: RADIUS.control });
-
-  const swatch = container.ownerDocument.createElement('span');
-  Object.assign(swatch.style, {
-    display: 'inline-block', width: '13px', height: '13px', flexShrink: '0',
-    background: opts.color,
-    border: opts.isActive ? `2px solid ${CLR.iconActive}` : `1px solid ${CLR.menuBorder}`,
-    borderRadius: RADIUS.control, boxSizing: 'border-box' });
-
-  const lbl = container.ownerDocument.createElement('span');
-  lbl.textContent = opts.label;
-  Object.assign(lbl.style, {
-    fontWeight: opts.isActive ? '700' : '400',
-    color:      opts.isActive ? CLR.iconActive : CLR.text,
-    whiteSpace: 'nowrap' });
-
-  entry.appendChild(swatch);
-  entry.appendChild(lbl);
-
-  // Count and share. A per-card canvas legend already prints a count
-  // (toCanvas.ts's LegendSwatch); this strip printed neither, so a gallery
-  // shown without a Summary panel and without Insights — both optional, and
-  // the panel only auto-mounts when the host supplies lotStatsSummary or a
-  // wafer has findings — had NO surface anywhere stating the population split.
-  // The share is this strip's own addition: a card legend identifies colours on
-  // one wafer, where a percentage means little, while the lot strip's job is
-  // precisely "how is the population divided".
-  if (opts.count !== undefined) {
-    const countEl = container.ownerDocument.createElement('span');
-    countEl.textContent = opts.count.toLocaleString();
-    Object.assign(countEl.style, {
-      color: opts.isActive ? CLR.iconActive : CLR.text,
-      fontWeight: opts.isActive ? '700' : '400',
-      whiteSpace: 'nowrap' } as Partial<CSSStyleDeclaration>);
-    entry.appendChild(countEl);
-
-    if (opts.percent !== undefined) {
-      const pctEl = container.ownerDocument.createElement('span');
-      pctEl.textContent = fmtLegendPercent(opts.percent);
-      Object.assign(pctEl.style, { color: CLR.label, whiteSpace: 'nowrap' } as Partial<CSSStyleDeclaration>);
-      entry.appendChild(pctEl);
-    }
-  }
-
-  if (opts.hint) wireTooltip(entry, opts.hint);
-  entry.setAttribute('role', 'button');
-  entry.setAttribute('aria-pressed', opts.isActive ? 'true' : 'false');
-  entry.tabIndex = 0;
-  entry.addEventListener('mouseenter', () => { entry.style.background = CLR.bgHover; });
-  entry.addEventListener('mouseleave', () => { entry.style.background = 'transparent'; });
-  entry.addEventListener('focus', () => { entry.style.background = CLR.bgHover; });
-  entry.addEventListener('blur',  () => { entry.style.background = 'transparent'; });
-  entry.addEventListener('click', e => opts.onClick(e.ctrlKey || e.metaKey));
-  entry.addEventListener('keydown', e => {
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); opts.onClick(e.ctrlKey || e.metaKey); }
-    else if (opts.onMenu && (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) {
-      e.preventDefault();
-      const r = entry.getBoundingClientRect();
-      opts.onMenu({ x: r.left + r.width / 2, y: r.bottom }, entry);
-    }
-  });
-  if (opts.onMenu) {
-    const onMenu = opts.onMenu;
-    entry.addEventListener('contextmenu', e => { e.preventDefault(); onMenu({ x: e.clientX, y: e.clientY }, entry); });
-    wireTooltip(entry, 'Right-click: charts and tables for these dies');
-  }
-
-  container.appendChild(entry);
-}
-
 // ── Main export ───────────────────────────────────────────────────────────────
 
 export function renderWaferGallery(
@@ -780,7 +548,6 @@ export function renderWaferGallery(
   // `filteredOut` (drawn dimmed, counted nowhere), and a wafer it drops whole hidden. Insights reads the source and
   // applies the filter itself, through the same controller. The controller loads on demand.
   let pageFilter: PageFilterController | null = null;
-  let pageFilterLoad: Promise<PageFilterController> | null = null;
   let galleryDestroyed = false;
   /** A filter change that arrived while factories were still resolving: applied once the lot is in. */
   let filterDirty = false;
@@ -830,25 +597,15 @@ export function renderWaferGallery(
     list.map((e, i) => (typeof e === 'function' ? e : galleryItems.drawn(e, i)));
 
   /** Load the filter (once) and start from the host's: resolves with the controller the maps and Insights share. */
-  function ensurePageFilter(): Promise<PageFilterController> {
-    pageFilterLoad ??= import('./pageFilter.js').then(({ createPageFilter }) => {
-      const ctl = createPageFilter({
-        doc: container.ownerDocument, initial: options.insights?.filter, onChange: options.insights?.onFilterChange,
-        savedFilters: options.insights?.savedFilters, onSavedFiltersChange: options.insights?.onSavedFiltersChange,
-        pickFiltersFile: options.insights?.onPickFiltersFile, onSaveText: options.onSaveText,  // the file is the reader's, not this lot's: no lot or wafer prefix
-        attributes: options.attributes, getRingCount: () => requireRingCount({ ringCount: lotRingCount() }, 'the page filter'),
-      });
-      if (galleryDestroyed) return ctl;
-      pageFilter = ctl;
-      filterBand = ctl.createBand(() => galleryItems.filterSources(), { marginLeft: EDGE_GUTTER, marginRight: EDGE_GUTTER, marginBottom: SPACE.lg });
-      markRoot(filterBand.el);
-      container.insertBefore(filterBand.el, bodyEl);
-      ctl.subscribe(applyPageFilter);
-      if (ctl.get()) applyPageFilter();
-      return ctl;
-    });
-    return pageFilterLoad;
-  }
+  const ensurePageFilter = pageFilterLoader(options, container.ownerDocument, () => requireRingCount({ ringCount: lotRingCount() }, 'the page filter'), ctl => {
+    if (galleryDestroyed) return;
+    pageFilter = ctl;
+    filterBand = ctl.createBand(() => galleryItems.filterSources(), { marginLeft: EDGE_GUTTER, marginRight: EDGE_GUTTER, marginBottom: SPACE.lg });
+    markRoot(filterBand.el);
+    container.insertBefore(filterBand.el, bodyEl);
+    ctl.subscribe(applyPageFilter);
+    if (ctl.get()) applyPageFilter();
+  });
   let filterBand: ReturnType<PageFilterController['createBand']> | null = null;
   let filterButtonEl: HTMLButtonElement | null = null;
   /** Shown above the grid while the filter keeps no wafer. */
@@ -925,60 +682,31 @@ export function renderWaferGallery(
   // immediate stacked-mode rebuild it should otherwise take.
   let pendingFactoryCount = 0;
 
-  // A card can be detached into its own real OS window (via window.open, or a
-  // host-registered opener — see setDetachWindowOpener) rather than an in-page
-  // div, so it can be dragged outside the host browser/Tauri window's own
-  // bounds. Several may be open at once, so state is keyed by a generated
-  // window id rather than by card index (indices shift whenever buildCards()
-  // rebuilds the grid, e.g. on a stacked-mode transition). The popup's
-  // controller is a FRESH renderWaferMap() instance (not the grid card's
-  // original one) — the grid slot's own controller is destroyed at detach time
-  // and only rebuilt on reattach, so exactly one live controller ever exists
-  // for a given wafer at a time.
-  interface DetachedWindow {
-    id: number;
-    ctrl: CardController;      // live controller rendered inside the detached document
-    close: () => void;            // tears down the window/floating box and calls handlePopupClosed
-    closePollId: ReturnType<typeof setInterval> | null; // real popup only — null for the in-page fallback
-    setTitle: (text: string) => void; // updates whatever "title" this detach target has (OS title, or an in-page header)
-    // null once buildCards() can no longer place this window's card in the
-    // rebuilt grid ("unlinked") — this is the single source of truth for that
-    // state; there is deliberately no separate boolean flag, since one would
-    // only ever duplicate what cardIndex's null-ness already says.
-    cardIndex: number | null;
-    label: string;
-    // Real popup only (separate document, one-time theme-token copy) — tears
-    // down the observer/listener that keep it in sync with later host theme
-    // changes. Undefined for the in-page floating-window fallback, which
-    // shares the host's own document and so inherits --wmap-* changes live.
-    stopThemeSync?: () => void;
-  }
-  const detachedWindows = new Map<number, DetachedWindow>();
-  let nextWindowId = 0;
-
-
+  /** The windows cards have been opened into (galleryWindows.ts), and what they need of the grid. */
+  const windows: CardWindows = createCardWindows({
+    container, attributes: options.attributes,
+    build: (into, item, live, onSummaryPanelChange) => buildDetachedController(into, item, undefined, live, onSummaryPanelChange),
+    card: i => ({ item: currentItems[i], ctrl: cardControllers[i], box: cardContainers[i] }),
+    // The window is now the only live view of this wafer: the card keeps its box and loses its map.
+    vacate: i => { cardControllers[i]?.destroy(); cardControllers[i] = null; },
+    changed: updateExpandBtn,
+    restore: (cardIndex, item) => {
+      const { card, ctrl, canvasWrapper, expandBtn } = buildCard(item, cardIndex, currentItems.length);
+      cardContainers[cardIndex]?.parentElement?.replaceWith(card);
+      cardEls[cardIndex] = card;
+      cardControllers[cardIndex] = ctrl;
+      cardContainers[cardIndex] = canvasWrapper;
+      cardExpandBtns[cardIndex] = expandBtn;
+    },
+  });
   let lotSummaryToggle: SummaryToggle | null = null;
-  let activeLotFindingId: string | null = null;
-  // The test a "What stands out" row is showing (its values, its failing dies ringed), or null.
-  // Released by everything that releases a finding, since it describes the map the same way.
-  let activeLotTest: number | null = null;
-  /** The panel row (a group, a wafer, a region, a functional test) the cards show, by its key. A bin row holds no state
-   *  of its own: it is marked while the legend filter holds its bin. */
-  let activeLotSelection: string | null = null;
-  // The shared plot mode and test before a panel row first changed them, put back when that row is
-  // clicked again. Dropped when the user changes the view themselves.
-  const panelView = savedView(
-    () => ({ plotMode: sharedOpts.plotMode, activeTest: sharedOpts.activeTest }),
-    () => lotRowActive() || sharedOpts.highlightBin !== undefined);
-  /** Whether a finding, a test or a die or wafer row of the lot panel is the one the cards show. */
-  const lotRowActive = (): boolean => activeLotFindingId !== null || activeLotTest !== null || activeLotSelection !== null;
-  function restoreViewBeforeFinding(): void {
-    const view = panelView.take();
-    if (view) updateShared({ ...view }, { fireCallback: false });
-  }
-  // Finding-highlight state: indices of cards implicated by the summary-panel
-  // finding the user is currently inspecting (outlined until they clear it).
-  let findingHighlightIndices = new Set<number>();
+  /** What the Summary panel shows on the cards (galleryHighlight.ts). */
+  const shownOnCards: CardHighlight = createCardHighlight({
+    cards: () => ({ items: currentItems, ctrls: cardControllers, els: cardEls }),
+    shared: () => sharedOpts, update: change => updateShared(change, { fireCallback: false }),
+    lotTestDefs: () => lot().testDefs,
+    changed: () => renderGallerySummaryPanel(),
+  });
 
   // Findings sidebar state
   let gallerySummaryPanelEl: HTMLDivElement | null = null;
@@ -1086,59 +814,17 @@ export function renderWaferGallery(
     analysingTestValues = null;
   }
 
-  function applyFindingHighlight(indices: number[]): void {
-    findingHighlightIndices = new Set(indices);
-    let firstHighlighted: HTMLElement | undefined;
-    // While some cards are outlined, the others are dimmed, so the outlined ones are what the eye finds.
-    const some = findingHighlightIndices.size > 0;
-    cardEls.forEach((card, i) => {
-      const active = findingHighlightIndices.has(i);
-      card.style.outline       = active ? `3px solid ${CLR.findingHighlight}` : '';
-      card.style.outlineOffset = active ? '-3px' : '';
-      card.style.opacity       = some && !active ? '0.35' : '';
-      card.style.transition    = `opacity ${MOTION.base}`;
-      if (active && firstHighlighted === undefined) firstHighlighted = card;
-    });
-    firstHighlighted?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
-  }
-
-  function clearFindingHighlight(): void {
-    applyFindingHighlight([]);
-  }
-
-  /**
-   * The one rule for the cards when the panel shows something: when it concerns some of the wafers, those cards are
-   * outlined and the others dimmed; when it concerns every wafer (or none), no card is singled out. Every panel row, and
-   * Insights' Show on map, comes through here, so a finding, a test, a bin, a region, a group and a wafer all behave alike.
-   */
-  function markWafers(indices: readonly number[]): void {
-    const unique = [...new Set(indices)];
-    if (unique.length > 0 && unique.length < cardEls.length) applyFindingHighlight(unique);
-    else clearFindingHighlight();
-  }
-
-  // True while the gallery itself sets card selections for a lot finding, so
-  // the cards' selection callbacks are not mistaken for the user's.
-  let settingFindingSelection = false;
-
-  /** Clears every card's selection, but for the card the user has just selected on (`keep`). */
-  function clearDieZoneHighlight(keep?: (typeof cardControllers)[number]): void {
-    settingFindingSelection = true;
-    for (const ctrl of cardControllers) if (ctrl && ctrl !== keep) ctrl.clearSelection();
-    settingFindingSelection = false;
-  }
-
   /** A card's selection callback: the user's own selection change releases the
    *  active lot row, as it does a single map's, then reaches the host. */
   function cardOnSelect(item: WaferMapDisplayItem, ownCard = true): (dies: Die[]) => void {
     return (dies) => {
-      if (!settingFindingSelection && lotRowActive()) {
-        panelView.forget();
-        clearLotFindingHighlight(ownCard ? cardControllers[currentItems.indexOf(item)] : undefined);
+      if (!shownOnCards.selecting() && shownOnCards.active()) {
+        shownOnCards.forgetView();
+        shownOnCards.clear(ownCard ? cardControllers[currentItems.indexOf(item)] : undefined);
         renderGallerySummaryPanel();
       }
       cardSelectionCounts.set(item, dies.length);
-      if (selectAcrossWafers && !propagatingSelection && !settingFindingSelection) propagateSelection(item, dies);
+      if (selectAcrossWafers && !propagatingSelection && !shownOnCards.selecting()) propagateSelection(item, dies);
       item.onSelect?.(dies);
     };
   }
@@ -1152,7 +838,7 @@ export function renderWaferGallery(
     if (!item) return null;
     let ctrl: CardController | null = null;
     const handle = openModal({ title, onClose: () => ctrl?.destroy(), anchor: container });
-    augmentOverlayTitleWithMetadata(handle, title, item.wafer.metadata ?? undefined);
+    addWaferDetails(handle, title, item.wafer.metadata ?? undefined, options.attributes);
     const plain = waferOpenMode(sharedOpts.plotMode, sharedOpts.activeTest, testNumber, view);
     ctrl = buildDetachedController(handle.contentWrap, item, testNumber, plain ? { plotMode: plain } : undefined, roomForPanel(handle));
     return ctrl;
@@ -1205,35 +891,48 @@ export function renderWaferGallery(
     syncSelectAcrossBtn();
   }
 
+  /** Dies of the lot to open charts and tables on, and what those need. */
+  interface DrilldownScope { source: DrilldownSource; ctx: Partial<DrilldownContext> }
+
+  /** One wafer's part of a drilldown: the dies given, or all of them. */
+  const drilldownItem = (it: WaferMapDisplayItem, i: number, dies: Die[] = it.dies): DrilldownSource['items'][number] => ({
+    label: waferIdentityLabel(it) ?? it.label ?? `Wafer ${i + 1}`, dies, waferIndex: i, wafer: it.wafer, passBins: passBinsOf(it), ringCount: requireRingCount(it, 'renderWaferGallery') });
+
+  const drilldownCtx = (): DrilldownContext => ({
+    plots: plotStore, getBinColors: () => sharedOpts.binColors ?? lotBinColors(), getReaderColors: readerColors, attributes: options.attributes,
+    onSaveImage: exportHooks.onSaveImage, onSaveText: exportHooks.onSaveText, onLocateDie: (die, wi, tn) => locateOnCard(wi, die, tn) });
+
+  /**
+   * A drilldown on `diesByCard`, in lot order. A card with none is left out, unless `keepEmpty` (a whole wafer was asked
+   * for); `undefined` when no card is left. `named` says what the dies are, given the wafers and the name of the only one.
+   */
+  function drilldownScope(diesByCard: ReadonlyArray<Die[] | undefined>, named: (wafers: number, only: string | undefined) => string, keepEmpty = false): DrilldownScope | undefined {
+    const picked = currentItems.flatMap((it, i) => {
+      const dies = diesByCard[i];
+      return it && dies && (keepEmpty || dies.length > 0) ? [{ item: drilldownItem(it, i, dies), stacked: !!it.isLotStack }] : [];
+    });
+    if (picked.length === 0) return undefined;
+    return {
+      source: {
+        items: picked.map(x => x.item),
+        population: named(picked.length, picked.length === 1 ? picked[0].item.label : undefined),
+        testDefs: lot().tests.defs,
+        activeTest: sharedOpts.plotMode === 'value' ? sharedOpts.activeTest : undefined,
+        notMeasuredReason: picked.some(x => x.stacked) ? LOT_STACK_REASON : undefined,
+      },
+      ctx: drilldownCtx(),
+    };
+  }
+
   /**
    * The drilldown population for the dies selected across wafers: one item per wafer the positions
    * fall on, in lot order. `undefined` when the mode is off or nothing is selected, so a card falls
    * back to its own selection or wafer. Files go through the gallery's own hooks, named for the lot.
    */
-  function acrossSelectionSource(): { source: DrilldownSource; ctx: Partial<DrilldownContext> } | undefined {
+  function acrossSelectionSource(): DrilldownScope | undefined {
     if (!selectAcrossWafers || acrossKeys.size === 0) return undefined;
-    const picked: DrilldownSource['items'] = [];
-    let stacked = false;
-    currentItems.forEach((it, i) => {
-      if (!it) return;
-      const dies = it.dies.filter(d => acrossKeys.has(getDieKey(d)));
-      if (dies.length === 0) return;
-      if (it.isLotStack) stacked = true;
-      picked.push({ label: waferIdentityLabel(it) ?? it.label ?? `Wafer ${i + 1}`, dies, waferIndex: i, wafer: it.wafer, passBins: passBinsOf(it), ringCount: requireRingCount(it, 'renderWaferGallery') });
-    });
-    if (picked.length === 0) return undefined;
-    const merged = lot().tests;
-    const view = sharedOpts;
-    return {
-      source: {
-        items: picked,
-        population: picked.length === 1 ? `selected on ${picked[0].label}` : `selected at the same die positions on ${picked.length} wafers`,
-        testDefs: merged.defs,
-        activeTest: view.plotMode === 'value' ? view.activeTest : undefined,
-        notMeasuredReason: stacked ? LOT_STACK_REASON : undefined,
-      },
-      ctx: { plots: plotStore, getBinColors: () => sharedOpts.binColors ?? lotBinColors(), getReaderColors: readerColors, attributes: options.attributes, onSaveImage: exportHooks.onSaveImage, onSaveText: exportHooks.onSaveText, onLocateDie: (die, wi, tn) => locateOnCard(wi, die, tn) },
-    };
+    return drilldownScope(currentItems.map(it => it?.dies.filter(d => acrossKeys.has(getDieKey(d)))),
+      (n, only) => (only ? `selected on ${only}` : `selected at the same die positions on ${n} wafers`));
   }
 
   /**
@@ -1241,27 +940,9 @@ export function renderWaferGallery(
    * one item per wafer that has any, in lot order. `undefined` when fewer than two wafers have a selection, so a
    * card then offers its own as it always has.
    */
-  function selectedOnCardsSource(): { source: DrilldownSource; ctx: Partial<DrilldownContext> } | undefined {
-    const picked: DrilldownSource['items'] = [];
-    let stacked = false;
-    currentItems.forEach((it, i) => {
-      const dies = it ? cardControllers[i]?.getSelectedDies() ?? [] : [];
-      if (!it || dies.length === 0) return;
-      if (it.isLotStack) stacked = true;
-      picked.push({ label: waferIdentityLabel(it) ?? it.label ?? `Wafer ${i + 1}`, dies, waferIndex: i, wafer: it.wafer, passBins: passBinsOf(it), ringCount: requireRingCount(it, 'renderWaferGallery') });
-    });
-    if (picked.length < 2) return undefined;
-    const view = sharedOpts;
-    return {
-      source: {
-        items: picked,
-        population: `selected on ${picked.length} wafers`,
-        testDefs: lot().tests.defs,
-        activeTest: view.plotMode === 'value' ? view.activeTest : undefined,
-        notMeasuredReason: stacked ? LOT_STACK_REASON : undefined,
-      },
-      ctx: { plots: plotStore, getBinColors: () => sharedOpts.binColors ?? lotBinColors(), getReaderColors: readerColors, attributes: options.attributes, onSaveImage: exportHooks.onSaveImage, onSaveText: exportHooks.onSaveText, onLocateDie: (die, wi, tn) => locateOnCard(wi, die, tn) },
-    };
+  function selectedOnCardsSource(): DrilldownScope | undefined {
+    const dies = currentItems.map((it, i) => (it ? cardControllers[i]?.getSelectedDies() : undefined));
+    return dies.filter(d => d?.length).length < 2 ? undefined : drilldownScope(dies, n => `selected on ${n} wafers`);
   }
 
   /**
@@ -1269,7 +950,7 @@ export function renderWaferGallery(
    * wafer" is on, the picked wafers when no dies are selected, and otherwise the dies selected on every wafer (with a
    * row to narrow to this wafer's) when more than one wafer has some. `undefined` leaves it to the card's own selection.
    */
-  function cardDrilldownScope(cardIndex: number): { source: DrilldownSource; ctx: Partial<DrilldownContext>; narrowable?: boolean } | undefined {
+  function cardDrilldownScope(cardIndex: number): (DrilldownScope & { narrowable?: boolean }) | undefined {
     const direct = acrossSelectionSource() ?? pickedWafersSource(cardIndex);
     if (direct) return direct;
     const all = selectedOnCardsSource();
@@ -1279,7 +960,7 @@ export function renderWaferGallery(
 
   /** Right-click on a finding in the lot Summary panel: show it on the cards if it is not shown, then open the drilldown menu on all the dies it selected. */
   function onFindingMenu(id: string, row: HTMLElement, at: { x: number; y: number }): void {
-    if (activeLotFindingId !== id) row.click();
+    if (!shownOnCards.is('finding', id)) row.click();
     const anchor = gallerySummaryPanelEl;
     if (!anchor) return;
     // A finding that names wafers but no dies (a wafer's yield, say) opens on those whole wafers.
@@ -1288,7 +969,7 @@ export function renderWaferGallery(
     const sel = selected ?? (finding ? wholeWafersSource(findingWaferIndices(finding)) : undefined);
     if (!sel) return;
     // The selection is the finding's while it is the one shown: named for where it is, as clicked.
-    if (selected && finding && activeLotFindingId === id) {
+    if (selected && finding && shownOnCards.is('finding', id)) {
       const its = sel.source.items;
       sel.source = { ...sel.source, population: `${findingPlace(finding)}${its.length === 1 ? ` on ${its[0].label}` : `, across ${its.length} wafers`}` };
     }
@@ -1309,7 +990,7 @@ export function renderWaferGallery(
     currentItems.forEach((it, i) => {
       if (!it) return;
       if (it.isLotStack) stacked = true;
-      shares.push({ label: waferIdentityLabel(it) ?? it.label ?? `Wafer ${i + 1}`, dies: it.dies, waferIndex: i, wafer: it.wafer, passBins: passBinsOf(it), ringCount: requireRingCount(it, 'renderWaferGallery') });
+      shares.push(drilldownItem(it, i));
     });
     const defs = lot().tests.defs;
     const source = sourceFromBins(shares, kind, bins, defs, undefined, stacked);
@@ -1319,7 +1000,7 @@ export function renderWaferGallery(
       if (changeColour) void import('./drilldown.js').then(({ openChangeColourMenu }) => { if (anchor.isConnected) openChangeColourMenu(at, anchor, changeColour); });
       return;
     }
-    const base: DrilldownContext = { changeColour, plots: plotStore, getBinColors: () => sharedOpts.binColors ?? lotBinColors(), getReaderColors: readerColors, attributes: options.attributes, onSaveImage: exportHooks.onSaveImage, onSaveText: exportHooks.onSaveText, onLocateDie: (die, wi, tn) => locateOnCard(wi, die, tn) };
+    const base: DrilldownContext = { ...drilldownCtx(), changeColour };
     const own = bins.length > 1 ? sourceFromBins(shares, kind, [bin], defs, undefined, stacked) : null;
     const ctx: DrilldownContext = own ? { ...base, narrower: { label: `Only ${kind} bin ${bin}`, backLabel: 'All filtered bins', source: own, ctx: base } } : base;
     void import('./drilldown.js').then(({ openDrilldownMenu }) => {
@@ -1328,31 +1009,14 @@ export function renderWaferGallery(
   }
 
   /** Every die of the wafers on cards `indices`, as a source; `undefined` when there are none. */
-  function wholeWafersSource(indices: readonly number[] | null, kind = ''): { source: DrilldownSource; ctx: Partial<DrilldownContext> } | undefined {
-    const picked: DrilldownSource['items'] = [];
-    let stacked = false;
-    for (const i of [...(indices ?? [])].sort((a, b) => a - b)) {
-      const it = currentItems[i];
-      if (!it) continue;
-      if (it.isLotStack) stacked = true;
-      picked.push({ label: waferIdentityLabel(it) ?? it.label ?? `Wafer ${i + 1}`, dies: it.dies, waferIndex: i, wafer: it.wafer, passBins: passBinsOf(it), ringCount: requireRingCount(it, 'renderWaferGallery') });
-    }
-    if (picked.length === 0) return undefined;
-    const view = sharedOpts;
-    return {
-      source: {
-        items: picked,
-        population: picked.length === 1 ? `on ${picked[0].label}` : `on ${picked.length} ${kind}wafers`,
-        testDefs: lot().tests.defs,
-        activeTest: view.plotMode === 'value' ? view.activeTest : undefined,
-        notMeasuredReason: stacked ? LOT_STACK_REASON : undefined,
-      },
-      ctx: { plots: plotStore, getBinColors: () => sharedOpts.binColors ?? lotBinColors(), getReaderColors: readerColors, attributes: options.attributes, onSaveImage: exportHooks.onSaveImage, onSaveText: exportHooks.onSaveText, onLocateDie: (die, wi, tn) => locateOnCard(wi, die, tn) },
-    };
+  function wholeWafersSource(indices: readonly number[] | null, kind = ''): DrilldownScope | undefined {
+    const wanted = new Set(indices ?? []);
+    return drilldownScope(currentItems.map((it, i) => (it && wanted.has(i) ? it.dies : undefined)),
+      (n, only) => (only ? `on ${only}` : `on ${n} ${kind}wafers`), true);
   }
 
   /** The one card that has a selection, as a source; `undefined` when none or several do. */
-  function singleCardSelectionSource(): { source: DrilldownSource; ctx: Partial<DrilldownContext> } | undefined {
+  function singleCardSelectionSource(): DrilldownScope | undefined {
     let found: number | undefined;
     for (let i = 0; i < cardControllers.length; i++) {
       if ((cardControllers[i]?.getSelectedDies().length ?? 0) === 0) continue;
@@ -1378,18 +1042,6 @@ export function renderWaferGallery(
     if (!on) clearAllCardSelections();
     selectAcrossWafers = on;
     syncSelectAcrossBtn();
-  }
-
-  function applyDieZoneHighlight(dieKeys: string[], cardIndices?: number[]): void {
-    const keySet = new Set(dieKeys);
-    const targets = cardIndices ?? cardControllers.map((_, i) => i);
-    for (const ci of targets) {
-      const item = currentItems[ci];
-      const ctrl = cardControllers[ci];
-      if (!item || !ctrl) continue;
-      const matched = item.dies.filter(d => keySet.has(getDieKey(d)));
-      ctrl.setSelection(matched);
-    }
   }
 
   // ── Picking whole wafers ──────────────────────────────────────────────────
@@ -1422,7 +1074,7 @@ export function renderWaferGallery(
   }
 
   /** Every die of the picked wafers as a drilldown population — when `cardIndex`, the card asked, is one of them. */
-  function pickedWafersSource(cardIndex: number): { source: DrilldownSource; ctx: Partial<DrilldownContext> } | undefined {
+  function pickedWafersSource(cardIndex: number): DrilldownScope | undefined {
     if (pickedCards.size === 0 || !pickedCards.has(cardIndex)) return undefined;
     for (const n of cardSelectionCounts.values()) if (n > 0) return undefined;
     return wholeWafersSource([...pickedCards], 'picked ');
@@ -1450,7 +1102,7 @@ export function renderWaferGallery(
   }
 
   /** Open a wafer by index — the Wafer Yield rows only know the index, while
-   *  `openWindowForCard` wants the item too. */
+   *  `windows.open` wants the item too. */
   /**
    * A Wafer Yield row: that wafer in a window of its own, on its bins, as a yield opens from Insights. The wafer's own
    * item, never its card, which a stacked mode has turned into a stack.
@@ -1556,8 +1208,8 @@ export function renderWaferGallery(
 
         row.appendChild(labelSpan);
         row.appendChild(badge);
-        // Open this wafer in its own window — openWindowForCard already calls setSummaryVisible(true)
-        row.addEventListener('click', () => openWindowForCard(index, item));
+        // Open this wafer in its own window — `windows.open` already calls setSummaryVisible(true)
+        row.addEventListener('click', () => windows.open(index, item));
         gallerySummaryPanelEl.appendChild(row);
       }
     }
@@ -1654,29 +1306,14 @@ export function renderWaferGallery(
         plotMode:       sharedOpts.plotMode ?? 'hardBin',
         highlightBin:   sharedOpts.highlightBin,
         fallbackFormat: sharedOpts.fallbackFormat,
-        activeFindingId: activeLotFindingId,
+        activeFindingId: shownOnCards.id('finding'),
         warnings: (options.warnings?.display ?? true) ? currentWarnings : [],
         findingsNotice: findingsNotice(),
         onSaveText: exportHooks.onSaveText,
         attributes: options.attributes,
-        onFindingClick: (finding, row) => {
-          if (activeLotFindingId === finding.id) {
-            clearLotFindingHighlight();
-            restoreViewBeforeFinding();
-          } else {
-            panelView.remember();
-            applyLotFindingHighlight(finding, row);
-          }
-          renderGallerySummaryPanel();
-        },
-        activeTest: activeLotTest,
-        onTestClick: (testNumber) => {
-          const again = activeLotTest === testNumber;
-          if (!again) panelView.remember();
-          clearLotFindingHighlight();
-          if (again) restoreViewBeforeFinding(); else applyLotTestHighlight(testNumber);
-          renderGallerySummaryPanel();
-        },
+        onFindingClick: (finding, row) => shownOnCards.toggleFinding(finding, row),
+        activeTest: shownOnCards.id('test'),
+        onTestClick: testNumber => shownOnCards.toggleTest(testNumber),
         // An item's Chart link: its Worth a look card in Insights' Overview.
         onShowChart: insightsEnabled ? (key) => {
           setInsightsOpen(true);
@@ -1686,211 +1323,13 @@ export function renderWaferGallery(
         onWaferClick: openYieldWindow,
         // A bin: the cards filtered to it, as its legend entry does. A group's wafers, a wafer, a region, a functional
         // test: shown on the cards; again to clear.
-        activeSelection: activeLotSelection,
-        onShowDies: (sel) => {
-          if (sel.bin) {
-            filterToLotBinRow(sel.bin, !!sel.additive);
-            return;
-          }
-          const again = activeLotSelection === sel.key;
-          if (!again) panelView.remember();
-          clearLotFindingHighlight();
-          if (again) restoreViewBeforeFinding(); else applyLotSelection(sel);
-          renderGallerySummaryPanel();
-        },
+        activeSelection: shownOnCards.id('row'),
+        onShowDies: sel => shownOnCards.toggleRow(sel),
         dieListOptions: options.dieList, onLocateDie: (die, wi, tn) => locateOnCard(wi, die, tn),
         // The Summary button opens and closes the panel and Export ▾ holds its report and tables, so the panel draws
         // neither a close button nor those buttons.
         onExportActions: () => { /* listed by Export ▾ */ },
       };
-  }
-
-  /** The cards a finding is about, or `null` when it does not name any (in
-   *  which case there is no honest subset to scope a withheld test to). */
-  function findingWaferIndices(finding: StatsFinding): number[] | null {
-    const h = finding.highlight as { kind?: string; waferIndices?: number[] };
-    return h?.kind === 'wafer' && h.waferIndices?.length ? h.waferIndices : null;
-  }
-
-
-  /** Cards a finding put into value mode on a WITHHELD test, so it can be
-   *  taken back off it. See `applyLotFindingHighlight`. */
-  let findingScopedCards: number[] = [];
-
-  /** Return any finding-scoped cards to whatever the gallery as a whole is
-   *  showing. Reads `sharedOpts` rather than a saved snapshot: the shared mode
-   *  is what every other card is on, so this can never leave one card behind. */
-  function restoreFindingScopedCards(): void {
-    if (findingScopedCards.length === 0) return;
-    for (const i of findingScopedCards) {
-      cardControllers[i]?.setOptions({
-        plotMode: sharedOpts.plotMode, activeTest: sharedOpts.activeTest,
-      });
-    }
-    findingScopedCards = [];
-  }
-
-  /** Takes the active row off the cards, leaving the legend filter as it is. */
-  function releaseLotRow(keep?: (typeof cardControllers)[number]): void {
-    activeLotFindingId = null;
-    activeLotTest = null;
-    activeLotSelection = null;
-    clearFindingHighlight();
-    clearDieZoneHighlight(keep);
-    restoreFindingScopedCards();
-  }
-
-  function clearLotFindingHighlight(keep?: (typeof cardControllers)[number]): void {
-    releaseLotRow(keep);
-    updateShared({ highlightBin: undefined }, { fireCallback: false });
-  }
-
-  /** A legend click releases the active lot row: the user has changed what
-   *  the map shows, so the row no longer describes it. */
-  function releaseLotFindingForLegend(): void {
-    // A legend click is the user's own view: nothing is put back over it later.
-    panelView.forget();
-    if (!lotRowActive()) return;
-    clearLotFindingHighlight();
-    renderGallerySummaryPanel();
-  }
-
-  /**
-   * Plot `testNumber` on the cards: the whole gallery when the lot agrees about the test, otherwise only
-   * `wafers` (the ones the caller has reason to think it means the same thing on). A finding about a test
-   * and a "What stands out" row about a test both come here, so the two can never disagree about it.
-   */
-  function showTestOnCards(testNumber: number, wafers: number[] | null): void {
-    // A finding comes from PER-WAFER analysis, which reads that wafer's own
-    // testDefs — so its test number is meaningful for the wafers it names and
-    // not necessarily for any other. Switching the whole gallery to it was an
-    // unguarded write of `activeTest` that bypassed every reconciliation the
-    // merged list performs: click a `leakage` finding raised on one lot's
-    // wafers and every card plots its own `testValues[1001]`, which in a lot
-    // that calls 1001 `vth_n_mV` is a different physical quantity in
-    // different units, laid out as though it were one comparison.
-    //
-    // So: switch the whole gallery only when the population actually agrees
-    // about this test (it survived `mergeTestDefs`). Otherwise switch only the
-    // wafers named — they come from files that do agree, so the test is
-    // unambiguous for them — and leave everything else alone.
-    // `testDefs` (not `tests.defs`) so "nobody supplied any test
-    // definitions" reads as agreement, not disagreement: with nothing to
-    // reconcile there is nothing to contradict, and treating that as a
-    // collision would silently downgrade every finding click to per-card
-    // scoping for the many hosts that pass no `testDefs` at all.
-    const reconciled = lot().testDefs;
-    const agreed = reconciled === undefined || reconciled.some(d => d.testNumber === testNumber);
-    if (agreed) {
-      updateShared({ plotMode: 'value', activeTest: testNumber, highlightBin: undefined }, { fireCallback: false });
-    } else {
-      updateShared({ highlightBin: undefined }, { fireCallback: false });
-      // A withheld test with no wafer list has no honest target at all, so
-      // the plot mode is left exactly as it was rather than defaulting to the
-      // lot-wide switch — that default is the whole bug.
-      //
-      // Nor is there one in a stacked mode: the cards are then aggregates over
-      // the whole lot, not wafers, so a finding's `waferIndices` do not index
-      // them and poking `cardControllers[i]` would put a STACK into value mode
-      // on the very test the lot cannot agree about — aggregating one lot's
-      // nanoamps with another's millivolts per die position.
-      const stacked = STACKED_MODES.has(sharedOpts.plotMode ?? 'hardBin');
-      const scopeTo = stacked ? null : wafers;
-      if (scopeTo) {
-        for (const i of scopeTo) {
-          cardControllers[i]?.setOptions({ plotMode: 'value', activeTest: testNumber });
-        }
-        findingScopedCards = [...scopeTo];
-      }
-    }
-  }
-
-  /**
-   * A "What stands out" row about a test: plot it, and ring the dies it fails on each card. Scoped,
-   * when the lot disagrees about the test, to the wafers that report failures on it.
-   */
-  function applyLotTestHighlight(testNumber: number): void {
-    activeLotTest = testNumber;
-    const failing = (ci: number): string[] | undefined => currentItems[ci]?.statsSummary?.stats.testFailures?.[testNumber]?.dieKeys;
-    const wafers = currentItems.map((_, ci) => ci).filter(ci => failing(ci)?.length);
-    showTestOnCards(testNumber, wafers.length ? wafers : null);
-    clearDieZoneHighlight();
-    markWafers(wafers);
-    if (STACKED_MODES.has(sharedOpts.plotMode ?? 'hardBin')) return;
-    for (const ci of wafers) applyDieZoneHighlight(failing(ci)!, [ci]);
-  }
-
-  /**
-   * A panel row that is not a finding, a test or a bin: outline its wafers and ring its dies on each card.
-   */
-  function applyLotSelection(sel: DieSelection): void {
-    activeLotSelection = sel.key;
-    // A test that differs between groups: its values on the cards, the group's wafers outlined, no dies picked out.
-    if (sel.test !== undefined) showTestOnCards(sel.test, sel.waferIndices ?? null);
-    const byWafer = Object.entries(sel.dieKeysByWafer ?? {}).filter(([, keys]) => keys.length);
-    markWafers(sel.waferIndices ?? byWafer.map(([ci]) => Number(ci)));
-    if (STACKED_MODES.has(sharedOpts.plotMode ?? 'hardBin')) return;
-    for (const [ci, keys] of byWafer) applyDieZoneHighlight(keys, [Number(ci)]);
-  }
-
-  /** A click on a bin's row: the lot legend's toggle, releasing whatever row selected dies. Taking the last bin out puts
-   *  back the view the panel changed from. */
-  function filterToLotBinRow(bin: NonNullable<DieSelection['bin']>, additive: boolean): void {
-    const next = binRowFilter(bin, additive, { plotMode: sharedOpts.plotMode ?? 'hardBin', highlightBin: sharedOpts.highlightBin });
-    if (next.highlightBin !== undefined) panelView.remember();
-    if (lotRowActive()) {
-      releaseLotRow();
-      renderGallerySummaryPanel();
-    }
-    if (next.highlightBin !== undefined) updateShared(next, { fireCallback: false });
-    else {
-      updateShared({ highlightBin: undefined }, { fireCallback: false });
-      restoreViewBeforeFinding();
-    }
-  }
-
-  function applyLotFindingHighlight(finding: StatsFinding, row?: HTMLButtonElement): void {
-    activeLotSelection = null;
-    // Toggle off if already active.
-    if (activeLotFindingId === finding.id) {
-      clearLotFindingHighlight();
-      return;
-    }
-
-    activeLotFindingId   = finding.id;
-    activeLotTest        = null;
-    if (row) {
-      row.style.background = CLR.bgActive;
-      row.style.fontWeight = '600';
-    }
-
-    // Switch to the mode that makes this finding's data visible, with the legend
-    // filtered to the finding's own bin (none for a yield or test finding), so
-    // the legend never names a different bin from the finding.
-    restoreFindingScopedCards();
-    const { kind, index } = finding.variable;
-    if (kind === 'test') {
-      showTestOnCards(index ?? 0, findingWaferIndices(finding));
-    } else {
-      const hasHardBins = currentItems.some(it => it?.dies?.some(d => d.hbin != null));
-      const lotPassBins = new LotModel(currentItems).passBins;
-      updateShared({ plotMode: findingPlotMode(finding, sharedOpts.plotMode, hasHardBins), highlightBin: findingBin(finding, lotPassBins, hasHardBins) }, { fireCallback: false });
-    }
-
-    // Clear all card outlines and die zone selections before applying new ones.
-    clearFindingHighlight();
-    clearDieZoneHighlight();
-
-    // The finding's dies on each card (`findingDiesByWafer`, the rule a presentation's maps of an item follow): some
-    // wafers outlined, each with its own dies; or the same dies on every card.
-    const covered = findingDiesByWafer(finding, ci => currentItems[ci]?.statsSummary?.findings);
-    if (!covered.allWafers) {
-      markWafers([...covered.byWafer.keys()]);
-      for (const [ci, dieKeys] of covered.byWafer) if (dieKeys.length) applyDieZoneHighlight(dieKeys, [ci]);
-    } else {
-      const dieKeys = covered.byWafer.get(-1);
-      if (dieKeys?.length) applyDieZoneHighlight(dieKeys);
-    }
   }
 
   function lotSummaryOpen(): boolean {
@@ -1909,20 +1348,27 @@ export function renderWaferGallery(
   let chromeFit: ChromeFit | null = null;
   let syncExportBtn: (() => void) | null = null;
 
+  /** Puts the panel below the cards when there is no room beside them. */
+  let panelStack: { disconnect: () => void } | null = null;
+
+  /** The lot's Summary panel, in the look it has in a gallery. */
+  function createGalleryPanel(placement: 'right' | 'left', open: boolean): HTMLDivElement {
+    const panel = createSummaryPanelEl(placement, EDGE_GUTTER, container.ownerDocument, onFindingMenu);
+    // Sticky within the body row, beside the grid, whose own stacking is isolated: the two are never compared.
+    Object.assign(panel.style, { maxHeight: 'calc(100vh - 80px)', position: 'sticky', top: '8px', flexDirection: 'column', display: open ? 'flex' : 'none' });
+    return panel;
+  }
+
   /** The lot's Summary panel, closed, for a gallery whose first analysis arrives after it was drawn. */
   function mountLateSummaryPanel(): void {
-    gallerySummaryPanelEl = createSummaryPanelEl('right', EDGE_GUTTER, container.ownerDocument, onFindingMenu);
-    gallerySummaryPanelEl.style.maxHeight = 'calc(100vh - 80px)';
-    gallerySummaryPanelEl.style.position  = 'sticky';
-    gallerySummaryPanelEl.style.top       = '8px';
-    gallerySummaryPanelEl.style.flexDirection = 'column';
-    gallerySummaryPanelEl.style.display   = 'none';
+    gallerySummaryPanelEl = createGalleryPanel('right', false);
     const placement = summaryPanelOpts?.placement ?? 'right';
     if (placement === 'left') {
       bodyEl.insertBefore(gallerySummaryPanelEl, gridEl);
     } else {
       bodyEl.appendChild(gallerySummaryPanelEl);
     }
+    panelStack = stackPanelWhenNarrow(bodyEl, gridEl, gallerySummaryPanelEl, 'page');
   }
 
   function refreshLotSummaryButton(): void {
@@ -2058,7 +1504,7 @@ export function renderWaferGallery(
 
     function pickEntry(entry: ModeEntry, menu: HTMLElement): void {
       // The reader's own choice of view: nothing saved is put back over it.
-      panelView.forget();
+      shownOnCards.forgetView();
       if (entry.activeTest !== undefined) {
         updateShared({ plotMode: 'value', activeTest: entry.activeTest, activeMetadataKey: undefined, logScale: entry.logScale });
       } else if (entry.activeMetadataKey !== undefined) {
@@ -2113,7 +1559,8 @@ export function renderWaferGallery(
   );
   syncPaletteBtn();
 
-  const hasReticleInItems = items.some(it => typeof it !== 'function' && ((it as WaferMapDisplayItem).reticles?.length ?? 0) > 0);
+  /** Read when the menu opens: `setItems` or a wafer that arrives later can bring the first reticle. */
+  const hasReticle = (): boolean => galleryItems.source.some(it => (it?.reticles?.length ?? 0) > 0);
 
   // Resolve the shared active test's def (the one all value cards show) — gates the
   // pass/fail display entries, the "Colour bar range" button, and the log-scale button,
@@ -2376,7 +1823,7 @@ export function renderWaferGallery(
 
   const galleryOverlayRows = (): CheckMenuRow[] => overlayMenuRows(
       sharedOpts,
-      hasReticleInItems,
+      hasReticle(),
       {
         functionalActive: activeTestIsFunctional(),
         hasLimits: activeTestHasLimits() && !activeTestIsFunctional(),
@@ -2866,7 +2313,7 @@ export function renderWaferGallery(
       plotStore, onPickPlotsFile: options.insights?.onPickPlotsFile, report: options.insights?.report,
       showPatMap: () => {
         setInsightsOpen(false);
-        panelView.forget();
+        shownOnCards.forgetView();
         updateShared({ plotMode: 'metadata', activeTest: undefined, activeMetadataKey: PAT_MODE_KEY, passFailDisplay: 'off' });
       },
       // A Worth a look card's Show on map: back to the cards, showing the item as its row in the Summary panel does, with
@@ -2876,25 +2323,17 @@ export function renderWaferGallery(
         const lead = item?.chips[0];
         if (target.kind === 'test' && lead?.target.kind === 'test' && lead.waferIndices?.length) {
           // A test that differs between groups: its values, with the group's wafers outlined, as its panel row shows it.
-          panelView.remember();
-          clearLotFindingHighlight();
-          applyLotSelection({ key: `testgroup:${lead.target.testNumber}:${lead.waferIndices.join(',')}`, label: lead.label, test: lead.target.testNumber, waferIndices: lead.waferIndices });
+          shownOnCards.showRow({ key: `testgroup:${lead.target.testNumber}:${lead.waferIndices.join(',')}`, label: lead.label, test: lead.target.testNumber, waferIndices: lead.waferIndices });
         } else if (target.kind === 'test') {
-          panelView.remember();
-          clearLotFindingHighlight();
-          applyLotTestHighlight(target.testNumber);
+          shownOnCards.showTest(target.testNumber);
         } else if (target.kind === 'finding') {
           const lotNow = lotStats();
           const finding = lotNow ? synthesisSource(lotNow).findings.find(f => f.id === target.id) : undefined;
-          if (finding) {
-            if (activeLotFindingId !== finding.id) { panelView.remember(); applyLotFindingHighlight(finding); }
-          }
+          if (finding && !shownOnCards.is('finding', finding.id)) shownOnCards.showFinding(finding);
         } else if (target.kind === 'group' && target.waferIndices?.length) {
           // A group's wafers, outlined, as its row in the panel does.
-          panelView.remember();
-          clearLotFindingHighlight();
           // The key its panel row has (one per item: a group's yield and its ring pass rate outline the same wafers).
-          applyLotSelection({ key: `${item ? synthesisKey(item) : `group:${target.field}`}:${target.waferIndices.join(',')}`, label: target.field, waferIndices: target.waferIndices });
+          shownOnCards.showRow({ key: `${item ? synthesisKey(item) : `group:${target.field}`}:${target.waferIndices.join(',')}`, label: target.field, waferIndices: target.waferIndices });
         }
         setLotSummaryOpen(true);
         renderGallerySummaryPanel();
@@ -3292,21 +2731,9 @@ export function renderWaferGallery(
   // defaultOpen: true starts the auto-mounted panel visible.
   {
     if (summaryPanelOpts?.placement) {
-      const placement = summaryPanelOpts.placement;
-      gallerySummaryPanelEl = createSummaryPanelEl(placement, EDGE_GUTTER, container.ownerDocument, onFindingMenu);
-      gallerySummaryPanelEl.style.maxHeight = 'calc(100vh - 80px)';
-      gallerySummaryPanelEl.style.position  = 'sticky';
-      gallerySummaryPanelEl.style.top       = '8px';
-      gallerySummaryPanelEl.style.display   = 'flex';
-      gallerySummaryPanelEl.style.flexDirection = 'column';
+      gallerySummaryPanelEl = createGalleryPanel(summaryPanelOpts.placement, true);
     } else if (currentLotStats || lotStats() || hasAnyPerWaferFindings()) {
-      const openOnMount = !!summaryPanelOpts?.defaultOpen;
-      gallerySummaryPanelEl = createSummaryPanelEl('right', EDGE_GUTTER, container.ownerDocument, onFindingMenu);
-      gallerySummaryPanelEl.style.maxHeight = 'calc(100vh - 80px)';
-      gallerySummaryPanelEl.style.position  = 'sticky';
-      gallerySummaryPanelEl.style.top       = '8px';
-      gallerySummaryPanelEl.style.flexDirection = 'column';
-      gallerySummaryPanelEl.style.display   = openOnMount ? 'flex' : 'none';
+      gallerySummaryPanelEl = createGalleryPanel('right', !!summaryPanelOpts?.defaultOpen);
       renderGallerySummaryPanel();
     }
   }
@@ -3473,89 +2900,17 @@ export function renderWaferGallery(
   markRoot(bodyEl);
   container.appendChild(stickyHeaderEl);
   container.appendChild(bodyEl);
+  if (gallerySummaryPanelEl) panelStack = stackPanelWhenNarrow(bodyEl, gridEl, gallerySummaryPanelEl, 'page');
   const stopFollowingBackdrop = followBackdrop(stickyHeaderEl, CLR.canvasBg);
 
   // ── Bin legend ─────────────────────────────────────────────────────────────
 
-  interface LotLegendEntry { key: number | string; color: string; label: string; count: number; percent: number | undefined }
-  interface LotLegend {
-    mode: PlotMode;
-    caption: string;
-    /** Passing and judged dies of the whole lot, in the bin modes. */
-    yield?: { passing: number; judged: number };
-    /** Pass bins first, then failing bins by die count; a field's values in the order the cards colour them. */
-    entries: LotLegendEntry[];
-  }
-
-  /**
-   * The lot's legend: what each colour on the cards means, over every visible wafer. One rule for the strip above the
-   * grid and for the saved gallery image. `undefined` in a mode whose cards have no categories, or with none to name.
-   */
-  function lotLegend(): LotLegend | undefined {
-    const mode = sharedOpts.plotMode ?? 'hardBin';
-    if (!BIN_LEGEND_MODES.has(mode)) return undefined;
-    const resolvedItems = currentItems.filter((it): it is WaferMapDisplayItem => it != null && !galleryItems.isHidden(it));
-
-    if (mode === 'metadata') {
-      const key = sharedOpts.activeMetadataKey;
-      if (!key) return undefined;
-      const tally = countLegendPopulation(resolvedItems, die => metadataCategoricalValue(die.metadata?.[key]));
-      // The SAME ordered list the cards colour from, not a second natural sort of this legend's own tally. A comment used
-      // to ask the two orderings to stay in step and nothing made them — they agreed only while every wafer happened to
-      // carry every value. Values seen only by an unresolved card can't appear in the tally, so anything the order lists
-      // but this legend has no count for is dropped rather than shown as an empty swatch.
-      const values = (sharedMetadataValueOrder()?.values ?? [...tally.counts.keys()].sort(compareNatural))
-        .filter(v => tally.counts.has(v));
-      if (!values.length) return undefined;
-      const field = currentItems.flatMap(it => it?.metadataFields ?? []).find(f => f.key === key)
-        ?? (key === PAT_MODE_KEY ? PAT_MODE_FIELD : undefined);
-      return {
-        mode,
-        // Resolved exactly as `buildMapTitle` resolves it for a card title (field label, else prettyKey of the key), so
-        // this legend and any card title that IS drawn cannot disagree.
-        caption: field?.label ?? prettyKey(key),
-        entries: values.map((value, index) => {
-          const def = field?.values?.find(v => v.value === value);
-          const count = tally.counts.get(value) ?? 0;
-          return {
-            key: value, color: def?.color ?? metadataValueColor(index, drawColors()), label: def?.label ?? value,
-            count, percent: tally.total > 0 ? (count / tally.total) * 100 : undefined };
-        }) };
-    }
-
-    const tally = countLegendPopulation(resolvedItems, die => (mode === 'softBin' ? die.sbin : die.hbin) ?? undefined, passBinsOf);
-    // The same gallery-wide assignment every card was given, so each swatch names the colour the dies actually carry.
-    const colors = sharedOpts.binColors ?? lotBinColors();
-    // Pass bins first, then failing bins by die count — `sortBinsForDisplay`, the one order every bin list uses (per-card
-    // canvas legend, Summary panel, report, Insights pareto). This strip used to sort by number to keep a swatch still
-    // under the pointer, but a program with dozens of bins is read for its biggest failures first, and a number-ordered
-    // strip beside count-ordered panels showed one lot two ways.
-    // Pass status comes from the resolved colours, never `passBins`: those are HARD bin numbers, and a soft bin passes
-    // when every die carrying it does.
-    const bins = sortBinsForDisplay(tally.counts.entries(), mode === 'softBin' ? colors.pass.soft : colors.pass.hard)
-      .map(([bin]) => bin);
-    if (!bins.length) return undefined;
-    // Hard and soft bins have independent number spaces — pick the correct defs for the active mode. Collected from the
-    // items (defs live on WaferMapResult, not on sharedOpts), first occurrence of a bin number wins.
-    const names = new Map<number, string | undefined>();
-    for (const d of currentItems.flatMap(it => (mode === 'softBin' ? it?.sbinDefs : it?.hbinDefs) ?? [])) {
-      if (!names.has(d.bin)) names.set(d.bin, d.name);
-    }
-    const fills = mode === 'softBin' ? colors.soft : colors.hard;
-    return {
-      mode,
-      // Hard and soft bins are INDEPENDENT number spaces — "Bin 3" means two different things depending on the mode — so
-      // an unlabelled row of bin swatches is genuinely ambiguous.
-      caption: MODE_LABELS[mode],
-      ...(tally.total > 0 ? { yield: { passing: tally.pass, judged: tally.total } } : {}),
-      entries: bins.map(bin => {
-        const name = names.get(bin);
-        const count = tally.counts.get(bin) ?? 0;
-        return {
-          key: bin, color: fills.get(bin) ?? NO_DATA_FILL, label: name ? `${bin} · ${name}` : `Bin ${bin}`,
-          count, percent: tally.total > 0 ? (count / tally.total) * 100 : undefined };
-      }) };
-  }
+  /** The lot's legend for what the cards show now (galleryLegend.ts). */
+  const legendNow = (): LotLegend | undefined => lotLegend({
+    items: currentItems, shown: currentItems.filter((it): it is WaferMapDisplayItem => it != null && !galleryItems.isHidden(it)),
+    shared: sharedOpts, colors: () => sharedOpts.binColors ?? lotBinColors(), passBinsOf,
+    valueOrder: () => sharedMetadataValueOrder()?.values, dataColors: drawColors(),
+  });
 
   function rebuildLegend(): void {
     legendEl.innerHTML = '';
@@ -3591,111 +2946,18 @@ export function renderWaferGallery(
     // The bin swatches key off the cards on the grid — with Insights open the grid is replaced by the chart suite, so
     // the row has nothing left to key against and is dropped; the metadata row above it stays, so the strip never moves
     // or disappears when switching between gallery and Insights.
-    const legend = insightsOpen ? undefined : lotLegend();
+    const legend = insightsOpen ? undefined : legendNow();
     if (!legend) {
       legendEl.style.display = 'none';
       return;
     }
     legendEl.style.display = 'flex';
 
-    const binsRow = container.ownerDocument.createElement('div');
-    Object.assign(binsRow.style, {
-      display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: `${SPACE.sm} ${SPACE.xl}`,
-      // A lot can carry dozens of bins, and each entry is now wider than a bare
-      // swatch+label was — so an unbounded wrapped strip would push the cards
-      // off screen on exactly the lots where the legend matters most. Bounded
-      // to roughly three rows and scrolled past that; the share bar sits below
-      // and stays visible, so the population split never scrolls away.
-      maxHeight: '86px', overflowY: 'auto', overflowX: 'hidden' } as Partial<CSSStyleDeclaration>);
-    legendEl.appendChild(binsRow);
-
-    // What this row of swatches is keyed on. It matters most here of anywhere: a card draws its own legend with a
-    // "Hard bin"/"Soft bin" title from `buildMapTitle`, but that legend is suppressed below BIN_LEGEND_MIN_CANVAS_W/H
-    // (toCanvas.ts) — at gallery card sizes this shared strip is frequently the ONLY legend on screen.
-    const captionEl = container.ownerDocument.createElement('span');
-    captionEl.textContent = legend.caption;
-    Object.assign(captionEl.style, {
-      fontSize:      FONT.body,
-      fontWeight:    '700',
-      letterSpacing: TRACKING,
-      textTransform: 'uppercase',
-      color:         CLR.label,
-      flexShrink:    '0' } as Partial<CSSStyleDeclaration>);
-    binsRow.appendChild(captionEl);
-
-    // Yield, in bin modes only. Deliberately not shown for metadata mode: a
-    // metadata field has no pass/fail notion, and a yield figure printed beside
-    // one would be describing a different question from the swatches under it.
-    //
-    // It needs no separate computation and cannot disagree with the Summary
-    // panel: the legend population is already exactly the yield-eligible one
-    // (partial and edge-excluded dies excluded, above), and every die in it is
-    // judged by its OWN wafer's pass bins (diePassStatus, the rule yield uses),
-    // counted in the same pass as the swatches. Summing a pass-bin list over the
-    // bin tally was wrong twice over: in soft-bin mode it applied hard-bin
-    // numbers to soft bins (~0% for most programs), and a gallery of wafers built
-    // with different pass bins has no single list to sum.
-    if (legend.yield) {
-      const yieldEl = container.ownerDocument.createElement('span');
-      yieldEl.textContent = yieldText(legend.yield);
-      Object.assign(yieldEl.style, {
-        fontSize: FONT.body, fontWeight: '700', color: CLR.value,
-        whiteSpace: 'nowrap', flexShrink: '0' } as Partial<CSSStyleDeclaration>);
-      // The denominator, stated rather than implied — the whole point of the
-      // numbers on this strip is that the population is named, not guessed at.
-      const ofEl = container.ownerDocument.createElement('span');
-      ofEl.textContent = yieldPopulationText(legend.yield);
-      Object.assign(ofEl.style, {
-        fontSize: FONT.body, color: CLR.label, whiteSpace: 'nowrap', flexShrink: '0' } as Partial<CSSStyleDeclaration>);
-      binsRow.appendChild(yieldEl);
-      binsRow.appendChild(ofEl);
-    }
-
-    if (legend.mode === 'metadata') {
-      const activeValues = asList(sharedOpts.highlightMetadataValue);
-      for (const entry of legend.entries) {
-        const value = entry.key as string;
-        renderLegendSwatchRow(binsRow, {
-          color: entry.color, isActive: activeValues.includes(value), label: entry.label,
-          count: entry.count, percent: entry.percent,
-          onClick: (additive) => {
-            const next = toggleHighlight(sharedOpts.highlightMetadataValue, value, additive);
-            releaseLotFindingForLegend();
-            updateShared({ highlightMetadataValue: next });
-          } });
-      }
-      return;
-    }
-
-    const activeBins = asList(sharedOpts.highlightBin);
-    const kind = legend.mode === 'softBin' ? 'soft' : 'hard';
-    for (const entry of legend.entries) {
-      const bin = entry.key as number;
-      renderLegendSwatchRow(binsRow, {
-        color: entry.color, isActive: activeBins.includes(bin), label: entry.label,
-        count: entry.count, percent: entry.percent,
-        onMenu: (at, anchor) => openBinLegendMenu(kind, bin, at, anchor),
-        hint: options.onEditBinColor ? `${entry.label} · right-click to change its colour` : undefined,
-        onClick: (additive) => {
-          const next = toggleHighlight(sharedOpts.highlightBin, bin, additive);
-          releaseLotFindingForLegend();
-          updateShared({ highlightBin: next });
-        } });
-    }
-
-    // One stacked proportional bar, segments in DESCENDING count — the pareto
-    // reading, without reordering the swatches above it. A strip of per-bin
-    // bars would need a row each and would not fit a horizontal legend; one bar
-    // shows the same split in a single row, and reads at a glance in a way a
-    // column of percentages does not.
-    const counted = legend.entries.reduce((n, e) => n + e.count, 0);
-    if (counted > 0 && legend.entries.length > 1) {
-      legendEl.appendChild(buildShareBar(
-        container.ownerDocument,
-        [...legend.entries].sort((a, b) => b.count - a.count).map(({ color, count, label }) => ({ color, count, label })),
-        counted,
-      ));
-    }
+    drawLegendStrip(legendEl, legend, () => sharedOpts, {
+      onHighlight: change => { shownOnCards.releaseForLegend(); updateShared(change); },
+      onBinMenu: openBinLegendMenu,
+      coloursEditable: !!options.onEditBinColor,
+    });
   }
 
   // ── Stacked-mode aggregation helpers ──────────────────────────────────────
@@ -3842,66 +3104,6 @@ export function renderWaferGallery(
 
   // ── Card building ──────────────────────────────────────────────────────────
 
-  /**
-   * A wafer's own label already covers identity (typically lot · waferId) —
-   * the rest of its metadata (product, testProgram, operator, temperature,
-   * etc.) is otherwise only visible via the die hover tooltip. Rather than a
-   * floating badge duplicating the label text, the identity label itself
-   * becomes the expand affordance: a chevron reveals the full field set as
-   * an overlay, only when there's anything to show. Shared by the grid
-   * card's own header and the detached-window paths (real popup and in-page
-   * floating-window fallback) so all three read identically — `doc` is
-   * accepted explicitly since a real popup is a *different* document than
-   * the one this function is otherwise called from.
-   */
-  function buildIdentityHeaderRow(
-    doc: Document,
-    label: string,
-    metadata: import('../core/metadata.js').WaferMetadata | undefined,
-  ): { wrap: HTMLDivElement; metaPanel: HTMLDivElement | null } {
-    const wrap = doc.createElement('div');
-    Object.assign(wrap.style, { display: 'flex', alignItems: 'center', gap: SPACE.xs, flex: '1', minWidth: '0' });
-    const labelEl = doc.createElement('span');
-    labelEl.textContent = label;
-    Object.assign(labelEl.style, {
-      fontWeight: '700', fontSize: FONT.sub, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' });
-    wrap.appendChild(labelEl);
-    const metaPanel = attachExpandableMetadata(doc, wrap, label, metadata, options.attributes);
-    return { wrap, metaPanel };
-  }
-
-  /**
-   * For a wafer opened into a wmap-owned overlay (`openModal`/`openFloatingWindow`,
-   * both built on `openOverlay` in toolbar.ts) — that overlay chrome already has
-   * its own always-visible title element (`data-wmap-window-title`); augment it
-   * in place with the same chevron/expand-panel affordance every other wafer
-   * view uses, rather than mounting a second competing header via
-   * `buildIdentityHeaderRow`. toolbar.ts's overlay stays wafer-metadata-agnostic
-   * (it has no idea what `WaferMetadata` is) — this wiring lives here instead.
-   * Shared by the gallery's in-page floating-window detach fallback and the
-   * Insights tab's "open this wafer" modal — both are `OverlayHandle`s with an
-   * identical title/content-wrap shape, so one function covers both call sites.
-   * No-ops if the overlay wasn't given a title, or the wafer has no metadata.
-   */
-  function augmentOverlayTitleWithMetadata(
-    handle: OverlayHandle,
-    label: string,
-    metadata: import('../core/metadata.js').WaferMetadata | undefined,
-  ): void {
-    const titleEl = handle.box.querySelector<HTMLElement>('[data-wmap-window-title]');
-    if (!titleEl || metadataEntries(metadata ?? {}).length === 0) return;
-
-    const titleParent = titleEl.parentElement;
-    const titleWrap = container.ownerDocument.createElement('div');
-    Object.assign(titleWrap.style, { display: 'flex', alignItems: 'center', gap: SPACE.xs, flex: '1', minWidth: '0' });
-    titleParent?.insertBefore(titleWrap, titleEl);
-    titleWrap.appendChild(titleEl);
-    const metaPanel = attachExpandableMetadata(container.ownerDocument, titleWrap, label, metadata, options.attributes);
-    if (!metaPanel) return;
-    handle.contentWrap.style.position = 'relative';
-    handle.contentWrap.appendChild(metaPanel);
-  }
-
   /** A small map's name and yield: a button that opens the wafer, since the card has no controls of its own. */
   function smallCardName(label: string, yieldPercent: number | null, open: () => void): HTMLElement {
     const b = container.ownerDocument.createElement('button');
@@ -3957,8 +3159,8 @@ export function renderWaferGallery(
       flexShrink:     '0',
       gap: SPACE.sm });
     const { wrap: identityWrap, metaPanel } = small
-      ? { wrap: smallCardName(waferDisplayLabel(item, cardIndex), item.yield?.yieldPercent ?? null, () => openWindowForCard(cardIndex, item)), metaPanel: null }
-      : buildIdentityHeaderRow(document, waferDisplayLabel(item, cardIndex), item.wafer.metadata ?? undefined);
+      ? { wrap: smallCardName(waferDisplayLabel(item, cardIndex), item.yield?.yieldPercent ?? null, () => windows.open(cardIndex, item)), metaPanel: null }
+      : buildIdentityHeaderRow(document, waferDisplayLabel(item, cardIndex), item.wafer.metadata ?? undefined, options.attributes);
     header.appendChild(identityWrap);
 
     // Expand button — toggles between "detach into its own window" and, once
@@ -4068,7 +3270,7 @@ export function renderWaferGallery(
       // The shared plot list only — the card is not an Insights host (`enabled`
       // stays off); it needs the plots to offer them on its selected dies.
       insights:        cardInsights,
-      onExpand:        () => openWindowForCard(cardIndex, item),
+      onExpand:        () => windows.open(cardIndex, item),
       // The card's own header already shows item.label (wafer identity), and
       // the gallery's shared legend strip already shows lot-level metadata —
       // the per-map badge would be pure duplication here (worse: on a small
@@ -4088,7 +3290,7 @@ export function renderWaferGallery(
     // In-gallery: hide scene controls (gallery bar owns them) and summary button.
     ctrl.setViewControlsVisible(false);
     ctrl.setSummaryVisible(false);
-    expandBtn.onclick = () => openWindowForCard(cardIndex, item);
+    expandBtn.onclick = () => windows.open(cardIndex, item);
 
     // A wafer the page filter drops whole has no card; its slot stays so card indexes keep matching the source.
     if (galleryItems.isHidden(item)) card.style.display = 'none';
@@ -4098,22 +3300,22 @@ export function renderWaferGallery(
   /** Sync a card's header button to reflect whether its canvas is currently
    * detached into its own window — "expand" when attached, "reattach" when a
    * still-linked window exists for it. A card whose window has been unlinked
-   * (see unlinkAllDetachedWindows) has no grid slot to sync, so this is only
+   * (see `CardWindows.unlinkAll`) has no grid slot to sync, so this is only
    * called for indices that are still live in the current cardControllers array. */
   function updateExpandBtn(cardIndex: number): void {
     const btn = cardExpandBtns[cardIndex];
     if (!btn) return;
-    const win = [...detachedWindows.values()].find(w => w.cardIndex === cardIndex);
-    if (win) {
+    const windowId = windows.of(cardIndex);
+    if (windowId !== undefined) {
       btn.innerHTML = ICONS.minimize;
       btn.setAttribute('aria-label', 'Reattach to gallery');
       setHint(btn, 'Put this wafer back in the gallery');
-      btn.onclick = () => reattachOrDiscard(win.id);
+      btn.onclick = () => windows.reattach(windowId);
     } else {
       btn.innerHTML = ICONS.expand;
       btn.setAttribute('aria-label', 'Open full view');
       setHint(btn, 'Open this wafer in a larger window');
-      btn.onclick = () => openWindowForCard(cardIndex, currentItems[cardIndex]);
+      btn.onclick = () => windows.open(cardIndex, currentItems[cardIndex]);
     }
   }
 
@@ -4124,10 +3326,10 @@ export function renderWaferGallery(
     // WaferMapDisplayItem carries no stable id to remap by. Unlink rather than
     // close: the window's own controller/canvas/toolbar keep working exactly as
     // before, it just loses its "reattachable to a grid slot" relationship.
-    unlinkAllDetachedWindows();
+    windows.unlinkAll();
 
     getOpenMenu()?.remove(); setOpenMenu(null);
-    clearLotFindingHighlight();
+    shownOnCards.clear();
     currentItems = [];
     // Picks and selection sizes belong to the cards just discarded.
     pickedCards.clear();
@@ -4365,191 +3567,7 @@ export function renderWaferGallery(
   // Initial gallery summary panel render
   if (gallerySummaryPanelEl) renderGallerySummaryPanel();
 
-  // ── Detached windows ─────────────────────────────────────────────────────────
-  // Non-modal: the gallery grid stays fully interactive while any number of
-  // cards are detached into their own floating windows (an engineer comparing
-  // several wafers at once). See DetachedWindow above and buildCards()'s
-  // unlinkAllDetachedWindows() call for what happens when the grid rebuilds.
-
-  /** Replace a grid card's live canvas with a small "detached" placeholder —
-   * the card's own controller was destroyed at detach time (its popup window
-   * has the only live view of that wafer while detached), so the grid slot
-   * needs *something* occupying its layout space until reattach. */
-  /**
-   * `inOwnWindow` says which path actually ran. The copy used to be the fixed
-   * string "Detached — open in its own window", which is accurate for a real
-   * popup and wrong for the in-page fallback: with popups blocked the wafer
-   * opens in a floating window inside this same page, and the vacated card
-   * still described an outcome that had not happened. The caller knows which
-   * it got, so it passes that in rather than the card guessing.
-   *
-   * "Detached" also went — it is implementation vocabulary. The user's model
-   * is that the wafer was opened somewhere, not that it was reparented.
-   */
-  function showDetachedPlaceholder(cardIndex: number, inOwnWindow: boolean): void {
-    const wrapper = cardContainers[cardIndex];
-    if (!wrapper) return;
-    wrapper.innerHTML = '';
-    Object.assign(wrapper.style, { alignItems: 'center', justifyContent: 'center' });
-    const note = container.ownerDocument.createElement('span');
-    note.textContent = inOwnWindow
-      ? 'Opened in its own window'
-      : 'Opened in the wafer viewer';
-    Object.assign(note.style, { color: CLR.label, fontSize: FONT.body, textAlign: 'center', padding: '0 12px' });
-    wrapper.appendChild(note);
-  }
-
-  function openWindowForCard(cardIndex: number, item: WaferMapDisplayItem): void {
-    // This intentionally looks different from renderWaferMap's own "Expand"
-    // (a modal with wmap's own drawn chrome) — a real popup's OS/browser
-    // title bar can't be suppressed or restyled, only sized. See
-    // `openDetachWindow`'s own doc comment (toolbar.ts) for the full
-    // rationale and the possible future change (forcing the
-    // `openFloatingWindow` fallback branch everywhere) that was deliberately
-    // not taken, and why.
-    //
-    // Guard re-entrancy — other callers (e.g. the findings-index row) could
-    // race a double-open on the same card.
-    for (const w of detachedWindows.values()) if (w.cardIndex === cardIndex) return;
-
-    const label = waferDisplayLabel(item, cardIndex);
-    const id = nextWindowId++;
-    // The grid card's own current view state (plot mode, active test, etc.)
-    // — read before it's destroyed below, so the detached window opens
-    // showing the same thing the card was, not the gallery's shared default.
-    const liveOptions = cardControllers[cardIndex]?.getOptions();
-
-    const popupWin = openDetachWindow(label);
-    // A real popup: full OS-window behaviour, can be dragged outside the host
-    // window's own bounds. Falls back below when unavailable (a blocked
-    // popup — e.g. Tauri's WebView, where window.open() silently returns null
-    // — and no custom setDetachWindowOpener is registered).
-    if (popupWin) {
-      const doc = popupWin.document;
-      // A window.open('', ...) popup already has a valid, empty document (with
-      // <html><head></head><body></body></html>) — document.write() is
-      // unnecessary here and, in at least some engines, appears to leave the
-      // document in a state where later ResizeObserver callbacks silently stop
-      // firing. Building directly via DOM APIs avoids that risk entirely.
-      doc.title = label;
-      Object.assign(doc.documentElement.style, { height: '100%' });
-      // A popup starts as a bare, unstyled document — it never gets the host
-      // page's own font/CSS reset, so set the library's own font stack
-      // explicitly rather than silently falling back to the browser default.
-      // Its ground and text come from the copied tokens below, the map area's own, so the
-      // header above the map is never the browser's white on a dark theme.
-      Object.assign(doc.body.style, {
-        margin: '0', height: '100vh', overflow: 'hidden', display: 'flex', flexDirection: 'column',
-        fontFamily: FONT.family, background: CLR.canvasBg, color: CLR.text });
-      // The popup's documentElement has none of the host page's --wmap-* theme
-      // values (it's an unrelated document) — copy them across, and keep them
-      // synced with later host theme changes (see syncWmapPopupTheme's own doc
-      // comment). Read from the gallery's own render container, not
-      // document.documentElement — getComputedStyle resolves the full cascade
-      // *down to* that element, so this also picks up a --wmap-* override set
-      // on some nearer ancestor of the container rather than on <html> itself
-      // (a host that only themes its own widget wrapper, not the whole page).
-      // Reading from documentElement would silently miss that and copy the
-      // fallback defaults instead.
-      copyWmapThemeTokens(container, doc.documentElement);
-      const stopThemeSync = syncWmapPopupTheme(container, doc.documentElement, () => ctrl.setOptions({}));
-
-      // In-content banner: the OS window/tab title is the only "title bar" a real
-      // popup has, and some hosts (e.g. a decoration-less Tauri window) may not
-      // show it at all — this guarantees the unlinked notice (see
-      // unlinkAllDetachedWindows) is visible regardless of OS chrome.
-      const banner = doc.createElement('div');
-      banner.dataset.wmapWindowBanner = '1';
-      banner.textContent = label;
-      Object.assign(banner.style, {
-        display: 'none', padding: `${SPACE.sm} ${SPACE.xl}`, fontSize: FONT.body, fontWeight: '700',
-        background: CLR.warnBg, color: CLR.warnText, borderBottom: `1px solid ${CLR.warnBorder}`, flexShrink: '0' });
-      markRoot(banner);
-      doc.body.appendChild(banner);
-
-      const popupBody = doc.createElement('div');
-      Object.assign(popupBody.style, { flex: '1', minHeight: '0', display: 'flex', flexDirection: 'column' });
-      markRoot(popupBody);
-      doc.body.appendChild(popupBody);
-
-      // Persistent identity header — unlike the (conditional, warning-styled)
-      // unlink banner above, this is always visible: a real popup otherwise
-      // relies solely on the OS window title bar for identity, which some
-      // embedded hosts (a decoration-less Tauri window) don't show at all.
-      // Same header+chevron pattern as the grid card, in this doc's own
-      // document (a popup is a different Document than the page it opened
-      // from — every element here must be created via `doc`, not the bare
-      // global, or it silently belongs to the wrong document).
-      const { wrap: identityWrap, metaPanel } = buildIdentityHeaderRow(doc, label, item.wafer.metadata ?? undefined);
-      const headerRow = doc.createElement('div');
-      Object.assign(headerRow.style, {
-        display: 'flex', alignItems: 'center', padding: `${SPACE.md} ${SPACE.lg} ${SPACE.sm}`,
-        borderBottom: `1px solid ${CLR.menuBorder}`, flexShrink: '0', gap: SPACE.sm });
-      headerRow.appendChild(identityWrap);
-      popupBody.appendChild(headerRow);
-
-      const mapContainer = doc.createElement('div');
-      Object.assign(mapContainer.style, {
-        position: 'relative', flex: '1', minHeight: '0', overflow: 'hidden', display: 'flex', flexDirection: 'column' });
-      if (metaPanel) mapContainer.appendChild(metaPanel);
-      popupBody.appendChild(mapContainer);
-
-      // A real window is sized by the operating system, but a script may resize one it opened: widen
-      // it by what the Summary panel takes, so the map keeps its size, and narrow it again on close.
-      let widened = 0;
-      const ctrl = buildDetachedController(mapContainer, item, undefined, liveOptions, (open, px) => {
-        const by = open ? px : -widened;
-        try { popupWin.resizeBy(by, 0); widened = open ? px : 0; } catch { /* a window that cannot be resized stays as it is */ }
-      });
-
-      const closePollId = setInterval(() => { if (popupWin.closed) handlePopupClosed(id); }, 400);
-      popupWin.addEventListener('pagehide', () => handlePopupClosed(id));
-
-      detachedWindows.set(id, {
-        id, ctrl, cardIndex, label, closePollId, stopThemeSync,
-        close: () => { if (!popupWin.closed) popupWin.close(); },
-        setTitle: (text) => {
-          doc.title = text;
-          banner.textContent = text;
-          banner.style.display = 'block';
-        } });
-    } else {
-      // Fallback: window.open() is unavailable (blocked popup, or an embedded
-      // host like Tauri where it silently returns null) and no host opener is
-      // registered. Rather than silently doing nothing, fall back to the
-      // in-page non-modal floating window (openFloatingWindow) — the same
-      // primitive the user-guide window uses. It can't be dragged outside the
-      // host window's own bounds, but the detach feature stays usable instead
-      // of being dead in every embedded host with no window.open() support.
-      const handle = openFloatingWindow({
-        title: label,
-        onClose: () => handlePopupClosed(id),
-        anchor: container });
-      handle.contentWrap.style.flexDirection = 'column';
-      augmentOverlayTitleWithMetadata(handle, label, item.wafer.metadata ?? undefined);
-      const ctrl = buildDetachedController(handle.contentWrap, item, undefined, liveOptions, roomForPanel(handle));
-
-      detachedWindows.set(id, {
-        id, ctrl, cardIndex, label, closePollId: null,
-        close: () => handle.close(),
-        setTitle: (text) => {
-          const titleEl = handle.box.querySelector<HTMLElement>('[data-wmap-window-title]');
-          // Native `title` deliberately, and one of the few places it belongs:
-          // this heading is `text-overflow: ellipsis`, and the browser showing the
-          // full untruncated string on hover is precisely the wanted behaviour —
-          // not a themed hint. Mirrors openOverlay's own `titleEl.title`.
-          if (titleEl) { titleEl.textContent = text; titleEl.title = text; }
-        } });
-    }
-
-    // Destroy the grid slot's own controller — the detached window is now the
-    // only live view of this wafer. cardContainers[cardIndex] is left in
-    // place (it's the card's layout box) but its content becomes a placeholder.
-    cardControllers[cardIndex]?.destroy();
-    cardControllers[cardIndex] = null;
-    showDetachedPlaceholder(cardIndex, popupWin !== null);
-    updateExpandBtn(cardIndex);
-  }
+  // ── Wafers in windows of their own ────────────────────────────────────────
 
   /**
    * Build the fresh renderWaferMap instance shared by the real-popup and
@@ -4563,7 +3581,7 @@ export function renderWaferGallery(
     container: HTMLElement, item: WaferMapDisplayItem, testNumber?: number,
     /**
      * The source grid card's own live `getOptions()` snapshot — passed by
-     * `openWindowForCard` so a card the user had switched to e.g. value mode
+     * `windows.open` so a card the user had switched to e.g. value mode
      * individually (different from the gallery's shared default) opens its
      * detached window in that same mode, rather than always reverting to
      * `sharedOpts`. Omitted by `openWafer` (findings/boxplot drilldown),
@@ -4609,7 +3627,7 @@ export function renderWaferGallery(
       showExpandButton: false,
       onSummaryPanelChange,
       // Both callers (the real-popup path and the in-page floating-window
-      // fallback, see openWindowForCard) now build their own persistent
+      // fallback, see galleryWindows.ts) now build their own persistent
       // expandable identity header before calling this function — the
       // standalone corner badge would just duplicate it.
       showIdentity: false });
@@ -4619,65 +3637,6 @@ export function renderWaferGallery(
     return ctrl;
   }
 
-  /** Cleanup shared by both the popup's own OS-level close and the card's
-   * reattach-button click. If still linked to a live grid slot, rebuilds that
-   * slot's card fresh from the item as the host supplied it, so the card
-   * rejoins the gallery: its plot mode, palettes and overlays are the gallery's
-   * shared options again, as for every other card. If unlinked, there is no
-   * slot to rebuild and the popup's controller is simply released.
-   *
-   * This used to read the window's live options back and store them on the
-   * item as its per-card `viewOptions`. Those overrides win over the shared
-   * options every time the card is built, so a card reattached in soft-bin mode
-   * stayed soft-bin — and in a palette the gallery no longer used — under a
-   * gallery bar and legend strip describing hard bins: one card on screen
-   * mislabelled. It also replaced any per-card overrides the host had set. */
-  function handlePopupClosed(id: number): void {
-    const win = detachedWindows.get(id);
-    if (!win) return; // already handled — poll/pagehide race, or reattach-button already ran this
-    detachedWindows.delete(id);
-    if (win.closePollId != null) clearInterval(win.closePollId);
-    win.stopThemeSync?.();
-    win.ctrl.destroy();
-
-    if (win.cardIndex === null) return; // unlinked — no grid slot to rebuild
-
-    const cardIndex = win.cardIndex;
-    const item = currentItems[cardIndex];
-    if (!item) return; // defensive — shouldn't happen while linked
-    const { card, ctrl, canvasWrapper, expandBtn } = buildCard(item, cardIndex, currentItems.length);
-    cardContainers[cardIndex]?.parentElement?.replaceWith(card);
-    cardEls[cardIndex] = card;
-    cardControllers[cardIndex] = ctrl;
-    cardContainers[cardIndex] = canvasWrapper;
-    cardExpandBtns[cardIndex] = expandBtn;
-  }
-
-  /** Reattach-button click: close the detached window/box (which re-enters
-   * this module via `handlePopupClosed` through the poll/pagehide/onClose
-   * path — but we drive it here directly for an immediate response instead of
-   * waiting on the poll, for the real-popup case). */
-  function reattachOrDiscard(id: number): void {
-    const win = detachedWindows.get(id);
-    if (!win) return;
-    win.close();
-    handlePopupClosed(id);
-  }
-
-  /** Mark every currently open window as no longer tied to a grid slot, ahead of
-   * a buildCards() rebuild. The window's own canvas/controller/toolbar keep
-   * working exactly as before — only its "reattachable" relationship is lost,
-   * since the rebuilt grid may no longer have an equivalent slot for it (e.g. a
-   * stacked-mode transition collapsing many per-wafer cards into fewer aggregate
-   * ones). The title/banner are updated so the user understands why the
-   * reattach affordance is gone; the window can still be closed manually. */
-  function unlinkAllDetachedWindows(): void {
-    for (const win of detachedWindows.values()) {
-      if (win.cardIndex === null) continue; // already unlinked
-      win.cardIndex = null;
-      win.setTitle(`${win.label} — unlinked from gallery`);
-    }
-  }
 
   // ── Gallery PNG download ───────────────────────────────────────────────────
 
@@ -4695,7 +3654,7 @@ export function renderWaferGallery(
     drawAllCards();
     // Cards without a legend of their own get the lot's above the grid, as on screen. Otherwise each card's picture is
     // the one it saves itself, which carries its legend or colour bar even where the card is too small to show it.
-    const legend = perCardLegend ? undefined : lotLegend();
+    const legend = perCardLegend ? undefined : legendNow();
     // A wafer the page filter drops has no card on screen, and none in the picture.
     const cards = [...gridEl.querySelectorAll<HTMLCanvasElement>('canvas')]
       .filter(c => c.closest<HTMLElement>('.wmap-gallery-card')?.style.display !== 'none');
@@ -4782,7 +3741,7 @@ export function renderWaferGallery(
       reanalyseFiltered();
       if (analysis) {
         // A panel row kept from before may name a finding the new analysis does not have.
-        panelView.forget();
+        shownOnCards.forgetView();
         refreshGalleryWarnings();
         // A lot still arriving draws its panel when it is in.
         if (pendingFactoryCount === 0 && gallerySummaryPanelEl) renderGallerySummaryPanel();
@@ -4848,12 +3807,7 @@ export function renderWaferGallery(
       // controller — unlike a linked grid card, a detached card's own controller
       // was already destroyed at detach time, so there's no grid-side destroy
       // loop that would otherwise reach it.
-      for (const win of [...detachedWindows.values()]) {
-        if (win.closePollId != null) clearInterval(win.closePollId);
-        win.close();
-        win.ctrl.destroy();
-      }
-      detachedWindows.clear();
+      windows.closeAll();
       for (const ctrl of cardControllers) if (ctrl) ctrl.destroy();
       cardControllers = [];
       getOpenMenu()?.remove();
@@ -4875,6 +3829,7 @@ export function renderWaferGallery(
       // pill + toolbar) and the bin legend — so no empty node is left behind in
       // `container`.
       stickyHeaderEl.remove();
+      panelStack?.disconnect();
       bodyEl.remove();
       gallerySummaryPanelEl?.remove();
       galleryDestroyed = true;

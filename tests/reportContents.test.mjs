@@ -50,6 +50,13 @@ test('a section this data has nothing for is marked unavailable, with the reason
   assert.equal(sections.find((s) => s.id === 'correlation').available, true, 'a section of charts only is the host’s choice, always offered');
 });
 
+test('what was compared is offered whenever the data was analysed, though Worth a look closes with it', () => {
+  const maps = buildLot({ name: 'contents:compared', wafers: 4, baseRate: 0.05, tests: 'parametric' });
+  const compared = (doc, scope) => reportSectionsOf(doc, scope).find((s) => s.id === 'compared').available;
+  assert.equal(compared(lotReportOf(maps), 'lot'), true);
+  assert.equal(compared(waferReportOf(maps[0], analyzeWaferMap(maps[0])), 'wafer'), true);
+});
+
 test('the charts a report can include are Insights’ charts, once each, in Insights’ order', () => {
   const chartIds = REPORT_CHARTS.map((c) => c.id);
   assert.equal(new Set(chartIds).size, chartIds.length);

@@ -106,3 +106,13 @@ test('the analysis is rerun over the dies kept: the Summary panel shows their yi
   assert.ok(host.querySelector('[data-wmap-summary-toggle]'));
   ctrl.destroy();
 });
+
+test('a host filter works with Insights off too', async () => {
+  const host = dom.window.document.getElementById('root');
+  host.innerHTML = '';
+  const ctrl = renderWaferMap(host, wafer('A'), { insights: { enabled: false, filter: { conditions: [{ field: { builtin: 'hbin' }, values: ['Bin 1'] }] } } });
+  await tick();
+  assert.ok(band(host), 'the band is there');
+  assert.match(band(host).textContent, /18 of 24 dies/);
+  ctrl.destroy();
+});

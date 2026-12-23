@@ -1230,6 +1230,8 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
       }
     }
     const ownBar = barColouring(theme);
+    /** The bars' values, written once the bars are drawn: across, into the margin kept for them beyond the plot. */
+    const barLabels: Array<() => void> = [];
     for (let g = 0; g < groups && !stacked; g++) {
       if (active.size > 0 && !active.has(g)) continue;
       const color = colorOf(g);
@@ -1245,7 +1247,8 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
           ctx.globalAlpha = 0.9;
           ctx.fillRect(...box(a0 + 1, a0 + gw - 1, base, p));
           ctx.globalAlpha = 1;
-          if (labelBars) {
+          // A bar that runs past a clipped axis has no end in view to write at.
+          if (labelBars && !(across && p > LEFT + plotW + 0.5)) barLabels.push(() => {
             ctx.fillStyle = theme.text;
             ctx.font = `${fontPx(-1)}px system-ui, sans-serif`;
             const mid = ap(a0 + gw / 2);
@@ -1259,7 +1262,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
               ctx.fillText(valueText(v), 0, 0);
               ctx.restore();
             } else { ctx.textAlign = 'center'; ctx.textBaseline = beyond(p) ? 'bottom' : 'top'; ctx.fillText(valueText(v), mid, p + (beyond(p) ? -2 : 2)); }
-          }
+          });
         } else {
           const cell = m.cells[g][c];
           if (cell.length === 0) continue;
@@ -1284,6 +1287,9 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
       }
     }
     unclip();
+    const unclipLabels = clipMarks(ctx, across ? plotW + rightPad : plotW, plotH, scrolls);
+    for (const write of barLabels) write();
+    unclipLabels();
     drawLimitLabels();
     const hotLeft = hoveredCell ? layout.left(hoveredCell.c, stacked ? 0 : hoveredCell.g) : undefined;
     if (hoveredCell && hotLeft !== undefined) {
@@ -2366,6 +2372,11 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
         item.append(sw, doc.createTextNode(words));
         legend.appendChild(item);
       }
+      // Said in the key itself: a bar of few dies can sit well below the line and take a paler colour, or none.
+      const chance = doc.createElement('span');
+      chance.textContent = 'and by more than chance gives for its number of dies';
+      chance.style.color = CLR.label;
+      legend.appendChild(chance);
       attachChartTip(legend, (r.shortfallLine ? `${from} is the ${r.shortfallLine} of the bars, drawn as a line across them.` : `${from} is the yield of all the bars together: passing dies over judged dies.`) + ' A bar of few dies needs a larger gap, since its yield moves more by chance.');
       if (options.chrome?.legend !== false) above.appendChild(legend);
     }

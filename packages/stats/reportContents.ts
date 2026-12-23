@@ -35,5 +35,7 @@ export const REPORT_CHARTS: readonly ReportChartInfo[] = reportChartsFor('lot');
 export function reportSectionsOf(report: ReportDocument, scope: ReportScope): Array<ReportSectionInfo & { available: boolean }> {
   const has = new Set(report.parts.flatMap((p) => p.sections.map((s) => s.id)));
   // A section of charts only is the host's choice, not the data's: always offered.
+  // What was compared is Worth a look's closing line in a report that has both (`finishSections`), so it is there when Worth a look is.
+  if (has.has('highlights')) has.add('compared');
   return REPORT_SECTIONS[scope].map((info) => ({ ...info, available: CHART_ONLY_SECTIONS.has(info.id) || has.has(info.id) }));
 }

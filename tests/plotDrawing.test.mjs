@@ -19,7 +19,8 @@ class FakeResizeObserver { observe() {} unobserve() {} disconnect() {} }
 dom.window.ResizeObserver = FakeResizeObserver; globalThis.ResizeObserver = FakeResizeObserver;
 const noop = () => {};
 let fills = [];     // the fillStyle of each fill() call, in order
-let placed = [];    // each fillText: { t, x, y, align }
+let placed = [];    // each fillText: { t, x, y, align, clip }, `clip` the rectangle it was cut to, if any
+let path = null, clip = null, saved = [];
 let rects = [];     // each fillRect: { x, y, w, h }
 const state = {};
 const proto = dom.window.HTMLCanvasElement.prototype;
@@ -29,7 +30,11 @@ proto.getContext = () => new Proxy({}, { get: (_, p) => {
   if (p === 'getImageData') return () => ({ data: [] });
   if (p === 'canvas') return { width: 600, height: 400 };
   if (p === 'fill') return () => { fills.push(state.fillStyle); };
-  if (p === 'fillText') return (t, x, y) => { placed.push({ t: String(t), x, y, align: state.textAlign ?? 'start' }); };
+  if (p === 'fillText') return (t, x, y) => { placed.push({ t: String(t), x, y, align: state.textAlign ?? 'start', clip }); };
+  if (p === 'rect') return (x, y, w, h) => { path = { x, y, w, h }; };
+  if (p === 'clip') return () => { clip = path; };
+  if (p === 'save') return () => { saved.push(clip); };
+  if (p === 'restore') return () => { clip = saved.pop() ?? null; };
   if (p === 'fillRect') return (x, y, w, h) => { rects.push({ x, y, w, h }); };
   if (p in state) return state[p];
   return noop;
@@ -46,7 +51,7 @@ const { renderPlotChart } = await import('../dist/packages/canvas-adapter/charts
 const { renderSweepPanel } = await import('../dist/packages/canvas-adapter/charts/sweep.js');
 
 function draw(spec, items, defs) {
-  fills = []; placed = []; rects = [];
+  fills = []; placed = []; rects = []; clip = null; saved = [];
   const host = document.getElementById('root');
   host.innerHTML = '';
   const chart = renderPlotChart({ waferLabel: () => 'W' });
@@ -260,4 +265,32 @@ test('bar values keep a gap between neighbours, or turn, so two figures never re
     }
   }
   assert.ok(flatCharts > 0 && turnedCharts > 0, `flat on ${flatCharts} charts, turned on ${turnedCharts}`);
+});
+
+/** Sixty wafers, a few of them with failing dies: more rows than a chart shows at once. */
+function manyWafers() {
+  const [one] = wafers();
+  return Array.from({ length: 60 }, (_, i) => {
+    const r = buildWaferMap({
+      results: Array.from({ length: 40 }, (_, k) => ({ x: k % 8, y: Math.floor(k / 8), hbin: k < i % 3 ? 2 : 1 })),
+      waferConfig: { diameter: 80, metadata: { waferId: `W${i + 1}` } }, dieConfig: { width: 10, height: 10 }, passBins: [1],
+    });
+    return { ...one, label: `W${i + 1}`, dies: r.dies, wafer: r.wafer, waferIndex: i, metadata: r.metadata };
+  });
+}
+
+test('bars across that scroll write every value whole, in the margin beyond the plot', () => {
+  draw({ ...yieldBars(undefined), axes: { y: { min: 0, max: 100 } }, orientation: 'horizontal' }, manyWafers(), []);
+  const values = placed.filter(p => /^(100|97\.5|95\.0|95|100\.0)$/.test(p.t) && p.align === 'left');
+  assert.ok(values.length >= 10, `the values are written: ${placed.map(p => p.t).join(' ')}`);
+  assert.ok(values.some(p => p.t.startsWith('100')), 'a full bar has its value too');
+  assert.ok(values.every(p => p.clip), 'the rows are cut to the plot, so they scroll');
+  for (const p of values) assert.ok(p.x + p.t.length * 6 <= p.clip.x + p.clip.w + 0.5, `${p.t} at ${p.x} runs past ${p.clip.x + p.clip.w}`);
+});
+
+test('the key of bars short of the yield says that chance counts too', () => {
+  draw({ ...yieldBars(undefined), colorBars: 'shortfall' }, wafers(), []);
+  const key = document.querySelector('[data-wmap-plot-shortfall-key]');
+  assert.ok(key, 'the key is drawn');
+  assert.match(key.textContent, /4 or more.*by more than chance gives for its number of dies/);
 });

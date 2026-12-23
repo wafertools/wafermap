@@ -231,7 +231,7 @@ shows die tooltips — a separate thing from the toolbar, which is always presen
 
 The top row reads, left to right: the wafer's name (with its details, which you can open), the map tools, **Plot mode**, **Colours**, **View**, **Summary**, **Maps | Insights**, **Filter…**, **Reports**, and last **Expand** and **Help** at the right edge. The gallery's top row has the same order, without the map tools, which sit on each card. When you switch to Insights, **Plot mode**, **View**, **Summary** and the map tools go, and everything from **Maps | Insights** on stays exactly where it was.
 
-When the window is narrow the row makes room in steps, so no control is cut off, and it keeps the same words on its buttons in Insights as it had on the map: the metadata after the wafer's name goes first, then the word on **Plot mode**, then the words on the other buttons (they keep their icons), then the ▾, and last **Maps | Insights** gets narrower. Only when all of that is spent does the row wrap onto a second line. On a map with room, the map tools sit in the row; when they do not fit with all the words showing, they move to a row of their own at the top right of the map, beside the Summary panel and never over it.
+When the window is narrow the row makes room in steps, so no control is cut off, and it keeps the same words on its buttons in Insights as it had on the map: the metadata after the wafer's name goes first, then the word on **Plot mode**, then the words on the other buttons (they keep their icons), then the ▾, and last **Maps | Insights** gets narrower. Only when all of that is spent does the row wrap onto a second line. On a map with room, the map tools sit in the row; when they do not fit with all the words showing, they move to a row of their own at the top right of the map, beside the Summary panel and never over it. When there is no room for the Summary panel beside the maps, as on a phone, it sits below them at full width.
 
 |                                                               | Control            | Description                                                                                                                                                                                                                                                                                            |
 | ------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -792,7 +792,9 @@ An item's **importance** is its impact: how much of the lot it affects. An item 
 so a small area that is most of a good lot's loss still reads as High. An item that moves values
 instead of costing dies (a test that differs between groups of wafers, a shift in a region, a test's
 trend) is Medium from 10% of the dies it moves and High from 25%, weighted by the size of the shift,
-so a half-sigma shift across half the lot reads as Low. **Strength** is how clear and how large the
+so a half-sigma shift across half the lot reads as Low. A wafer 10 points or more below the lot's
+median yield, by more than chance would give, is Medium at least, so that one bad wafer of a large lot
+is not folded away. **Strength** is how clear and how large the
 difference is, also High, Medium or Low; the **Chart** window gives it.
 
 What an item costs, and so where it is listed:
@@ -960,8 +962,8 @@ own charts and sweeps (see *Charts* and *Sweep cards* below):
 
 - **Overview** — how the lot yielded and why. Headline tiles state the population (wafers, the yield with
   its pass bins, dies analysed). The tab has five sections, **Yield**, **Bins**, **Tests**, **Where** and **Why**,
-  and the line of links under the tabs goes to each. That line stays on screen while you scroll, marks the
-  section you are reading, and its first link takes you back to the top. Each section opens with one sentence: the largest item
+  and the buttons in the row with the tabs go to each (on a line of their own when the window is narrow). They stay on
+  screen while you scroll and mark the section you are reading, and the first takes you back to the top. Each section opens with one sentence: the largest item
   [Worth a look](#6-summary-panel) holds for it, with its importance as a tag (High, Medium or Low), or the
   plain figures when it holds none ("Hard bin 4 holds 59.9% of the 1,824 failing dies"). Its charts follow:
     - **Yield** — [Yield by wafer](https://wafertools.github.io/wafermap/charts/#yield-by-wafer) and [Bins by wafer](https://wafertools.github.io/wafermap/charts/#bins-by-wafer), each

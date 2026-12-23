@@ -17,7 +17,7 @@ import { mergeTestDefs } from './mergeTestDefs.js';
 import { findingPatternKey } from './filterFindings.js';
 import type { WaferMapResult } from '../renderer/buildWaferMap.js';
 import { median } from '../core/utils.js';
-import { binomialUpperTail, generalizedEsd, zPValue } from './math.js';
+import { binomialUpperTail, chiSquareUpperTail, generalizedEsd, tTwoSided, zPValue } from './math.js';
 import { findLotPattern, type LotPattern } from './lotPattern.js';
 import { buildDriftFindings } from './lotDrift.js';
 import { claimForPattern, confirmRegionalFindings, weakestMultiplier, type RegionRetest } from './analyzeWaferMap.js';
@@ -127,6 +127,9 @@ function maxSeverity(left: StatsSeverity, right: StatsSeverity): StatsSeverity {
 }
 
 
+/** Wafers that agree this badly, or worse, by chance alone less often than this are taken to differ (`waferSpread`). */
+const WAFER_SPREAD_LEVEL = 0.1;
+
 /** The region families whose adjacent regions merge into one lot finding. */
 const MERGEABLE_FAMILIES = new Set(['ring', 'quadrant', 'sector']);
 const REGION_FAMILIES = new Set(['ring', 'quadrant', 'sector', 'reticle-position', 'test-site']);
@@ -162,7 +165,44 @@ interface Combined {
   relativeDelta: number | undefined;
   /** Rates: relative effect on the adverse outcome; test values: pooled Cohen's d. */
   size: number;
+  /** Each wafer's own signed z, in the order of the entries. */
+  waferZ: number[];
 }
+
+/** How much more a family's regions differ from wafer to wafer than their dies alone would make them. */
+interface WaferSpread {
+  /** The variance of a wafer's z about the lot's, 1 when dies are independent. */
+  ratio: number;
+  /** Degrees of freedom behind the ratio; infinite where it is 1. */
+  df: number;
+}
+const NO_WAFER_SPREAD: WaferSpread = { ratio: 1, df: Infinity };
+
+/**
+ * The spread of the wafers' own z about their mean, over all the regions of one family for one measure. When each wafer
+ * leans its own way (a gradient that points somewhere else on each), the dies of a wafer move together, and the combined
+ * z counts every one of them as evidence about the lot. The wafers' disagreement says how much of it is not: the combined
+ * z is divided by its square root and read from Student's t. The regions share one spread, so a lot of a few wafers still
+ * has enough to estimate it from. They are not independent of each other (what one gains the rest loses, and a gradient
+ * has two directions), so they count as two at most. A spread that chance explains is left at 1.
+ */
+function waferSpread(regions: readonly Combined[]): WaferSpread {
+  let squares = 0, free = 0, wafers = 0;
+  for (const { waferZ } of regions) {
+    const mean = waferZ.reduce((a, b) => a + b, 0) / waferZ.length;
+    for (const z of waferZ) squares += (z - mean) ** 2;
+    free += waferZ.length - 1;
+    wafers = Math.max(wafers, waferZ.length);
+  }
+  if (free === 0) return NO_WAFER_SPREAD;
+  const ratio = squares / free;
+  const df = (wafers - 1) * Math.min(2, Math.max(1, regions.length - 1));
+  return ratio > 1 && chiSquareUpperTail(ratio * df, df) <= WAFER_SPREAD_LEVEL ? { ratio, df } : NO_WAFER_SPREAD;
+}
+
+/** The two-sided p of a combined z, allowing for the wafers' own spread. */
+const combinedPValue = (z: number, spread: WaferSpread): number =>
+  spread.ratio === 1 ? zPValue(z) : tTwoSided(z / Math.sqrt(spread.ratio), spread.df);
 
 /**
  * Stouffer's weighted Z over the wafers: each wafer's own signed z (the test its
@@ -178,16 +218,20 @@ function combine(
   let zw = 0, ww = 0;
   let hits = 0, n = 0, restHits = 0, restN = 0;
   let dSum = 0, deltaSum = 0, relSum = 0, relAll = true, meanN = 0;
+  const waferZ: number[] = [];
   for (const { waferIndex, c } of entries) {
     const r = rest(waferIndex, c);
     const own = c.rate ?? c.mean!;
     const w = Math.sqrt(own.n + r.n);
     if (c.rate) {
-      zw += w * twoProportionZ(c.rate.hits, c.rate.n, r.hits, r.n);
+      const waferOwn = twoProportionZ(c.rate.hits, c.rate.n, r.hits, r.n);
+      zw += w * waferOwn;
+      waferZ.push(waferOwn);
       hits += c.rate.hits; n += c.rate.n; restHits += r.hits; restN += r.n;
     } else {
       const t = welchOfSums(c.mean!, r.n, r.sum, r.sq);
       zw += w * t.z;
+      waferZ.push(t.z);
       dSum += c.mean!.n * t.effectSize; deltaSum += c.mean!.n * t.delta; meanN += c.mean!.n;
       if (c.relativeDelta === undefined) relAll = false; else relSum += c.mean!.n * c.relativeDelta;
     }
@@ -199,9 +243,9 @@ function combine(
     const restRate = restHits / restN;
     const delta = hits / n - restRate;
     return { z, delta, relativeDelta: restRate === 0 ? undefined : delta / restRate,
-      size: rateRelativeEffect({ hits, n, restHits, restN, passRate: first.rate.passRate }) };
+      size: rateRelativeEffect({ hits, n, restHits, restN, passRate: first.rate.passRate }), waferZ };
   }
-  return { z, delta: deltaSum / meanN, relativeDelta: relAll ? relSum / meanN : undefined, size: dSum / meanN };
+  return { z, delta: deltaSum / meanN, relativeDelta: relAll ? relSum / meanN : undefined, size: dSum / meanN, waferZ };
 }
 
 /**
@@ -284,14 +328,14 @@ function buildPooledRegionFindings(
     ? { hits: c.rate.restHits, n: c.rate.restN, sum: 0, sq: 0 }
     : { hits: 0, n: c.mean!.restN, sum: c.mean!.restSum, sq: c.mean!.restSq };
 
-  type Candidate = { key: string; entries: { waferIndex: number; c: RegionCandidate }[]; combined: Combined; finding: StatsFinding };
+  type Candidate = { key: string; entries: { waferIndex: number; c: RegionCandidate }[]; combined: Combined; spread: WaferSpread; finding: StatsFinding };
   const all: Candidate[] = [];
   for (const [key, entries] of byKey) {
     if (entries.length < REPEATED_PATTERN_MIN_WAFERS) continue;
     const combined = combine(entries, ownRest);
     if (combined.z === 0) continue;
     const t = entries[0].c;
-    all.push({ key, entries, combined, finding: {
+    all.push({ key, entries, combined, spread: NO_WAFER_SPREAD, finding: {
       id: `lot-region:${key}`,
       level: 'lot',
       severity: 'info',
@@ -306,13 +350,19 @@ function buildPooledRegionFindings(
       summary: '',
       highlight: { kind: 'wafer', waferIndices: [] } } });
   }
-  adjustPValues(all.map(a => a.finding as Parameters<typeof adjustPValues>[0][number]));
-
-  const significant = all.filter(a => passesCombinedGate(a.entries[0].c, a.finding.stats.adjustedPValue ?? 1, a.combined, options, a.entries));
   const comparisonKey = (a: Candidate) => {
     const x = a.entries[0].c;
     return [x.source, x.variable.kind, x.variable.bin ?? '', x.variable.index ?? '', x.region.family].join('\u0000');
   };
+  const comparisons = new Map<string, Candidate[]>();
+  for (const a of all) (comparisons.get(comparisonKey(a)) ?? comparisons.set(comparisonKey(a), []).get(comparisonKey(a))!).push(a);
+  for (const regions of comparisons.values()) {
+    const spread = waferSpread(regions.map(a => a.combined));
+    for (const a of regions) { a.spread = spread; a.finding.stats.pValue = combinedPValue(a.combined.z, spread); }
+  }
+  adjustPValues(all.map(a => a.finding as Parameters<typeof adjustPValues>[0][number]));
+
+  const significant = all.filter(a => passesCombinedGate(a.entries[0].c, a.finding.stats.adjustedPValue ?? 1, a.combined, options, a.entries));
   // Each wafer's rest without the regions of `without` on that wafer, re-combined: the wafer analysis's own re-test.
   const retest = (a: Candidate, without: readonly Candidate[]): RegionRetest => {
     const rest = (w: number, c: RegionCandidate) => {
@@ -330,7 +380,7 @@ function buildPooledRegionFindings(
     const re = combine(entries, rest);
     const rawP = a.finding.stats.pValue ?? 1;
     const multiplier = rawP > 0 ? (a.finding.stats.adjustedPValue ?? rawP) / rawP : 1;
-    const pValue = Math.min(1, zPValue(re.z) * multiplier);
+    const pValue = Math.min(1, combinedPValue(re.z, a.spread) * multiplier);
     return { pValue, passes: Math.sign(re.z) === Math.sign(a.combined.z) && passesCombinedGate(a.entries[0].c, pValue, re, options, entries) };
   };
   // A loss is judged by the combined direction: the lot's region worse than its rest.
@@ -384,7 +434,7 @@ function buildPooledRegionFindings(
  * finding's direction, at the analysis's significance level.
  */
 function mergeAdjacentPooled(
-  reported: Map<StatsFinding, { key: string; entries: { waferIndex: number; c: RegionCandidate }[]; combined: Combined }>,
+  reported: Map<StatsFinding, { key: string; entries: { waferIndex: number; c: RegionCandidate }[]; combined: Combined; spread: WaferSpread }>,
   perWafer: Map<number, Map<string, RegionCandidate>>,
   waferCount: number,
   totalWafers: number,
@@ -392,12 +442,12 @@ function mergeAdjacentPooled(
   ringCount: number,
   ownRest: Parameters<typeof combine>[1],
 ): { findings: StatsFinding[]; replaced: Set<StatsFinding> } {
-  const groups = new Map<string, { finding: StatsFinding; c: RegionCandidate; key: string }[]>();
+  const groups = new Map<string, { finding: StatsFinding; c: RegionCandidate; key: string; spread: WaferSpread }[]>();
   for (const [finding, a] of reported) {
     const c = a.entries[0].c;
     if (!MERGEABLE_FAMILIES.has(c.region.family)) continue;
     const id = [c.source, c.variable.kind, c.variable.bin ?? '', c.variable.index ?? '', c.region.family, finding.effect.direction].join('|');
-    (groups.get(id) ?? groups.set(id, []).get(id)!).push({ finding, c, key: a.key });
+    (groups.get(id) ?? groups.set(id, []).get(id)!).push({ finding, c, key: a.key, spread: a.spread });
   }
 
   const findings: StatsFinding[] = [];
@@ -417,7 +467,7 @@ function mergeAdjacentPooled(
 }
 
 function mergeRun(
-  run: { finding: StatsFinding; c: RegionCandidate; key: string }[],
+  run: { finding: StatsFinding; c: RegionCandidate; key: string; spread: WaferSpread }[],
   perWafer: Map<number, Map<string, RegionCandidate>>,
   waferCount: number,
   totalWafers: number,
@@ -466,7 +516,7 @@ function mergeRun(
 
   const combined = combine(unions, ownRest);
   if (combined.z === 0 || Math.sign(combined.z) !== sign) return undefined;
-  const rawP = zPValue(combined.z);
+  const rawP = combinedPValue(combined.z, run[0].spread);
   const multiplier = weakestMultiplier(run.map(r => r.finding));
   const adjusted = Math.min(1, rawP * multiplier);
   // Each wafer's direction for the consistency check: the union's own z, since a union keeps its first part's delta.
@@ -509,6 +559,12 @@ const PATTERN_FAMILY: Record<string, string> = {
   'Edge-ring': 'edge', 'Edge-local': 'edge',
   'Center cluster': 'centre or donut', 'Donut': 'centre or donut',
 };
+
+/** How many shapes the lot counts together with this one, itself included: 1 for a finding that is no spatial pattern. */
+function shapesCountedAs(finding: StatsFinding): number {
+  const family = finding.variable.kind === 'spatialPattern' ? PATTERN_FAMILY[finding.comparison.left] : undefined;
+  return family ? Object.values(PATTERN_FAMILY).filter(f => f === family).length : 1;
+}
 
 function buildRepeatedPatternFindings(perWafer: LotStatsSummary['perWafer'], lotPattern: LotPattern | null): StatsFinding[] {
   const buckets = new Map<string, {
@@ -565,7 +621,9 @@ function buildRepeatedPatternFindings(perWafer: LotStatsSummary['perWafer'], lot
       };
       bucket.waferIndices.push(entry.waferIndex);
       // No p: a near-full wafer, which is not tested against chance because chance does not give one.
-      bucket.pValues.push(finding.stats.adjustedPValue ?? finding.stats.pValue ?? 0);
+      // Each shape is tested by itself, so a family of two shapes gives a random wafer two chances to be counted in it.
+      const p = finding.stats.adjustedPValue ?? finding.stats.pValue ?? 0;
+      bucket.pValues.push(Math.min(1, p * shapesCountedAs(finding)));
       const claimer = claimedBy.get(finding.id);
       if (claimer) bucket.explainedBy.set(claimer, (bucket.explainedBy.get(claimer) ?? 0) + 1);
       if (finding.variable.kind === 'spatialPattern') {

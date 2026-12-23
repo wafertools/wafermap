@@ -45,6 +45,9 @@ import { createIdentityHeader, collapsedLabel, type IdentityHeaderController } f
 import { getDieKey, hasPosition, isPositionedDie } from '../core/dies.js';
 import { bandButton } from './filterButton.js';
 import type { PageFilterController } from './pageFilter.js';
+import { pageFilterLoader } from './loadPageFilter.js';
+import { dieAt, diesInBox, inBox, zoomedAt, zoomedToBox, type Point } from './mapGeometry.js';
+import { stackPanelWhenNarrow } from './panelLayout.js';
 import { buildDieListSection, type DieListDisplayOptions } from './dieList.js';
 import { buildMaplessSummary } from './maplessSummary.js';
 import { resolveBinColors, binColorWarning, type BinColors } from '../renderer/binColors.js';
@@ -1217,7 +1220,6 @@ export function renderWaferMapCard(
   // The same filter the gallery and Insights use (pageFilter.ts), loaded when first needed. Here it can only drop dies,
   // or this one wafer whole: a map draws what it drops dimmed, and the band says what the filter kept.
   let pageFilter: PageFilterController | null = null;
-  let pageFilterLoad: Promise<PageFilterController> | null = null;
   let filterBand: ReturnType<PageFilterController['createBand']> | null = null;
   const filterSource = () => ({
     dies: sourceDies, wafer, label: hostLabel() ?? 'Wafer', identity: mapIdentity(), waferIndex: 0,
@@ -1270,23 +1272,13 @@ export function renderWaferMapCard(
     applyStatsSummary(currentStatsSummary);
   }
   /** Load the filter (once), starting from the host's: resolves with the controller Insights shares. */
-  function ensurePageFilter(): Promise<PageFilterController> {
-    pageFilterLoad ??= import('./pageFilter.js').then(({ createPageFilter }) => {
-      const ctl = createPageFilter({
-        doc: ownerDocument, initial: insightsOpts?.filter, onChange: insightsOpts?.onFilterChange,
-        savedFilters: insightsOpts?.savedFilters, onSavedFiltersChange: insightsOpts?.onSavedFiltersChange,
-        pickFiltersFile: insightsOpts?.onPickFiltersFile, onSaveText: options.onSaveText,  // the file is the reader's, not this lot's: no lot or wafer prefix
-        attributes: options.attributes, getRingCount: () => requireRingCount(currentResult, 'renderWaferMap'),
-      });
-      pageFilter = ctl;
-      filterBand = ctl.createBand(() => [filterSource()], { marginLeft: chromeInset, marginRight: chromeInset, marginBottom: SPACE.lg });
-      outerFrame.insertBefore(filterBand.el, mapBox);
-      ctl.subscribe(() => { if (!destroyed) applyPageFilter(); });
-      if (ctl.get() && !destroyed) applyPageFilter();
-      return ctl;
-    });
-    return pageFilterLoad;
-  }
+  const ensurePageFilter = pageFilterLoader({ insights: insightsOpts, attributes: options.attributes, onSaveText: options.onSaveText }, ownerDocument, () => requireRingCount(currentResult, 'renderWaferMap'), ctl => {
+    pageFilter = ctl;
+    filterBand = ctl.createBand(() => [filterSource()], { marginLeft: chromeInset, marginRight: chromeInset, marginBottom: SPACE.lg });
+    outerFrame.insertBefore(filterBand.el, mapBox);
+    ctl.subscribe(() => { if (!destroyed) applyPageFilter(); });
+    if (ctl.get() && !destroyed) applyPageFilter();
+  });
   // Selected die keys ("i,j") — key-based so references survive scene rebuilds.
   let selectedKeys    = new Set<string>();
   /** The die a table row asked to show (see `locateDie`); ringed until the next click or Esc. */
@@ -1963,6 +1955,7 @@ export function renderWaferMapCard(
       const next = mapColEl.nextSibling;
       autoSummaryPanelWrapper = wrapWithSummaryPanel(mapColEl, autoSummaryPanelEl, 'right');
       parent?.insertBefore(autoSummaryPanelWrapper, next);
+      panelStack = stackPanelWhenNarrow(autoSummaryPanelWrapper, mapColEl, autoSummaryPanelEl, 'bounded');
       renderAutoSummaryPanel();
       syncPanelsBehindInsights();
     }
@@ -2022,6 +2015,8 @@ export function renderWaferMapCard(
   // Auto-mounted panel: created when statsSummary is provided but no explicit summaryPanel option.
   let autoSummaryPanelEl: HTMLDivElement | null = null;
   let autoSummaryPanelWrapper: HTMLDivElement | null = null;
+  /** Puts the panel below the map when there is no room beside it. */
+  let panelStack: { disconnect: () => void } | null = null;
 
   function applyFindingHighlightFromPanel(finding: StatsFinding): void {
     const { kind, index } = finding.variable;
@@ -2204,6 +2199,7 @@ export function renderWaferMapCard(
     const next = mapColEl.nextSibling;
     summaryPanelWrapper = wrapWithSummaryPanel(mapColEl, summaryPanelEl, placement);
     parent?.insertBefore(summaryPanelWrapper, next);
+    panelStack = stackPanelWhenNarrow(summaryPanelWrapper, mapColEl, summaryPanelEl, 'bounded');
     renderSummaryPanel();
   } else if (statsNow()) {
     // Auto-mount a persistent Summary panel when statsSummary is provided without an
@@ -2218,6 +2214,7 @@ export function renderWaferMapCard(
     const next = mapColEl.nextSibling;
     autoSummaryPanelWrapper = wrapWithSummaryPanel(mapColEl, autoSummaryPanelEl, 'right');
     parent?.insertBefore(autoSummaryPanelWrapper, next);
+    panelStack = stackPanelWhenNarrow(autoSummaryPanelWrapper, mapColEl, autoSummaryPanelEl, 'bounded');
     renderAutoSummaryPanel();
   }
   syncPanelsBehindInsights();
@@ -3284,12 +3281,7 @@ export function renderWaferMapCard(
   function zoomAt(cssPx: number, cssPy: number, factor: number): void {
     const vp = viewport ?? fittedViewport;
     if (!vp) return;
-    const newPpm     = clampedPpm(vp.ppm * factor);
-    const scale      = newPpm / vp.ppm;
-    const newOriginX = cssPx - (cssPx - vp.originX) * scale;
-    const newOriginY = cssPy - (cssPy - vp.originY) * scale;
-    const snapDist   = (fittedViewport?.snapDist ?? 1) / (newPpm / (fittedViewport?.ppm ?? newPpm));
-    viewport = { originX: newOriginX, originY: newOriginY, ppm: newPpm, snapDist };
+    viewport = zoomedAt(vp, { x: cssPx, y: cssPy }, clampedPpm(vp.ppm * factor));
     render();
   }
 
@@ -3317,9 +3309,8 @@ export function renderWaferMapCard(
     }
   }
 
-  function pointInRect(px: number, py: number, rect: { x: number; y: number; w: number; h: number }): boolean {
-    return px >= rect.x && px < rect.x + rect.w && py >= rect.y && py < rect.y + rect.h;
-  }
+  /** The legend row at a point on the canvas. */
+  const legendRowAt = (p: Point): BinLegendRow | undefined => binLegendRows.find(row => inBox(p, row));
 
   function onPointerDown(e: PointerEvent): void {
     keyboardMenuPending = false;
@@ -3332,7 +3323,7 @@ export function renderWaferMapCard(
     const px   = e.clientX - rect.left;
     const py   = e.clientY - rect.top;
 
-    if (legendBoxRect && viewOpts.legendPosition === 'floating' && pointInRect(px, py, legendBoxRect)) {
+    if (legendBoxRect && viewOpts.legendPosition === 'floating' && inBox({ x: px, y: py }, legendBoxRect)) {
       legendDragPending = true;
       legendDragStart = { x: px, y: py };
       legendOffsetStart = { ...legendOffset };
@@ -3402,14 +3393,9 @@ export function renderWaferMapCard(
 
     const vp = currentViewport();
     if (!vp) return;
-    const mx  = (cssPx - vp.originX) / vp.ppm;
-    const my  = (vp.originY - cssPy) / vp.ppm;
-    const hit = hitTest(mx, my, vp.snapDist);
-    const die = hit?.die ?? null;
+    const die = dieAt(currentView, vp, { x: cssPx, y: cssPy });
 
-    const legendRow = binLegendRows.find(row =>
-      cssPx >= row.x && cssPx < row.x + row.w && cssPy >= row.y && cssPy < row.y + row.h,
-    );
+    const legendRow = legendRowAt({ x: cssPx, y: cssPy });
     // Redraw only when the hovered ROW changes, never per mousemove: the whole
     // canvas is repainted, which on a large wafer is far too much work to do
     // for every pointer sample across a legend row.
@@ -3482,28 +3468,7 @@ export function renderWaferMapCard(
           // Tiny drag — treat as step zoom-in at click point.
           zoomAt(cssPx, cssPy, 2);
         } else if (vp) {
-          const x1css = Math.min(boxStart.x, boxEnd.x);
-          const x2css = Math.max(boxStart.x, boxEnd.x);
-          const y1css = Math.min(boxStart.y, boxEnd.y);
-          const y2css = Math.max(boxStart.y, boxEnd.y);
-          const boxW  = x2css - x1css;
-          const boxH  = y2css - y1css;
-          if (boxW > 4 && boxH > 4) {
-            const canvasW = canvas.clientWidth;
-            const canvasH = canvas.clientHeight;
-            const scaleX  = canvasW / boxW;
-            const scaleY  = canvasH / boxH;
-            const scale   = Math.min(scaleX, scaleY);
-            const newPpm  = clampedPpm(vp.ppm * scale);
-            const actualScale = newPpm / vp.ppm;
-            const cx    = (x1css + x2css) / 2;
-            const cy    = (y1css + y2css) / 2;
-            viewport = {
-              originX: canvasW / 2 - (cx - vp.originX) * actualScale,
-              originY: canvasH / 2 - (cy - vp.originY) * actualScale,
-              ppm:     newPpm,
-              snapDist: vp.snapDist / actualScale };
-          }
+          viewport = zoomedToBox(vp, boxStart, boxEnd, { width: canvas.clientWidth, height: canvas.clientHeight }, clampedPpm) ?? viewport;
         }
         render();
         canvas.style.cursor = 'crosshair';
@@ -3514,19 +3479,7 @@ export function renderWaferMapCard(
       if (dx * dx + dy * dy < 25) {
         handleClick(cssPx, cssPy, multi, e);
       } else if (vp) {
-        const x1mm = (Math.min(boxStart.x, boxEnd.x) - vp.originX) / vp.ppm;
-        const x2mm = (Math.max(boxStart.x, boxEnd.x) - vp.originX) / vp.ppm;
-        const y1mm = (vp.originY - Math.max(boxStart.y, boxEnd.y)) / vp.ppm;
-        const y2mm = (vp.originY - Math.min(boxStart.y, boxEnd.y)) / vp.ppm;
-        const pts = currentView.hoverPoints;
-        const boxDies: Die[] = [];
-        for (let i = 0; i < pts.length; i++) {
-          if (pts[i].x >= x1mm && pts[i].x <= x2mm &&
-              pts[i].y >= y1mm && pts[i].y <= y2mm) {
-            const d = currentView.dies[i];
-            if (d) boxDies.push(d);
-          }
-        }
+        const boxDies = diesInBox(currentView, vp, boxStart, boxEnd);
         if (multi) {
           for (const d of boxDies) {
             const key = getDieKey(d);
@@ -3575,26 +3528,24 @@ export function renderWaferMapCard(
     // Check bin legend hit first — legend rows take priority over die clicks.
     // hardBin/softBin rows toggle the numeric highlightBin; metadata rows
     // (string key) toggle its string analogue, highlightMetadataValue.
-    for (const row of binLegendRows) {
-      if (cssPx >= row.x && cssPx < row.x + row.w && cssPy >= row.y && cssPy < row.y + row.h) {
-        releaseActiveFinding('legend');
-        if (typeof row.bin === 'number') {
-          applyOpts({ highlightBin: toggleHighlight(viewOpts.highlightBin, row.bin, multi) });
-        } else {
-          applyOpts({ highlightMetadataValue: toggleHighlight(viewOpts.highlightMetadataValue, row.bin, multi) });
-        }
-        return;
+    const row = legendRowAt({ x: cssPx, y: cssPy });
+    if (row) {
+      releaseActiveFinding('legend');
+      if (typeof row.bin === 'number') {
+        applyOpts({ highlightBin: toggleHighlight(viewOpts.highlightBin, row.bin, multi) });
+      } else {
+        applyOpts({ highlightMetadataValue: toggleHighlight(viewOpts.highlightMetadataValue, row.bin, multi) });
       }
+      return;
     }
 
-    if (legendBoxRect && pointInRect(cssPx, cssPy, legendBoxRect)) {
+    if (legendBoxRect && inBox({ x: cssPx, y: cssPy }, legendBoxRect)) {
       return;
     }
 
     const vp = currentViewport();
     if (!vp) return;
-    const hit = hitTest((cssPx - vp.originX) / vp.ppm, (vp.originY - cssPy) / vp.ppm, vp.snapDist);
-    const die = hit?.die ?? null;
+    const die = dieAt(currentView, vp, { x: cssPx, y: cssPy });
 
     if (die) {
       onClick?.(die, e);
@@ -3744,30 +3695,21 @@ export function renderWaferMapCard(
     e.stopPropagation();
     const fromKeyboard = keyboardMenuPending;
     keyboardMenuPending = false;
-    // A bin's legend entry offers Change colour… whenever the host supports it, even where no chart could be opened.
+    const rect = canvas.getBoundingClientRect();
+    const p = { x: e.clientX - rect.left, y: e.clientY - rect.top };
     const binMode = viewOpts.plotMode === undefined || viewOpts.plotMode === 'hardBin' || viewOpts.plotMode === 'softBin';
-    if (!fromKeyboard && options.onEditBinColor && !insightsOpen && binMode && !currentResult.isLotStack) {
-      const box = canvas.getBoundingClientRect();
-      const lx = e.clientX - box.left, ly = e.clientY - box.top;
-      const row = binLegendRows.find(r => lx >= r.x && lx < r.x + r.w && ly >= r.y && ly < r.y + r.h);
-      if (row && typeof row.bin === 'number') { e.preventDefault(); openBinLegendMenu(row.bin, { x: e.clientX, y: e.clientY }); return; }
+    const bin = !fromKeyboard && !insightsOpen && binMode && !currentResult.isLotStack ? legendRowAt(p)?.bin : undefined;
+    // A bin's legend entry: charts and tables for that bin's dies, no selection involved. Change colour… is offered
+    // whenever the host supports it, even where no chart could be opened.
+    if (typeof bin === 'number' && (options.onEditBinColor || drilldownOffered())) {
+      e.preventDefault();
+      openBinLegendMenu(bin, { x: e.clientX, y: e.clientY });
+      return;
     }
     if (!drilldownOffered() || insightsOpen) return;
-    const rect = canvas.getBoundingClientRect();
     if (!fromKeyboard) {
-      const cssPx = e.clientX - rect.left;
-      const cssPy = e.clientY - rect.top;
-      // A bin's legend entry: charts and tables for that bin's dies, no selection involved.
-      const legendRow = binLegendRows.find(r => cssPx >= r.x && cssPx < r.x + r.w && cssPy >= r.y && cssPy < r.y + r.h);
-      if (legendRow && typeof legendRow.bin === 'number' && !currentResult.isLotStack
-          && (viewOpts.plotMode === undefined || viewOpts.plotMode === 'hardBin' || viewOpts.plotMode === 'softBin')) {
-        e.preventDefault();
-        openBinLegendMenu(legendRow.bin, { x: e.clientX, y: e.clientY });
-        return;
-      }
-      if (legendBoxRect && pointInRect(cssPx, cssPy, legendBoxRect)) return;
-      const vp = currentViewport();
-      const die = vp ? hitTest((cssPx - vp.originX) / vp.ppm, (vp.originY - cssPy) / vp.ppm, vp.snapDist)?.die : undefined;
+      if (legendBoxRect && inBox(p, legendBoxRect)) return;
+      const die = dieAt(currentView, currentViewport(), p);
       if (die && !selectedKeys.has(getDieKey(die))) {
         selectedKeys = new Set([getDieKey(die)]);
         releaseActiveFinding();
@@ -3808,33 +3750,6 @@ export function renderWaferMapCard(
     onHover?.(null, new MouseEvent('mouseleave'));
     canvas.style.cursor = interactMode === 'pan' ? 'grab' : 'crosshair';
     render();
-  }
-
-  // ── Hit testing ────────────────────────────────────────────────────────────
-  function hitTest(mx: number, my: number, snapDist: number): { die: Die; index: number } | null {
-    const pts  = currentView.hoverPoints;
-    const rcts = currentView.rectangles;
-
-    // First pass: exact rectangle containment — handles partial dies whose
-    // centres lie outside the wafer and would otherwise snap to a neighbour.
-    for (let i = 0; i < rcts.length; i++) {
-      const r = rcts[i];
-      if (Math.abs(mx - r.x) <= r.width / 2 && Math.abs(my - r.y) <= r.height / 2) {
-        const die = currentView.dies[i];
-        return die ? { die, index: i } : null;
-      }
-    }
-
-    // Second pass: nearest-centre fallback for clicks in the kerf gap.
-    let bestDie: Die | null = null;
-    let bestIndex = -1;
-    let bestDist = snapDist * snapDist;
-    for (let i = 0; i < pts.length; i++) {
-      const dx = pts[i].x - mx, dy = pts[i].y - my;
-      const d2 = dx * dx + dy * dy;
-      if (d2 < bestDist) { bestDist = d2; bestDie = currentView.dies[i] ?? null; bestIndex = i; }
-    }
-    return bestDie ? { die: bestDie, index: bestIndex } : null;
   }
 
   // ── ResizeObserver ─────────────────────────────────────────────────────────
@@ -4021,7 +3936,7 @@ export function renderWaferMapCard(
   // empty-band case this is here to prevent.
   syncChromeRowVisibility();
   // A filter the host restored is applied as soon as the filter has loaded.
-  if (insightsEnabled && insightsOpts?.filter !== undefined) void ensurePageFilter();
+  if (insightsOpts?.filter !== undefined) void ensurePageFilter();
 
   return {
     setResult(newResult: WaferMapResult): void {
@@ -4170,6 +4085,7 @@ export function renderWaferMapCard(
       // <body> before this destroy() runs.
       if (tooltip) hideTooltip(ownerDocument);
       toolbar?.remove();
+      panelStack?.disconnect();
       if (summaryPanelWrapper) {
         summaryPanelWrapper.parentElement?.insertBefore(mapColEl, summaryPanelWrapper);
         summaryPanelWrapper.remove();

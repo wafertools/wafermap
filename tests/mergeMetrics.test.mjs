@@ -122,8 +122,11 @@ test('a lot collapses a sector run and its quadrant the same way, per metric', (
     hbinDefs: HBIN_DEFS, sbinDefs: SBIN_DEFS, testDefs: TEST_DEFS, ringCount: 4 }));
   const all = analyzeWaferLot(wafers, { enableTestValueAnalysis: true }).findings;
   const run = all.find(f => f.id.startsWith('lot-region:test|') && f.variable.index === VTH && f.comparison.left === 'Sectors E–N');
-  assert.ok(run, 'the merged sector run');
-  assert.deepEqual(run.absorbedIds, ['lot-region:test|test||1060|quadrant|quadrant:NE']);
+  const quadrant = all.find(f => f.id === 'lot-region:test|test||1060|quadrant|quadrant:NE');
+  assert.ok(run && quadrant, 'the merged sector run, and the quadrant');
+  // The clearer of the two leads, and lists the other.
+  const [lead, other] = [run, quadrant].sort((a, b) => (b.absorbedIds?.length ?? 0) - (a.absorbedIds?.length ?? 0));
+  assert.deepEqual(lead.absorbedIds, [other.id]);
   const visible = visibleFindings(all);
   assert.ok(visible.some(f => f.id === 'lot-region:limitFail|test||1060|quadrant|quadrant:NE'), 'another metric is not absorbed');
 });

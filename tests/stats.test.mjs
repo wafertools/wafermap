@@ -349,21 +349,22 @@ test('analyzeWaferLot emits repeated-pattern and inter-wafer findings', () => {
     { dies: passDies, waferConfig: { diameter: 60 }, passBins: [1], ringCount: 3 },
     { dies: lowYieldDies, waferConfig: { diameter: 60 }, passBins: [1], ringCount: 3 },
     { dies: patternDies, waferConfig: { diameter: 60 }, passBins: [1], ringCount: 3 },
+    ...[1, 2, 3].map(() => ({ dies: patternDies, waferConfig: { diameter: 60 }, passBins: [1], ringCount: 3 })),
   ], {
     minimumSampleSize: 3,
     minimumEffectSize: 0.2,
   });
 
   assert.equal(lot.level, 'lot');
-  assert.equal(lot.stats.waferCount, 4);
-  assert.equal(lot.perWafer.length, 4);
+  assert.equal(lot.stats.waferCount, 7);
+  assert.equal(lot.perWafer.length, 7);
   assert.ok(lot.findings.some((finding) =>
     finding.level === 'lot' &&
     finding.variable.kind === 'yield' &&
     finding.comparison.family === 'ring' &&
     finding.comparison.left === 'Ring 3 (edge)' &&
     finding.highlight.kind === 'wafer' &&
-    finding.highlight.waferIndices.length === 2,
+    finding.highlight.waferIndices.length === 5,
   ));
   assert.equal(lot.hasNotableFindings, true);
   assert.equal(lot.perWafer[0].summary.hasNotableFindings, true);

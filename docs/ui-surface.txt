@@ -663,7 +663,7 @@ Controls:
       hint: Rings 1–2 mean † Vth/Idsat Ratio is 18.3% lower than the rest of the map, all wafers' data combined; lower on 4/4 wafers † Derived, not measured: t[1060] / t[1050] Click to show it on the map
   · Chart  [aria="Chart: Rings 1–2: † Vth/Idsat Ratio lower"]
       hint: Open this item’s chart in a window over the map
-  · ▸ 17 findings
+  · ▸ 16 findings
   · MediumIdsat: 65 dies out of limits, binned passing 2.5% on ≈ 65 dies
       hint: Click to show this test on the map, with the dies it fails
   · Chart  [aria="Chart: Idsat: 65 dies out of limits, binned passing"]

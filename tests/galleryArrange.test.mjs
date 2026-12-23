@@ -35,6 +35,8 @@ test('only fields the wafers differ by can group them', () => {
 
 const { setupDom } = await import('./fixtures/domHarness.mjs');
 const settle = (ms = 0) => new Promise(r => setTimeout(r, ms));
+/** Waits for `done()`, up to 5 s: how long wafers take to arrive depends on how busy the machine is. The assertion after it states what was expected. */
+const until = async (done) => { for (const end = Date.now() + 5000; !done() && Date.now() < end;) await settle(5); };
 
 async function gallery(run) {
   const { window, root, cleanup } = setupDom();
@@ -81,9 +83,36 @@ test('replacing the wafers keeps the plot mode, and wafers that arrive one at a 
     const ctrl = renderWaferGallery(container, [wafer('W1', 'A', 1), wafer('W2', 'B', 5)], { arrangement: { sort: 'yieldLow' }, viewOptions: { plotMode: 'hardBin' } });
     ctrl.setOptions({ plotMode: 'passFail' });
     ctrl.setItems([() => wafer('W1', 'A', 2), () => wafer('W2', 'B', 7)], { lotStatsSummary: undefined });
-    await settle(60);
+    await until(() => names(container).join() === 'W2,W1');
     assert.equal(ctrl.getOptions().plotMode, 'passFail');
     assert.deepEqual(names(container), ['W2', 'W1']);
+    ctrl.destroy();
+  });
+});
+
+test('the View menu lists Reticle grid once wafers with a reticle arrive', async () => {
+  await gallery(async ({ window, container, wafer, renderWaferGallery }) => {
+    const { buildWaferMap } = await import('../dist/index.js');
+    const withReticle = id => buildWaferMap({
+      results: [-1, 0, 1].flatMap(x => [-1, 0, 1].map(y => ({ x, y, hbin: 1 }))),
+      waferConfig: { diameter: 300, metadata: { waferId: id } }, passBins: [1], reticleConfig: { width: 2, height: 2 },
+    });
+    const listed = () => {
+      const button = [...container.querySelectorAll('button')].find(b => b.textContent.trim().startsWith('View'));
+      button.click();
+      const rows = [...window.document.querySelectorAll('[role^="menuitem"]')].filter(r => r.textContent.includes('Reticle grid'));
+      button.click();
+      return rows.length > 0;
+    };
+    const ctrl = renderWaferGallery(container, [wafer('W1', 'A', 1)], {});
+    assert.equal(listed(), false);
+    ctrl.setItems([withReticle('W1')], { lotStatsSummary: undefined });
+    assert.equal(listed(), true, 'after setItems');
+    ctrl.setItems([wafer('W1', 'A', 1)], { lotStatsSummary: undefined });
+    assert.equal(listed(), false, 'and not once they are gone');
+    ctrl.setItems([() => withReticle('W1')], { lotStatsSummary: undefined });
+    await until(listed);
+    assert.equal(listed(), true, 'after a wafer that arrives later');
     ctrl.destroy();
   });
 });

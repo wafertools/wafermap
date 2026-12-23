@@ -241,7 +241,9 @@ See also: [Demo: Lot-level findings with stacked modes](../examples/lot.html#lot
   or test value that differs in a ring, quadrant, sector, reticle position or test site. Each
   comparison is tested on every wafer's data together (Stouffer's Z over each wafer's own
   test, weighted by die count), so a pattern too faint on some wafers to be reported alone is
-  still found. A lot reports a region whose rate differs from the rest by 5 points or more,
+  still found. When the wafers disagree by more than their dies explain (each leaning its own way), the
+  test allows for it, so only a difference the wafers share is reported for the lot; a strong one on a
+  few wafers is listed by its wafer. A lot reports a region whose rate differs from the rest by 5 points or more,
   when the difference is significant and goes the same way on at least 60% of the wafers (a
   single wafer needs 20 points or a doubled fail rate). The finding reads, for example,
   "Ring 4 (edge) has HBin 2 occurrence 11.2 percentage points higher than the rest of the

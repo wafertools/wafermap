@@ -47,6 +47,12 @@ under `### Breaking`.
 - **New chart** over more than ten wafers colours its scatter by bin instead of by wafer when no Group by is set.
 - Outlier wafers in a lot of eight or more are found by the generalised ESD test (`stats.method: 'generalized-esd'`), which reports one in about 5% of lots with ordinary scatter. Smaller lots keep Dixon's Q, and the 3-point minimum stays. Fewer wafers are listed as outliers.
 - A test value that differs in a region is judged by Welch's t-test (`stats.method: 'welch-t'`), so a region of a few dies needs a clearer difference to be a finding.
+- The test-value comparisons of a wafer are corrected for all its tests and region families together, as its rates are, so a wafer with nothing wrong shows fewer findings.
+- A lot's regional finding allows for wafers that differ from each other by more than their dies explain: a region is reported for the lot when the wafers share the difference, and a strong one on a few wafers is listed by its wafer.
+- A wafer 10 points or more below its lot's median yield, by more than chance would give, is of Medium importance at least in Worth a look, whatever the size of the lot.
+- On a narrow screen or in a narrow container the Summary panel sits below the map or the cards at full width, and beside them when there is room.
+- `insights.filter` applies to a single map whether or not Insights is on, as it does in a gallery.
+- The key of a bar chart coloured by its shortfall says that a bar must also be further below than chance gives for its number of dies.
 - A pattern, cluster or edge arc is reported as repeated across a lot when it is on more wafers than chance would give, whatever the lot's size.
 - The strength of a lot's regional finding comes from its size and certainty: High needs a difference of 10 points or a doubled fail rate (for a test, half a standard deviation), significant at 1%.
 - **What divides yield** and **Comparison by group** use the Brown–Forsythe test for three groups or more when one has fewer than five wafers.
@@ -67,8 +73,11 @@ under `### Breaking`.
 
 - Leaving a stacked plot mode while a filter is on draws each wafer's card as the filter leaves it, with the dies it drops dimmed, and a stacked map's colour scale counts the wafers the filter keeps.
 - The Insights Overview says that regions, patterns and test sites have not been analysed when there is no analysis of the wafers shown: no stats were given, or Insights shows one group of the lot. The sentence about what divides yield is left out then.
+- A horizontal bar chart that scrolls writes every bar's value whole, beside the end of the bar.
+- `reportContents` lists **What was compared** as available whenever the data was analysed; in a report with **Worth a look** it is that section's closing line.
 - A single map given no `statsSummary` is analysed when its Summary report is opened, as a gallery's lot is.
 - A single map with `showToolbar: false` draws no divider lines in the row above it.
+- The gallery's **View** menu lists **Reticle grid** when the wafers with a reticle arrive after the gallery is drawn, from `setItems` or one at a time.
 - Reticle field lines, which run past the wafer's edge, stop before a legend or colour bar beside the map.
 - In value mode with no `activeTest`, or one the data does not have, the colour bar, titles and labels name the test that is drawn, and `View.activeTest` is its number.
 

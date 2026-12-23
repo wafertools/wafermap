@@ -85,6 +85,7 @@ export interface SynthesisItem {
    * From the share of the lot the item affects, the same quantity the items are ranked by: for an item that costs dies, 1.5%
    * of the dies is medium and 4% high (or 15% and 40% of the dies that fail); for one that moves values (a shift, a test's
    * trend, a test that differs between groups of wafers), 10% and 25% of the dies it moves, weighted by the shift's size.
+   * A wafer 10 points or more below the lot's median, by more than chance would give, is medium at least.
    */
   impact: ImpactTier;
   /** `affected` as a fraction (0–1) of the analysed dies; set once the items are ranked. */
@@ -220,6 +221,11 @@ const MEDIUM_SHARE = 0.015;
 const HIGH_SHARE = 0.04;
 const MEDIUM_SHARE_OF_LOSS = 0.15;
 const HIGH_SHARE_OF_LOSS = 0.4;
+/**
+ * A wafer this far below the lot's median, and beyond chance (`outlierWafers`), is of Medium importance at least. One wafer of
+ * twenty-five is 4% of the dies, so its share of the lot alone would call the loss of a quarter of a wafer Low.
+ */
+const LOW_WAFER_SHORTFALL = 0.10;
 /**
  * The tiers of an item that moves values rather than costing dies (a shift in a region, a test's trend across the wafers,
  * a test that differs between groups of wafers), whose `affected` is the dies moved, weighted by the shift's size. A group
@@ -1606,6 +1612,11 @@ function computeSynthesis(input: StatsSummary | LotStatsSummary, ctx: SynthesisC
   const small = smallBand(left, summary, total, dieSets);
   for (const it of [...listed, ...small]) for (const id of it.evidenceIds) shown.add(id);
   const lowStrengthIds = left.filter(f => f.severity === 'info').map(f => f.id);
+
+  for (const it of [...listed, ...small]) {
+    const lead = byId.get(it.findingIds[0]);
+    if (it.impact === 'low' && lead && isOutlierWafer(lead) && lead.effect.direction === 'lower' && shortfall(lead) >= LOW_WAFER_SHORTFALL) it.impact = 'medium';
+  }
 
   const familyOf = (id: string) => byId.get(id)?.comparison.family;
   for (const it of [...listed, ...small]) it.category = synthesisCategoryOf(it, familyOf);

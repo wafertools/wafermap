@@ -1507,6 +1507,15 @@ function buildTestValueFindings(
     }
   }
 
+  return findings;
+}
+
+/**
+ * The one tail of every test-value comparison on a wafer, called once with the comparisons of every region family, as
+ * {@link finalizeProportionFindings} is for the rates: corrected family by family, a wafer with nothing wrong and twenty
+ * tests reports a region about three times as often as the significance level says.
+ */
+function finalizeTestValueFindings(findings: RawFinding[], options: ResolvedOptions): RawFinding[] {
   adjustPValues(findings);
   const significant = findings.filter((finding) => {
     const adjusted = finding.stats.adjustedPValue ?? finding.stats.pValue ?? 1;
@@ -2468,9 +2477,10 @@ function analyzeWaferMapUncollected(
   let activeTestNumbers: number[] | undefined;
   if (testValueMode !== false) {
     if (testValueState === 'done') {
-      for (const family of [ringRegions, quadrantRegions, reticlePositionRegions, testSiteRegions, sectorRegions]) {
-        findings.push(...buildTestValueFindings(eligibleDies, family, valueTests, result.testDefs, resolved));
-      }
+      findings.push(...finalizeTestValueFindings(
+        [ringRegions, quadrantRegions, reticlePositionRegions, testSiteRegions, sectorRegions]
+          .flatMap(family => buildTestValueFindings(eligibleDies, family, valueTests, result.testDefs, resolved)),
+        resolved));
       activeTestNumbers = valueTests;
     }
 
