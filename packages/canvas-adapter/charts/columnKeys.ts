@@ -1,5 +1,6 @@
 // The Columns choice and its number keys: Auto fits as many columns as the width holds, a count (1 to 5) is the most a grid
-// uses. Shared by the Insights tab, the charts drawn over a table, a plot of panels and the wafer gallery.
+// uses. Shared by the Insights tab, the charts drawn over a table, a plot of panels and the wafer gallery. With them, the rules
+// for whose a plain key press is, which the gallery's other key (S, small maps) follows too.
 
 export const COLUMN_OPTIONS: readonly { value: string; label: string }[] =
   [{ value: 'auto', label: 'Auto' }, ...[1, 2, 3, 4, 5].map(n => ({ value: String(n), label: String(n) }))];
@@ -10,14 +11,20 @@ export function columnCount(n: unknown): number | undefined {
 }
 
 /**
- * The column choice a key press asks for: 1 to 5, or 0 for Auto. `undefined` when the key is not ours: another key, one with
- * Ctrl, Cmd, Alt or Shift, one already handled, or one typed in a text box or a menu.
+ * The key pressed, in lower case, when it can be a shortcut. `undefined` for one with Ctrl, Cmd, Alt or Shift, one already
+ * handled, or one typed in a text box or a menu.
  */
-export function columnKeyChoice(e: KeyboardEvent): number | undefined {
-  if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented || !/^[0-5]$/.test(e.key)) return undefined;
+export function plainKey(e: KeyboardEvent): string | undefined {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented) return undefined;
   const target = e.target as { closest?: (selector: string) => Element | null } | null;
   if (typeof target?.closest === 'function' && target.closest('input, textarea, select, [contenteditable="true"], [role="menu"]')) return undefined;
-  return Number(e.key);
+  return e.key.toLowerCase();
+}
+
+/** The column choice a key press asks for: 1 to 5, or 0 for Auto. `undefined` when the key is another or is not ours (`plainKey`). */
+export function columnKeyChoice(e: KeyboardEvent): number | undefined {
+  const key = plainKey(e);
+  return key !== undefined && /^[0-5]$/.test(key) ? Number(key) : undefined;
 }
 
 /** True for a key press when a window is open over the page, or the press came from inside one. */

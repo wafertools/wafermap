@@ -158,7 +158,10 @@ export function createCardHighlight(host: CardHighlightHost) {
     deselectDies(keep);
     restoreFindingScopedCards();
   }
+  // True while the same wafers' cards are being built again, which changes nothing about what is shown.
+  let holding = false;
   function clear(keep?: CardController | null): void {
+    if (holding) return;
     release(keep);
     // Changing nothing would still redraw every card.
     if (host.shared().highlightBin !== undefined) host.update({ highlightBin: undefined });
@@ -212,6 +215,27 @@ export function createCardHighlight(host: CardHighlightHost) {
     for (const [ci, dieKeys] of covered.byWafer) if (dieKeys.length) selectDies(dieKeys, [ci]);
   }
 
+  /**
+   * Build the same wafers' cards again (at another size) with everything on them as it was: each card's selected dies, its
+   * outline or dimming, a test shown on some cards only, and the legend's bins. `rebuild` leaves the wafers and their order alone.
+   */
+  function keepThrough(rebuild: () => void): void {
+    const { ctrls, els } = host.cards();
+    const kept = els.map((el, i) => ({
+      dies: ctrls[i]?.getSelectedDies() ?? [],
+      style: { outline: el.style.outline, outlineOffset: el.style.outlineOffset, opacity: el.style.opacity },
+    }));
+    const scoped = findingScopedCards.map(i => ({ i, options: ctrls[i]?.getOptions() }));
+    holding = true;
+    try { rebuild(); } finally { holding = false; }
+    const now = host.cards();
+    for (const { i, options } of scoped) if (options) now.ctrls[i]?.setOptions({ plotMode: options.plotMode, activeTest: options.activeTest });
+    kept.forEach(({ dies, style }, i) => {
+      if (dies.length > 0) now.ctrls[i]?.setSelection(dies);
+      if (now.els[i]) Object.assign(now.els[i].style, style);
+    });
+  }
+
   /** Show one thing in place of whatever is shown. */
   function show(next: Shown, apply: () => void): void {
     view.remember();
@@ -240,7 +264,7 @@ export function createCardHighlight(host: CardHighlightHost) {
   }
 
   return {
-    is, clear, showFinding, showTest, showRow,
+    is, clear, keepThrough, showFinding, showTest, showRow,
     active: (): boolean => shown !== null,
     /** The finding, test or row shown, when what is shown is of that kind. */
     id: <K extends Shown['kind']>(kind: K): IdOf<K> | null => (shown?.kind === kind ? shown.id : null) as IdOf<K> | null,

@@ -163,3 +163,129 @@ test('every map is drawn again after the cards move, and none when the order sta
     } finally { Object.defineProperty(proto, 'width', width); }
   });
 });
+
+/** Press `key` on `target`, or on the page. */
+const press = (window, key, init = {}, target = window.document.body) => target.dispatchEvent(new window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
+const smallCount = c => c.querySelectorAll('[data-wmap-small-card-name]').length;
+
+test('S turns small maps on and off while the pointer is over the gallery, and leaves other keys and places alone', async () => {
+  await gallery(async ({ window, container, wafer, renderWaferGallery }) => {
+    const ctrl = renderWaferGallery(container, [wafer('W1', 'A', 1), wafer('W2', 'B', 5)], { insights: { enabled: true } });
+    press(window, 's');
+    assert.equal(smallCount(container), 0, 'not at the gallery');
+    container.dispatchEvent(new window.Event('pointerenter'));
+    press(window, 's', { ctrlKey: true });
+    press(window, 's', { repeat: true });
+    const box = window.document.createElement('input');
+    container.appendChild(box);
+    press(window, 's', {}, box);
+    assert.equal(smallCount(container), 0, 'Ctrl + S, a held key and a typed s are not the shortcut');
+    box.remove();
+    press(window, 's');
+    assert.equal(smallCount(container), 2);
+    press(window, 'S');
+    assert.equal(smallCount(container), 0, 'Caps Lock makes no difference');
+    ctrl.setOptions({ plotMode: 'stackedBins' });
+    press(window, 's');
+    ctrl.setOptions({ plotMode: 'hardBin' });
+    assert.equal(smallCount(container), 0, 'a stacked mode has no small maps, so the key does nothing there');
+    const dialog = window.document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    window.document.body.appendChild(dialog);
+    press(window, 's');
+    assert.equal(smallCount(container), 0, 'nor under an open window');
+    dialog.remove();
+    ctrl.destroy();
+    press(window, 's');
+    assert.equal(smallCount(container), 0);
+  });
+});
+
+test('S keeps the focus on the same wafer, so it can be pressed again', async () => {
+  await gallery(async ({ window, container, wafer, renderWaferGallery }) => {
+    // The test page's canvases do not take focus; here they do, as in a browser.
+    window.HTMLCanvasElement.prototype.focus = window.HTMLElement.prototype.focus;
+    const ctrl = renderWaferGallery(container, [wafer('W1', 'A', 1), wafer('W2', 'B', 5)]);
+    const canvas = i => container.querySelectorAll('.wmap-gallery-card')[i].querySelector('canvas[tabindex]');
+    canvas(1).focus();
+    press(window, 's', {}, canvas(1));
+    assert.equal(smallCount(container), 2);
+    assert.equal(window.document.activeElement, canvas(1));
+    press(window, 's', {}, canvas(1));
+    assert.equal(smallCount(container), 0);
+    assert.equal(window.document.activeElement, canvas(1));
+    ctrl.destroy();
+  });
+});
+
+test('small maps wait until every wafer is in, so the cards have one size', async () => {
+  await gallery(async ({ window, container, wafer, renderWaferGallery }) => {
+    const ctrl = renderWaferGallery(container, [wafer('W1', 'A', 1), () => wafer('W2', 'B', 5), () => wafer('W3', 'A', 2)]);
+    container.dispatchEvent(new window.Event('pointerenter'));
+    press(window, 's');
+    assert.equal(smallCount(container), 0);
+    await until(() => names(container).every(Boolean));
+    press(window, 's');
+    assert.equal(smallCount(container), 3);
+    ctrl.destroy();
+  });
+});
+
+test('a change of size keeps the picked wafers and a bin filter', async () => {
+  await gallery(async ({ window, container, wafer, renderWaferGallery }) => {
+    const ctrl = renderWaferGallery(container, [wafer('W1', 'A', 0), wafer('W2', 'B', 6), wafer('W3', 'A', 0)]);
+    const cards = () => [...container.querySelectorAll('.wmap-gallery-card')];
+    container.dispatchEvent(new window.Event('pointerenter'));
+    ctrl.setOptions({ highlightBin: 2 });
+    press(window, 's');
+    assert.equal(smallCount(container), 3);
+    assert.equal(ctrl.getOptions().highlightBin, 2, 'the bin filter stays');
+    ctrl.setOptions({ highlightBin: undefined });
+    press(window, 's');
+    const title = cards()[2].querySelector('[data-wmap-identity], [data-wmap-card-header]') ?? cards()[2].firstElementChild;
+    title.dispatchEvent(new window.MouseEvent('click', { bubbles: true, ctrlKey: true }));
+    const outlines = () => cards().map(c => c.style.outline !== '');
+    assert.deepEqual(outlines(), [false, false, true], 'W3 is picked');
+    press(window, 's');
+    assert.deepEqual(outlines(), [false, false, true]);
+    assert.match(container.textContent, /1 wafer picked/);
+    ctrl.destroy();
+  });
+});
+
+test('cards built again keep what a panel row shows on them, and a row clicked again still clears it', async () => {
+  const { createCardHighlight } = await import('../dist/packages/canvas-adapter/galleryHighlight.js');
+  const dies = [{ x: 0, y: 0 }, { x: 1, y: 0 }];
+  const card = () => { let picked = []; return { getSelectedDies: () => picked, setSelection: d => { picked = d; }, clearSelection: () => { picked = []; }, getOptions: () => ({}), setOptions() {} }; };
+  const build = () => ({ items: [{ dies }, { dies }], ctrls: [card(), card()], els: [{ style: {} }, { style: {} }] });
+  let cards = build(), shared = { plotMode: 'hardBin' };
+  const shown = createCardHighlight({ cards: () => cards, shared: () => shared, update: c => { shared = { ...shared, ...c }; }, lotTestDefs: () => undefined, changed() {} });
+  const row = { key: 'r', label: 'r', waferIndices: [1], dieKeysByWafer: { 1: ['1,0'] } };
+  const state = () => cards.ctrls.map((c, i) => [c.getSelectedDies().length, cards.els[i].style.opacity || '', !!cards.els[i].style.outline]);
+  shown.toggleRow(row);
+  assert.deepEqual(state(), [[0, '0.35', false], [1, '', true]]);
+  shown.keepThrough(() => { shown.clear(); cards = build(); });
+  assert.deepEqual(state(), [[0, '0.35', false], [1, '', true]]);
+  assert.ok(shown.is('row', 'r'));
+  shown.toggleRow(row);
+  assert.deepEqual(state(), [[0, '', false], [0, '', false]]);
+  cards.ctrls[0].setSelection([dies[0]]);
+  shown.keepThrough(() => { cards = build(); });
+  assert.deepEqual(state().map(c => c[0]), [1, 0], "a reader's own selection too");
+});
+
+test('a full card holds only its map tools from the start: its row is never laid out as a standalone map\'s', async () => {
+  await gallery(async ({ container, wafer, renderWaferGallery }) => {
+    const ctrl = renderWaferGallery(container, [wafer('W1', 'A', 1), wafer('W2', 'B', 5)], {});
+    const cards = [...container.querySelectorAll('.wmap-gallery-card')];
+    assert.equal(cards.length, 2);
+    for (const card of cards) {
+      assert.equal(card.querySelector('[data-wmap-chrome-row]'), null, 'styled as a standalone map\'s row');
+      const shown = el => { for (let e = el; e && e !== card; e = e.parentElement) if (e.style.display === 'none') return false; return true; };
+      const buttons = [...card.querySelectorAll('button[aria-label]')].filter(b => shown(b) && !b.dataset.wmapExpandBtn).map(b => b.getAttribute('aria-label'));
+      assert.ok(buttons.some(n => /zoom in/i.test(n)), 'the map tools are there');
+      assert.deepEqual(buttons.filter(n => /^(plot mode|hard bin|colours|view|summary|reports|expand)/i.test(n)), []);
+    }
+    ctrl.destroy();
+  });
+});

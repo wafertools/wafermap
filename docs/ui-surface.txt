@@ -221,7 +221,7 @@ Menu — Arrange:
     · ✓Name  [unchecked]
     · ✓None  [checked]
     · ✓Process Split (2)  [unchecked]
-    · ✓Small maps  [unchecked]
+    · ✓Small maps (S)  [unchecked]
 
 Menu — Reports:
     · Summary report

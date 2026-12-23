@@ -5,6 +5,7 @@
 // wmap's own `--wmap-*` theme tokens (`CLR`, canvas-adapter/toolbar.ts) so
 // panels match the surrounding chrome for free, in any host's theme.
 
+import { noteDrawn } from '../observeResize.js';
 import { composeChartPng, type PngDecor, type PngHeader } from '../composePng.js';
 import type { QuietColors } from './divergingScale.js';
 import { ALPHA, SHADOW, LEADING, wireTooltip, setHint, wireControlHover, controlStyle, SPACE, RADIUS, fontPx, FONT, CLR, Z_BASE, menuLayerFor, closeWithAnchor, wireListNavigation, MENU_SEARCH_THRESHOLD, makeMenuSearchBox, markMenuTrigger, markNoPrint, openCommandMenu, type CheckMenuRow, saveImageBlob, openReparentedModal, type OverlayHandle, type SaveImageHandler } from '../toolbar.js';
@@ -258,7 +259,7 @@ export function repaintCards(root: ParentNode): number {
   return n;
 }
 
-export { observeResize } from '../observeResize.js';
+export { observeResize, observeDrawing } from '../observeResize.js';
 
 // ── Fill-height canvas (tab takes over the full container) ─────────────────────
 // The Analysis tab always gives its content the full container height (unlike
@@ -556,6 +557,7 @@ export function prepareCanvas(
   cssWidth: number,
   cssHeight: number,
 ): PreparedCanvas | null {
+  noteDrawn(canvas, card);
   const dpr = chartDpr(canvas);
   canvas.width = Math.max(1, Math.floor(cssWidth * dpr));
   canvas.height = Math.max(1, Math.floor(cssHeight * dpr));

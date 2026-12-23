@@ -6,7 +6,8 @@ import { createCardHighlight, findingWaferIndices, type CardHighlight } from './
 import { drawLegendStrip, fmtLegendPercent, lotLegend, yieldPopulationText, yieldText, type LotLegend } from './galleryLegend.js';
 import { LotModel } from '../stats/lotModel.js';
 import { createViewSwitch, type ViewSwitch } from './viewSwitch.js';
-import { columnKeyChoice, keyBelongsToWindow, trackReader } from './charts/columnKeys.js';
+import { createCardPlace } from './scrollPlace.js';
+import { columnKeyChoice, keyBelongsToWindow, plainKey, trackReader } from './charts/columnKeys.js';
 import { composeChartPng } from './composePng.js';
 import { waferOpenMode } from './openWaferMode.js';
 import type { ReaderColors } from './charts/divergingScale.js';
@@ -1984,10 +1985,27 @@ export function renderWaferGallery(
     if (patch.small) currentColumns = undefined;
     if ('groupBy' in patch) insightsTab?.setGroupBy(arrangement.groupBy);
     // A small card is built without its controls, so a change of size builds the cards again.
-    if (smallCards() !== wasSmall && pendingFactoryCount === 0) buildCards(currentItems);
-    else applyArrangement();
+    if (smallCards() !== wasSmall && pendingFactoryCount === 0) resizeCards();
+    else { cardPlace.forget(); applyArrangement(); }
     setActive(btnArrange, arrangeChanged());
   };
+  const cardPlace = createCardPlace(() => cardEls, () => stickyHeaderEl.getBoundingClientRect().bottom);
+  /** Build the cards again at their new size, with the reader where they were: the same wafers in view, focus on the same card, and
+   *  what is selected, picked and highlighted as it was. */
+  const resizeCards = (): void => {
+    const doc = container.ownerDocument;
+    const focused = cardEls.findIndex(el => el.contains(doc.activeElement));
+    const picked = [...pickedCards], counts = [...cardSelectionCounts];
+    cardPlace.keep(() => shownOnCards.keepThrough(() => {
+      buildCards(currentItems);
+      for (const i of picked) pickedCards.add(i);
+      for (const [item, n] of counts) cardSelectionCounts.set(item, n);
+      syncPickedCards();
+    }));
+    if (focused >= 0) cardEls[focused]?.querySelector<HTMLElement>('canvas[tabindex]')?.focus({ preventScroll: true });
+  };
+  /** Small maps can be turned on or off once every wafer is in: the cards already drawn and those to come have one size. */
+  const canResizeCards = (): boolean => pendingFactoryCount === 0;
   const arrangeChanged = (): boolean => (arrangement.sort ?? 'load') !== 'load' || arrangement.groupBy !== undefined || !!arrangement.small;
   const btnArrange = tbHelpers.makeCheckMenuBtn('arrange', 'Arrange', () => {
     const fields = arrangeFields(arrangeItems(), options.attributes);
@@ -2000,7 +2018,7 @@ export function renderWaferGallery(
         ...fields.map(f => ({ label: `${f.label} (${f.count})`, active: arrangement.groupBy === f.key, onClick: () => setArrangement({ groupBy: f.key }) })),
       ] : []),
       { section: 'Maps' },
-      { label: 'Small maps', active: !!arrangement.small, onClick: () => setArrangement({ small: !arrangement.small }) },
+      { label: 'Small maps (S)', active: !!arrangement.small, ...(canResizeCards() ? {} : { enabled: false, disabledHint: 'Available when every wafer has loaded' }), onClick: () => setArrangement({ small: !arrangement.small }) },
     ];
   }, b => setActive(b, arrangeChanged()));
   btnArrange.dataset.wmapArrangeButton = '1';
@@ -2009,9 +2027,8 @@ export function renderWaferGallery(
   btnArrange.style.order = '9';
   setActive(btnArrange, arrangeChanged());
   /** Arrange is about wafers: a stacked mode's cards are bins or tests, and one card has no order. */
-  const syncArrangeBtn = (): void => {
-    btnArrange.style.display = insightsOpen || STACKED_MODES.has(sharedOpts.plotMode!) || currentItemCount < 2 ? 'none' : 'flex';
-  };
+  const arrangeOffered = (): boolean => !insightsOpen && !STACKED_MODES.has(sharedOpts.plotMode!) && currentItemCount >= 2;
+  const syncArrangeBtn = (): void => { btnArrange.style.display = arrangeOffered() ? 'flex' : 'none'; };
   const syncLegendStyleBtn = (): void => setActive(btnView, galleryViewChanged());
 
   // Grid-view-specific controls (mode, palette, overlays, columns, download,
@@ -2443,7 +2460,7 @@ export function renderWaferGallery(
       // while the chunk is downloading.
       if (!tab || !insightsOpen) return;
       tab.el.style.display = 'flex';
-      tab.render();
+      tab.render({ reopened: true });
     });
   }
 
@@ -2595,6 +2612,14 @@ export function renderWaferGallery(
     setColumnsState(n === 0 ? undefined : n);
   };
   container.ownerDocument.addEventListener('keydown', onColumnsKey);
+  /** S turns Small maps on and off, where the column keys apply and Arrange is offered. A key held down is one press. */
+  const onSmallMapsKey = (e: KeyboardEvent): void => {
+    if (plainKey(e) !== 's' || !arrangeOffered() || !canResizeCards()) return;
+    if (!galleryReader.at(e) || keyBelongsToWindow(e, container.ownerDocument)) return;
+    e.preventDefault();
+    if (!e.repeat) setArrangement({ small: !arrangement.small });
+  };
+  container.ownerDocument.addEventListener('keydown', onSmallMapsKey);
 
   // In auto layout, tracks are capped at the current card cap rather than `1fr`:
   // a `1fr` track always takes an equal share of the full container width, so a
@@ -3086,7 +3111,7 @@ export function renderWaferGallery(
     if (COLOR_KEYS.some(k => k in partial) || modeChanged || sharedOpts.highlightBin !== prevHighlightBin) renderGallerySummaryPanel();
     // The charts take the reader's colours too, and the Colours menu is in reach while Insights shows: its cards draw again
     // where they stand, so the page does not flash or move.
-    if (COLOR_KEYS.some(k => k in partial) && insightsOpen) insightsTab?.repaintColours();
+    if (COLOR_KEYS.some(k => k in partial)) insightsTab?.repaintColours();
     // The shared-colour advisory depends on the plot mode and the palette.
     refreshGalleryWarnings();
     syncLogScaleBtn();
@@ -3257,6 +3282,8 @@ export function renderWaferGallery(
       showTooltip:     true,
       padding:         small ? 2 : CARD_PADDING,
       showToolbar:     !small,
+      // The gallery's own bar holds the view controls and Summary.
+      viewControls:    false,
       // A map without a toolbar opens its Summary panel; a small card has no room for one.
       ...(small ? { summaryPanel: { defaultOpen: false } } : {}),
       statsSummary:    item.statsSummary,
@@ -3287,9 +3314,6 @@ export function renderWaferGallery(
       drawWhenVisible: true });
     const mapCanvas = canvasWrapper.querySelector('canvas');
     if (mapCanvas) savedImageOf.set(mapCanvas, ctrl.getSavedImage);
-    // In-gallery: hide scene controls (gallery bar owns them) and summary button.
-    ctrl.setViewControlsVisible(false);
-    ctrl.setSummaryVisible(false);
     expandBtn.onclick = () => windows.open(cardIndex, item);
 
     // A wafer the page filter drops whole has no card; its slot stays so card indexes keep matching the source.
@@ -3552,7 +3576,8 @@ export function renderWaferGallery(
     const win = container.ownerDocument.defaultView ?? window;
     gridResizeQueued = win.requestAnimationFrame(() => {
       gridResizeQueued = 0;
-      if (currentColumns == null) applyGridTemplate();
+      // Hidden behind Insights the grid has no width to work out columns from: it keeps those it had.
+      if (currentColumns == null && gridEl.clientWidth > 0) applyGridTemplate();
     });
   });
   gridResizeObserver.observe(gridEl);
@@ -3720,6 +3745,7 @@ export function renderWaferGallery(
     setItems(newItems: Array<WaferMapDisplayItem | WaferMapDisplayItemFactory>, analysis?: { lotStatsSummary: LotStatsSummary | undefined }): void {
       // A test-value run in progress analyses the items being replaced.
       cancelTestValueRun();
+      insightsTab?.forget();
       if (analysis) currentLotStats = analysis.lotStatsSummary;
       galleryItems.source = newItems.map(it => (typeof it === 'function' ? null : it) as WaferMapDisplayItem);
       const mode = sharedOpts.plotMode!;
@@ -3794,6 +3820,7 @@ export function renderWaferGallery(
       buildGeneration++; // cancel any pending factory resolvers
       printWindow.removeEventListener('beforeprint', drawAllCards);
       container.ownerDocument.removeEventListener('keydown', onColumnsKey);
+      container.ownerDocument.removeEventListener('keydown', onSmallMapsKey);
       galleryReader.destroy();
       // Same reason as the queued resize frame below: a staged lot-panel render
       // would otherwise keep waking up and appending to a torn-down panel.

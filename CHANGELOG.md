@@ -29,6 +29,7 @@ under `### Breaking`.
 - Every record is numbered by its place in its wafer's input, counting from 1 (`Die.dieNumber`; `DieResult.dieNumber` keeps a number a host supplies). The number is set before retests are merged, so it does not change with `retestPolicy`.
 - The die list, the Dies table and their CSV exports have a **Die #** column. The screen shows it, beside Part ID, when a listed die has no position; the CSV always has it, after the fixed columns.
 - **Arrange** in the gallery's top row: sort the maps by yield or name, group them by a wafer attribute, or show the lot as **Small maps**. Group by is one setting for the maps and Insights. `GalleryOptions.arrangement` sets the start (`GalleryArrangement`, `GallerySort`).
+- **S** turns **Small maps** on and off while the pointer is over the gallery or focus is in it. The reader's place in the lot, the focused wafer, the selected dies, the picked wafers, a bin filter and a highlighted finding are kept, from the menu too. The choice is offered once every wafer has loaded.
 - `GalleryController.setItems` takes the new lot analysis as its second argument (`{ lotStatsSummary }`), so a host that rebuilds the same wafers under another setting keeps the reader's view: the plot mode, the Insights tab, Group by, the arrangement, the columns and the filter.
 - `reportActions` on `renderWaferMap` and `renderWaferGallery` adds a host's own entries to the **Reports** menu.
 - `WafermapWorker.runWithAnalysis` takes an `onProgress` callback, called after each wafer is built and after each is analysed.
@@ -38,6 +39,12 @@ under `### Breaking`.
 ### Changed
 
 - A page that draws maps loads about a fifth less code up front. The Summary panel's contents load when a panel is first shown, so a panel open on mount (`summaryPanel.defaultOpen`, or a `placement`) fills just after the map is drawn rather than with it.
+- A gallery card is built with only the controls it shows, so its cards appear in less than half the time: in WebKitGTK, 0.17 s instead of 0.39 s for 25 wafers.
+- A chart coloured by Pass / fail shows dies that have no bin as their own **(none)** group, in the no-data grey. This can lower the Pass count of a chart of a lot with unbinned dies.
+- Insights keeps its charts while it is closed: opened again with nothing they show changed, it appears in about 0.1 s instead of over 2 s for 25 wafers and 266,000 dies in WebKitGTK. Other data, a filter, a grouping, colours, an axis setting, the theme or the text size builds them again.
+- A chart or a map that is hidden and shown again at the same size keeps its picture, and a map its zoom. Going from Insights back to the maps takes about 0.13 s instead of 0.8 s for the same lot.
+- Insights charts group dies by number codes instead of text: bars, heatmaps and boxes over that lot are worked out in about half the time, with the same figures.
+- The lot Summary panel works out only the figures it shows, so opening it and switching to and from a stacked map are faster for a large lot.
 - The gallery draws its Summary panel when it is opened; a closed panel is not drawn, so `onItemsResolved` does not wait for it.
 - The Summary panel's findings are grouped without rebuilding each finding's list of dies, so a large lot opens sooner: 0.08 s of work instead of 9 s for 25 wafers of 10,700 dies. The items and figures are the same.
 - The CSV exports of the die list and the Dies table always have a **Part ID** column, empty when no die has a part ID, so the file's columns do not depend on the data. The screen shows it as before, only when a part ID is present.

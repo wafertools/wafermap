@@ -24,7 +24,7 @@ import { SPACE, fontPx, FONT, CLR, ALPHA } from '../toolbar.js';
 import { categorical } from './palette.js';
 import type { ReaderColors } from './divergingScale.js';
 import {
-  cardShell, observeResize, onRepaint, setCardFill, makeTooltip, positionChartTooltip, renderEmptyState,
+  cardShell, observeDrawing, onRepaint, setCardFill, makeTooltip, positionChartTooltip, renderEmptyState,
   chartFillHeight, populationPhrase, PADDING, prepareCanvas, makeAxisFormat, VERTICAL_TICK_SPACING_PX, type SaveImageHandler,
 } from './chartShell.js';
 import { fitTicks } from '../../renderer/axisTicks.js';
@@ -390,7 +390,7 @@ export function renderSweepPanel(options: SweepPanelOptions): SweepPanelHandle {
     };
 
     draw();
-    resizeHandle = observeResize(body, draw);
+    resizeHandle = observeDrawing(body, draw);
 
     /** The measured x nearest the pointer, across every series: hovering between two points still reports a real
      *  measurement, not an interpolated one. `null` when nothing was measured. */

@@ -29,3 +29,37 @@ export function observeResize(el: HTMLElement, onResize: () => void): { disconne
     },
   };
 }
+
+/** Canvases last drawn while they had no size on screen: they are drawn again when shown, whatever their size. */
+const drawnUnseen = new WeakSet<Element>();
+
+/** The size its card had when each canvas was last drawn. */
+const drawnAt = new WeakMap<Element, { card: Element; width: number; height: number }>();
+
+/** Say, as a card's canvas is drawn, whether it has a place on screen and the size of its card (see `observeDrawing`). */
+export function noteDrawn(canvas: HTMLCanvasElement, card: HTMLElement): void {
+  if (canvas.getClientRects().length > 0) drawnUnseen.delete(canvas);
+  else drawnUnseen.add(canvas);
+  const { width, height } = card.getBoundingClientRect();
+  drawnAt.set(canvas, { card, width, height });
+}
+
+/**
+ * Watch the size of a card whose canvases `draw` fills. Not drawn while the card is hidden, nor when it has the size it was
+ * last drawn at (a new chart's first notification, or being shown again), unless one of its canvases was drawn while hidden:
+ * a canvas keeps its picture.
+ */
+export function observeDrawing(card: HTMLElement, draw: () => void): { disconnect: () => void } {
+  let width = -1, height = -1;
+  return observeResize(card, () => {
+    const box = card.getBoundingClientRect();
+    if (box.width === 0 && box.height === 0) return;
+    const same = box.width === width && box.height === height;
+    width = box.width; height = box.height;
+    const canvases = [...card.querySelectorAll('canvas')];
+    const own = canvases.map(c => drawnAt.get(c)).filter(d => d?.card === card);
+    const drawnAsIs = own.length > 0 && own.every(d => d!.width === box.width && d!.height === box.height);
+    if ((same || drawnAsIs) && !canvases.some(c => drawnUnseen.has(c))) return;
+    draw();
+  });
+}

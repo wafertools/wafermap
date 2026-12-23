@@ -372,6 +372,7 @@ it as a file and send it to whoever supports this software.
 | **Arrow keys**           | Pan the map                                             |
 | **Space (hold) + drag**  | Temporarily pan without leaving the current tool        |
 | **1** to **5**, **0**    | Over a gallery (or with focus in it) or on the Insights tab: set that many columns of cards; over a chart of panels: that chart's columns. **0** is Auto (same as the Columns control) |
+| **S**                    | Over a gallery (or with focus in it): turn **Small maps** on or off (same as in the Arrange menu) |
 
 ![The View menu open](images/guide-display-legend-style-menu.png)
 
@@ -417,7 +418,7 @@ window does the same.
   inside each group. It is the same setting as **Group by** in Insights: when you change one, the other changes too.
 - **Small maps** shows the lot as small maps, each with its name and yield, so you can compare 25 wafers without scrolling. A small map has no
   tools of its own and leaves out rings, quadrant lines, labels and axes. You can still point at a die, select dies and right-click for charts. Click the
-  wafer's name to open it in a larger window.
+  wafer's name to open it in a larger window. Press **S** to switch between small maps and full cards: the wafers you were looking at stay in view.
 
 The stacked modes show one map for each bin or test, not for each wafer, so **Arrange** is hidden there.
 

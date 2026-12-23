@@ -435,15 +435,17 @@ export function fieldLabel(field: PlotField, testDefs?: readonly TestDef[], cura
  * and anything else sorts naturally. One rule, so a field's values never come in two orders on one screen.
  */
 function categoryOrder(field: PlotField, seen: readonly string[], numeric: boolean, words?: PlotWords): string[] {
+  // A fixed order, then what it does not name: the group of dies with no value, which is never one of the named ones.
+  const inOrder = (order: readonly string[]): string[] => [...order.filter(v => seen.includes(v)), ...seen.filter(v => !order.includes(v))];
   // Outcomes keep their numbers' order whatever the host calls them: on time before late before cancelled, not A to Z.
   if (words?.outcomeNames && 'builtin' in field && field.builtin === 'hbin') {
     return [...seen].sort((a, b) => (outcomeOfLabel(words, a) ?? Infinity) - (outcomeOfLabel(words, b) ?? Infinity) || compareNatural(a, b));
   }
   // A binned field's ranges, lowest first: the order noted when it was resolved.
-  if (isBinned(field)) { const o = BIN_ORDER.get(field); return o ? o.filter(n => seen.includes(n)) : [...seen].sort((a, b) => parseFloat(a) - parseFloat(b)); }
+  if (isBinned(field)) { const o = BIN_ORDER.get(field); return o ? inOrder(o) : [...seen].sort((a, b) => parseFloat(a) - parseFloat(b)); }
   if ('builtin' in field && (field.builtin === 'wafer' || field.builtin === 'test')) return [...seen];
-  if ('builtin' in field && field.builtin === 'pat') return PAT_VERDICT_ORDER.filter(v => seen.includes(v));
-  if ('builtin' in field && field.builtin === 'passFail') return PASS_FAIL_ORDER.filter(v => seen.includes(v));
+  if ('builtin' in field && field.builtin === 'pat') return inOrder(PAT_VERDICT_ORDER);
+  if ('builtin' in field && field.builtin === 'passFail') return inOrder(PASS_FAIL_ORDER);
   return orderValues(seen, numeric);
 }
 
@@ -2025,11 +2027,38 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
     for (let i = 0; i < c.num.length; i++) per[rows.item[i]].push(c.num[i]);
     return Float64Array.from(per, v => combine(v, aggHow));
   };
-  const catAt = (c: FieldColumn): (string | undefined)[] => {
-    if (!c.cat) throw new Error('category field expected');
-    if (c.level === level) return c.cat;
-    if (c.level === 'wafer') return Array.from({ length: nUnits }, (_, u) => c.cat![itemOf(u)]);
-    throw new Error('a per-die category cannot be used at wafer level');
+  /**
+   * A category column as one number per unit, with the label each number stands for, in the order the labels first appear.
+   * A unit with no value is −1, or takes the label `missing` when one is given. Grouping by these numbers rather than by the
+   * labels matters on a large lot, where a text key per die is most of a chart's time. A wafer's label is read once.
+   */
+  const codesAt = (c: FieldColumn, missing?: string): { code: Int32Array; labels: string[] } => {
+    if (c.cat && c.level === 'die' && level === 'wafer') throw new Error('a per-die category cannot be used at wafer level');
+    // A wafer's value on each of its dies: read by the die's wafer. Everything else has one value per unit already.
+    const perWafer = c.level === 'wafer' && level === 'die';
+    const nums = c.cat ? undefined : perWafer ? c.num! : numAt(c);
+    const labelOf = (i: number): string | undefined =>
+      (nums ? (Number.isFinite(nums[i]) ? fmtExact(nums[i]) : undefined) : c.cat![i]) ?? missing;
+    const labels: string[] = [];
+    const known = new Map<string, number>();
+    const read = (i: number): number => {
+      const t = labelOf(i);
+      if (t === undefined) return -1;
+      let k = known.get(t);
+      if (k === undefined) { k = labels.length; labels.push(t); known.set(t, k); }
+      return k;
+    };
+    const code = new Int32Array(nUnits);
+    if (perWafer) {
+      const UNREAD = -2;
+      const ofWafer = new Int32Array(source.length).fill(UNREAD);
+      for (let u = 0; u < nUnits; u++) {
+        const w = rows.item[u];
+        if (ofWafer[w] === UNREAD) ofWafer[w] = read(w);
+        code[u] = ofWafer[w];
+      }
+    } else for (let u = 0; u < nUnits; u++) code[u] = read(u);
+    return { code, labels };
   };
   const weightAt = (c: FieldColumn): Float64Array | undefined => (c.weights && c.level === level ? c.weights : undefined);
 
@@ -2043,17 +2072,10 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
     colorValues = numAt(colorCol);
   } else if (colorCol) {
     colorLabel = colorCol.label;
-    const cc = catAt(colorCol);
-    const labels = new Map<string, number>();
-    const seen: string[] = [];
-    for (let u = 0; u < nUnits; u++) {
-      const t = cc[u] ?? FACET_NONE_VALUE;
-      if (!labels.has(t)) { labels.set(t, 0); seen.push(t); }
-    }
-    const ordered = categoryOrder(colorCol.field, seen, numericCategories(colorCol), wordsOf(ctx));
-    ordered.forEach((t, i) => labels.set(t, i));
-    groups = ordered;
-    for (let u = 0; u < nUnits; u++) groupOf[u] = labels.get(cc[u] ?? FACET_NONE_VALUE)!;
+    const { code, labels } = codesAt(colorCol, FACET_NONE_VALUE);
+    groups = categoryOrder(colorCol.field, labels, numericCategories(colorCol), wordsOf(ctx));
+    const rank = labels.map(t => groups.indexOf(t));
+    for (let u = 0; u < nUnits; u++) groupOf[u] = rank[code[u]];
   }
 
   const omittedBy = new Map<string, number>();
@@ -2225,38 +2247,40 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
       + (spread ? `; band: ${bandWords[spread]} ${binnedX ? 'in each range' : `at each ${inSentence(xCol!.label)}`}` : '');
   } else {
     // box and bar: one category per value of X, or per combination of the values of nested X levels, outer first.
-    const levelLabels: Array<(string | undefined)[]> = [];
-    const levelRank: Array<Map<string, number>> = [];
+    const levels: Array<{ code: Int32Array; labels: string[]; rank: number[] }> = [];
     for (const xc of xCols) {
       const isCoordinate = 'builtin' in xc.field && (xc.field.builtin === 'x' || xc.field.builtin === 'y');
       if (xc.kind === 'numeric' && xc.level === 'die' && !isCoordinate) return fail(`${xc.label} is continuous, so a ${mark} cannot have one ${mark === 'bar' ? 'bar' : 'box'} per value; use a scatter or line, or choose a categorical X such as wafer, ring or bin`);
-      const labelsOf: (string | undefined)[] = xc.cat
-        ? catAt(xc)
-        : Array.from(numAt(xc), v => (Number.isFinite(v) ? fmtExact(v) : undefined));
-      const seen = new Set<string>();
-      const order: string[] = [];
-      for (let u = 0; u < nUnits; u++) { const t = labelsOf[u]; if (t !== undefined && !seen.has(t)) { seen.add(t); order.push(t); } }
-      const sorted = categoryOrder(xc.field, order, numericCategories(xc), wordsOf(ctx));
-      levelLabels.push(labelsOf);
-      levelRank.push(new Map(sorted.map((t, i) => [t, i])));
+      const { code, labels } = codesAt(xc);
+      const sorted = new Map(categoryOrder(xc.field, labels, numericCategories(xc), wordsOf(ctx)).map((t, i) => [t, i]));
+      levels.push({ code, labels, rank: labels.map(t => sorted.get(t)!) });
     }
-    const SEP = '\u001f';
-    const catSeen = new Map<string, number>();
-    const tuples: string[][] = [];
-    /** The unit's category key, or the level it has no value at. */
-    const keyAt = (u: number): string | { missing: number } => {
-      const parts: string[] = [];
-      for (let k = 0; k < levelLabels.length; k++) { const t = levelLabels[k][u]; if (t === undefined) return { missing: k }; parts.push(t); }
-      return parts.join(SEP);
-    };
+    // Each unit's category: its place in `found`, or −1 − k when it has no value at level k (the outermost such level).
+    const catOf = new Int32Array(nUnits);
+    const found: Array<{ codes: number[]; firstUnit: number }> = [];
+    const known = new Map<number, number>();
     for (let u = 0; u < nUnits; u++) {
-      const key = keyAt(u);
-      if (typeof key === 'string' && !catSeen.has(key)) { catSeen.set(key, 0); tuples.push(key.split(SEP)); }
+      let key = 0, missing = -1;
+      for (let k = 0; k < levels.length; k++) {
+        const c = levels[k].code[u];
+        if (c < 0) { missing = k; break; }
+        key = key * levels[k].labels.length + c;
+      }
+      if (missing >= 0) { catOf[u] = -1 - missing; continue; }
+      let ci = known.get(key);
+      if (ci === undefined) { ci = found.length; known.set(key, ci); found.push({ codes: levels.map(l => l.code[u]), firstUnit: u }); }
+      catOf[u] = ci;
     }
-    tuples.sort((a, b) => { for (let k = 0; k < a.length; k++) { const d = levelRank[k].get(a[k])! - levelRank[k].get(b[k])!; if (d) return d; } return 0; });
+    const inOrder = found.map((_, i) => i).sort((a, b) => {
+      for (let k = 0; k < levels.length; k++) { const d = levels[k].rank[found[a].codes[k]] - levels[k].rank[found[b].codes[k]]; if (d) return d; }
+      return 0;
+    });
+    const placeOf = new Int32Array(found.length);
+    inOrder.forEach((f, i) => { placeOf[f] = i; });
+    const tuples = inOrder.map(f => found[f].codes.map((c, k) => levels[k].labels[c]));
     const categories = tuples.map(t => t.join(' · '));
-    tuples.forEach((t, i) => catSeen.set(t.join(SEP), i));
-    const labelsOf = levelLabels.length === 1 ? levelLabels[0] : undefined;
+    /** The first unit of each category, by its label: the wafer behind a wafer's own bar. */
+    const firstUnitOf = new Map(inOrder.map((f, i) => [categories[i], found[f].firstUnit]));
 
     const wantsCount = mark === 'bar' && !yCol;
     // A unit that stands for several dies (a row of a wafer table) counts, adds and weighs that many times.
@@ -2271,33 +2295,31 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
     const ws = yCol ? weightAt(yCol) : undefined;
     const cells: number[][][] = Array.from({ length: groupCount }, () => categories.map(() => []));
     const cellUnits: number[][][] = Array.from({ length: groupCount }, () => categories.map(() => []));
-    const weights: number[][][] = Array.from({ length: groupCount }, () => categories.map(() => []));
     const cellCount = uw ? Array.from({ length: groupCount }, () => categories.map(() => 0)) : undefined;
     for (let u = 0; u < nUnits; u++) {
-      const key = keyAt(u);
       const w = uw ? uw[u] : 1;
-      if (typeof key !== 'string') { omit(xCols[key.missing].label, w); continue; }
-      const ci = catSeen.get(key)!;
+      if (catOf[u] < 0) { omit(xCols[-1 - catOf[u]].label, w); continue; }
+      const ci = placeOf[catOf[u]];
       if (ys && !Number.isFinite(ys[u]) ) { omitY(u, w); continue; }
       if (cellCount) cellCount[groupOf[u]][ci] += w;
       // A count adds the dies a unit stands for; a sum adds its value that many times.
       cells[groupOf[u]][ci].push(ys && how !== 'count' ? (how === 'sum' ? ys[u] * w : ys[u]) : w);
       cellUnits[groupOf[u]][ci].push(u);
-      if (ws) weights[groupOf[u]][ci].push(ws[u]);
       plotted += w;
     }
+    /** The judged dies behind a set of units: what a yield divides by. None when each unit is a rate of its own. */
+    const weightOf = (units: readonly number[]): number => (ws ? units.reduce((a, u) => a + ws[u], 0) : 0);
     const values = cells.map((row, g) => row.map((cell, c) => {
       if (cell.length === 0) return NaN;
       if (how === 'yield') {
-        const w = weights[g][c];
-        const total = w.reduce((a, b) => a + b, 0);
-        return total > 0 ? cell.reduce((a, v, i) => a + v * w[i], 0) / total : NaN;
+        const units = cellUnits[g][c], total = weightOf(units);
+        return total > 0 ? cell.reduce((a, v, i) => a + v * ws![units[i]], 0) / total : NaN;
       }
       return combine(cell, uw && how === 'count' ? 'sum' : how);
     }));
 
     // A wafer table's rows are one unit each, so the dies behind a yield come from its weights, not from the units.
-    const yieldDies = how === 'yield' ? weights.map(row => row.map(w => w.reduce((a, b) => a + b, 0))) : undefined;
+    const yieldDies = how === 'yield' ? cellUnits.map(row => row.map(weightOf)) : undefined;
 
     // Rearrangements: categories by value, the first few kept, the colours stacked or as shares, a cumulative line.
     const adds = mark === 'bar' && (how === 'count' || how === 'sum');
@@ -2333,13 +2355,13 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
       const all = cells.flatMap(row => row[c]);
       if (all.length === 0) return NaN;
       if (how === 'yield') {
-        const w = weights.flatMap(row => row[c]);
-        const total = w.reduce((a, b) => a + b, 0);
-        return total > 0 ? all.reduce((a, v, i) => a + v * w[i], 0) / total : NaN;
+        const units = cellUnits.flatMap(row => row[c]), total = weightOf(units);
+        return total > 0 ? all.reduce((a, v, i) => a + v * ws![units[i]], 0) / total : NaN;
       }
       return combine(all, how);
     };
-    const totals = categories.map((_, c) => totalOf(c));
+    // Read by an order by value, a stack and a cumulative line (which needs that order); a large lot's dies are not added up again for the rest.
+    const totals = spec.sort || stacked ? categories.map((_, c) => totalOf(c)) : categories.map(() => NaN);
     let order = categories.map((_, c) => c);
     // Missing values last, whichever way.
     if (spec.sort === 'value') order.sort((a, b) => (Number.isFinite(totals[b]) ? totals[b] : -Infinity) - (Number.isFinite(totals[a]) ? totals[a] : -Infinity));
@@ -2362,8 +2384,8 @@ function resolvePlotCore(spec: PlotSpec, items: readonly PlotItem[], ctx: PlotCo
 
     // A wafer is its own category, so a click on it can open that wafer: the item behind each label. Only when the wafer
     // is the whole category; a nested one (a ring within a wafer) is part of a wafer, and a click selects its dies.
-    const isWafer = !!labelsOf && 'builtin' in xCols[0].field && xCols[0].field.builtin === 'wafer';
-    const categoryItems = isWafer ? categories.map(c => labelsOf!.findIndex((t, u) => t === c && u >= 0)) : undefined;
+    const isWafer = xCols.length === 1 && 'builtin' in xCols[0].field && xCols[0].field.builtin === 'wafer';
+    const categoryItems = isWafer ? categories.map(c => firstUnitOf.get(c)!) : undefined;
     const nest = xCols.length > 1 ? { levels: xCols.map(c => c.label), parts: tuples } : undefined;
     marks = {
       type: mark === 'box' ? 'box' : 'bar', categories, cells, cellUnits, unit: unitInfo, values, ...(cellCount ? { cellCount } : {}), ...(yieldDies ? { yieldDies } : {}),

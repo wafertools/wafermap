@@ -25,7 +25,7 @@ import type { Die } from '../../core/dies.js';
 import type { TestDef } from '../../renderer/buildWaferMap.js';
 import { wireControlHover, wireTooltip, controlStyle, SPACE, RADIUS, fontPx, FONT, CLR, type SaveTextHandler } from '../toolbar.js';
 import { exportCsv } from '../tableExport.js';
-import { attachChartTip, cardShell, onRepaint, makeSegmented, setChartGrow, isExpandedCard, bodyRoom, observeResize, makeTooltip, positionChartTooltip, makeWaferSelect, renderEmptyState, resolveChartCanvasColors, type SaveImageHandler, prepareCanvas, chartDpr } from './chartShell.js';
+import { attachChartTip, cardShell, onRepaint, makeSegmented, setChartGrow, isExpandedCard, bodyRoom, observeDrawing, makeTooltip, positionChartTooltip, makeWaferSelect, renderEmptyState, resolveChartCanvasColors, type SaveImageHandler, prepareCanvas, chartDpr } from './chartShell.js';
 import { escHtml } from '../../core/utils.js';
 import { unmarkedLabel, derivedCsvCell, DERIVED_CSV_HEADER, DERIVED_MARK, DERIVED_KEY } from '../../renderer/testLabel.js';
 import { cardAbout, cardKindId } from './cardAbout.js';
@@ -570,7 +570,7 @@ export function renderCorrelationPanel(options: CorrelationPanelOptions): Correl
     paintMatrix();
   }
 
-  const resizeHandle = observeResize(card, () => draw());
+  const resizeHandle = observeDrawing(card, () => draw());
   rebuild();
   onRepaint(card, () => {
     ends = signedEnds(options.readerColors?.dataColors);

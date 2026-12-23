@@ -17,7 +17,7 @@ import { capabilityColor } from './palette.js';
 import type { ReaderColors } from './divergingScale.js';
 import type { TestDef } from '../../renderer/buildWaferMap.js';
 import { LEADING, SPACE, fontPx, FONT, CLR } from '../toolbar.js';
-import { cardShell, onRepaint, guideCite, isExpandedCard, chartFillHeight, applyCanvasFlow, observeResize, makeTooltip, positionChartTooltip, renderEmptyState, resolveChartCanvasColors, type SaveImageHandler, chartSwatchCss, prepareCanvas, chartDpr } from './chartShell.js';
+import { cardShell, onRepaint, guideCite, isExpandedCard, chartFillHeight, applyCanvasFlow, observeDrawing, makeTooltip, positionChartTooltip, renderEmptyState, resolveChartCanvasColors, type SaveImageHandler, chartSwatchCss, prepareCanvas, chartDpr } from './chartShell.js';
 import { GUIDE_SECTIONS } from '../../stats/guideSections.js';
 import { fmt } from '../../renderer/fmt.js';
 import { limitSetName } from '../../renderer/valueFilter.js';
@@ -621,7 +621,7 @@ export function renderCapabilityPanel(options: CapabilityPanelOptions): Capabili
     draw();
   }
 
-  const resizeHandle = observeResize(card, () => draw());
+  const resizeHandle = observeDrawing(card, () => draw());
   rebuild();
   onRepaint(card, () => { dc = options.readerColors?.dataColors; rebuild(); });
   return {

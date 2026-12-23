@@ -174,3 +174,12 @@ test('sorting smallest first orders by the whole category, every colour pooled',
   const pooled = r.marks.categories.map((_, c) => r.marks.values.map(row => row[c]).find(Number.isFinite));
   assert.deepEqual([...pooled].sort((a, b) => a - b), pooled);
 });
+
+test('dies with no bin are a group of their own beside Pass and Fail, never counted as passing', () => {
+  const results = Array.from({ length: 100 }, (_, k) => ({ x: k % 10, y: Math.floor(k / 10), ...(k < 20 ? {} : { hbin: k < 30 ? 2 : 1 }), testValues: { 1: k } }));
+  const m = buildWaferMap({ results, waferConfig: { diameter: 300 }, testDefs: [{ testNumber: 1, name: 'Vth' }] });
+  const items = [{ label: 'W1', dies: m.dies, wafer: m.wafer, metadata: {}, passBins: m.passBins, ringCount: m.ringCount }];
+  const r = resolvePlot(plot('histogram', { y: { test: 1 }, color: { builtin: 'passFail' } }), items, { testDefs: m.testDefs });
+  assert.deepEqual(r.groups, ['Pass', 'Fail', '(none)']);
+  assert.deepEqual(r.marks.units.map(u => u.length), [70, 10, 20]);
+});

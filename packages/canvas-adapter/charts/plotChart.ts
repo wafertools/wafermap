@@ -25,7 +25,7 @@ import { exportCsv } from '../tableExport.js';
 import { tableToTsv } from '../../core/tableCsv.js';
 import { plotTable } from '../../stats/plotTable.js';
 import {
-  cardShell, chartCanvasOf, appendGuideCites, observeResize, onRepaint, makeTooltip, attachChartTip, chartFillHeight, canvasRoom, setCardFill, applyCanvasFlow, prepareCanvas, positionChartTooltip,
+  cardShell, chartCanvasOf, appendGuideCites, observeResize, observeDrawing, onRepaint, makeTooltip, attachChartTip, chartFillHeight, canvasRoom, setCardFill, applyCanvasFlow, prepareCanvas, positionChartTooltip,
   resolveChartCanvasColors, quietOf, makeAxisFormat, horizontalTickSpacing, VERTICAL_TICK_SPACING_PX, makeSeriesLegendItem,
   renderEmptyState, isExpandedCard, makeLabeledSelect, fillTextOnHalo, limitLines, limitExtent, stackLabelRows, placeClearOf, type LabelBox, strokeLimitLine, drawOffAxisLimits, limitLabelPlacement, shouldIncludeLimitsByDefault,
   WAFER_MENU_HINT, type CardChrome, type CardMenuRow, type LimitLine, type SaveImageHandler, type SeriesLegendItem, type WaferContextMenuHandler,
@@ -418,7 +418,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     const colour = resolved?.spec.fields?.color;
     if (colour && 'builtin' in colour && colour.builtin === 'passFail') {
       const fills = passFailFillsFor(dc);
-      return label === PASS_FAIL_LABEL.pass ? fills.pass : label === PASS_FAIL_LABEL.fail ? fills.failHigh : undefined;
+      return label === PASS_FAIL_LABEL.pass ? fills.pass : label === PASS_FAIL_LABEL.fail ? fills.failHigh : NO_DATA_FILL;
     }
     return label === PAT_VERDICT_LABEL.outlier ? shortfallBarColor(1, undefined, dc) : label === PAT_VERDICT_LABEL.fails ? shortfallBarColor(3, undefined, dc) : undefined;
   };
@@ -2741,7 +2741,7 @@ export function renderPlotChart(options: PlotChartOptions): PlotChartHandle {
     };
   });
 
-  const resizeHandle = observeResize(card, () => draw());
+  const resizeHandle = observeDrawing(card, () => draw());
   // A card shortened to fit does not resize by itself when the room grows or shrinks.
   const fitHandle = options.fitIn ? observeResize(options.fitIn, () => draw()) : undefined;
   // A change of the reader's data colours repaints this card where it stands: same plot, same place on the page.

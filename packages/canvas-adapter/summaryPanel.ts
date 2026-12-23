@@ -2100,6 +2100,8 @@ function referenceViews(o: {
   wafers: RefWafer[];
   /** Lot or wafer: a single map has no Wafers view. */
   lot: boolean;
+  /** One wafer's ring and quadrant yields. A lot has none here: its place on the wafer is in Worth a look and Insights. */
+  regions?: { rings: RegionYieldDatum[]; quads: RegionYieldDatum[] };
   ringCount: () => number;
   hbinDefs?: BinDef[];
   sbinDefs?: BinDef[];
@@ -2167,10 +2169,9 @@ function referenceViews(o: {
 
   // Regions: ring and quadrant yield, every wafer's dies pooled; a row shows its dies on each wafer.
   const positioned = o.wafers.filter((w): w is RefWafer & { wafer: Wafer } => !!w.wafer);
-  if (o.binsAreData && positioned.length) {
+  if (o.regions && positioned.length) {
     const ringCount = o.ringCount();
-    const data = (builder: typeof buildRingRegions) => buildRegionYieldData(positioned.map(w => [...w.dies]), positioned.map(w => w.wafer), ringCount, k => positioned[k].passBins, builder);
-    const rings = data(buildRingRegions), quads = data(buildQuadrantRegions);
+    const { rings, quads } = o.regions;
     const lowest = [...rings].sort((a, b) => a.yieldPercent - b.yieldPercent)[0];
     const regionTable = (id: string, label: string, rows: RegionYieldDatum[], builder: typeof buildRingRegions, rerender: () => void, doc: Document) => buildPanelTable({
       columns: [
@@ -2185,7 +2186,7 @@ function referenceViews(o: {
     if (rings.length || quads.length) views.push({
       id: 'ref:regions', title: 'Regions',
       headline: lowest ? `Lowest: ${lowest.label}, ${pct(lowest.yieldPercent)}` : '',
-      note: o.lot ? `All wafers’ dies together. Click a region to show its dies on the map.` : 'Click a region to show its dies on the map.',
+      note: 'Click a region to show its dies on the map.',
       build: (content, rerender) => {
         if (rings.length) content.appendChild(regionTable('rings', 'Ring', rings, buildRingRegions, rerender, content.ownerDocument));
         if (quads.length) { const q = regionTable('quads', 'Quadrant', quads, buildQuadrantRegions, rerender, content.ownerDocument); q.style.marginTop = SPACE.md; content.appendChild(q); }
@@ -2490,10 +2491,9 @@ function glanceSections(o: GlanceInput, openView: (id: string) => void, synthesi
 
   // ── On the wafer: rings, for one wafer (a lot's place on the wafer is in Worth a look and Insights) ─────────────
   const positioned = o.wafers.filter((w): w is RefWafer & { wafer: Wafer } => !!w.wafer);
-  if (!o.lot && o.binsAreData && positioned.length) {
+  if (o.regions && positioned.length) {
     const ringCount = o.ringCount();
-    const rings = buildRegionYieldData(positioned.map(w => [...w.dies]), positioned.map(w => w.wafer), ringCount, k => positioned[k].passBins, buildRingRegions);
-    const quads = buildRegionYieldData(positioned.map(w => [...w.dies]), positioned.map(w => w.wafer), ringCount, k => positioned[k].passBins, buildQuadrantRegions);
+    const { rings, quads } = o.regions;
     if (rings.length) {
       const box = el('div', {});
       box.dataset.wmapGlanceSection = 'wafer';
@@ -2686,8 +2686,10 @@ export function* renderWaferSummaryContentSteps(
 
   const colours = binColors ?? resolveBinColors(dies, { passBins, hbinDefs, sbinDefs });
   const actions: SynthesisSectionActions = { onFindingClick, activeFindingId, onTestClick, activeTest, binColors: colours, onShowChart, attributes, notice: findingsNotice, onShowDies, activeSelection };
+  // A value stack's dies carry one wafer's bins, not the stack's: no yield is counted from them.
+  const regionYields = (builder: typeof buildRingRegions) => (binsAreData ? buildRegionYieldData([dies], [wafer], ringCount, passBins, builder) : []);
   const refInput: GlanceInput = {
-    panel, lot: false, ringCount: () => ringCount, hbinDefs, sbinDefs, binColors: colours, plotMode, highlightBin, binsAreData,
+    panel, regions: { rings: regionYields(buildRingRegions), quads: regionYields(buildQuadrantRegions) }, lot: false, ringCount: () => ringCount, hbinDefs, sbinDefs, binColors: colours, plotMode, highlightBin, binsAreData,
     wafers: [{ index: 0, label: wafer.metadata?.waferId !== undefined ? String(wafer.metadata.waferId) : 'This wafer', wafer, dies, passBins,
       yieldPercent: statsSummary.stats.yieldPercent ?? null, metadata: wafer.metadata ?? undefined }],
     testSpecYield: statsSummary.stats.testSpecYield, functionalYield: statsSummary.stats.functionalYield,

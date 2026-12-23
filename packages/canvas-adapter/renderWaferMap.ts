@@ -640,6 +640,12 @@ export interface CardRenderOptions extends Omit<RenderOptions, 'viewOptions'> {
    */
   drawWhenVisible?: boolean;
   /**
+   * False when the host offers the view controls and Summary itself, as a gallery does for its cards: the map starts with
+   * only its map tools, as after `setViewControlsVisible(false)` and `setSummaryVisible(false)`, and never lays out the
+   * full row. Default true.
+   */
+  viewControls?: boolean;
+  /**
    * Save image draws the legend even while the map on screen has none. For gallery grid cards, whose legend the gallery
    * shows once above the grid: a card's own picture would otherwise name no colour.
    */
@@ -1344,7 +1350,7 @@ export function renderWaferMapCard(
   // Expand is shown when it is wanted AND the view controls are: a gallery card switches them off
   // (`setViewControlsVisible(false)`) because its own header carries the Expand button.
   let expandWanted = true;
-  let viewControlsShown = true;
+  let viewControlsShown = options.viewControls ?? true;
   /** Shows or hides Expand, and tidies the separators beside it: hiding it alone left two side by side. */
   function paintExpand(): void {
     if (!btnExpand) return;
@@ -1757,7 +1763,7 @@ export function renderWaferMapCard(
       // the tab then would override a decision they already made.
       if (!tab || !insightsOpen) return;
       tab.el.style.display = 'flex';
-      tab.render();
+      tab.render({ reopened: true });
       // After render(), not before: the content it just rebuilt is what gives
       // the container a scrollable height to restore into.
       restoreInsightsScroll(tab.el, insightsScrollTop);
@@ -2245,7 +2251,7 @@ export function renderWaferMapCard(
   let btnBoxSelect:     HTMLButtonElement | null = null;
   let summaryToggle:   SummaryToggle | null = null;
   /** False while the host hides the Summary button (`setSummaryVisible`). */
-  let summaryToggleAllowed = true;
+  let summaryToggleAllowed = options.viewControls ?? true;
   let btnHelp:          HTMLButtonElement | null = null;
   let btnWarnings:   HTMLButtonElement | null = null;
   let btnWarningsSep: HTMLDivElement | null = null;
@@ -2340,6 +2346,17 @@ export function renderWaferMapCard(
     placeMapTools(true);
     syncChromeRowVisibility();
     if (chromePage) chromeFit?.refit();
+  }
+  /** Show or hide every control but the map tools, and give the row the matching look. */
+  function showViewControls(visible: boolean): void {
+    if (sceneControlsEl) sceneControlsEl.style.display = visible ? 'flex' : 'none';
+    if (paletteInChromeRow) paletteInChromeRow.style.display = visible ? 'flex' : 'none';
+    if (btnView) btnView.style.display = visible && !insightsOpen && !isMapless ? 'flex' : 'none';
+    if (btnExport) btnExport.style.display = 'none';
+    viewControlsShown = visible;
+    if (visible) syncExportBtn?.();
+    paintExpand();
+    applyChromeMode();
   }
   // Called after every option change to keep the colorbar range mode button in sync.
   let syncColorbarRangeBtnFn: (() => void) | null = null;
@@ -2826,7 +2843,8 @@ export function renderWaferMapCard(
         hold: () => chromeHeldStep,
       });
       chromeStepNow = () => chromeFit?.step() ?? 0;
-      applyChromeMode();
+      if (viewControlsShown) applyChromeMode();
+      else showViewControls(false);
 
       // No hover show/hide. The bar used to sit at 0.35 opacity and fade in
       // when the pointer entered the canvas, with a 600ms linger so a click on
@@ -3019,7 +3037,7 @@ export function renderWaferMapCard(
     if (colorsChanged || modeChanged || viewOpts.highlightBin !== prevHighlightBin) renderSummaryPanel();
     // The charts take the reader's colours too, and the Colours menu is in reach while Insights shows: its cards draw again
     // where they stand, so the page does not flash or move.
-    if (colorsChanged && insightsOpen) insightsTab?.repaintColours();
+    if (colorsChanged) insightsTab?.repaintColours();
     // logScale/colorbarRangeMode: buildMaplessSummary's histogram resolves
     // its own colour range the same way the map's colorbar does (see
     // resolveValueNormalize, maplessSummary.ts) — a change here needs the
@@ -3053,6 +3071,8 @@ export function renderWaferMapCard(
     : null;
   let onScreen = visibilityObserver === null;
   let drawPending = false;
+  /** The canvas's size on the page when it was last drawn. */
+  let drawnSize: { w: number; h: number } | null = null;
   visibilityObserver?.observe(canvas);
 
   function scheduleRender(): void {
@@ -3109,6 +3129,7 @@ export function renderWaferMapCard(
   function render(): void {
     if (!onScreen) { drawPending = true; return; }
     drawPending = false;
+    drawnSize = { w: canvas.clientWidth, h: canvas.clientHeight };
     const result = drawMapCanvas(canvas, currentView, {
       ...canvasOptions(Math.floor(canvas.clientWidth || canvas.width), viewOpts.showLegend ?? true, viewOpts.legendPosition ?? 'default'),
       hoverBin: hoveredLegendBin });
@@ -3763,7 +3784,12 @@ export function renderWaferMapCard(
   // delivered once something in the OPENER's document triggers a frame (e.g.
   // the user moving the mouse there). Constructing through the popup's own
   // `ownerWindow.ResizeObserver` ties delivery to the popup's own lifecycle.
+  // Hiding the map reports a size of nothing, and showing it again the size it had: the canvas still holds its picture, so
+  // neither draws it, and the reader's zoom is kept.
   const resizeObserver = new ownerWindow.ResizeObserver(() => {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (w === 0 || h === 0) return;
+    if (drawnSize && drawnSize.w === w && drawnSize.h === h) return;
     fittedViewport = null;
     viewport = null;
     render();
@@ -3907,7 +3933,8 @@ export function renderWaferMapCard(
   // Reading clientWidth forces a synchronous layout flush, giving us the real
   // size immediately even if the canvas was just appended. This avoids the
   // async ResizeObserver round-trip (which would delay first paint by 1+ frames).
-  void canvas.clientWidth;
+  // A card that waits to be on screen is not drawn here, so it needs no size yet.
+  if (onScreen) void canvas.clientWidth;
   render();
   refreshMaplessPanel?.();
 
@@ -3961,7 +3988,7 @@ export function renderWaferMapCard(
       render();
       refreshFilterBand();
       if (summaryPanelEl) renderSummaryPanel();
-      if (insightsOpen) insightsTab?.render();
+      if (insightsOpen) insightsTab?.render(); else insightsTab?.forget();
     },
 
     setOptions(partial: Partial<CardViewOptions>): void {
@@ -4029,16 +4056,7 @@ export function renderWaferMapCard(
       refreshSummaryButton();
     },
 
-    setViewControlsVisible(visible: boolean): void {
-      if (sceneControlsEl) sceneControlsEl.style.display = visible ? 'flex' : 'none';
-      if (paletteInChromeRow) paletteInChromeRow.style.display = visible ? 'flex' : 'none';
-      if (btnView) btnView.style.display = visible && !insightsOpen && !isMapless ? 'flex' : 'none';
-      if (btnExport) btnExport.style.display = 'none';
-      viewControlsShown = visible;
-      if (visible) syncExportBtn?.();
-      paintExpand();
-      applyChromeMode();
-    },
+    setViewControlsVisible: showViewControls,
 
     setExpandVisible(visible: boolean): void {
       setExpandShown(visible);

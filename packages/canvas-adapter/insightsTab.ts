@@ -21,6 +21,7 @@
 // three can no longer be describing different populations at once, which they
 // were by default, from the first render, whenever "Group by" was set.
 
+import { scrollPageBy, scrollParentOf } from './scrollPlace.js';
 import { LotModel } from '../stats/lotModel.js';
 import type { Die, PositionedDie } from '../core/dies.js';
 import { divergingColor, type ReaderColors } from './charts/divergingScale.js';
@@ -76,6 +77,7 @@ import { orderFieldValues, axisValues, sentenceTitle, type PlotContext, type Plo
 import type { CardSpec } from '../stats/cardSpec.js';
 import { buildSynthesis, synthesisKey, type SynthesisItem, type SynthesisTarget } from '../stats/synthesis.js';
 import { watchTheme } from './themeWatch.js';
+import { resolveCanvasTheme } from './canvasTheme.js';
 import { followBackdrop } from './backdrop.js';
 import { pointedTests, worthItems } from '../stats/worthItems.js';
 import { commonPassBins } from '../core/passBins.js';
@@ -338,8 +340,13 @@ export interface InsightsTabDeps {
 export interface InsightsTabHandle {
   /** Append this wherever the tab's content should live; starts hidden (`display: none`). */
   el: HTMLElement;
-  /** (Re)builds the tab's content from the current items — call whenever the tab is opened. */
-  render: () => void;
+  /**
+   * (Re)builds the tab's content from the current items. `reopened`: the tab was only hidden, so its charts are kept unless
+   * something they read has changed since they were built.
+   */
+  render: (opts?: { reopened?: boolean }) => void;
+  /** Build every chart afresh when the tab is next drawn: the host has been given other wafers. */
+  forget: () => void;
   /** Adopt a Group by chosen outside the tab (the gallery's Arrange); drawn the next time the tab is, or now when it is open. */
   setGroupBy: (key: string | undefined) => void;
   /** Tears down every live panel's observers and removes `el`. */
@@ -605,9 +612,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       b.addEventListener('click', () => {
         // Land below the band, not under it.
         const offset = target.getBoundingClientRect().top - stickyBottom() - SECTION_GAP_PX;
-        const scroller = scrollParentOf(target);
-        if (scroller) scroller.scrollBy({ top: offset });
-        else doc.defaultView?.scrollBy({ top: offset });
+        scrollPageBy(target, offset);
         mark(targets.indexOf(target));
       });
       sectionNavEl.appendChild(b);
@@ -656,15 +661,6 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     spy();
   }
 
-  /** The nearest ancestor that scrolls vertically, or null for the page itself. */
-  function scrollParentOf(el: HTMLElement): HTMLElement | null {
-    const view = doc.defaultView;
-    for (let p = el.parentElement; p && p !== doc.body && p !== doc.documentElement; p = p.parentElement) {
-      const oy = view?.getComputedStyle(p).overflowY;
-      if ((oy === 'auto' || oy === 'scroll') && p.scrollHeight > p.clientHeight) return p;
-    }
-    return null;
-  }
   // Registered once, not per-`render()` — `tabBar` itself persists across
   // sub-tab switches (only its children are torn down and rebuilt), so this
   // would otherwise accumulate a duplicate listener on every switch. Left/
@@ -720,8 +716,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
   // filters and the scroll all stay where they are. Canvas cards read the theme when they draw, and the DOM follows the
   // `--wmap-*` tokens by itself.
   const stopWatchingTheme = watchTheme(doc, () => {
-    if (!rootEl.isConnected || rootEl.style.display === 'none') return;
-    repaintInPlace();
+    if (rootEl.isConnected) repaintInPlace();
   });
 
   rootEl.appendChild(metaStripEl);
@@ -856,6 +851,22 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
     sectionCache = new Map();
   }
 
+  /**
+   * Everything a chart is built from that a host can change while the tab is hidden, by identity: each wafer's dies,
+   * summary, tests and fields, the lot's figures, the grouping, whether an analysis is still to come, and the page's look.
+   */
+  let chartsRead: readonly unknown[] = [];
+  function whatChartsRead(): readonly unknown[] {
+    const wafers = facetItems().flatMap(it => [it.dies, it.wafer, it.metadata, it.statsSummary, it.testDefs, it.label, String(it.passBins)]);
+    return [
+      pageFilter.get(), deps.getLotStats?.(), deps.getSynthesisSummary?.(), deps.getRingCount?.(), analysisGroupKey, activeSectionGroup,
+      deps.analysis?.possible(), deps.analysis?.pending(),
+      // How a canvas is drawn: the theme, the text size and the screen's pixel ratio.
+      JSON.stringify(resolveCanvasTheme(rootEl)), doc.defaultView?.getComputedStyle(rootEl).getPropertyValue('--wmap-font-size'), doc.defaultView?.devicePixelRatio,
+      ...wafers,
+    ];
+  }
+
   /** One view's cached section only; the other tabs are unchanged. */
   function dropSection(view: InsightsView): void {
     sectionCache.get(view)?.destroy();
@@ -867,6 +878,8 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
    * built afresh when opened: their cards were drawn with what has just changed.
    */
   function repaintInPlace(): void {
+    // Hidden behind the maps: nothing to repaint, and what is kept there was drawn with the colours before.
+    if (rootEl.style.display === 'none') { dropSectionCache(); return; }
     for (const [v, cached] of [...sectionCache]) if (!cached.card.isConnected) { cached.destroy(); sectionCache.delete(v); }
     repaintCards(bodyEl);
   }
@@ -2772,8 +2785,15 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
   const bandButton = (text: string, hook: string, hint: string, onClick: () => void): HTMLButtonElement => makeBandButton(doc, text, hook, hint, onClick);
   const openFilterModal = (): void => pageFilter.openEditor(rootEl, facetItems());
 
-  function render(opts?: { keepSections?: boolean }): void {
-    if (!opts?.keepSections) dropSectionCache();
+  function render(opts?: { keepSections?: boolean; reopened?: boolean }): void {
+    const reads = whatChartsRead();
+    const sameReads = reads.length === chartsRead.length && reads.every((v, i) => Object.is(v, chartsRead[i]));
+    chartsRead = reads;
+    // Reopened: the charts drawn from the wafers alone are kept. The reader's own charts and the tables follow what can be
+    // added to them from the maps, so they are built again.
+    const keep = opts?.reopened ? sameReads : opts?.keepSections;
+    if (!keep) dropSectionCache();
+    else if (opts?.reopened) { dropSection('plot'); dropSection('data'); }
     // Clearing bodyEl detaches the cached cards without destroying them — the
     // elements, their listeners and their canvas contents all survive, so
     // re-appending shows the panel exactly as the user left it.
@@ -2948,7 +2968,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       updateSectionNav();
       return;
     }
-    const cached = opts?.keepSections ? sectionCache.get(activeView) : undefined;
+    const cached = keep ? sectionCache.get(activeView) : undefined;
     const section = cached ?? (
       activeView === 'overview'      ? renderOverviewSection(scopeItems, scopedTestDefs, scopedAllDefs, scopeGroups, groupLabelText) :
       activeView === 'distributions' ? renderDistributionsSection(scopeItems, scopedTestDefs, scopeGroups, groupLabelText) :
@@ -3008,7 +3028,12 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
       activeSectionGroup = null;
       if (rootEl.isConnected && rootEl.style.display !== 'none') render();
     },
-    setAxisPrefs: (prefs) => broadcastAxisPrefs(prefs, null, true),
+    setAxisPrefs: (prefs) => {
+      // Hidden: the charts take them when they are next built, which is when the tab is opened.
+      if (rootEl.style.display === 'none') { axisPrefs = prefs; dropSectionCache(); }
+      else broadcastAxisPrefs(prefs, null, true);
+    },
+    forget: dropSectionCache,
     repaintColours: repaintInPlace,
     showWorthCard: (key) => {
       if (activeView !== 'overview') { activeView = 'overview'; render({ keepSections: true }); }

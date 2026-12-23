@@ -106,11 +106,9 @@ export function renderDifferenceMapPanel(o: DifferenceMapPanelOptions): { card: 
     // the mode are what make this a difference map), and Expand is the card's own, so the toolbar fits one row of a card.
     map = renderWaferMapCard(host, item, {
       viewOptions: { plotMode: 'value', activeTest: 0, valueRange: range, signedValues: true, dataColors: o.readerColors?.dataColors },
-      showIdentity: false, insights: { enabled: false }, onSaveImage: o.onSaveImage, chromeInset: MAP_CHROME_INSET,
+      showIdentity: false, insights: { enabled: false }, onSaveImage: o.onSaveImage, chromeInset: MAP_CHROME_INSET, viewControls: false,
       onExpand: () => card.querySelector<HTMLButtonElement>('[data-wmap-card-expand]')?.click(),
     });
-    map.setViewControlsVisible(false);
-    map.setSummaryVisible(false);
   }
   draw();
   onRepaint(card, () => draw());
