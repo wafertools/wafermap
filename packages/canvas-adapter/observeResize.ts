@@ -30,6 +30,28 @@ export function observeResize(el: HTMLElement, onResize: () => void): { disconne
   };
 }
 
+/**
+ * Show a canvas's picture again after it was hidden or moved. WebKitGTK keeps the picture but shows the canvas blank until
+ * something is drawn on it, so one clear pixel is: it changes nothing, and costs nothing beside drawing the picture again.
+ */
+export function showPictureAgain(canvas: HTMLCanvasElement): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0)';
+  ctx.fillRect(0, 0, 1, 1);
+  ctx.restore();
+}
+
+/**
+ * The same for every canvas in `root`, once the page has been laid out. For a view that has just been shown or put back: a
+ * switch there and back within one frame leaves every size as it was, so no observer reports it.
+ */
+export function showPicturesAgain(root: HTMLElement): void {
+  (root.ownerDocument.defaultView ?? window).requestAnimationFrame(() => root.querySelectorAll('canvas').forEach(showPictureAgain));
+}
+
 /** Canvases last drawn while they had no size on screen: they are drawn again when shown, whatever their size. */
 const drawnUnseen = new WeakSet<Element>();
 
@@ -59,7 +81,7 @@ export function observeDrawing(card: HTMLElement, draw: () => void): { disconnec
     const canvases = [...card.querySelectorAll('canvas')];
     const own = canvases.map(c => drawnAt.get(c)).filter(d => d?.card === card);
     const drawnAsIs = own.length > 0 && own.every(d => d!.width === box.width && d!.height === box.height);
-    if ((same || drawnAsIs) && !canvases.some(c => drawnUnseen.has(c))) return;
+    if ((same || drawnAsIs) && !canvases.some(c => drawnUnseen.has(c))) { canvases.forEach(showPictureAgain); return; }
     draw();
   });
 }

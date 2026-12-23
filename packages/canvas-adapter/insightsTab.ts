@@ -77,6 +77,7 @@ import { orderFieldValues, axisValues, sentenceTitle, type PlotContext, type Plo
 import type { CardSpec } from '../stats/cardSpec.js';
 import { buildSynthesis, synthesisKey, type SynthesisItem, type SynthesisTarget } from '../stats/synthesis.js';
 import { watchTheme } from './themeWatch.js';
+import { showPicturesAgain } from './observeResize.js';
 import { resolveCanvasTheme } from './canvasTheme.js';
 import { followBackdrop } from './backdrop.js';
 import { pointedTests, worthItems } from '../stats/worthItems.js';
@@ -2977,7 +2978,7 @@ export function createInsightsTab(deps: InsightsTabDeps): InsightsTabHandle {
         // The Group by in force: a narrowed scope has collapsed it, so plots follow nothing then.
         scoped_ ? undefined : analysisGroupKey, scoped_ ? undefined : groupLabelText) :
       renderCorrelationSection(scopeItems, scopedTestDefs, scopeGroups, groupLabelText));
-    if (!cached) sectionCache.set(activeView, section);
+    if (cached) showPicturesAgain(cached.card); else sectionCache.set(activeView, section);
     // Say why the test list is short, and how to get the rest back — above
     // whichever view is active, because all three reconcile over the scope and
     // any of them can be withholding. Without it the reader sees a handful of

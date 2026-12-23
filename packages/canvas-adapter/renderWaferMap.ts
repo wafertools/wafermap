@@ -1,5 +1,6 @@
 import { isDarkCanvas, resolveCanvasTheme, type CanvasTheme } from './canvasTheme.js';
 import { watchTheme } from './themeWatch.js';
+import { showPictureAgain } from './observeResize.js';
 import { createViewSwitch, type ViewSwitch } from './viewSwitch.js';
 import type { ReaderColors } from './charts/divergingScale.js';
 import { createSummaryToggle, type SummaryToggle } from './summaryToggle.js';
@@ -3785,11 +3786,11 @@ export function renderWaferMapCard(
   // the user moving the mouse there). Constructing through the popup's own
   // `ownerWindow.ResizeObserver` ties delivery to the popup's own lifecycle.
   // Hiding the map reports a size of nothing, and showing it again the size it had: the canvas still holds its picture, so
-  // neither draws it, and the reader's zoom is kept.
+  // neither draws it again, and the reader's zoom is kept.
   const resizeObserver = new ownerWindow.ResizeObserver(() => {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (w === 0 || h === 0) return;
-    if (drawnSize && drawnSize.w === w && drawnSize.h === h) return;
+    if (drawnSize && drawnSize.w === w && drawnSize.h === h) { showPictureAgain(canvas); return; }
     fittedViewport = null;
     viewport = null;
     render();

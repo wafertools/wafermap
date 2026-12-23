@@ -21,6 +21,7 @@ import { requireRingCount } from '../core/ringCount.js';
 import { effectiveDataColors } from '../renderer/dataColors.js';
 import { isDarkCanvas, resolveCanvasTheme, sharedCanvasTheme } from './canvasTheme.js';
 import { watchTheme } from './themeWatch.js';
+import { showPicturesAgain } from './observeResize.js';
 import { followBackdrop } from './backdrop.js';
 import { ICONS } from './icons.js';
 import { chromeButtonFrom, chromeSeparator, fitChromeRow, fitViewSwitch, labelChromeButton, styleChromeSurface, syncChromeSeparators, type ChromeFit } from './chromeRow.js';
@@ -2454,7 +2455,7 @@ export function renderWaferGallery(
     chromeHeldStep = open ? (chromeFit?.step() ?? 0) : null;
     chromeFit?.refit();
     rebuildLegend();
-    if (!open) return;
+    if (!open) { showPicturesAgain(bodyEl); return; }
     void ensureInsightsTab().then(tab => {
       // Re-read rather than captured: the user can toggle back to the grid
       // while the chunk is downloading.

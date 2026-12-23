@@ -21,12 +21,13 @@ dom.window.ResizeObserver = FakeResizeObserver; globalThis.ResizeObserver = Fake
 const notify = el => { for (const o of observers) if (o.els.includes(el)) o.cb([{ target: el }], o); };
 dom.window.devicePixelRatio = 1;
 const noop = () => {};
-let clears = 0;
+let clears = 0, marks = 0;
 dom.window.HTMLCanvasElement.prototype.getContext = () => new Proxy({}, { get: (_, p) => {
   if (p === 'measureText') return t => ({ width: String(t).length * 6 });
   if (p === 'createLinearGradient' || p === 'createRadialGradient') return () => ({ addColorStop: noop });
   if (p === 'getImageData') return () => ({ data: [] });
-  if (p === 'clearRect' || p === 'fillRect') return () => { clears++; };
+  // One pixel is the mark that shows a kept picture again (`showPictureAgain`), not a drawing.
+  if (p === 'clearRect' || p === 'fillRect') return (x, y, w, h) => { if (w === 1 && h === 1) marks++; else clears++; };
   return noop;
 }, set: () => true });
 
@@ -57,7 +58,9 @@ test('a chart is drawn for a size it has not been drawn at, and never while it i
   assert.equal(await resized(size), 1, 'the first notification, at the size it was just drawn at');
   assert.equal(await resized({ width: 400, height: 200 }), 2, 'a new size');
   assert.equal(await resized({ width: 0, height: 0 }), 2, 'hidden');
+  marks = 0;
   assert.equal(await resized({ width: 400, height: 200 }), 2, 'shown again as it was');
+  assert.equal(marks, 1, 'its kept picture is shown again');
   await resized({ width: 0, height: 0 });
   draw();
   assert.equal(await resized({ width: 400, height: 200 }), 4, 'drawn while hidden, so drawn again when shown');
@@ -93,6 +96,26 @@ async function keptAfter(change, single = false) {
   ctrl.destroy();
   return kept;
 }
+
+test('switching between Maps and Insights shows the kept pictures again, however quickly', async () => {
+  const root = freshRoot();
+  const ctrl = renderWaferGallery(root, [wafer('W01'), wafer('W02')], { insights: { enabled: true } });
+  await waitFor(() => views(root).insights, 'the Insights button');
+  views(root).insights.click();
+  await waitFor(() => chartCard(root)?.querySelector('canvas') ?? root.querySelector('[data-wmap-chart-card] canvas'), 'the charts');
+  await frame();
+  const maps = root.querySelectorAll('.wmap-gallery-card canvas').length, charts = root.querySelectorAll('[data-wmap-chart-card] canvas').length;
+  assert.ok(maps === 2 && charts > 0);
+  marks = 0;
+  views(root).maps.click();
+  await frame(); await frame();
+  assert.ok(marks >= maps, `every map: ${marks}`);
+  marks = 0;
+  views(root).insights.click(); views(root).maps.click(); views(root).insights.click();
+  await frame(); await frame();
+  assert.ok(marks >= maps + charts, `every map and chart: ${marks}`);
+  ctrl.destroy();
+});
 
 for (const single of [false, true]) {
   const where = single ? 'a single map' : 'a gallery';
@@ -140,7 +163,9 @@ test('a map is drawn when its size changes, not when it is hidden and shown agai
   const drawsAt = async to => { w = to; clears = 0; for (const t of new Set(target)) notify(t); await frame(); await frame(); return clears > 0; };
   assert.equal(await drawsAt(500), true, 'a new size');
   assert.equal(await drawsAt(0), false, 'hidden');
+  marks = 0;
   assert.equal(await drawsAt(500), false, 'shown again');
+  assert.equal(marks, 1, 'its kept picture is shown again, which WebKitGTK does only when something is drawn on it');
   assert.equal(await drawsAt(300), true, 'another size');
   ctrl.destroy();
 });
