@@ -24,6 +24,8 @@ under `### Breaking`.
 
 ## [Unreleased]
 
+## [0.42.0] — 2026-12-27
+
 ### Added
 
 - Every record is numbered by its place in its wafer's input, counting from 1 (`Die.dieNumber`; `DieResult.dieNumber` keeps a number a host supplies). The number is set before retests are merged, so it does not change with `retestPolicy`.
@@ -74,7 +76,6 @@ under `### Breaking`.
 - `WaferMapController.setResult` takes the new result's pass bins and redraws an open Insights tab.
 - The Insights section buttons are at the end of the tab row when they fit there.
 - Capability and correlation keep full precision for values with a very small spread on a very large level, and **Largest shift** ignores a comparison between two groups that do not vary.
-
 - Insights offers **Analyse** where regions, patterns and test sites have not been analysed. For a map or a gallery given no stats it analyses the whole wafer or lot, adds the **Summary** button and calls `onStatsSummaryChange`. For one group picked under **Show** it analyses that group's wafers, and the result is kept until the data or the filter changes.
 
 ### Fixed
