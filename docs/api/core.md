@@ -178,7 +178,10 @@ buildWaferMap({
                   // bounding box (20+ dies) is ignored and reported as 'implausible-center'.
   notch?:         { type: 'top' | 'bottom' | 'left' | 'right' }
                   // physical orientation mark direction; standard dimensions derived from diameter:
+                  //   ≤ 50.8 mm → 15.88 mm orientation flat  (SEMI M1)
+                  //   ≤ 76.2 mm → 22.22 mm orientation flat  (SEMI M1)
                   //   ≤ 100 mm → 32.5 mm orientation flat  (SEMI M1)
+                  //   ≤ 125 mm → 42.5 mm orientation flat  (SEMI M1)
                   //   ≤ 150 mm → 57.5 mm orientation flat  (SEMI M1)
                   //   > 150 mm → V-notch ~3.5 mm wide, 1.25 mm deep  (SEMI M1)
                   // With no die size (a diameter in die pitches) the side is kept and

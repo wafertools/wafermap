@@ -44,7 +44,11 @@ test('core geometry, data mapping, sequencing, and reticle helpers stay stable',
 
   assert.equal(wafer.radius, 20);
   assert.deepEqual(wafer.center, { x: 0, y: 0 });
-  assert.equal(wafer.notch?.length, 32.5);
+  assert.equal(wafer.notch?.length, 15.88);
+  // SEMI M1 primary flat lengths
+  for (const [diameter, length] of [[50.8, 15.88], [76.2, 22.22], [100, 32.5], [125, 42.5], [150, 57.5]]) {
+    assert.equal(createWafer({ diameter, notch: { type: 'bottom' } }).notch?.length, length);
+  }
 
   const dies = generateDies(wafer, { width: 10, height: 10, gridSize: 2 });
   assert.equal(dies.length, 25);

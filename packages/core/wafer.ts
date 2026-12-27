@@ -4,7 +4,7 @@ import type { WaferMetadata } from './metadata.js';
  * Wafer orientation mark.  Pass only `type`; the library derives the standard
  * dimensions from the wafer diameter automatically.
  *
- * - ≤ 150 mm wafers: orientation **flat** (straight chord, 32.5–57.5 mm).
+ * - ≤ 150 mm wafers: orientation **flat** (straight chord, 15.88–57.5 mm).
  * - > 150 mm wafers: orientation **notch** (small V-indentation, ~3.5 mm wide).
  *
  * Both are modelled with the same type; the appropriate geometry is chosen
@@ -59,9 +59,12 @@ export interface Wafer {
 
 /** Standard flat/notch chord length in mm for the given wafer diameter. */
 function standardNotchLength(diameter: number): number {
-  if (diameter <= 100) return 32.5;  // SEMI M1 primary flat
-  if (diameter <= 150) return 57.5;  // SEMI M1 primary flat
-  return 1.75;                       // SEMI M1 V-notch half-width at surface
+  if (diameter <= 50.8) return 15.88;  // SEMI M1 primary flat, 2 inch
+  if (diameter <= 76.2) return 22.22;  // SEMI M1 primary flat, 3 inch
+  if (diameter <= 100) return 32.5;    // SEMI M1 primary flat
+  if (diameter <= 125) return 42.5;    // SEMI M1 primary flat
+  if (diameter <= 150) return 57.5;    // SEMI M1 primary flat
+  return 1.75;                         // SEMI M1 V-notch half-width at surface
 }
 
 /** Create a wafer model from spec. Defaults: center={0,0}, orientation=0. */
