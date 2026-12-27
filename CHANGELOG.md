@@ -88,9 +88,6 @@ under `### Breaking`.
 - The gallery's **View** menu lists **Reticle grid** when the wafers with a reticle arrive after the gallery is drawn, from `setItems` or one at a time.
 - Reticle field lines, which run past the wafer's edge, stop before a legend or colour bar beside the map.
 - In value mode with no `activeTest`, or one the data does not have, the colour bar, titles and labels name the test that is drawn, and `View.activeTest` is its number.
-
-### Fixed
-
 - The orientation flat of 50.8, 76.2 and 125 mm wafers has its SEMI M1 length (15.88, 22.22 and 42.5 mm). Dies near the flat can be added to the map, which can change die counts and yield.
 
 ## [0.41.3] — 2026-12-17
