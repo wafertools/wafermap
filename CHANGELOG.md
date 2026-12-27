@@ -34,6 +34,10 @@ under `### Breaking`.
 - The CSV exports of the die list and the Dies table always have a **Part ID** column, empty when no die has a part ID, so the file's columns do not depend on the data. The screen shows it as before, only when a part ID is present.
 - A die with no position is keyed by its record number (`unpositioned_<dieNumber>`), so its key is the same under every retest policy and when other records are merged.
 
+### Fixed
+
+- The orientation flat of 50.8, 76.2 and 125 mm wafers has its SEMI M1 length (15.88, 22.22 and 42.5 mm). Dies near the flat can be added to the map, which can change die counts and yield.
+
 ## [0.41.3] — 2026-12-17
 
 ### Added
