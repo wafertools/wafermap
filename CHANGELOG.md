@@ -36,7 +36,7 @@ under `### Breaking`.
 
 ### Fixed
 
-- The orientation flat of 50.8, 76.2 and 125 mm wafers has its SEMI M1 length (15.88, 22.22 and 42.5 mm). They were drawn and clipped with the flats of 100 and 150 mm wafers.
+- The orientation flat of 50.8, 76.2 and 125 mm wafers has its SEMI M1 length (15.88, 22.22 and 42.5 mm). Dies near the flat can be added to the map, which can change die counts and yield.
 
 ## [0.41.3] — 2026-12-17
 
